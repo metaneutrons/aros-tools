@@ -116,7 +116,12 @@ function(aros_add_pc_boot_iso)
         # AROS is not a complete producer of the bootstrap or every package
         # named by modules.default. Bind the exact generated outputs as file
         # dependencies instead of relying on its historically partial root.
+        # Startup-Sequence runs these USB helpers, but the historical AROS
+        # root does not reach their producer. Bind their output files so a
+        # reused SYS tree cannot silently retain obsolete startup programs.
         DEPENDS "${_bootstrap}" ${_module_inputs}
+            "${CMAKE_BINARY_DIR}/SYS/C/AddUSBClasses"
+            "${CMAKE_BINARY_DIR}/SYS/C/PsdStackLoader"
             "${_modules_file}" "${_startup_source}" "${_grub_config}" ${_probe_startup}
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PreparePcBootIso.cmake"
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ComposePcBootIso.cmake"
