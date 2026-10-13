@@ -472,7 +472,7 @@ if(NOT _xz_prefix STREQUAL _expected_xz_prefix OR
     message(FATAL_ERROR "GRUB2 runner Homebrew xz dependency is incomplete or substituted")
 endif()
 set(_expected_host_path
-    "/opt/homebrew/opt/gettext/bin:/opt/homebrew/opt/texinfo/bin:/opt/homebrew/opt/gawk/bin:/opt/homebrew/opt/pkgconf/bin:/opt/homebrew/opt/python@3.14/bin:/opt/homebrew/opt/gnu-sed/bin:/opt/homebrew/opt/coreutils/bin:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+    "/opt/homebrew/opt/gettext/bin:/opt/homebrew/opt/texinfo/bin:/opt/homebrew/opt/gawk/bin:/opt/homebrew/opt/pkgconf/bin:/opt/homebrew/opt/python@3.14/libexec/bin:/opt/homebrew/opt/gnu-sed/bin:/opt/homebrew/opt/coreutils/bin:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:/usr/bin:/bin:/usr/sbin:/sbin")
 if(NOT GB_HOST_PATH STREQUAL _expected_host_path)
     message(FATAL_ERROR "GRUB2 runner host PATH contract was substituted")
 endif()
@@ -497,7 +497,7 @@ set(_host_tool_contract
     "GB_YACC|/usr/bin/bison"
     "GB_LEX|/usr/bin/flex"
     "GB_MAKEINFO|/opt/homebrew/opt/texinfo/bin/makeinfo"
-    "GB_PYTHON|/opt/homebrew/opt/python@3.14/bin/python3"
+    "GB_PYTHON|/opt/homebrew/opt/python@3.14/bin/python3.14"
     "GB_SED|/opt/homebrew/opt/gnu-sed/bin/gsed"
     "GB_MSGFMT|/opt/homebrew/opt/gettext/bin/msgfmt"
     "GB_MSGMERGE|/opt/homebrew/opt/gettext/bin/msgmerge"

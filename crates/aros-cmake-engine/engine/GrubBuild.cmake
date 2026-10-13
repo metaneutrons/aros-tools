@@ -434,7 +434,7 @@ function(aros_build_grub2)
     set(_yacc_tool "/usr/bin/bison")
     set(_lex_tool "/usr/bin/flex")
     set(_makeinfo_tool "/opt/homebrew/opt/texinfo/bin/makeinfo")
-    set(_python_tool "/opt/homebrew/opt/python@3.14/bin/python3")
+    set(_python_tool "/opt/homebrew/opt/python@3.14/bin/python3.14")
     set(_sed_tool "/opt/homebrew/opt/gnu-sed/bin/gsed")
     set(_msgfmt_tool "/opt/homebrew/opt/gettext/bin/msgfmt")
     set(_msgmerge_tool "/opt/homebrew/opt/gettext/bin/msgmerge")
@@ -468,7 +468,7 @@ function(aros_build_grub2)
         "/opt/homebrew/opt/texinfo/bin"
         "/opt/homebrew/opt/gawk/bin"
         "/opt/homebrew/opt/pkgconf/bin"
-        "/opt/homebrew/opt/python@3.14/bin"
+        "/opt/homebrew/opt/python@3.14/libexec/bin"
         "/opt/homebrew/opt/gnu-sed/bin"
         "/opt/homebrew/opt/coreutils/bin"
         "/opt/homebrew/opt/llvm/bin"
