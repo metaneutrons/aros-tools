@@ -62,7 +62,11 @@ pub(super) struct Lane {
     pub required_paths: Vec<String>,
     pub builds: [Build; 2],
     pub comparison: SelectedFile,
-    pub compatibility: Compatibility,
+    /// Compatibility evidence of this lane. Present exactly for the lanes that
+    /// the release inputs require it for (`require_lane_compatibility`); the
+    /// selection cannot choose to omit or add it.
+    #[serde(default)]
+    pub compatibility: Option<Compatibility>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -137,8 +141,10 @@ pub(super) fn parse(bytes: &[u8]) -> miette::Result<Selection> {
             validate_selected_path(&build.measurement.path)?;
         }
         validate_selected_path(&lane.comparison.path)?;
-        validate_selected_path(&lane.compatibility.directory)?;
-        validate_selected_path(&lane.compatibility.inputs.path)?;
+        if let Some(compatibility) = &lane.compatibility {
+            validate_selected_path(&compatibility.directory)?;
+            validate_selected_path(&compatibility.inputs.path)?;
+        }
     }
     for (id, package) in &selection.sdk_packages {
         PortableOutputName::new(id)
@@ -278,6 +284,37 @@ pub(super) fn require_sdk_generation_lanes(
                 "do not repackage, retarget a tag, or alter a release handoff; restore complete immutable evidence and use a fresh qualification when the failed stage was not packaging alone",
             ),
         ));
+    }
+    Ok(())
+}
+
+/// Whether a lane carries compatibility evidence is derived from the bound
+/// release inputs only. A missing selection where one is required and a present
+/// one where none is expected are both rejected, because two accepted forms for
+/// one lane would let a selection hide a failed probe. A lane without
+/// compatibility evidence cannot select an LLVM SDK either.
+pub(super) fn require_lane_compatibility<'a>(
+    selection: &Selection,
+    inputs: &aros_toolchain::release_inputs::ReleaseInputs,
+    // `(asset, group, host)` of every indexed compiler lane.
+    lanes: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>,
+) -> miette::Result<()> {
+    for (asset, group_id, host) in lanes {
+        let lane = selection
+            .lanes
+            .get(asset)
+            .ok_or_else(|| miette::miette!("indexed compiler lane has no evidence selection"))?;
+        let required = inputs.lane_requires_compatibility(group_id, host);
+        if lane.compatibility.is_some() != required {
+            return Err(miette::miette!(
+                "lane compatibility selection differs from the input-derived requirement for this compiler group and host"
+            ));
+        }
+        if lane.compatibility.is_none() && lane.llvm_sdk_id.is_some() {
+            return Err(miette::miette!(
+                "a lane without compatibility evidence cannot select an LLVM SDK"
+            ));
+        }
     }
     Ok(())
 }
@@ -733,6 +770,8 @@ mod tests {
         assert!(
             selected.lanes["llvm-pc-x86_64-linux.tar.xz"]
                 .compatibility
+                .as_ref()
+                .unwrap()
                 .native_sdk_required
         );
 

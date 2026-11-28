@@ -268,6 +268,10 @@ fn add_group(
 }
 
 fn fixture() -> Fixture {
+    fixture_with_llvm_group("llvm-pc")
+}
+
+fn fixture_with_llvm_group(llvm_id: &str) -> Fixture {
     let mut documents = BTreeMap::new();
     let gnu = add_group(
         &mut documents,
@@ -278,7 +282,7 @@ fn fixture() -> Fixture {
     );
     let llvm = add_group(
         &mut documents,
-        "llvm-pc",
+        llvm_id,
         LLVM_SOURCE_COMMIT,
         llvm_source_lock(),
         llvm_profiles(),
@@ -334,6 +338,32 @@ fn sdk_fixture() -> Fixture {
             "identity": reference(&file, &bytes),
             "source_preset": "aros-sdk-source-v1",
             "compiler_profiles": [{"group_id": "gnu-riscv", "profile": "rv32-aros"}]
+        }));
+    }
+    fixture.collection["sdks"] = json!(selections);
+    fixture
+}
+
+/// SDK-bearing inputs whose LLVM group is the real `llvm` group, so that its
+/// macOS lane has no SDK generation (and therefore no compatibility evidence).
+fn sdk_llvm_fixture() -> Fixture {
+    let mut fixture = fixture_with_llvm_group("llvm");
+    let mut selections = Vec::new();
+    for (id, variant) in [("aros-amiga-dev", 1), ("aros-riscv-dev", 2)] {
+        let identity = sdk_identity(id, variant);
+        let bytes = serde_json::to_vec(&identity).unwrap();
+        let file = format!("{id}-identity.json");
+        fixture.documents.insert(file.clone(), bytes.clone());
+        let profiles = if variant == 1 {
+            json!([{"group_id": "llvm", "profile": "pc-x86_64"}])
+        } else {
+            json!([{"group_id": "gnu-riscv", "profile": "rv32-aros"}])
+        };
+        selections.push(json!({
+            "id": id,
+            "identity": reference(&file, &bytes),
+            "source_preset": "aros-sdk-source-v1",
+            "compiler_profiles": profiles
         }));
     }
     fixture.collection["sdks"] = json!(selections);
@@ -455,7 +485,7 @@ fn index_value(fixture: &Fixture) -> Value {
             "gnu",
         ));
         artifacts.push(artifact(
-            "llvm-pc",
+            fixture.collection["groups"][1]["id"].as_str().unwrap(),
             "pc-x86_64",
             "x86_64-unknown-aros",
             host,
@@ -1542,7 +1572,7 @@ fn compiler_family_v2_candidate_baseline_requires_all_llvm_and_rv32_lanes_withou
     let compatibility_receipts = parsed
         .lanes
         .iter()
-        .map(|lane| lane.compatibility_report_sha256.as_str())
+        .map(|lane| lane.compatibility_report_sha256.as_ref().unwrap().as_str())
         .collect::<BTreeSet<_>>();
     assert_eq!(compatibility_receipts.len(), 12);
     let all_report_receipts = parsed
@@ -1553,7 +1583,7 @@ fn compiler_family_v2_candidate_baseline_requires_all_llvm_and_rv32_lanes_withou
                 lane.build_a_report_sha256.as_str(),
                 lane.build_b_report_sha256.as_str(),
                 lane.comparison_report_sha256.as_str(),
-                lane.compatibility_report_sha256.as_str(),
+                lane.compatibility_report_sha256.as_ref().unwrap().as_str(),
             ]
         })
         .collect::<BTreeSet<_>>();
@@ -1682,6 +1712,29 @@ fn qualification_v2_binds_all_nine_compiler_family_lanes_and_exact_policy() {
             &serde_json::from_value(policy).unwrap(),
         )
         .unwrap();
+    // SQE-M1-A3: a document in which every lane carries compatibility evidence
+    // keeps its exact encoding, so existing records keep their bytes and digest.
+    assert_eq!(serde_json::to_value(&parsed).unwrap(), evidence);
+    // Pin the exact lane encoding: the compatibility digest stays the last
+    // member, in the same position as before it became optional.
+    let encoded = String::from_utf8(serde_json::to_vec(&parsed).unwrap()).unwrap();
+    let first = &parsed.lanes[0];
+    assert!(encoded.contains(&format!(
+        "\"comparison_report_sha256\":\"{}\",\"compatibility_report_sha256\":\"{}\"}}",
+        first.comparison_report_sha256.as_str(),
+        first.compatibility_report_sha256.as_ref().unwrap().as_str(),
+    )));
+    assert!(!encoded.contains("null"));
+    assert_eq!(
+        serde_json::to_vec(
+            &aros_toolchain::qualification_evidence_v2::QualificationEvidenceV2::parse(
+                encoded.as_bytes()
+            )
+            .unwrap()
+        )
+        .unwrap(),
+        encoded.as_bytes()
+    );
 
     let selectors = parsed
         .lanes
@@ -2203,4 +2256,195 @@ fn llvm_family_v2_two_root_extraction_requires_explicit_format() {
             payload
         );
     }
+}
+
+// SQE-M1: lanes whose SDK generation is not required on their host carry no
+// compatibility evidence. The exception is derived from the bound inputs only.
+
+type LlvmSdkSetup = (ReleaseInputs, Vec<u8>, Value, Value);
+
+/// SDK-bearing candidate (`llvm` group with SDK generation on the Linux hosts
+/// only) and a complete qualification document for it.
+fn sdk_llvm_qualification_setup() -> LlvmSdkSetup {
+    let fixture = sdk_llvm_fixture();
+    let inputs = validated_inputs(&fixture);
+    let index_bytes = NativeReleaseIndexV2::parse(
+        &serde_json::to_vec(&sdk_index_value(&fixture)).unwrap(),
+        &inputs,
+    )
+    .unwrap()
+    .to_json_bytes()
+    .unwrap();
+    let mut evidence = qualification_evidence_value(&inputs, &index_bytes, "release-candidate");
+    // The one lane without an SDK generation carries no compatibility digest.
+    for lane in evidence["lanes"].as_array_mut().unwrap() {
+        if lane["group_id"] == "llvm" && lane["host"] == "macos-aarch64" {
+            lane.as_object_mut()
+                .unwrap()
+                .remove("compatibility_report_sha256");
+        }
+    }
+    let digest = format!("{:064x}", 7);
+    evidence["sdk_generations"] = json!(inputs
+        .expected_sdk_generation_lanes()
+        .iter()
+        .map(|lane| json!({
+            "sdk_id": lane.sdk_id(),
+            "group_id": lane.group_id(),
+            "target_profile": lane.profile(),
+            "host": lane.host(),
+            "generation_record_sha256": digest,
+            "compatibility_report_sha256": digest,
+            "compatibility_receipt_sha256": digest,
+            "sdk_link_receipt_sha256": digest,
+        }))
+        .collect::<Vec<_>>());
+    (inputs, index_bytes, evidence, qualification_policy(150))
+}
+
+fn validate_evidence(
+    value: &Value,
+    inputs: &ReleaseInputs,
+    index_bytes: &[u8],
+    policy: &Value,
+) -> Result<(), aros_toolchain::ContractError> {
+    aros_toolchain::qualification_evidence_v2::QualificationEvidenceV2::parse(
+        &serde_json::to_vec(value).unwrap(),
+    )?
+    .validate_against_index(
+        index_bytes,
+        inputs,
+        &serde_json::from_value(policy.clone()).unwrap(),
+    )
+}
+
+fn lane_position(value: &Value, group: &str, host: &str, profile: &str) -> usize {
+    value["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|lane| {
+            lane["group_id"] == group && lane["host"] == host && lane["target_profile"] == profile
+        })
+        .unwrap()
+}
+
+#[test]
+fn lane_compatibility_requirement_is_derived_from_inputs_only() {
+    // SDK-bearing inputs: exactly the llvm lane on macOS carries none.
+    let (inputs, ..) = sdk_llvm_qualification_setup();
+    for group in ["llvm", "gnu-riscv", "any-new-group"] {
+        for host in HOSTS {
+            assert_eq!(
+                inputs.lane_requires_compatibility(group, host),
+                !(group == "llvm" && *host == "macos-aarch64"),
+                "{group} on {host}"
+            );
+        }
+    }
+    // Compiler-only inputs have no SDK generations: every lane requires it.
+    let compiler_only = validated_inputs(&fixture_with_llvm_group("llvm"));
+    assert!(compiler_only.sdks().is_empty());
+    for host in HOSTS {
+        assert!(compiler_only.lane_requires_compatibility("llvm", host));
+    }
+    // The SDK generation matrix and the exception agree on the same lanes.
+    let sdk_hosts = inputs
+        .expected_sdk_generation_lanes()
+        .iter()
+        .filter(|lane| lane.group_id() == "llvm")
+        .map(|lane| lane.host().to_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(sdk_hosts, ["linux-aarch64", "linux-x86_64"]);
+}
+
+#[test]
+fn qualification_v2_accepts_exactly_the_input_derived_lane_without_compatibility() {
+    let (inputs, index_bytes, evidence, policy) = sdk_llvm_qualification_setup();
+    validate_evidence(&evidence, &inputs, &index_bytes, &policy).unwrap();
+    let lanes = evidence["lanes"].as_array().unwrap();
+    assert_eq!(lanes.len(), 9);
+    let without = lanes
+        .iter()
+        .filter(|lane| lane.get("compatibility_report_sha256").is_none())
+        .collect::<Vec<_>>();
+    assert_eq!(without.len(), 1);
+    assert_eq!(without[0]["group_id"], "llvm");
+    assert_eq!(without[0]["host"], "macos-aarch64");
+
+    // Serialization omits the field instead of writing `null`.
+    let parsed = aros_toolchain::qualification_evidence_v2::QualificationEvidenceV2::parse(
+        &serde_json::to_vec(&evidence).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(serde_json::to_value(&parsed).unwrap(), evidence);
+}
+
+#[test]
+fn qualification_v2_rejects_compatibility_claims_that_differ_from_the_input_derived_rule() {
+    let (inputs, index_bytes, valid, policy) = sdk_llvm_qualification_setup();
+    let check = |name: &str, value: &Value| {
+        assert!(
+            validate_evidence(value, &inputs, &index_bytes, &policy).is_err(),
+            "{name} must be rejected"
+        );
+    };
+
+    // A present digest on the macOS llvm lane of an SDK document.
+    let mut present = valid.clone();
+    let at = lane_position(&present, "llvm", "macos-aarch64", "pc-x86_64");
+    present["lanes"][at]["compatibility_report_sha256"] = json!(format!("{:064x}", 900));
+    check("compatibility on the macOS llvm lane", &present);
+
+    // A missing digest on each Linux llvm lane and on a GNU lane on every host.
+    for (group, host, profile) in [
+        ("llvm", "linux-aarch64", "pc-x86_64"),
+        ("llvm", "linux-x86_64", "pc-x86_64"),
+        ("gnu-riscv", "macos-aarch64", "rv32-aros"),
+        ("gnu-riscv", "linux-x86_64", "rv64-aros"),
+        ("gnu-riscv", "linux-aarch64", "rv32-aros"),
+    ] {
+        let mut missing = valid.clone();
+        let at = lane_position(&missing, group, host, profile);
+        missing["lanes"][at]
+            .as_object_mut()
+            .unwrap()
+            .remove("compatibility_report_sha256");
+        check(
+            &format!("no compatibility on {group} {host} {profile}"),
+            &missing,
+        );
+    }
+
+    // An explicit null is not an accepted second form for the missing digest.
+    let mut null = valid;
+    let at = lane_position(&null, "llvm", "macos-aarch64", "pc-x86_64");
+    null["lanes"][at]["compatibility_report_sha256"] = Value::Null;
+    check("null compatibility digest", &null);
+}
+
+#[test]
+fn compiler_only_qualification_keeps_the_compatibility_requirement_for_every_lane() {
+    // Same group names and hosts, but no SDK products: the macOS llvm lane
+    // must still carry compatibility evidence.
+    let fixture = fixture_with_llvm_group("llvm");
+    let inputs = validated_inputs(&fixture);
+    let index_bytes = NativeReleaseIndexV2::parse(
+        &serde_json::to_vec(&index_value(&fixture)).unwrap(),
+        &inputs,
+    )
+    .unwrap()
+    .to_json_bytes()
+    .unwrap();
+    let policy = qualification_policy(150);
+    let valid = qualification_evidence_value(&inputs, &index_bytes, "release-candidate");
+    validate_evidence(&valid, &inputs, &index_bytes, &policy).unwrap();
+
+    let mut missing = valid;
+    let at = lane_position(&missing, "llvm", "macos-aarch64", "pc-x86_64");
+    missing["lanes"][at]
+        .as_object_mut()
+        .unwrap()
+        .remove("compatibility_report_sha256");
+    assert!(validate_evidence(&missing, &inputs, &index_bytes, &policy).is_err());
 }

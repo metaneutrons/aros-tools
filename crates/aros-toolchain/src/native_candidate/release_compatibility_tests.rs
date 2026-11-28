@@ -145,11 +145,27 @@ pub fn with_gnu_matrix_complete_request<T>(
     with_matrix_complete_request(prepared, use_request)
 }
 
-pub fn with_llvm_matrix_complete_request<T>(
+/// Complete LLVM matrix request, and also the prepared selections of the lanes
+/// that need no compatibility evidence, so tests can probe that they are
+/// rejected when supplied.
+pub fn with_llvm_matrix_complete_request_and_unrequired<T>(
     prepared: &PreparedRelease,
-    use_request: impl for<'a> FnOnce(&ReleaseCompatibilityReadbackRequestV2<'a>) -> T,
+    use_request: impl for<'a> FnOnce(
+        &ReleaseCompatibilityReadbackRequestV2<'a>,
+        BTreeMap<String, PortableNativeCompatibilityRequest<'a>>,
+    ) -> T,
 ) -> T {
-    with_matrix_complete_request(prepared, use_request)
+    let builds = prepared.request();
+    let proof = readback_release_builds_v2(&builds).unwrap();
+    let compatibility = prepare_compatibility(prepared, &proof);
+    let no_overrides = BTreeMap::new();
+    let complete = compatibility_request(&builds, &compatibility.lanes, &no_overrides);
+    readback_release_compatibility_v2(&complete).unwrap();
+    let unrequired = compatibility_lanes(&builds, &compatibility.lanes, &no_overrides)
+        .into_iter()
+        .filter(|(asset, _)| !lane_requires_compatibility(&builds, asset))
+        .collect();
+    use_request(&complete, unrequired)
 }
 
 fn with_matrix_complete_request<T>(
@@ -388,7 +404,37 @@ fn compatibility_request<'a>(
     evidence: &'a BTreeMap<String, LaneEvidence>,
     overrides: &'a BTreeMap<String, LaneOverride<'a>>,
 ) -> ReleaseCompatibilityReadbackRequestV2<'a> {
-    let lanes = evidence
+    let lanes = compatibility_lanes(builds, evidence, overrides)
+        .into_iter()
+        .filter(|(asset, _)| lane_requires_compatibility(builds, asset))
+        .collect();
+    ReleaseCompatibilityReadbackRequestV2 { builds, lanes }
+}
+
+/// Lanes qualified by their builds and comparison alone carry no compatibility
+/// selection; the fixture still prepares their bytes.
+fn lane_requires_compatibility(builds: &ReleaseBuildReadbackRequestV2, asset: &str) -> bool {
+    builds
+        .packages
+        .index
+        .artifacts()
+        .iter()
+        .find(|artifact| artifact.asset() == asset)
+        .is_none_or(|artifact| {
+            builds
+                .packages
+                .inputs
+                .lane_requires_compatibility(artifact.group_id(), artifact.host())
+        })
+}
+
+/// Selections for every prepared lane, including those that need none.
+fn compatibility_lanes<'a>(
+    _builds: &'a ReleaseBuildReadbackRequestV2,
+    evidence: &'a BTreeMap<String, LaneEvidence>,
+    overrides: &'a BTreeMap<String, LaneOverride<'a>>,
+) -> BTreeMap<String, PortableNativeCompatibilityRequest<'a>> {
+    evidence
         .iter()
         .map(|(asset, lane)| {
             let mut selected = expected(&lane.fixture);
@@ -413,8 +459,7 @@ fn compatibility_request<'a>(
                 },
             )
         })
-        .collect();
-    ReleaseCompatibilityReadbackRequestV2 { builds, lanes }
+        .collect()
 }
 
 fn asset_for_host<'a>(builds: &'a ReleaseBuildReadbackRequestV2, host: &str) -> &'a str {
@@ -742,7 +787,7 @@ fn qualification_readback_joins_three_host_claims_to_complete_bytes_without_writ
         assert_eq!(lane.comparison_report_sha256, *build.comparison_sha256());
         assert_eq!(
             lane.compatibility_report_sha256,
-            *compatibility.compatibility().manifest_sha256()
+            Some(compatibility.compatibility().manifest_sha256().clone())
         );
     }
     assert_eq!(

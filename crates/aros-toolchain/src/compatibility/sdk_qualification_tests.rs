@@ -94,6 +94,14 @@ fn record_and_roundtrip(
         .expect("complete SDK matrix should produce SDK qualification claims");
     assert_eq!(recorded.sdk_generations().len(), expected_generations);
     let (evidence, _, retained_sdk) = recorded.into_parts();
+    let inputs = &selection.complete.builds.packages.inputs;
+    for lane in &evidence.lanes {
+        assert_eq!(
+            lane.compatibility_report_sha256.is_some(),
+            inputs.lane_requires_compatibility(&lane.group_id, &lane.host),
+            "recorded compatibility claims must follow the input-derived rule"
+        );
+    }
     assert_eq!(
         retained_sdk.len(),
         expected_generations,
@@ -132,6 +140,23 @@ fn reject_missing_and_malformed_claims(
         None,
         "SDK-bearing inputs must reject read-back without the selected matrix",
     );
+
+    // SQE-M1-A3: the optional lane digest is accepted only where the inputs
+    // derive it. Adding one to a lane without it, or dropping one from a lane
+    // that requires it, is rejected on read-back.
+    let inputs = &selection.complete.builds.packages.inputs;
+    let digest = sha256_bytes(b"swapped compatibility claim");
+    for position in 0..evidence.lanes.len() {
+        let lane = &evidence.lanes[position];
+        let mut flipped = evidence.clone();
+        flipped.lanes[position].compatibility_report_sha256 =
+            if inputs.lane_requires_compatibility(&lane.group_id, &lane.host) {
+                None
+            } else {
+                Some(digest.clone())
+            };
+        reject_claims(&flipped, selection);
+    }
 
     let mut missing = evidence.clone();
     missing.sdk_generations.pop();

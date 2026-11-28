@@ -69,6 +69,21 @@ pub fn sdk_generation_required_on_host(group_id: &str, host: &str) -> bool {
 }
 
 impl ReleaseInputs {
+    /// Report whether the compiler lane `(group_id, host)` carries compatibility
+    /// evidence of its own.
+    ///
+    /// The decision is derived only from the validated release inputs and is
+    /// never selectable. Compiler-only inputs (no SDK products) require it for
+    /// every lane. For SDK-bearing inputs a lane carries none exactly when its
+    /// SDK generation is not required on the host (see
+    /// [`sdk_generation_required_on_host`]): its compatibility evidence is
+    /// produced together with that SDK generation, so the lane is qualified by
+    /// its two builds and their byte comparison alone (`build-comparison-only`).
+    #[must_use]
+    pub fn lane_requires_compatibility(&self, group_id: &str, host: &str) -> bool {
+        self.sdks().is_empty() || sdk_generation_required_on_host(group_id, host)
+    }
+
     /// Return the canonical SDK/compiler-profile/host generation matrix.
     ///
     /// Every bound SDK is paired with exactly its explicit compiler profile
