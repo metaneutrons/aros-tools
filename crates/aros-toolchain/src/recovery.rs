@@ -881,6 +881,7 @@ mod tests {
             signer_workflow: ".github/workflows/toolchain-release.yml".into(),
             signer: "github-actions".into(),
             now,
+            compiler_manifest_sha256: None,
         }
     }
 

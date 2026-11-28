@@ -145,6 +145,25 @@ pre-attestation subject-list and provenance-bundle claims must equal measured
 bytes. `source_run.run_attempt` is mandatory and positive; it is still a claim
 until the external verifier binds it to provider/certificate observations.
 
+A split qualification (a compiler run, then an SDK run that assembles, attests
+and records the candidate) names both runs. `source_run` stays the run that
+assembles, attests and records, and recovery compares only against it. The
+optional `compiler_run` (repository, workflow, run ID, run attempt, producer
+commit, source tag and the raw digest of the signed compiler manifest) must name
+the same repository, producer commit and tag as `source_run`, a different
+workflow and a different run, and its manifest digest must equal the digest in
+the verifier policy (`compiler_manifest_sha256`), which is the manifest the
+assembling run verified. A record with a `compiler_run` is rejected under a
+policy without that digest and the reverse. The manifest binds the compiler run's
+index, so no separate index digest is carried. A rerun attempt of either run is a
+different execution and is not substituted. Single-run documents omit both the
+`compiler_run` member and the policy digest and keep their exact bytes.
+`producer record-qualification` takes the split through `--compiler-run-id`
+together with `--compiler-repository`, `--compiler-workflow`,
+`--compiler-run-attempt`, `--compiler-producer-commit`, `--compiler-source-tag`
+and `--compiler-manifest-sha256`; as with the rest of the record these are claims
+until the external verifier binds them to provider observations.
+
 The command writes nothing. JSON remains `assurance: byte-consistency-only`
 and adds the selected qualification/policy document digests. It does not call
 GitHub, verify signatures, prove independent execution or authorize recovery
