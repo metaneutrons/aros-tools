@@ -25,7 +25,8 @@ use crate::compatibility::{
 };
 use crate::native_candidate::{
     guarded_llvm_package_from_payload_for_host, prepare_llvm_matrix_release,
-    with_llvm_matrix_complete_request, GuardedPackage, ReleaseCompatibilityReadbackRequestV2,
+    with_llvm_matrix_complete_request_and_unrequired, GuardedPackage,
+    ReleaseCompatibilityReadbackRequestV2,
 };
 use crate::package_extract::ExtractedPackage;
 use crate::package_verify::VerifiedPackage;
@@ -831,7 +832,8 @@ fn complete_llvm_sdk_generation_matrix_joins_the_required_synthetic_host_rows() 
         &rows[0].sdk_package,
         &rows[0].sdk_tree_sha256,
     );
-    with_llvm_matrix_complete_request(&prepared, |complete| {
+    with_llvm_matrix_complete_request_and_unrequired(&prepared, |complete, unrequired| {
+        probe_lane_compatibility_set(complete, unrequired);
         let inputs = &complete.builds.packages.inputs;
         let mut owned_selections = Vec::new();
         for lane in inputs.expected_sdk_generation_lanes() {
@@ -953,6 +955,59 @@ fn complete_llvm_sdk_generation_matrix_joins_the_required_synthetic_host_rows() 
             "SDK generation record differs from its independent source/environment selection",
         );
     });
+}
+
+/// SQE-M1-A2: the macOS LLVM lane has no SDK generation and therefore no
+/// compatibility closure. Every build is still read back, and a lane set that
+/// differs from the input-derived one is rejected in either direction.
+fn probe_lane_compatibility_set(
+    complete: &ReleaseCompatibilityReadbackRequestV2<'_>,
+    unrequired: BTreeMap<String, PortableNativeCompatibilityRequest<'_>>,
+) {
+    use crate::native_candidate::readback_release_compatibility_v2;
+
+    assert_eq!(unrequired.len(), 1, "only the macOS llvm lane needs none");
+    let (macos_asset, macos_request) = unrequired.into_iter().next().unwrap();
+    assert!(macos_asset.contains("macos-aarch64"));
+    assert_eq!(complete.builds.lanes.len(), 3);
+    assert_eq!(complete.lanes.len(), 2);
+
+    let readback = readback_release_compatibility_v2(complete)
+        .expect("exactly the input-derived compatibility lanes should join");
+    assert_eq!(
+        readback.builds().lanes().len(),
+        3,
+        "all builds are read back"
+    );
+    assert_eq!(readback.lanes().len(), 2);
+    assert!(readback.compatibility_lane(&macos_asset).is_none());
+    assert!(readback
+        .builds()
+        .lanes()
+        .iter()
+        .any(|lane| lane.asset() == macos_asset));
+
+    let expect_rejection = |lanes: BTreeMap<String, PortableNativeCompatibilityRequest<'_>>,
+                            what: &str| {
+        let request = ReleaseCompatibilityReadbackRequestV2 {
+            builds: complete.builds,
+            lanes,
+        };
+        let error = readback_release_compatibility_v2(&request)
+            .expect_err(what)
+            .to_string();
+        assert!(
+            error.contains("must exactly cover the input-derived index"),
+            "{what}: {error}"
+        );
+    };
+    let mut extra = complete.lanes.clone();
+    extra.insert(macos_asset, macos_request);
+    expect_rejection(extra, "a compatibility selection for the macOS llvm lane");
+    let mut missing = complete.lanes.clone();
+    let first = missing.keys().next().unwrap().clone();
+    missing.remove(&first);
+    expect_rejection(missing, "no compatibility selection for a Linux llvm lane");
 }
 
 struct GeneratedLlvmMatrixLane {
