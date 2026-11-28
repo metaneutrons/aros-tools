@@ -13,8 +13,8 @@ use crate::native_candidate::{
 };
 use crate::qualification_evidence::{EvidenceCoverage, EvidencePolicy};
 use crate::qualification_evidence_v2::{
-    AttestationClaimV2, QualificationEvidenceV2, QualificationLaneV2, ReleaseEvidenceV2,
-    SourceRunIdentityV2, QUALIFICATION_EVIDENCE_V2_SCHEMA,
+    AttestationClaimV2, CompilerRunIdentityV2, QualificationEvidenceV2, QualificationLaneV2,
+    ReleaseEvidenceV2, SourceRunIdentityV2, QUALIFICATION_EVIDENCE_V2_SCHEMA,
 };
 use crate::release_index_v2::NativeReleaseIndexV2;
 use crate::sdk_generation_matrix::{
@@ -38,6 +38,10 @@ pub struct QualificationRecordingRequestV2<'a, 'e> {
     pub sdk: Option<&'a SdkGenerationMatrixReadbackRequest<'a, 'e>>,
     /// Externally selected source-run identity, not authenticated here.
     pub source_run: SourceRunIdentityV2,
+    /// Split qualification: the compiler run whose signed manifest bound the
+    /// compilers, carried into the record unchanged. Its manifest digest must
+    /// equal `policy.compiler_manifest_sha256`. `None` records a single run.
+    pub compiler_run: Option<CompilerRunIdentityV2>,
     /// Explicit verifier-policy claims, not signature verification.
     pub policy: EvidencePolicy,
     /// Claim creation epoch in Unix seconds.
@@ -201,6 +205,7 @@ pub fn record_qualification_bytes_v2(
         created_at: request.created_at,
         expires_at: request.expires_at,
         source_run: request.source_run.clone(),
+        compiler_run: request.compiler_run.clone(),
         release: ReleaseEvidenceV2 {
             release_id: index.release_id().to_owned(),
             base_url: index.base_url().to_owned(),

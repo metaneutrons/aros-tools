@@ -22,7 +22,7 @@ use aros_toolchain::native_candidate::{
 };
 use aros_toolchain::plan::{Executor, Identity};
 use aros_toolchain::qualification_evidence::EvidencePolicy;
-use aros_toolchain::qualification_evidence_v2::SourceRunIdentityV2;
+use aros_toolchain::qualification_evidence_v2::{CompilerRunIdentityV2, SourceRunIdentityV2};
 use aros_toolchain::qualification_readback_v2::{
     readback_qualification_bytes_v2, QualificationByteReadbackRequestV2,
 };
@@ -588,6 +588,7 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
             source_tag: selected.source_tag.clone(),
             tag_object: super::parse_git_object(&selected.source_tag_object, "source tag object")?,
         };
+        let compiler_run = compiler_run_identity(selected)?;
         let policy = EvidencePolicy {
             source_repository: selected.source_repository.clone(),
             source_workflow: selected.source_workflow.clone(),
@@ -595,6 +596,7 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
             signer_workflow: selected.attestation_workflow.clone(),
             signer: selected.attestation_signer.clone(),
             now: selected.created_at,
+            compiler_manifest_sha256: selected.compiler_manifest_sha256.clone(),
         };
         let (evidence, complete, generations) =
             record_qualification_bytes_v2(&QualificationRecordingRequestV2 {
@@ -602,6 +604,7 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
                 complete: &complete_request,
                 sdk: sdk_request.as_ref(),
                 source_run,
+                compiler_run,
                 policy,
                 created_at: selected.created_at,
                 expires_at: selected.expires_at,
@@ -852,6 +855,46 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
             Ok(())
         }
     }
+}
+
+/// Split qualification: the compiler run named by `--compiler-run-id` and its
+/// companions. Clap requires them together; absence records a single run.
+fn compiler_run_identity(
+    selected: &RecordQualificationArgs,
+) -> miette::Result<Option<CompilerRunIdentityV2>> {
+    let Some(run_id) = selected.compiler_run_id else {
+        return Ok(None);
+    };
+    Ok(Some(CompilerRunIdentityV2 {
+        repository: required(
+            selected.compiler_repository.as_ref(),
+            "--compiler-repository",
+        )?
+        .clone(),
+        workflow: required(selected.compiler_workflow.as_ref(), "--compiler-workflow")?.clone(),
+        run_id,
+        run_attempt: *required(
+            selected.compiler_run_attempt.as_ref(),
+            "--compiler-run-attempt",
+        )?,
+        producer_commit: super::parse_git_object(
+            required(
+                selected.compiler_producer_commit.as_ref(),
+                "--compiler-producer-commit",
+            )?,
+            "compiler producer commit",
+        )?,
+        source_tag: required(
+            selected.compiler_source_tag.as_ref(),
+            "--compiler-source-tag",
+        )?
+        .clone(),
+        compiler_manifest_sha256: required(
+            selected.compiler_manifest_sha256.as_ref(),
+            "--compiler-manifest-sha256",
+        )?
+        .clone(),
+    }))
 }
 
 fn recording_preflight(

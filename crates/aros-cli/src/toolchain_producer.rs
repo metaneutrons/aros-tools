@@ -592,6 +592,36 @@ struct RecordQualificationArgs {
     /// Strict expiration time for later replay or packaging recovery
     #[arg(long)]
     expires_at: u64,
+    /// V2 split qualification only: run ID of the compiler run whose signed
+    /// manifest bound the compilers. The other `--compiler-*` options are
+    /// required with it; omit all of them to record a single run.
+    #[arg(
+        long,
+        requires = "release_format",
+        conflicts_with = "source_lock_filename",
+        requires_all = ["compiler_repository", "compiler_workflow", "compiler_run_attempt", "compiler_producer_commit", "compiler_source_tag", "compiler_manifest_sha256"],
+        value_parser = clap::value_parser!(u64).range(1..)
+    )]
+    compiler_run_id: Option<u64>,
+    /// V2 split qualification only: repository of the compiler run (same as the source repository)
+    #[arg(long, requires = "compiler_run_id")]
+    compiler_repository: Option<String>,
+    /// V2 split qualification only: workflow of the compiler run (not the source workflow)
+    #[arg(long, requires = "compiler_run_id")]
+    compiler_workflow: Option<String>,
+    /// V2 split qualification only: exact positive attempt of the compiler run
+    #[arg(long, requires = "compiler_run_id", value_parser = clap::value_parser!(u64).range(1..))]
+    compiler_run_attempt: Option<u64>,
+    /// V2 split qualification only: producer commit of the compiler run
+    #[arg(long, requires = "compiler_run_id")]
+    compiler_producer_commit: Option<String>,
+    /// V2 split qualification only: tag the compiler run was started for
+    #[arg(long, requires = "compiler_run_id")]
+    compiler_source_tag: Option<String>,
+    /// V2 split qualification only: raw digest of the signed compiler manifest
+    /// that the assembling run verified
+    #[arg(long, requires = "compiler_run_id")]
+    compiler_manifest_sha256: Option<Sha256Digest>,
     /// Absent durable qualification output outside all selected evidence roots
     #[arg(long)]
     output: PathBuf,
@@ -1312,6 +1342,7 @@ fn record_qualification(args: &RecordQualificationArgs) -> miette::Result<()> {
         signer_workflow: args.attestation_workflow.clone(),
         signer: args.attestation_signer.clone(),
         now: args.created_at,
+        compiler_manifest_sha256: None,
     };
     evidence
         .validate_against_index(&inventory.release_index_bytes, &policy)
@@ -1384,6 +1415,7 @@ fn prepare_recovery(args: &PrepareRecoveryArgs) -> miette::Result<()> {
             signer_workflow: args.attestation_workflow.clone(),
             signer: args.attestation_signer.clone(),
             now: args.now,
+            compiler_manifest_sha256: None,
         },
         source_tag,
         handoff: Some(handoff),

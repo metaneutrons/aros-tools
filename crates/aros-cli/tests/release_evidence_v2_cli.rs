@@ -2604,3 +2604,135 @@ fn process_repackage_revalidates_stale_measurement_and_compatibility_bytes_from_
     );
     fs::write(&compatibility_log, original_compatibility_log).unwrap();
 }
+
+fn with_compiler_run_arguments(command: &Command, workflow: &str) -> Command {
+    let mut arguments = command_arguments(command);
+    let producer_commit = arguments[argument_position(&arguments, "--source-tag-commit") + 1]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let manifest = "7".repeat(64);
+    for (name, value) in [
+        ("--compiler-run-id", "43"),
+        ("--compiler-run-attempt", "1"),
+        (
+            "--compiler-repository",
+            "https://github.com/example/aros-toolchains",
+        ),
+        ("--compiler-workflow", workflow),
+        ("--compiler-producer-commit", producer_commit.as_str()),
+        ("--compiler-source-tag", "release-2026.10"),
+        ("--compiler-manifest-sha256", manifest.as_str()),
+    ] {
+        arguments.push(name.into());
+        arguments.push(value.into());
+    }
+    command_from_arguments(arguments)
+}
+
+#[test]
+fn process_records_and_verifies_a_split_qualification_with_its_compiler_run() {
+    let fixture = Fixture::new();
+    let output_root = tempfile::tempdir().unwrap();
+    let output_directory = output_root.path().canonicalize().unwrap();
+    let manifest = "7".repeat(64);
+
+    // Counterprobe: a compiler run on the source workflow is not bound.
+    let rejected_path = output_directory.join("same-workflow.json");
+    let same_workflow = with_compiler_run_arguments(
+        &record_qualification_command(
+            &fixture,
+            &fixture.selection,
+            "same-workflow",
+            &rejected_path,
+        ),
+        ".github/workflows/qualification.yml",
+    )
+    .output()
+    .unwrap();
+    assert!(!same_workflow.status.success());
+    assert!(String::from_utf8_lossy(&same_workflow.stderr)
+        .contains("compiler run is not bound to the assembling run"));
+    assert!(!rejected_path.exists());
+
+    // Counterprobe: the compiler run options are all or none.
+    let partial_path = output_directory.join("partial.json");
+    let mut partial = command_arguments(&record_qualification_command(
+        &fixture,
+        &fixture.selection,
+        "partial",
+        &partial_path,
+    ));
+    partial.extend(["--compiler-run-id".into(), "43".into()]);
+    let partial = command_from_arguments(partial).output().unwrap();
+    assert!(!partial.status.success());
+    assert!(!partial_path.exists());
+
+    // SQE-M2-A2: recording carries the compiler run; the verifier accepts it
+    // under a policy that names the verified manifest digest.
+    let recorded_path = output_directory.join("split.json");
+    let recorded = with_compiler_run_arguments(
+        &record_qualification_command(&fixture, &fixture.selection, "split", &recorded_path),
+        ".github/workflows/compiler-qualification.yml",
+    )
+    .output()
+    .unwrap();
+    assert!(
+        recorded.status.success(),
+        "split record-qualification failed:\n{}",
+        String::from_utf8_lossy(&recorded.stderr)
+    );
+    let recorded_bytes = fs::read(&recorded_path).unwrap();
+    let evidence: Value = serde_json::from_slice(&recorded_bytes).unwrap();
+    assert_eq!(evidence["source_run"]["run_id"], 42);
+    assert_eq!(evidence["compiler_run"]["run_id"], 43);
+    assert_eq!(
+        evidence["compiler_run"]["compiler_manifest_sha256"],
+        manifest
+    );
+    assert!(evidence["compiler_run"].get("index_sha256").is_none());
+    let recorded_sha256 = sha256_bytes(&recorded_bytes).to_string();
+
+    let verify = |policy_digest: Option<&str>, name: &str| {
+        let prepared = qualification_command(
+            &fixture,
+            &fixture.selection,
+            name,
+            &evidence,
+            Some(&recorded_sha256),
+        );
+        let mut arguments = command_arguments(&prepared);
+        let mut policy = json!({
+            "source_repository": "https://github.com/example/aros-toolchains",
+            "source_workflow": ".github/workflows/qualification.yml",
+            "signer_repository": "https://github.com/example/aros-toolchains",
+            "signer_workflow": ".github/workflows/qualification.yml",
+            "signer": "github-actions",
+            "now": 150
+        });
+        if let Some(digest) = policy_digest {
+            policy["compiler_manifest_sha256"] = json!(digest);
+        }
+        let (policy_path, policy_sha256) =
+            write_json_input(&fixture, &format!("{name}-split-policy.json"), &policy);
+        let policy_position = argument_position(&arguments, "--policy");
+        arguments[policy_position + 1] = policy_path.into_os_string();
+        let digest_position = argument_position(&arguments, "--policy-sha256");
+        arguments[digest_position + 1] = policy_sha256.into();
+        let evidence_position = argument_position(&arguments, "--qualification-evidence");
+        arguments[evidence_position + 1] = recorded_path.clone().into_os_string();
+        command_from_arguments(arguments).output().unwrap()
+    };
+    let accepted = verify(Some(manifest.as_str()), "split-verified");
+    assert!(
+        accepted.status.success(),
+        "split qualification failed its verifier join:\n{}",
+        String::from_utf8_lossy(&accepted.stderr)
+    );
+    // Counterprobes: another manifest digest, and no verified digest at all.
+    let other_digest = "8".repeat(64);
+    assert!(!verify(Some(other_digest.as_str()), "split-other-manifest")
+        .status
+        .success());
+    assert!(!verify(None, "split-no-manifest").status.success());
+}
