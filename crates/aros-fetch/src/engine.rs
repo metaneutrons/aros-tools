@@ -39,6 +39,7 @@ use diagnostics::{
     network_failure, patch_failure, publication_failure, publication_failure_with_state,
     FailureHint,
 };
+mod patch_directory;
 mod payload;
 mod receipt_reuse;
 use payload::PreparedPayload;
@@ -1838,10 +1839,7 @@ fn apply_patch_to(patch: &PatchSpec, input_path: &Path, destination: &Path) -> F
     let input = File::open(input_path).map_err(|error| {
         patch_failure(&patch.name, format!("cannot open patch payload: {error}"))
     })?;
-    let directory = patch
-        .subdirectory
-        .as_deref()
-        .map_or_else(|| destination.to_path_buf(), |path| destination.join(path));
+    let directory = patch_directory::resolve(patch, destination);
     let metadata = fs::symlink_metadata(&directory).map_err(|error| {
         patch_failure(
             &patch.name,
