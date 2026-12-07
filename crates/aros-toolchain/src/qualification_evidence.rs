@@ -149,6 +149,13 @@ pub struct EvidencePolicy {
     pub signer: String,
     /// Validation time as a Unix epoch in seconds.
     pub now: u64,
+    /// Family-v2 split qualification only: the digest of the compiler manifest
+    /// that the assembling run verified. Evidence that names a `compiler_run`
+    /// must carry exactly this digest, and evidence that names none must not be
+    /// verified against a policy that expects one. Omitted for single-run
+    /// policies, which keeps their exact encoding. Ignored by v1 evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compiler_manifest_sha256: Option<Sha256Digest>,
 }
 
 impl QualificationEvidence {
@@ -557,6 +564,7 @@ mod tests {
             signer_workflow: ".github/workflows/toolchain-release.yml".into(),
             signer: "github-actions".into(),
             now,
+            compiler_manifest_sha256: None,
         }
     }
 

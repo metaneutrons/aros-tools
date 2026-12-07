@@ -347,6 +347,7 @@ fn recording_request<'a, 'e>(
         complete: selection.complete,
         sdk: matrix,
         source_run,
+        compiler_run: None,
         policy: selection.policy.clone(),
         created_at: 100,
         expires_at: 300,
@@ -375,6 +376,7 @@ fn policy() -> EvidencePolicy {
         signer_workflow: ".github/workflows/qualification.yml".into(),
         signer: "github-actions".into(),
         now: 150,
+        compiler_manifest_sha256: None,
     }
 }
 

@@ -239,6 +239,13 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 | `aros toolchain producer record-qualification` | attestation_signer | `--attestation-signer` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer record-qualification` | created_at | `--created-at` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer record-qualification` | expires_at | `--expires-at` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_run_id | `--compiler-run-id` | — | optional | 1 |  |  | — | source_lock_filename |
+| `aros toolchain producer record-qualification` | compiler_repository | `--compiler-repository` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_workflow | `--compiler-workflow` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_run_attempt | `--compiler-run-attempt` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_producer_commit | `--compiler-producer-commit` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_source_tag | `--compiler-source-tag` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_manifest_sha256 | `--compiler-manifest-sha256` | — | optional | 1 |  |  | — |  |
 | `aros toolchain producer record-qualification` | output | `--output` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer record-qualification` | format | `--format` | — | optional | 1 | human | human, json | — |  |
 | `aros toolchain producer release-plan` | directory | `--directory` | — | required | 1 |  |  | — |  |

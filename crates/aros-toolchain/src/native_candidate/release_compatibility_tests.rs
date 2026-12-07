@@ -25,7 +25,9 @@ use crate::compatibility::{
 };
 use crate::package_verify::VerifiedPackage;
 use crate::qualification_evidence::EvidencePolicy;
-use crate::qualification_evidence_v2::{QualificationEvidenceV2, SourceRunIdentityV2};
+use crate::qualification_evidence_v2::{
+    CompilerRunIdentityV2, QualificationEvidenceV2, SourceRunIdentityV2,
+};
 use crate::qualification_readback_v2::{
     readback_qualification_bytes_v2, QualificationByteReadbackRequestV2,
 };
@@ -505,6 +507,7 @@ fn qualification_policy() -> EvidencePolicy {
         signer_workflow: ".github/workflows/qualification.yml".into(),
         signer: "github-actions".into(),
         now: 150,
+        compiler_manifest_sha256: None,
     }
 }
 
@@ -637,6 +640,7 @@ fn recording_request<'a, 'e>(
         complete,
         sdk: None,
         source_run,
+        compiler_run: None,
         policy,
         created_at,
         expires_at,
@@ -2447,4 +2451,161 @@ fn recovery_v2_propagates_changed_package_and_report_byte_diagnostics_without_wr
         "AX0702",
     );
     fs::write(report, original_report).unwrap();
+}
+
+/// Compiler run of a split qualification, bound to `source_run` as epic D4 asks.
+fn split_compiler_run(source_run: &SourceRunIdentityV2) -> CompilerRunIdentityV2 {
+    CompilerRunIdentityV2 {
+        repository: source_run.repository.clone(),
+        workflow: ".github/workflows/compiler-qualification.yml".into(),
+        run_id: source_run.run_id + 1,
+        run_attempt: 1,
+        producer_commit: source_run.producer_commit.clone(),
+        source_tag: source_run.source_tag.clone(),
+        compiler_manifest_sha256: sha256_bytes(b"signed compiler manifest"),
+    }
+}
+
+#[test]
+fn split_qualification_carries_compiler_run_unchanged_and_recovery_compares_source_run_only() {
+    let prepared = prepare_release();
+    let builds = prepared.request();
+    let build_proof = readback_release_builds_v2(&builds).unwrap();
+    let compatibility = prepare_compatibility(&prepared, &build_proof);
+    let no_overrides = BTreeMap::new();
+    let complete = compatibility_request(&builds, &compatibility.lanes, &no_overrides);
+    let index_bytes = fs::read(
+        builds
+            .packages
+            .directory
+            .join(crate::release_index_v2::INDEX_NAME),
+    )
+    .unwrap();
+    let single_policy = qualification_policy();
+    let source_run = qualification_source_run(&complete, &index_bytes, &single_policy);
+    let compiler_run = split_compiler_run(&source_run);
+    let split_policy = EvidencePolicy {
+        compiler_manifest_sha256: Some(compiler_run.compiler_manifest_sha256.clone()),
+        ..single_policy.clone()
+    };
+    let before = snapshot_request(&complete);
+
+    // A single-run record keeps its exact bytes: no `compiler_run` member.
+    let single = record_qualification_bytes_v2(&recording_request(
+        &index_bytes,
+        &complete,
+        source_run.clone(),
+        single_policy.clone(),
+        100,
+        300,
+    ))
+    .unwrap();
+    assert!(single.evidence().compiler_run.is_none());
+    let single_bytes = serde_json::to_vec(single.evidence()).unwrap();
+    assert!(!String::from_utf8_lossy(&single_bytes).contains("compiler_run"));
+
+    // SQE-M2-A2: recording and read-back carry the compiler run unchanged.
+    let mut request = recording_request(
+        &index_bytes,
+        &complete,
+        source_run.clone(),
+        split_policy.clone(),
+        100,
+        300,
+    );
+    request.compiler_run = Some(compiler_run.clone());
+    let recorded = record_qualification_bytes_v2(&request).unwrap();
+    assert_eq!(
+        recorded.evidence().compiler_run.as_ref(),
+        Some(&compiler_run)
+    );
+    assert_eq!(recorded.evidence().source_run, source_run);
+    let split_bytes = serde_json::to_vec(recorded.evidence()).unwrap();
+    let readback = |bytes: &[u8], policy: &EvidencePolicy| {
+        readback_qualification_bytes_v2(&QualificationByteReadbackRequestV2 {
+            evidence_bytes: bytes,
+            index_bytes: &index_bytes,
+            complete: &complete,
+            sdk: None,
+            policy,
+        })
+    };
+    let verified = readback(&split_bytes, &split_policy).unwrap();
+    assert_eq!(verified.evidence(), recorded.evidence());
+    assert_eq!(
+        verified.evidence().compiler_run.as_ref(),
+        Some(&compiler_run)
+    );
+
+    // Counterprobes: a policy without the verified manifest digest or with a
+    // different one, and a single-run record under a split policy.
+    assert!(readback(&split_bytes, &single_policy).is_err());
+    let other_manifest = EvidencePolicy {
+        compiler_manifest_sha256: Some(sha256_bytes(b"another manifest")),
+        ..single_policy
+    };
+    assert!(readback(&split_bytes, &other_manifest).is_err());
+    assert!(readback(&single_bytes, &split_policy).is_err());
+    let mut other_request = recording_request(
+        &index_bytes,
+        &complete,
+        source_run.clone(),
+        other_manifest,
+        100,
+        300,
+    );
+    other_request.compiler_run = Some(compiler_run.clone());
+    assert!(record_qualification_bytes_v2(&other_request).is_err());
+    let mut same_workflow = recording_request(
+        &index_bytes,
+        &complete,
+        source_run.clone(),
+        split_policy.clone(),
+        100,
+        300,
+    );
+    let mut bound_wrongly = compiler_run.clone();
+    bound_wrongly.workflow = source_run.workflow.clone();
+    same_workflow.compiler_run = Some(bound_wrongly);
+    assert!(record_qualification_bytes_v2(&same_workflow).is_err());
+
+    // SQE-M2-A3: recovery compares a split record against its `source_run`
+    // only; the compiler run is neither required nor accepted as the observed run.
+    let qualification = QualificationByteReadbackRequestV2 {
+        evidence_bytes: &split_bytes,
+        index_bytes: &index_bytes,
+        complete: &complete,
+        sdk: None,
+        policy: &split_policy,
+    };
+    let replay = recovery_request_v2(
+        &split_bytes,
+        RecoveryOperation::CompatibilityReplay,
+        FailedStage::CompatibilityHarness,
+        None,
+    );
+    assert_eq!(replay.observed_run, source_run);
+    let replayed = readback_recovery_bytes_v2(&RecoveryByteReadbackRequestV2 {
+        recovery: &replay,
+        qualification: &qualification,
+    })
+    .unwrap();
+    assert_eq!(replayed.decision(), &RecoveryDecision::ReplayCompatibility);
+
+    let mut observed_compiler = replay;
+    observed_compiler.observed_run = SourceRunIdentityV2 {
+        repository: compiler_run.repository.clone(),
+        workflow: compiler_run.workflow.clone(),
+        run_id: compiler_run.run_id,
+        run_attempt: compiler_run.run_attempt,
+        producer_commit: compiler_run.producer_commit.clone(),
+        source_tag: compiler_run.source_tag,
+        tag_object: source_run.tag_object,
+    };
+    assert!(readback_recovery_bytes_v2(&RecoveryByteReadbackRequestV2 {
+        recovery: &observed_compiler,
+        qualification: &qualification,
+    })
+    .is_err());
+    assert_eq!(snapshot_request(&complete), before);
 }

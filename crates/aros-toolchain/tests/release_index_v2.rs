@@ -1725,6 +1725,8 @@ fn qualification_v2_binds_all_nine_compiler_family_lanes_and_exact_policy() {
         first.compatibility_report_sha256.as_ref().unwrap().as_str(),
     )));
     assert!(!encoded.contains("null"));
+    // SQE-M2-A2: a single-run document carries no compiler run.
+    assert!(!String::from_utf8_lossy(&bytes).contains("compiler_run"));
     assert_eq!(
         serde_json::to_vec(
             &aros_toolchain::qualification_evidence_v2::QualificationEvidenceV2::parse(
@@ -2447,4 +2449,143 @@ fn compiler_only_qualification_keeps_the_compatibility_requirement_for_every_lan
         .unwrap()
         .remove("compatibility_report_sha256");
     assert!(validate_evidence(&missing, &inputs, &index_bytes, &policy).is_err());
+}
+
+// SQE-M2: a split qualification names the compiler run next to the assembling
+// run. Every D4 binding has its own counterprobe.
+
+fn split_qualification_setup() -> (ReleaseInputs, Vec<u8>, Value, Value) {
+    let (_fixture, inputs, index_bytes, mut evidence, mut policy) =
+        qualification_setup("release-candidate");
+    let manifest = format!("{:064x}", 77);
+    evidence["compiler_run"] = json!({
+        "repository": "https://github.com/example/aros-toolchains",
+        "workflow": ".github/workflows/compiler-qualification.yml",
+        "run_id": 43,
+        "run_attempt": 1,
+        "producer_commit": PRODUCER_COMMIT,
+        "source_tag": "release-2026.10",
+        "compiler_manifest_sha256": manifest,
+    });
+    policy["compiler_manifest_sha256"] = json!(manifest);
+    (inputs, index_bytes, evidence, policy)
+}
+
+#[test]
+fn split_qualification_accepts_a_bound_compiler_run_and_roundtrips_exactly() {
+    let (inputs, index_bytes, evidence, policy) = split_qualification_setup();
+    let parsed = aros_toolchain::qualification_evidence_v2::QualificationEvidenceV2::parse(
+        &serde_json::to_vec(&evidence).unwrap(),
+    )
+    .unwrap();
+    parsed
+        .validate_against_index(
+            &index_bytes,
+            &inputs,
+            &serde_json::from_value(policy).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(serde_json::to_value(&parsed).unwrap(), evidence);
+    assert_eq!(
+        parsed.source_run.run_id, 42,
+        "source_run stays the assembling run"
+    );
+    assert_eq!(parsed.compiler_run.as_ref().unwrap().run_id, 43);
+}
+
+#[test]
+fn split_qualification_rejects_each_unbound_compiler_run() {
+    let (inputs, index_bytes, valid, valid_policy) = split_qualification_setup();
+    let check = |name: &str, evidence: &Value, policy: &Value| {
+        assert!(
+            validate_evidence(evidence, &inputs, &index_bytes, policy).is_err(),
+            "{name} must be rejected"
+        );
+    };
+    validate_evidence(&valid, &inputs, &index_bytes, &valid_policy).unwrap();
+
+    let mutations: [(&str, &str, Value); 9] = [
+        (
+            "same workflow as source_run",
+            "workflow",
+            json!(".github/workflows/qualification.yml"),
+        ),
+        (
+            "other repository",
+            "repository",
+            json!("https://github.com/example/other-repository"),
+        ),
+        (
+            "other producer commit",
+            "producer_commit",
+            json!("8".repeat(40)),
+        ),
+        ("other tag", "source_tag", json!("release-2026.11")),
+        (
+            "manifest digest other than the verified one",
+            "compiler_manifest_sha256",
+            json!(format!("{:064x}", 78)),
+        ),
+        ("same run as source_run", "run_id", json!(42)),
+        ("zero run id", "run_id", json!(0)),
+        ("zero run attempt", "run_attempt", json!(0)),
+        (
+            "noncanonical repository",
+            "repository",
+            json!("https://github.com/example/aros-toolchains/"),
+        ),
+    ];
+    for (name, field, value) in mutations {
+        let mut evidence = valid.clone();
+        evidence["compiler_run"][field] = value;
+        check(name, &evidence, &valid_policy);
+    }
+
+    // The verified digest comes from the independent policy, in both directions.
+    let mut other_policy = valid_policy.clone();
+    other_policy["compiler_manifest_sha256"] = json!(format!("{:064x}", 78));
+    check(
+        "policy digest other than the recorded one",
+        &valid,
+        &other_policy,
+    );
+    let mut no_policy_digest = valid_policy.clone();
+    no_policy_digest
+        .as_object_mut()
+        .unwrap()
+        .remove("compiler_manifest_sha256");
+    check(
+        "compiler run without a verified manifest digest",
+        &valid,
+        &no_policy_digest,
+    );
+    let single = qualification_evidence_value(&inputs, &index_bytes, "release-candidate");
+    let split_policy = valid_policy;
+    check(
+        "single-run evidence under a split policy",
+        &single,
+        &split_policy,
+    );
+
+    // The closed schema rejects missing and unknown members.
+    let mut unknown = valid.clone();
+    unknown["compiler_run"]["index_sha256"] = json!(format!("{:064x}", 79));
+    check("a separate index digest", &unknown, &other_policy);
+    assert!(
+        aros_toolchain::qualification_evidence_v2::QualificationEvidenceV2::parse(
+            &serde_json::to_vec(&unknown).unwrap()
+        )
+        .is_err()
+    );
+    let mut missing = valid;
+    missing["compiler_run"]
+        .as_object_mut()
+        .unwrap()
+        .remove("run_attempt");
+    assert!(
+        aros_toolchain::qualification_evidence_v2::QualificationEvidenceV2::parse(
+            &serde_json::to_vec(&missing).unwrap()
+        )
+        .is_err()
+    );
 }
