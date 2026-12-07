@@ -67,7 +67,7 @@ pub(crate) use portable_tests::{
 #[cfg(test)]
 pub(crate) use release_compatibility_tests::with_gnu_matrix_complete_request;
 #[cfg(test)]
-pub(crate) use release_compatibility_tests::with_llvm_matrix_complete_request;
+pub(crate) use release_compatibility_tests::with_llvm_matrix_complete_request_and_unrequired;
 #[cfg(test)]
 pub(crate) use release_readback_tests::prepare_gnu_matrix_release;
 #[cfg(test)]

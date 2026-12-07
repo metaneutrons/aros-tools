@@ -125,25 +125,31 @@ pub fn readback_qualification_bytes_v2(
             "qualification release claims differ from measured checksums, subjects or provenance bytes",
         ));
     }
-    if evidence.lanes.len() != builds.lanes().len()
-        || evidence.lanes.len() != complete.lanes().len()
-    {
+    if evidence.lanes.len() != builds.lanes().len() {
         return Err(error(
             "qualification claims lack the complete measured lane set",
         ));
     }
-    for ((lane, build), compatibility) in evidence
+    if evidence
         .lanes
         .iter()
-        .zip(builds.lanes())
-        .zip(complete.lanes())
+        .filter(|lane| lane.compatibility_report_sha256.is_some())
+        .count()
+        != complete.lanes().len()
     {
+        return Err(error(
+            "qualification claims lack the complete measured compatibility lane set",
+        ));
+    }
+    for (lane, build) in evidence.lanes.iter().zip(builds.lanes()) {
+        let measured_compatibility = complete
+            .compatibility_lane(&lane.asset)
+            .map(|compatibility| compatibility.compatibility().manifest_sha256());
         if lane.asset != build.asset()
-            || lane.asset != compatibility.asset()
             || lane.build_a_report_sha256 != *build.measurement_sha256()[0]
             || lane.build_b_report_sha256 != *build.measurement_sha256()[1]
             || lane.comparison_report_sha256 != *build.comparison_sha256()
-            || lane.compatibility_report_sha256 != *compatibility.compatibility().manifest_sha256()
+            || lane.compatibility_report_sha256.as_ref() != measured_compatibility
         {
             return Err(error(
                 "qualification report claims differ from the complete measured evidence bytes",
