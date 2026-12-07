@@ -735,6 +735,8 @@ fn process_collects_complete_synthetic_v2_closure_and_rejects_mutations_read_onl
             selected["builds"][1]["measurement"]["sha256"]
         );
         assert_eq!(lane["comparison_sha256"], selected["comparison"]["sha256"]);
+        // Compiler-only inputs: every lane carries compatibility evidence.
+        assert_eq!(lane["assurance"], "compatibility");
         assert_eq!(
             lane["compatibility_manifest_sha256"],
             selected["compatibility"]["manifest_sha256"]

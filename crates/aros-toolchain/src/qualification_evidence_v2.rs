@@ -193,7 +193,17 @@ pub struct QualificationLaneV2 {
     pub comparison_report_sha256: Sha256Digest,
     /// Raw portable compatibility manifest digest, covering the exact receipt,
     /// all phase reports/logs and standalone ELFs, not a receipt self-digest.
-    pub compatibility_report_sha256: Sha256Digest,
+    ///
+    /// Omitted exactly for a lane whose SDK generation is not required on its
+    /// host (`ReleaseInputs::lane_requires_compatibility`): that lane is
+    /// qualified by its two builds and their comparison only. Presence is
+    /// derived from the bound inputs, never selected by the document.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_present_digest"
+    )]
+    pub compatibility_report_sha256: Option<Sha256Digest>,
 }
 
 impl QualificationEvidenceV2 {
@@ -313,6 +323,13 @@ impl QualificationEvidenceV2 {
                     "qualification evidence v2 lane differs from bound inputs or package",
                 ));
             }
+            if lane.compatibility_report_sha256.is_some()
+                != inputs.lane_requires_compatibility(&lane.group_id, &lane.host)
+            {
+                return Err(error(
+                    "qualification evidence v2 lane compatibility claim differs from the input-derived requirement",
+                ));
+            }
         }
         Ok(())
     }
@@ -359,12 +376,13 @@ impl QualificationEvidenceV2 {
                 || previous.is_some_and(|asset| asset >= lane.asset.as_str())
                 || !selectors.insert((&lane.group_id, &lane.host, &lane.target_profile))
                 || [
-                    &lane.build_a_report_sha256,
-                    &lane.build_b_report_sha256,
-                    &lane.comparison_report_sha256,
-                    &lane.compatibility_report_sha256,
+                    Some(&lane.build_a_report_sha256),
+                    Some(&lane.build_b_report_sha256),
+                    Some(&lane.comparison_report_sha256),
+                    lane.compatibility_report_sha256.as_ref(),
                 ]
                 .into_iter()
+                .flatten()
                 .any(|digest| !reports.insert(digest))
             {
                 return Err(error(
@@ -404,6 +422,15 @@ impl QualificationEvidenceV2 {
         }
         Ok(())
     }
+}
+
+/// Accept a digest or an absent field, never an explicit `null`: the omitted
+/// form is the only encoding of a lane without compatibility evidence.
+fn deserialize_present_digest<'de, D>(deserializer: D) -> Result<Option<Sha256Digest>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Sha256Digest::deserialize(deserializer).map(Some)
 }
 
 fn error(message: &str) -> ContractError {

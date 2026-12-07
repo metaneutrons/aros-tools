@@ -36,6 +36,7 @@ The external selection is bounded to 16 MiB and uses the closed JSON schema
 | `builds[n].measurement` | `{ "path": ABSOLUTE_FILE, "sha256": RAW_DIGEST }` for the complete owning-host build export |
 | `builds[n].executor` | Independently selected `contract_sha256` and `binary_sha256` |
 | `lanes[asset].comparison` | Selected-file record for the exact retained comparison bytes |
+| `lanes[asset].compatibility` | Present for every lane except those whose SDK generation is not required on their host; absent exactly there (see below) |
 | `lanes[asset].compatibility.directory` | Canonical closed `evidence/` directory from the owning-host export |
 | `lanes[asset].compatibility.inputs` | Selected-file record for the separate pre-execution `inputs.json` |
 | `lanes[asset].compatibility.manifest_sha256` | Independently retained raw compatibility manifest digest |
@@ -49,6 +50,22 @@ The external selection is bounded to 16 MiB and uses the closed JSON schema
 | `sdk_generations[n].package_dir` | Separate canonical directory containing that host's SDK package |
 | `sdk_generations[n].record` | Selected-file record for the original closed generation record |
 | `sdk_generations[n].compatibility` | Same closed selector as compiler lanes; explicit `native_sdk_required` is true for GNU and false for LLVM, whose SDK identity is bound separately from release inputs |
+
+Whether a lane carries `compatibility` is derived from the digest-bound release
+inputs and cannot be selected. In a release with SDK products, a lane whose SDK
+generation is not required on its host (`sdk_generation_required_on_host`;
+today the `llvm` group on `macos-aarch64`, because the LLVM SDK phase does not
+fit the time limit of a hosted macOS runner) has no compatibility evidence: its
+compatibility proof is produced together with the SDK generation. Such a lane is
+qualified by its two builds, their byte comparison, package and index identity
+and attestation only. A missing `compatibility` anywhere else, one present on
+such a lane, an `llvm_sdk_id` on it, and any omission in a compiler-only release
+are rejected. The release compatibility read-back acquires closures for the
+required lanes only and still reads back every build. `verify-release-evidence`
+reports `assurance` per lane: `compatibility`, or `build-comparison-only` for a
+lane without compatibility fields. A qualification record omits
+`compatibility_report_sha256` for exactly these lanes, so records of
+all-compatibility candidates keep their exact bytes and digest.
 
 LLVM SDK-style compiler compatibility requires the explicit `llvm_sdk_id`.
 An absent, unrelated or GNU-lane selection cannot admit that proof. Omission

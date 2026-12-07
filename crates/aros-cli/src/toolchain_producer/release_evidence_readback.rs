@@ -292,12 +292,17 @@ fn select_lane_llvm_sdks<'a>(
             let lane = selection.lanes.get(artifact.asset()).ok_or_else(|| {
                 miette::miette!("indexed compiler lane has no evidence selection")
             })?;
+            // A lane without compatibility evidence cannot select an SDK; the
+            // selection check has rejected that before this point.
+            let Some(compatibility) = &lane.compatibility else {
+                return Ok((artifact.asset().to_owned(), None));
+            };
             Ok((
                 artifact.asset().to_owned(),
                 lane_llvm_sdk_identity(
                     inputs,
                     lane.llvm_sdk_id.as_deref(),
-                    lane.compatibility.native_sdk_required,
+                    compatibility.native_sdk_required,
                     artifact.group_id(),
                     artifact.target_profile(),
                 )?,
@@ -316,10 +321,13 @@ fn validate_lane_llvm_sdks(
             .lanes
             .get(artifact.asset())
             .ok_or_else(|| miette::miette!("indexed compiler lane has no evidence selection"))?;
+        let Some(compatibility) = &lane.compatibility else {
+            continue;
+        };
         let _ = lane_llvm_sdk_identity(
             inputs,
             lane.llvm_sdk_id.as_deref(),
-            lane.compatibility.native_sdk_required,
+            compatibility.native_sdk_required,
             artifact.group_id(),
             artifact.target_profile(),
         )?;
@@ -362,6 +370,14 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
     let index =
         NativeReleaseIndexV2::parse(&index_bytes, &inputs).map_err(|error| native_error(&error))?;
     validate_selection(args, &index, &selection, qualification)?;
+    release_evidence_selection::require_lane_compatibility(
+        &selection,
+        &inputs,
+        index
+            .artifacts()
+            .iter()
+            .map(|artifact| (artifact.asset(), artifact.group_id(), artifact.host())),
+    )?;
     validate_lane_llvm_sdks(&inputs, &index, &selection)?;
     release_evidence_selection::require_sdk_package_ids(
         &selection,
@@ -439,8 +455,9 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
     let claims = selection
         .lanes
         .iter()
-        .map(|(asset, lane)| {
-            let selected = &lane.compatibility.inputs;
+        .filter_map(|(asset, lane)| lane.compatibility.as_ref().map(|c| (asset, c)))
+        .map(|(asset, compatibility)| {
+            let selected = &compatibility.inputs;
             let bytes = read_selected(&selected.path, &selected.sha256)?;
             let claims = NativeCompatibilityInputClaims::parse(&bytes, &selected.sha256)
                 .map_err(|error| native_error(&error))?;
@@ -472,6 +489,7 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
         .artifacts()
         .iter()
         .zip(measured.packages())
+        .filter(|(artifact, _)| selection.lanes[artifact.asset()].compatibility.is_some())
         .map(|(artifact, package)| {
             if artifact.asset() != package.asset() {
                 return Err(miette::miette!(
@@ -495,7 +513,10 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
                 source_commit: artifact.source_commit(),
                 host: artifact.host(),
             };
-            let selected = &selection.lanes[artifact.asset()].compatibility;
+            let selected = selection.lanes[artifact.asset()]
+                .compatibility
+                .as_ref()
+                .ok_or_else(|| miette::miette!("lane compatibility selection is absent"))?;
             let expected = if let Some(identity) = lane_llvm_sdks[artifact.asset()] {
                 claims[artifact.asset()].expectations_with_llvm_sdk(
                     expected_package,
@@ -673,11 +694,12 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
     read_selected(&args.selection, &args.selection_sha256)?;
     read_selected(&index_path, &args.index_sha256)?;
     read_selected(&args.directory.join(INPUTS_NAME), &args.inputs_sha256)?;
-    for lane in selection.lanes.values() {
-        read_selected(
-            &lane.compatibility.inputs.path,
-            &lane.compatibility.inputs.sha256,
-        )?;
+    for compatibility in selection
+        .lanes
+        .values()
+        .filter_map(|lane| lane.compatibility.as_ref())
+    {
+        read_selected(&compatibility.inputs.path, &compatibility.inputs.sha256)?;
     }
     for selected in &selection.sdk_generations {
         read_selected(&selected.record.path, &selected.record.sha256)?;
@@ -700,19 +722,7 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
         )?;
         require_independent_document(args, &selection, &selected.recovery_request)?;
     }
-    let lanes = readback.builds().lanes().iter().zip(readback.lanes()).map(|(build, compatibility)| {
-        serde_json::json!({
-            "asset": build.asset(),
-            "measurement_sha256": build.measurement_sha256(),
-            "build_result_sha256": build.build_result_sha256(),
-            "finished_receipt_sha256": build.finished_receipt_sha256(),
-            "comparison_sha256": build.comparison_sha256(),
-            "compatibility_inputs_sha256": selection.lanes[build.asset()].compatibility.inputs.sha256,
-            "compatibility_manifest_sha256": compatibility.compatibility().manifest_sha256(),
-            "compatibility_receipt_sha256": compatibility.compatibility().receipt().receipt_sha256,
-            "standalone": standalone_document(compatibility.compatibility().standalone()),
-        })
-    }).collect::<Vec<_>>();
+    let lanes = lane_documents(&readback, &selection);
     let operation_name = match operation {
         Operation::Inspect => "verify-release-evidence",
         Operation::Verify(_) => "verify-qualification",
@@ -842,7 +852,7 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
     match args.format {
         ResultFormat::Json => print_json(&result),
         ResultFormat::Human => {
-            aros_common::outputln!("Complete family-v2 byte read-back: {} lanes, {} builds\nChecksums SHA-256: {}\nExecution, signatures and publication are not authenticated by this operation.", readback.lanes().len(), readback.builds().lanes().len() * 2, readback.builds().checksums_sha256());
+            aros_common::outputln!("Complete family-v2 byte read-back: {} lanes, {} builds\nChecksums SHA-256: {}\nExecution, signatures and publication are not authenticated by this operation.", readback.builds().lanes().len(), readback.builds().lanes().len() * 2, readback.builds().checksums_sha256());
             if let Operation::Record(selected) = operation {
                 aros_common::outputln!(
                     "Qualification claims recorded: {}",
@@ -895,6 +905,47 @@ fn compiler_run_identity(
         )?
         .clone(),
     }))
+}
+
+/// Per-lane result documents. A lane qualified by its builds and comparison
+/// alone has no compatibility fields and reports `build-comparison-only`; the
+/// others keep their exact fields and report `compatibility`.
+fn lane_documents(
+    readback: &aros_toolchain::native_candidate::ReleaseCompatibilityReadbackV2,
+    selection: &Selection,
+) -> Vec<serde_json::Value> {
+    readback
+        .builds()
+        .lanes()
+        .iter()
+        .map(|build| {
+            let mut lane = serde_json::json!({
+                "asset": build.asset(),
+                "assurance": if readback.compatibility_lane(build.asset()).is_some() {
+                    "compatibility"
+                } else {
+                    "build-comparison-only"
+                },
+                "measurement_sha256": build.measurement_sha256(),
+                "build_result_sha256": build.build_result_sha256(),
+                "finished_receipt_sha256": build.finished_receipt_sha256(),
+                "comparison_sha256": build.comparison_sha256(),
+            });
+            if let (Some(compatibility), Some(selected)) = (
+                readback.compatibility_lane(build.asset()),
+                selection.lanes[build.asset()].compatibility.as_ref(),
+            ) {
+                lane["compatibility_inputs_sha256"] = serde_json::json!(selected.inputs.sha256);
+                lane["compatibility_manifest_sha256"] =
+                    serde_json::json!(compatibility.compatibility().manifest_sha256());
+                lane["compatibility_receipt_sha256"] =
+                    serde_json::json!(compatibility.compatibility().receipt().receipt_sha256);
+                lane["standalone"] =
+                    standalone_document(compatibility.compatibility().standalone());
+            }
+            lane
+        })
+        .collect()
 }
 
 fn recording_preflight(
@@ -982,18 +1033,21 @@ fn selected_evidence_paths<'a>(args: &'a EvidenceArgs, selection: &'a Selection)
         .chain(args.forbidden_prefixes.iter().map(PathBuf::as_path))
         .chain([args.selection.as_path(), args.subject_manifest.as_path()])
         .chain(selection.lanes.values().flat_map(|lane| {
-            [
-                lane.compatibility.directory.as_path(),
-                lane.compatibility.inputs.path.as_path(),
-                lane.comparison.path.as_path(),
-            ]
-            .into_iter()
-            .chain(lane.builds.iter().flat_map(|build| {
-                [
-                    build.package_dir.as_path(),
-                    build.measurement.path.as_path(),
-                ]
-            }))
+            lane.compatibility
+                .iter()
+                .flat_map(|compatibility| {
+                    [
+                        compatibility.directory.as_path(),
+                        compatibility.inputs.path.as_path(),
+                    ]
+                })
+                .chain(std::iter::once(lane.comparison.path.as_path()))
+                .chain(lane.builds.iter().flat_map(|build| {
+                    [
+                        build.package_dir.as_path(),
+                        build.measurement.path.as_path(),
+                    ]
+                }))
         }))
         .chain(selection.sdk_generations.iter().flat_map(|sdk| {
             [
@@ -1102,7 +1156,8 @@ fn validate_selection(
             selection
                 .lanes
                 .values()
-                .map(|lane| lane.compatibility.inputs.path.as_path()),
+                .filter_map(|lane| lane.compatibility.as_ref())
+                .map(|compatibility| compatibility.inputs.path.as_path()),
         )
         .chain(qualification.into_iter().flat_map(|selected| {
             [
@@ -1133,7 +1188,11 @@ fn require_independent_document(
             lane.builds
                 .iter()
                 .map(|build| build.package_dir.as_path())
-                .chain(std::iter::once(lane.compatibility.directory.as_path()))
+                .chain(
+                    lane.compatibility
+                        .iter()
+                        .map(|compatibility| compatibility.directory.as_path()),
+                )
         }))
         .chain(selection.sdk_generations.iter().flat_map(|sdk| {
             [
@@ -1215,10 +1274,17 @@ mod tests {
     use serde_json::json;
 
     use super::lane_llvm_sdk_identity;
+    use crate::toolchain_producer::release_evidence_selection::{
+        require_lane_compatibility, Selection,
+    };
     use aros_common::sha256_bytes;
     use aros_toolchain::release_inputs::{ReleaseInputs, ACTIVE_HOSTS};
 
     fn llvm_inputs() -> ReleaseInputs {
+        inputs_with_pc_group("llvm-pc", true)
+    }
+
+    fn inputs_with_pc_group(pc_id: &str, with_sdk: bool) -> ReleaseInputs {
         const PRODUCER_COMMIT: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         const TOOLS_COMMIT: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
         const SOURCE_COMMIT: &str = "1111111111111111111111111111111111111111";
@@ -1388,7 +1454,7 @@ mod tests {
         .unwrap();
         let reference =
             |file: &str, bytes: &[u8]| json!({"file":file,"sha256":sha256_bytes(bytes)});
-        let documents = BTreeMap::from([
+        let mut documents = BTreeMap::from([
             ("gnu-rv32-recipe.json".to_owned(), gnu_recipe.clone()),
             (
                 "gnu-rv32-source-lock.json".to_owned(),
@@ -1403,7 +1469,10 @@ mod tests {
             ("llvm-alt-profiles.json".to_owned(), alt_profiles.clone()),
             ("llvm-sdk-identity.json".to_owned(), identity.clone()),
         ]);
-        let collection = serde_json::to_vec(&json!({
+        if !with_sdk {
+            documents.remove("llvm-sdk-identity.json");
+        }
+        let mut collection = json!({
             "schema":"aros-toolchain-release-inputs-v2",
             "producer_commit":PRODUCER_COMMIT,
             "tools_commit":TOOLS_COMMIT,
@@ -1422,20 +1491,25 @@ mod tests {
                     "profiles":reference("llvm-alt-profiles.json", &alt_profiles)
                 },
                 {
-                    "id":"llvm-pc",
+                    "id":pc_id,
                     "recipe":reference("llvm-pc-recipe.json", &recipe),
                     "source_lock":reference("llvm-pc-source-lock.json", &source_lock),
                     "profiles":reference("llvm-pc-profiles.json", &profiles)
                 }
             ],
-            "sdks":[{
+            "sdks": if with_sdk { json!([{
                 "id":"llvm-sdk",
                 "identity":reference("llvm-sdk-identity.json", &identity),
                 "source_preset":"aros-sdk-source-v1",
-                "compiler_profiles":[{"group_id":"llvm-pc","profile":"pc-x86_64"}]
-            }]
-        }))
-        .unwrap();
+                "compiler_profiles":[{"group_id":pc_id,"profile":"pc-x86_64"}]
+            }]) } else { json!([]) }
+        });
+        // Group IDs are canonically sorted, whatever the selected LLVM ID is.
+        collection["groups"]
+            .as_array_mut()
+            .unwrap()
+            .sort_by(|left, right| left["id"].as_str().cmp(&right["id"].as_str()));
+        let collection = serde_json::to_vec(&collection).unwrap();
         ReleaseInputs::parse(&collection, &documents).unwrap()
     }
 
@@ -1480,6 +1554,143 @@ mod tests {
             lane_llvm_sdk_identity(&inputs, None, false, "llvm-pc", "pc-x86_64")
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    /// One selection lane in the closed wire format; `compatibility` is
+    /// omitted for a lane that is qualified by its builds only.
+    fn selection_lane(with_compatibility: bool, llvm_sdk_id: Option<&str>) -> serde_json::Value {
+        let file =
+            |name: &str| json!({"path": format!("/evidence/{name}"), "sha256": "a".repeat(64)});
+        let build = |name: &str| {
+            json!({
+                "package_dir": format!("/evidence/{name}"),
+                "measurement": file(&format!("{name}.json")),
+                "executor": {"contract_sha256": "b".repeat(64), "binary_sha256": "c".repeat(64)}
+            })
+        };
+        let mut lane = json!({
+            "build_environment": {},
+            "required_paths": [],
+            "builds": [build("a"), build("b")],
+            "comparison": file("comparison.json"),
+        });
+        if with_compatibility {
+            lane["compatibility"] = json!({
+                "directory": "/evidence/compat",
+                "inputs": file("compat-inputs.json"),
+                "manifest_sha256": "d".repeat(64),
+                "native_sdk_required": false,
+            });
+        }
+        if let Some(sdk) = llvm_sdk_id {
+            lane["llvm_sdk_id"] = json!(sdk);
+        }
+        lane
+    }
+
+    fn lane_selection(lanes: &[(&str, bool, Option<&str>)]) -> Selection {
+        let lanes = lanes
+            .iter()
+            .map(|(asset, compatibility, sdk)| {
+                ((*asset).to_owned(), selection_lane(*compatibility, *sdk))
+            })
+            .collect::<serde_json::Map<_, _>>();
+        serde_json::from_value(json!({
+            "schema": "aros-toolchain-release-evidence-selection-v2",
+            "lanes": lanes,
+        }))
+        .unwrap()
+    }
+
+    const LLVM_LINUX: (&str, &str, &str) = ("llvm-linux", "llvm", "linux-x86_64");
+    const LLVM_MACOS: (&str, &str, &str) = ("llvm-macos", "llvm", "macos-aarch64");
+    const GNU_MACOS: (&str, &str, &str) = ("gnu-macos", "gnu-rv32", "macos-aarch64");
+
+    fn check(inputs: &ReleaseInputs, lanes: &[(&str, bool, Option<&str>)]) -> miette::Result<()> {
+        require_lane_compatibility(
+            &lane_selection(lanes),
+            inputs,
+            [LLVM_LINUX, LLVM_MACOS, GNU_MACOS],
+        )
+    }
+
+    #[test]
+    fn lane_compatibility_is_required_exactly_where_the_inputs_derive_it() {
+        // SDK-bearing inputs whose LLVM group is the real `llvm` group.
+        let inputs = inputs_with_pc_group("llvm", true);
+        check(
+            &inputs,
+            &[
+                ("llvm-linux", true, None),
+                ("llvm-macos", false, None),
+                ("gnu-macos", true, None),
+            ],
+        )
+        .expect("only the macOS llvm lane may omit compatibility");
+
+        // Counterprobes, one per criterion.
+        let rejected = |what: &str, lanes: &[(&str, bool, Option<&str>)]| {
+            assert!(check(&inputs, lanes).is_err(), "{what} must be rejected");
+        };
+        rejected(
+            "missing on a Linux LLVM lane",
+            &[
+                ("llvm-linux", false, None),
+                ("llvm-macos", false, None),
+                ("gnu-macos", true, None),
+            ],
+        );
+        rejected(
+            "missing on a GNU lane",
+            &[
+                ("llvm-linux", true, None),
+                ("llvm-macos", false, None),
+                ("gnu-macos", false, None),
+            ],
+        );
+        rejected(
+            "present on the macOS LLVM lane",
+            &[
+                ("llvm-linux", true, None),
+                ("llvm-macos", true, None),
+                ("gnu-macos", true, None),
+            ],
+        );
+        rejected(
+            "an LLVM SDK on a lane without compatibility",
+            &[
+                ("llvm-linux", true, None),
+                ("llvm-macos", false, Some("llvm-sdk")),
+                ("gnu-macos", true, None),
+            ],
+        );
+    }
+
+    #[test]
+    fn compiler_only_inputs_require_compatibility_on_every_lane() {
+        let inputs = inputs_with_pc_group("llvm", false);
+        assert!(inputs.sdks().is_empty());
+        check(
+            &inputs,
+            &[
+                ("llvm-linux", true, None),
+                ("llvm-macos", true, None),
+                ("gnu-macos", true, None),
+            ],
+        )
+        .expect("every lane carries compatibility evidence");
+        assert!(
+            check(
+                &inputs,
+                &[
+                    ("llvm-linux", true, None),
+                    ("llvm-macos", false, None),
+                    ("gnu-macos", true, None)
+                ],
+            )
+            .is_err(),
+            "a compiler-only document cannot omit compatibility on the macOS llvm lane"
         );
     }
 }

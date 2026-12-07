@@ -147,15 +147,21 @@ pub fn record_qualification_bytes_v2(
         crate::qualification_complete_v2::acquire_complete(request.complete, request.sdk)?;
     let builds = complete.builds();
     let artifacts = index.artifacts();
-    if builds.lanes().len() != artifacts.len() || complete.lanes().len() != artifacts.len() {
+    let required = artifacts
+        .iter()
+        .filter(|artifact| {
+            packages
+                .inputs
+                .lane_requires_compatibility(artifact.group_id(), artifact.host())
+        })
+        .count();
+    if builds.lanes().len() != artifacts.len() || complete.lanes().len() != required {
         return Err(error(
             "qualification recording requires the complete measured lane set",
         ));
     }
-    for ((artifact, build), compatibility) in
-        artifacts.iter().zip(builds.lanes()).zip(complete.lanes())
-    {
-        if build.asset() != artifact.asset() || compatibility.asset() != artifact.asset() {
+    for (artifact, build) in artifacts.iter().zip(builds.lanes()) {
+        if build.asset() != artifact.asset() {
             return Err(error(
                 "qualification recording measured lanes differ from canonical index order",
             ));
@@ -165,8 +171,17 @@ pub fn record_qualification_bytes_v2(
     let lanes = artifacts
         .iter()
         .zip(builds.lanes())
-        .zip(complete.lanes())
-        .map(|((artifact, build), compatibility)| {
+        .map(|(artifact, build)| {
+            let compatibility = complete.compatibility_lane(artifact.asset());
+            if compatibility.is_some()
+                != packages
+                    .inputs
+                    .lane_requires_compatibility(artifact.group_id(), artifact.host())
+            {
+                return Err(error(
+                    "qualification recording compatibility lanes differ from the input-derived requirement",
+                ));
+            }
             let group = packages
                 .inputs
                 .groups()
@@ -192,9 +207,7 @@ pub fn record_qualification_bytes_v2(
                 build_b_report_sha256: measurements[1].clone(),
                 comparison_report_sha256: build.comparison_sha256().clone(),
                 compatibility_report_sha256: compatibility
-                    .compatibility()
-                    .manifest_sha256()
-                    .clone(),
+                    .map(|lane| lane.compatibility().manifest_sha256().clone()),
             })
         })
         .collect::<Result<Vec<_>, ContractError>>()?;

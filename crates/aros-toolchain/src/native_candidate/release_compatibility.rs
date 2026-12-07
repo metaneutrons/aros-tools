@@ -17,7 +17,12 @@ use crate::release_index_v2_readback::validate_directory_path;
 use crate::ContractError;
 
 /// Complete selected build evidence and one independent compatibility selection
-/// per indexed archive. No diagnostic subset is accepted.
+/// per indexed archive that requires one. No diagnostic subset is accepted.
+///
+/// The lanes that require a compatibility selection are derived from the bound
+/// release inputs only (see `ReleaseInputs::lane_requires_compatibility`): every
+/// archive, except those whose SDK generation is not required on their host.
+/// Such a lane has no selection, and a selection for it is rejected.
 ///
 /// Every expectation and raw export digest remains an independently selected
 /// declaration. This request does not authenticate the owning jobs, original
@@ -48,10 +53,18 @@ impl ReleaseCompatibilityReadbackV2 {
         &self.builds
     }
 
-    /// Complete compatibility closure in canonical indexed-asset order.
+    /// Compatibility closures in canonical indexed-asset order, for exactly the
+    /// lanes that require one. Builds of every lane are in [`Self::builds`].
     #[must_use]
     pub fn lanes(&self) -> &[ReleaseCompatibilityLaneReadbackV2] {
         &self.lanes
+    }
+
+    /// Compatibility closure of one indexed archive, absent for a lane that is
+    /// qualified by its builds and comparison alone.
+    #[must_use]
+    pub fn compatibility_lane(&self, asset: &str) -> Option<&ReleaseCompatibilityLaneReadbackV2> {
+        self.lanes.iter().find(|lane| lane.asset == asset)
     }
 }
 
@@ -76,7 +89,10 @@ impl ReleaseCompatibilityLaneReadbackV2 {
     }
 }
 
-/// Acquire every selected compatibility closure and bind it to complete builds.
+/// Acquire every required compatibility closure and bind it to complete builds.
+///
+/// Every lane's builds are read back. Compatibility closures are acquired for
+/// exactly the lanes that the release inputs require them for.
 ///
 /// First verifies all A/B exports, package members, retained comparisons, final
 /// index/inputs/checksums and unchanged pre-attestation subjects. Each portable
@@ -103,25 +119,21 @@ pub fn readback_release_compatibility_v2(
     require_complete_selection(request)?;
     require_distinct_roots(request)?;
     let builds = readback_release_builds_v2(request.builds)?;
-    let lanes = request
+    let required = request
         .builds
         .packages
         .index
         .artifacts()
         .iter()
         .zip(builds.lanes())
+        .filter(|(artifact, _)| lane_requires_compatibility(request, artifact))
+        .collect::<Vec<_>>();
+    let lanes = required
+        .iter()
         .map(|(artifact, build)| read_lane(request, artifact, build))
         .collect::<Result<Vec<_>, _>>()?;
 
-    for ((artifact, build), lane) in request
-        .builds
-        .packages
-        .index
-        .artifacts()
-        .iter()
-        .zip(builds.lanes())
-        .zip(&lanes)
-    {
+    for ((artifact, build), lane) in required.iter().zip(&lanes) {
         let repeated = read_lane(request, artifact, build)?;
         if repeated.asset != lane.asset
             || repeated.compatibility.manifest_sha256() != lane.compatibility.manifest_sha256()
@@ -185,6 +197,17 @@ fn read_lane(
     })
 }
 
+fn lane_requires_compatibility(
+    request: &ReleaseCompatibilityReadbackRequestV2<'_>,
+    artifact: &NativeReleaseArtifactV2,
+) -> bool {
+    request
+        .builds
+        .packages
+        .inputs
+        .lane_requires_compatibility(artifact.group_id(), artifact.host())
+}
+
 fn require_complete_selection(
     request: &ReleaseCompatibilityReadbackRequestV2<'_>,
 ) -> Result<(), ContractError> {
@@ -194,6 +217,7 @@ fn require_complete_selection(
         .index
         .artifacts()
         .iter()
+        .filter(|artifact| lane_requires_compatibility(request, artifact))
         .map(NativeReleaseArtifactV2::asset)
         .collect::<BTreeSet<_>>();
     let selected = request
