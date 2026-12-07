@@ -27,7 +27,12 @@ ARM64, fresh recursive checkout, `--offline`:
    SDK header bootstrap and then stops at `host-sfdc: audited input manifest
    is unavailable`, because `tools/sfdc/sfdc-host.inputs` exists only in
    AROS-NX.
-3. `aros info` offers the embedded presets `pc-x86_64`, `rpi-aarch64`,
+3. `aros-transpiler` with the full target profile refuses every GNU profile
+   with 21 to 22 AT0004 capability errors (Mesa, GRUB, AHI, WirelessManager,
+   AOM), because those closed capabilities only admit LLVM profiles. The LLVM
+   pc-x86_64 profile stops earlier at AT0003: upstream changed the
+   `workbench/libs/llvm` recipe.
+4. `aros info` offers the embedded presets `pc-x86_64`, `rpi-aarch64`,
    `arm-raspi` and `opensbi-riscv64`. Upstream has `arch/riscv64-sbi` and the
    `esp32p4-riscv` configure target. The `rv32-esp32p4` profile exists only in
    AROS-NX's `aros-targets.toml`.
@@ -60,8 +65,8 @@ Every item has a new owner. Nothing is copied into the user's checkout.
 
 Run every `aros` stage the producer uses against upstream `master` for the
 release matrix (hosts linux-x86_64, linux-aarch64, macos-aarch64; profiles
-pc-x86_64, rpi-aarch64, arm-raspi, rv32-esp32p4) with upstream's default
-compiler per target. Record each stop with its diagnostic, the missing input
+pc-x86_64, rpi-aarch64, arm-raspi, rv32-esp32p4) with GCC 16.2.0 and
+binutils 2.47. Record each stop with its diagnostic, the missing input
 and its class from the table above. Configure and transpile first; compiler
 and SDK builds follow once their third-party source archives are approved.
 
@@ -120,7 +125,13 @@ dated historical evidence.
 ## Decisions
 
 - Upstream `master`, pinned to an exact commit per producer release.
-- Upstream's default compiler per target; no family is forced.
+- One compiler family and version for every target: GCC 16.2.0 with
+  binutils 2.47, selected through upstream's `--with-gcc-version` and
+  `--with-binutils-version`. Upstream's literal defaults (GCC 6.5.0 for arm
+  and aarch64, 10.5.0 for x86_64) are not used; GCC 16.2.0 is the version
+  upstream maintains for riscv and aarch64. The LLVM groups of the V2 matrix
+  are replaced by GNU groups, so engine capabilities that exist only for LLVM
+  profiles (Mesa, GRUB, AHI, WirelessManager, AOM) need GNU variants in U2.
 - Determinism stays a release gate. Local runners are a second witness.
 - The checkout stays pristine. Overlays live in private copies and are bound
   to the upstream file digests they replace.
