@@ -24,6 +24,7 @@ use aros_toolchain::recovery::{
 use aros_toolchain::release_index::{self, IndexRequest, IndexStage, NativeReleaseIndex};
 use aros_toolchain::repackage::{self, VerifiedPackageRepackageRequest};
 use aros_toolchain::source_lock::SourceLock;
+use aros_toolchain::source_overlay_builder::{self, OverlayBuildRequest, OverlayMode};
 use aros_toolchain::{package, package_verify, Recipe};
 use clap::{ArgGroup, Args, Subcommand, ValueEnum};
 use std::collections::BTreeSet;
@@ -65,6 +66,7 @@ impl ProducerArgs {
     pub const fn diagnostic_mode(&self) -> &'static str {
         match &self.command {
             ProducerCommand::Recipe(_) => "toolchain.producer.recipe",
+            ProducerCommand::Overlay(_) => "toolchain.producer.overlay",
             ProducerCommand::Environment(_) => "toolchain.producer.environment",
             ProducerCommand::Profile(_) => "toolchain.producer.profile",
             ProducerCommand::HostPreflight(_) => "toolchain.producer.host-preflight",
@@ -107,6 +109,8 @@ impl ProducerArgs {
 enum ProducerCommand {
     /// Construct one non-overwriting recipe-v2 from committed Git inputs
     Recipe(RecipeArgs),
+    /// Generate the source overlay from the branches named in overlays.toml
+    Overlay(OverlayArgs),
     /// Write the deterministic build-environment receipt embedded in a package
     Environment(EnvironmentArgs),
     /// Read one recipe-bound producer profile without duplicating its selectors
@@ -207,6 +211,26 @@ struct RecipeArgs {
     /// Absent recipe-v2 output file; an existing file is never replaced
     #[arg(long)]
     output: PathBuf,
+    /// Result representation on stdout
+    #[arg(long, value_enum, default_value = "human")]
+    format: ResultFormat,
+}
+
+/// Inputs for one source overlay generation.
+#[derive(Args)]
+struct OverlayArgs {
+    /// Toolchain-producer checkout holding toolchains/source-overlays/overlays.toml
+    #[arg(long)]
+    producer_dir: PathBuf,
+    /// Local AROS Git repository containing the source commit and every entry's base and commit
+    #[arg(long)]
+    repository: PathBuf,
+    /// Only compare the committed generated files with a fresh generation
+    #[arg(long)]
+    check: bool,
+    /// Also require every entry commit to be its branch head (network)
+    #[arg(long)]
+    check_heads: bool,
     /// Result representation on stdout
     #[arg(long, value_enum, default_value = "human")]
     format: ResultFormat,
@@ -745,6 +769,7 @@ struct IndexArgs {
 pub async fn run(args: ProducerArgs) -> miette::Result<()> {
     match args.command {
         ProducerCommand::Recipe(args) => recipe(args),
+        ProducerCommand::Overlay(args) => overlay(&args),
         ProducerCommand::Environment(args) => environment(&args),
         ProducerCommand::Profile(args) => profile(&args),
         ProducerCommand::HostPreflight(args) => host_preflight::run(&args),
@@ -945,6 +970,47 @@ fn recipe(args: RecipeArgs) -> miette::Result<()> {
             });
             print_json(&document)?;
         }
+    }
+    Ok(())
+}
+
+fn overlay(args: &OverlayArgs) -> miette::Result<()> {
+    let output = source_overlay_builder::build(
+        &OverlayBuildRequest {
+            producer_root: args.producer_dir.clone(),
+            repository: args.repository.clone(),
+            mode: if args.check {
+                OverlayMode::Check
+            } else {
+                OverlayMode::Write
+            },
+            check_heads: args.check_heads,
+        },
+        &aros_common::CancellationToken::default(),
+    )
+    .map_err(|error| native_error(&error))?;
+    match args.format {
+        ResultFormat::Human => {
+            aros_common::outputln!(
+                "Source overlay: {} ({} entries)\nSHA-256: {}\n{}",
+                output.overlay,
+                output.entries,
+                output.overlay_sha256,
+                if output.changed.is_empty() {
+                    "Up to date".to_owned()
+                } else {
+                    format!("Updated: {}", output.changed.join(", "))
+                }
+            );
+        }
+        ResultFormat::Json => print_json(&serde_json::json!({
+            "schema": "aros-toolchain-producer-stage-v1",
+            "operation": "overlay",
+            "path": output.overlay,
+            "sha256": output.overlay_sha256,
+            "entries": output.entries,
+            "changed": output.changed,
+        }))?,
     }
     Ok(())
 }

@@ -171,6 +171,11 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 | `aros toolchain producer materialize-engine-free-source` | source_tree | `--source-tree` | — | optional | 1 |  |  | — |  |
 | `aros toolchain producer materialize-engine-free-source` | output_dir | `--output-dir` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer materialize-engine-free-source` | format | `--format` | — | optional | 1 | human | human, json | — |  |
+| `aros toolchain producer overlay` | producer_dir | `--producer-dir` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer overlay` | repository | `--repository` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer overlay` | check | `--check` | — | optional | 0 | false |  | — |  |
+| `aros toolchain producer overlay` | check_heads | `--check-heads` | — | optional | 0 | false |  | — |  |
+| `aros toolchain producer overlay` | format | `--format` | — | optional | 1 | human | human, json | — |  |
 | `aros toolchain producer package` | recipe | `--recipe` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer package` | source_lock | `--source-lock` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer package` | profiles | `--profiles` | — | required | 1 |  |  | — |  |

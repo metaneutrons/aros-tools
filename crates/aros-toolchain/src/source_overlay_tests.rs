@@ -65,6 +65,12 @@ fn document(patch: &str) -> Value {
         "entries": [{
             "id": "change",
             "upstream": "https://github.com/aros-development-team/AROS/pull/2586",
+            "origin": {
+                "repository": "https://github.com/metaneutrons/AROS-NX",
+                "branch": "upstream/change",
+                "base": "3".repeat(40),
+                "commit": "4".repeat(40),
+            },
             "patch": "toolchains/source-overlays/change.patch",
             "patch_sha256": sha256_bytes(patch.as_bytes()).to_string(),
             "files": [{
@@ -186,9 +192,31 @@ fn refuses_a_symlinked_target() {
 }
 
 #[test]
+fn accepts_a_producer_patch_without_an_upstream_pull_request() {
+    let fixture = fixture(PATCH);
+    let mut value = document(PATCH);
+    value["entries"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("upstream");
+    let applied = parse(&value)
+        .apply(
+            &commit(),
+            &fixture.source,
+            &fixture.producer,
+            &git(),
+            &CancellationToken::default(),
+        )
+        .unwrap();
+    assert_eq!(applied[0].upstream, None);
+}
+
+type Mutation = Box<dyn Fn(&mut Value)>;
+
+#[test]
 fn rejects_malformed_documents() {
     let valid = document(PATCH);
-    let cases: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
+    let cases: Vec<(&str, Mutation)> = vec![
         (
             "schema",
             Box::new(|v| v["schema"] = json!("aros-source-overlay-v2")),
@@ -198,6 +226,14 @@ fn rejects_malformed_documents() {
         (
             "upstream is not an AROS pull request",
             Box::new(|v| v["entries"][0]["upstream"] = json!("https://example.com/pull/1")),
+        ),
+        (
+            "origin without HTTPS",
+            Box::new(|v| v["entries"][0]["origin"]["repository"] = json!("git@github.com:x/y")),
+        ),
+        (
+            "origin base equals commit",
+            Box::new(|v| v["entries"][0]["origin"]["base"] = json!("4".repeat(40))),
         ),
         (
             "patch outside the overlay directory",

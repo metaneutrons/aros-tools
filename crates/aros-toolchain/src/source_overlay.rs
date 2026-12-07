@@ -18,7 +18,7 @@ use std::time::Duration;
 use aros_common::{
     run_output_with_input_and_control, sha256_bytes, CancellationToken, Sha256Digest,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::recipe::{safe_relative_path, GitObjectId};
 use crate::ContractError;
@@ -30,38 +30,55 @@ const MAX_PATCH_BYTES: usize = 16 * 1024 * 1024;
 const MAX_ENTRIES: usize = 64;
 const MAX_FILES_PER_ENTRY: usize = 64;
 const MAX_GIT_OUTPUT: usize = 1024 * 1024;
-const PATCH_PREFIX: &str = "toolchains/source-overlays/";
+pub(crate) const PATCH_PREFIX: &str = "toolchains/source-overlays/";
 const UPSTREAM_PULL_PREFIX: &str = "https://github.com/aros-development-team/AROS/pull/";
 const APPLY_TIMEOUT: Duration = Duration::from_mins(2);
 
 /// A validated overlay document, not yet bound to any source tree.
 #[derive(Debug, Clone)]
-pub struct SourceOverlay(Document);
+pub struct SourceOverlay(pub(crate) Document);
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct Document {
-    schema: String,
-    source_commit: GitObjectId,
-    entries: Vec<Entry>,
+pub(crate) struct Document {
+    pub(crate) schema: String,
+    pub(crate) source_commit: GitObjectId,
+    pub(crate) entries: Vec<Entry>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct Entry {
-    id: String,
-    upstream: String,
-    patch: String,
-    patch_sha256: Sha256Digest,
-    files: Vec<FileImage>,
+pub(crate) struct Entry {
+    pub(crate) id: String,
+    /// Upstream pull request; absent for a permanent producer patch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) upstream: Option<String>,
+    pub(crate) origin: Origin,
+    pub(crate) patch: String,
+    pub(crate) patch_sha256: Sha256Digest,
+    pub(crate) files: Vec<FileImage>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+/// Where the change is maintained: the single source of truth.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct FileImage {
-    path: String,
-    before_sha256: Sha256Digest,
-    after_sha256: Sha256Digest,
+pub struct Origin {
+    /// HTTPS URL of the Git repository that carries the branch.
+    pub repository: String,
+    /// Branch that is reviewed upstream or kept as a producer patch.
+    pub branch: String,
+    /// Commit the change is based on; the patch is `base..commit`.
+    pub base: GitObjectId,
+    /// Exact branch commit the patch was generated from.
+    pub commit: GitObjectId,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FileImage {
+    pub(crate) path: String,
+    pub(crate) before_sha256: Sha256Digest,
+    pub(crate) after_sha256: Sha256Digest,
 }
 
 /// One applied entry, for receipts and logs.
@@ -69,8 +86,8 @@ struct FileImage {
 pub struct AppliedEntry {
     /// Stable entry identifier.
     pub id: String,
-    /// Upstream pull request that carries the same change.
-    pub upstream: String,
+    /// Upstream pull request that carries the same change, if any.
+    pub upstream: Option<String>,
 }
 
 impl SourceOverlay {
@@ -107,14 +124,25 @@ impl SourceOverlay {
                 ));
             }
             previous_id = Some(&entry.id);
-            if !upstream_pull(&entry.upstream) {
+            if entry
+                .upstream
+                .as_deref()
+                .is_some_and(|url| !upstream_pull(url))
+            {
                 return Err(ContractError::invalid(
-                    "source overlay entry must name its upstream AROS pull request",
+                    "source overlay upstream reference must be an AROS pull request",
+                ));
+            }
+            if !valid_origin(&entry.origin) {
+                return Err(ContractError::invalid(
+                    "source overlay origin needs an HTTPS repository, a branch and distinct commits",
                 ));
             }
             if !safe_relative_path(&entry.patch)
                 || !entry.patch.starts_with(PATCH_PREFIX)
-                || !entry.patch.ends_with(".patch")
+                || Path::new(&entry.patch)
+                    .extension()
+                    .is_none_or(|extension| extension != "patch")
                 || !patches.insert(entry.patch.as_str())
             {
                 return Err(ContractError::invalid(
@@ -191,8 +219,10 @@ impl SourceOverlay {
             for file in &entry.files {
                 if file_digest(source_root, &file.path)? != file.before_sha256 {
                     return Err(ContractError::identity(format!(
-                        "source overlay `{}` does not match upstream `{}`; if upstream merged {}, remove the entry",
-                        entry.id, file.path, entry.upstream
+                        "source overlay `{}` does not match upstream `{}`; if upstream merged the change from {}, remove the entry",
+                        entry.id,
+                        file.path,
+                        entry.upstream.as_deref().unwrap_or(&entry.origin.branch)
                     ))
                     .source_path(&file.path));
                 }
@@ -230,7 +260,7 @@ impl SourceOverlay {
     }
 }
 
-fn entry_id(value: &str) -> bool {
+pub(crate) fn entry_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 64
         && value
@@ -240,7 +270,21 @@ fn entry_id(value: &str) -> bool {
         && value.as_bytes()[value.len() - 1].is_ascii_alphanumeric()
 }
 
-fn upstream_pull(value: &str) -> bool {
+pub(crate) fn valid_origin(origin: &Origin) -> bool {
+    origin.repository.starts_with("https://")
+        && origin.repository.len() <= 200
+        && !origin.repository.contains(char::is_whitespace)
+        && !origin.branch.is_empty()
+        && origin.branch.len() <= 200
+        && origin
+            .branch
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_./".contains(&byte))
+        && !origin.branch.contains("..")
+        && origin.base != origin.commit
+}
+
+pub(crate) fn upstream_pull(value: &str) -> bool {
     value
         .strip_prefix(UPSTREAM_PULL_PREFIX)
         .is_some_and(|number| {
@@ -265,7 +309,7 @@ fn read_regular(path: &Path, limit: usize) -> Result<Vec<u8>, ContractError> {
     fs::read(path).map_err(|_| ContractError::identity("cannot read source overlay input"))
 }
 
-fn file_digest(root: &Path, relative: &str) -> Result<Sha256Digest, ContractError> {
+pub(crate) fn file_digest(root: &Path, relative: &str) -> Result<Sha256Digest, ContractError> {
     let path: PathBuf = root.join(relative);
     let mut current = root.to_owned();
     for component in Path::new(relative).components() {
@@ -285,7 +329,7 @@ fn file_digest(root: &Path, relative: &str) -> Result<Sha256Digest, ContractErro
         .map_err(|error| error.source_path(relative))
 }
 
-fn git_command(git: &Path, source_root: &Path) -> Command {
+pub(crate) fn git_command(git: &Path, source_root: &Path) -> Command {
     let mut command = Command::new(git);
     command
         .current_dir(source_root)
@@ -304,7 +348,7 @@ fn git_command(git: &Path, source_root: &Path) -> Command {
     command
 }
 
-fn run_git_apply(
+pub(crate) fn run_git_apply(
     git: &Path,
     source_root: &Path,
     patch: &[u8],
@@ -329,8 +373,9 @@ fn run_git_apply(
         let stderr = output
             .stderr
             .exact_bytes()
-            .map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned())
-            .unwrap_or_default();
+            .map_or_else(String::new, |bytes| {
+                String::from_utf8_lossy(bytes).trim().to_owned()
+            });
         return Err(if stderr.is_empty() {
             "git apply failed".to_owned()
         } else {
@@ -361,14 +406,14 @@ fn touched_paths(
     {
         // "<added>\t<deleted>\t<path>"; renames would need two paths and are refused.
         let mut fields = record.splitn(3, |byte| *byte == b'\t');
-        let (Some(_), Some(_), Some(path)) = (fields.next(), fields.next(), fields.next()) else {
+        let (Some(_), Some(_), Some(name)) = (fields.next(), fields.next(), fields.next()) else {
             return Err(ContractError::identity(
                 "source overlay patch renames, copies or adds files",
             ));
         };
-        let path = std::str::from_utf8(path)
+        let name = std::str::from_utf8(name)
             .map_err(|_| ContractError::identity("source overlay patch path is not UTF-8"))?;
-        if path.is_empty() || !safe_relative_path(path) || !paths.insert(path.to_owned()) {
+        if name.is_empty() || !safe_relative_path(name) || !paths.insert(name.to_owned()) {
             return Err(ContractError::identity(
                 "source overlay patch touches an unsafe or repeated path",
             ));
