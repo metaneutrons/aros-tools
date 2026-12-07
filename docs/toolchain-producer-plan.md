@@ -519,6 +519,23 @@ CMake consumers for every release lane. A source checkout without copied
 CMake modules is a mandatory fixture. Use the selected tools helpers, never
 leftover binaries from a shared build directory.
 
+One exception is explicit and input-derived. In a release whose inputs contain
+SDK products, a compiler lane whose host is not required to generate the SDK of
+its group (`sdk_generation_required_on_host` is false; today the `llvm` group on
+`macos-aarch64`, because the LLVM SDK phase does not finish within the six hours
+of a GitHub-hosted macOS runner) carries no compatibility evidence. Its
+compatibility evidence is produced together with the SDK generation, so such a
+lane is qualified by its two independent builds, their byte comparison, package
+and index identity and attestation only; the six-phase probes and the SDK
+generation are not proven for it. The condition is derived from the bound release
+inputs and cannot be selected: a missing compatibility record is rejected for
+every other lane and for every lane of a compiler-only release, and a present one
+is rejected for the exempt lane. `verify-release-evidence` reports the assurance
+of each lane as `compatibility` or `build-comparison-only`, and the qualification
+record omits the lane's `compatibility_report_sha256`. When a compiler-only
+probe exists for these presets, the condition becomes "has neither an SDK
+generation nor a compiler-only probe".
+
 Checksums do not establish origin. In isolated downloads verify the expected
 repository, signer workflow, source revision/ref, subject digests and approved
 runner provenance, using the established trusted verifier rather than a new
@@ -689,7 +706,11 @@ explicit absence of a new compiler matrix for this packaging-only gate.
 
 Exit evidence: [TCP-M5 native compatibility, replay and recovery evidence]
 (tcp-m5-native-evidence.md). All nine active real compatibility lanes are
-mandatory at M7; Intel macOS is not an `aros-tools` native release target.
+mandatory at M7 with one input-derived exception: a lane whose SDK generation is
+not required on its host (section 6, today the three `llvm` lanes on
+`macos-aarch64` of an SDK-bearing release) is qualified by its builds and
+comparison only and is reported as `build-comparison-only`. Intel macOS is not
+an `aros-tools` native release target.
 
 ### TCP-M6 — Workflow cutover, retirement and usability
 

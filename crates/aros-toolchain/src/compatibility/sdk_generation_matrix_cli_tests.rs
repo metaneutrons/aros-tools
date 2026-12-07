@@ -69,6 +69,8 @@ pub(super) fn probe_if_configured(
         "CLI should report the exact complete fixture matrix count"
     );
 
+    probe_lane_assurance(&binary, request, &selection, &metadata_root, &result);
+
     super::sdk_qualification_cli_tests::probe(
         &binary,
         request,
@@ -161,15 +163,15 @@ fn selection_document(
             .iter()
             .find(|artifact| artifact.asset() == asset)
             .expect("complete fixture build lane should match one indexed artifact");
-        let compatibility = request
-            .complete
-            .lanes
-            .get(asset)
-            .expect("complete fixture should select each compatibility lane");
-        let inputs_path = write_bytes(
-            metadata_root,
-            &format!("compiler-compatibility-{asset}.inputs.json"),
-            &synthetic_input_document(&compatibility.expected),
+        // Lanes whose SDK generation is not required on their host have no
+        // compatibility selection; every other lane must have one.
+        let compatibility = request.complete.lanes.get(asset);
+        assert_eq!(
+            compatibility.is_some(),
+            packages
+                .inputs
+                .lane_requires_compatibility(artifact.group_id(), artifact.host()),
+            "complete fixture should select exactly the required compatibility lanes"
         );
         let builds = build_lane
             .builds
@@ -198,27 +200,32 @@ fn selection_document(
             .build_environments
             .get(asset)
             .expect("fixture build environment should cover every indexed lane");
-        lanes.insert(
-            asset.clone(),
-            json!({
-                "build_environment": environment,
-                "required_paths": artifact.required_paths(),
-                "builds": builds,
-                "comparison": {
-                    "path": build_lane.comparison,
-                    "sha256": build_lane.comparison_sha256,
+        let mut lane = json!({
+            "build_environment": environment,
+            "required_paths": artifact.required_paths(),
+            "builds": builds,
+            "comparison": {
+                "path": build_lane.comparison,
+                "sha256": build_lane.comparison_sha256,
+            },
+        });
+        if let Some(compatibility) = compatibility {
+            let inputs_path = write_bytes(
+                metadata_root,
+                &format!("compiler-compatibility-{asset}.inputs.json"),
+                &synthetic_input_document(&compatibility.expected),
+            );
+            lane["compatibility"] = json!({
+                "directory": compatibility.directory,
+                "inputs": {
+                    "path": inputs_path,
+                    "sha256": sha256_bytes(&fs::read(&inputs_path).unwrap()),
                 },
-                "compatibility": {
-                    "directory": compatibility.directory,
-                    "inputs": {
-                        "path": inputs_path,
-                        "sha256": sha256_bytes(&fs::read(&inputs_path).unwrap()),
-                    },
-                    "manifest_sha256": compatibility.manifest_sha256,
-                    "native_sdk_required": compatibility.expected.native_sdk.is_some(),
-                },
-            }),
-        );
+                "manifest_sha256": compatibility.manifest_sha256,
+                "native_sdk_required": compatibility.expected.native_sdk.is_some(),
+            });
+        }
+        lanes.insert(asset.clone(), lane);
     }
 
     let sdk_packages = packages
@@ -460,5 +467,74 @@ fn assert_failure_contains(output: &Output, expected: &str, message: &str) {
     assert!(
         stdout.contains(expected) || stderr.contains(expected),
         "{message}: expected {expected:?} in stdout/stderr\nstdout={stdout}\nstderr={stderr}"
+    );
+}
+
+/// SQE-M1-A4 and the A1 counterprobes through the real CLI: each lane reports
+/// its assurance, a lane without compatibility carries no compatibility fields,
+/// and a selection that differs from the input-derived rule is rejected.
+fn probe_lane_assurance(
+    binary: &Path,
+    request: &SdkGenerationMatrixReadbackRequest<'_, '_>,
+    selection: &Value,
+    metadata_root: &Path,
+    result: &Value,
+) {
+    let selected = selection["lanes"].as_object().unwrap();
+    let mut without = Vec::new();
+    for lane in result["lanes"].as_array().unwrap() {
+        let asset = lane["asset"].as_str().unwrap();
+        let has_compatibility = selected[asset].get("compatibility").is_some();
+        assert_eq!(
+            lane["assurance"],
+            if has_compatibility {
+                "compatibility"
+            } else {
+                "build-comparison-only"
+            },
+            "{asset}"
+        );
+        assert_eq!(
+            lane.get("compatibility_manifest_sha256").is_some(),
+            has_compatibility,
+            "{asset}"
+        );
+        if !has_compatibility {
+            without.push(asset.to_owned());
+        }
+    }
+    let Some(exempt) = without.first() else {
+        return; // every lane of this fixture requires compatibility evidence
+    };
+    let required = selected
+        .iter()
+        .find(|(_, lane)| lane.get("compatibility").is_some())
+        .map(|(asset, _)| asset.clone())
+        .unwrap();
+
+    let reject = |name: &str, mutated: &Value| {
+        let (path, sha256) = write_selection(metadata_root, name, mutated);
+        let output = invoke_cli(binary, &cli_arguments(request, &path, &sha256));
+        assert_failure_contains(&output, "differs from the input-derived requirement", name);
+    };
+    let mut present = selection.clone();
+    present["lanes"][exempt]["compatibility"] =
+        selection["lanes"][&required]["compatibility"].clone();
+    reject("selection-compatibility-on-exempt-lane.json", &present);
+    let mut missing = selection.clone();
+    missing["lanes"][&required]
+        .as_object_mut()
+        .unwrap()
+        .remove("compatibility");
+    reject("selection-no-compatibility-on-required-lane.json", &missing);
+
+    let mut sdk = selection.clone();
+    sdk["lanes"][exempt]["llvm_sdk_id"] = json!("any-sdk");
+    let (path, sha256) = write_selection(metadata_root, "selection-sdk-on-exempt-lane.json", &sdk);
+    let output = invoke_cli(binary, &cli_arguments(request, &path, &sha256));
+    assert_failure_contains(
+        &output,
+        "cannot select an LLVM SDK",
+        "an LLVM SDK on a lane without compatibility",
     );
 }
