@@ -28,6 +28,8 @@ pub(crate) struct SelectedNativeInputs {
     pub(crate) declaration: NativeExecutorDeclaration,
     pub(crate) source_lock: Vec<u8>,
     pub(crate) profiles: Vec<u8>,
+    /// Digest-checked bytes of the group's source overlay, when it has one.
+    pub(crate) source_overlay: Option<Vec<u8>>,
 }
 
 /// Validated declaration plus the exact recipe-selected source/profile data.
@@ -68,6 +70,7 @@ impl NativeExecutorDeclaration {
                 Ok(SelectedNativeInputs {
                     source_lock: read(declaration.source_lock_path())?,
                     profiles: read(declaration.profiles_path())?,
+                    source_overlay: None,
                     declaration,
                 })
             }
@@ -261,6 +264,11 @@ struct InputGroup {
     source_lock_sha256: Sha256Digest,
     profiles: String,
     profiles_sha256: Sha256Digest,
+    /// Optional producer-owned overlay for the exact source commit.
+    #[serde(default)]
+    source_overlay: Option<String>,
+    #[serde(default)]
+    source_overlay_sha256: Option<Sha256Digest>,
 }
 
 impl GroupRecord {
@@ -289,6 +297,10 @@ impl GroupRecord {
                 || !producer_input_path(&group.profiles, ".json")
                 || !paths.insert(group.source_lock.as_str())
                 || !paths.insert(group.profiles.as_str())
+                || group.source_overlay.is_some() != group.source_overlay_sha256.is_some()
+                || group.source_overlay.as_deref().is_some_and(|path| {
+                    !producer_input_path(path, ".overlay.json") || !paths.insert(path)
+                })
             {
                 return Err(ContractError::invalid(
                     "native executor input groups require sorted unique IDs and distinct safe paths",
@@ -308,6 +320,19 @@ impl GroupRecord {
                     "native executor input-group bytes differ from their declared digests",
                 ));
             }
+            let source_overlay = match (&group.source_overlay, &group.source_overlay_sha256) {
+                (Some(path), Some(digest)) => {
+                    let bytes = read(path)?;
+                    if sha256_bytes(&bytes) != *digest {
+                        return Err(ContractError::identity(
+                            "native executor source overlay differs from its declared digest",
+                        ));
+                    }
+                    crate::source_overlay::SourceOverlay::parse(&bytes)?;
+                    Some(bytes)
+                }
+                _ => None,
+            };
             let lock = SourceLock::parse(&source_lock)?;
             let matrix = Profiles::parse(&profiles)?;
             if lock.family() != matrix.family() {
@@ -346,6 +371,7 @@ impl GroupRecord {
                     }),
                     source_lock,
                     profiles,
+                    source_overlay,
                 });
             }
         }

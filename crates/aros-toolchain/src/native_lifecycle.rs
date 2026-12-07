@@ -194,7 +194,6 @@ fn run_owned(
         cancellation,
     )?;
     run_dirs.revalidate(cancellation)?;
-    let snapshots = SnapshotDigests::measure(source.root(), producer.root(), tools.root())?;
 
     let declaration_bytes = read_regular(
         producer.root().join(CONTRACT_PATH),
@@ -213,6 +212,20 @@ fn run_owned(
     let profiles = inputs.profiles;
     let bound = declaration.bind(recipe, &contract, &lock_bytes, &profiles, &request.preset)?;
     let host = preflight::inspect(bound.selected_profile())?;
+    if let Some(overlay) = &inputs.source_overlay {
+        // Only the private snapshot changes. The snapshot digests below are
+        // measured afterwards, so every phase receipt, including a resumed
+        // one, binds the overlaid source.
+        crate::source_overlay::SourceOverlay::parse(overlay)?.apply(
+            recipe.source().0,
+            source.root(),
+            producer.root(),
+            &host_tool(&host, "git")?,
+            cancellation,
+        )?;
+    }
+    run_dirs.revalidate(cancellation)?;
+    let snapshots = SnapshotDigests::measure(source.root(), producer.root(), tools.root())?;
     let host_compilers =
         HostCompilerLaunchers::prepare(compiler_cache, &host, lifecycle.work_root(), false)?;
     let cache_request = SourceCacheRequest::from_source_lock(&lock_bytes)?;
