@@ -113,6 +113,19 @@ becomes the only checkout.
 Acceptance: a `qualify-v2` run on upstream passes; a `qualify-v2-full` run
 and an rc follow only with explicit approval.
 
+### U7: LLVM as an additional family (after the first GNU release)
+
+Add LLVM groups for pc-x86_64, rpi-aarch64 and arm-raspi beside the GNU
+groups, built from upstream's `--with-toolchain=llvm` recipes. U2 to U5 keep
+the compiler family a matrix dimension (target defaults, SDK contracts,
+producer groups), so this milestone adds data and qualification rather than
+restructuring. Starting points: the engine's existing LLVM capabilities, the
+LLVM 23 determinism fixes proven in V2, and upstream's changed
+`workbench/libs/llvm` recipe (AT0003 in the baseline).
+
+Acceptance: A/B-identical LLVM compiler packages and SDKs for the three
+profiles, released alongside the GNU groups.
+
 ### U6: Retire AROS-NX
 
 Remove the AROS-NX workflow page, CLI wording and the "AROS-NX" names in the
@@ -132,6 +145,8 @@ dated historical evidence.
   upstream maintains for riscv and aarch64. The LLVM groups of the V2 matrix
   are replaced by GNU groups, so engine capabilities that exist only for LLVM
   profiles (Mesa, GRUB, AHI, WirelessManager, AOM) need GNU variants in U2.
+- The compiler family stays a matrix dimension everywhere. LLVM returns as an
+  additional family in U7, after the first GNU release.
 - Determinism stays a release gate. Local runners are a second witness.
 - The checkout stays pristine. Overlays live in private copies and are bound
   to the upstream file digests they replace.
