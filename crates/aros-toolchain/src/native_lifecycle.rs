@@ -380,7 +380,7 @@ fn run_owned(
         .arg(&build)
         .arg("-j")
         .arg(request.jobs.to_string())
-        .arg("crosstools-release")
+        .arg("crosstools")
         .arg("AROS_TOOLCHAIN_DEFAULT_SYSROOT=")
         .arg(format!("FETCH={fetch}"));
     apply_child_environment(&mut compiler, &environment, &python, &lifecycle);
