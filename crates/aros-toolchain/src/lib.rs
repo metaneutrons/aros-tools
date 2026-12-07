@@ -105,6 +105,7 @@ pub mod source_cache;
 pub mod source_cache_request;
 pub mod source_lock;
 pub mod source_overlay;
+pub mod source_overlay_builder;
 #[cfg(unix)]
 pub mod source_policy;
 pub mod source_usage;
