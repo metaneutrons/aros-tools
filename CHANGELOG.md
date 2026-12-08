@@ -4,6 +4,24 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.18](https://github.com/metaneutrons/aros-tools/compare/v0.6.17...v0.6.18) (2026-12-08)
+
+
+### Features
+
+* **toolchain:** accept compiler lanes without SDK generation in release evidence ([#573](https://github.com/metaneutrons/aros-tools/issues/573)) ([d0024d3](https://github.com/metaneutrons/aros-tools/commit/d0024d3f1c179deb4958db5a0d6b87d48cc3cd1e))
+* **toolchain:** apply and generate source overlays from upstream PR branches ([#591](https://github.com/metaneutrons/aros-tools/issues/591)) ([ec0f005](https://github.com/metaneutrons/aros-tools/commit/ec0f00588595bf34d112ed47478829eb03468b91))
+* **toolchain:** record the compiler run in split qualification evidence ([#574](https://github.com/metaneutrons/aros-tools/issues/574)) ([b743f8f](https://github.com/metaneutrons/aros-tools/commit/b743f8f6187c749b704823c212e784f3363686ae))
+
+
+### Bug Fixes
+
+* **docs:** update wrangler to 4.171.1 for the ws advisory ([#583](https://github.com/metaneutrons/aros-tools/issues/583)) ([3205ec0](https://github.com/metaneutrons/aros-tools/commit/3205ec0764a31f7e32af91a28328abb248c73f0e))
+* **fetch:** apply a patch in the destination when its subdirectory is missing ([#592](https://github.com/metaneutrons/aros-tools/issues/592)) ([a5ce857](https://github.com/metaneutrons/aros-tools/commit/a5ce857e17eceeb58b358f3ee9bf07f76815e2e3))
+* **fetch:** keep an intact published source tree that a build extended ([#590](https://github.com/metaneutrons/aros-tools/issues/590)) ([e9fb48b](https://github.com/metaneutrons/aros-tools/commit/e9fb48b9a82ca8e70c2bb6194f6c07151dbf21e2))
+* **toolchain:** build upstream's crosstools target ([#593](https://github.com/metaneutrons/aros-tools/issues/593)) ([c9493d1](https://github.com/metaneutrons/aros-tools/commit/c9493d163c937a080f5d76afd094102c847b48a9))
+* **toolchain:** give recipe construction the source audit budget ([#589](https://github.com/metaneutrons/aros-tools/issues/589)) ([73d3b7f](https://github.com/metaneutrons/aros-tools/commit/73d3b7f15de260aaa4d7d881900c8d9c068510a3))
+
 ## [0.6.17](https://github.com/metaneutrons/aros-tools/compare/v0.6.16...v0.6.17) (2026-11-19)
 
 
