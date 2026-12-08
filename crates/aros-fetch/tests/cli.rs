@@ -1607,3 +1607,56 @@ fn zip_declared_size_bomb_is_bounded_and_rejected() {
     assert!(!output.status.success());
     assert!(!destination.join("bomb-src").exists());
 }
+
+#[test]
+fn missing_patch_subdirectory_applies_in_the_destination_like_fetch_sh() {
+    let (root, digest) = fixture();
+    let patch_origin = root.path().join("subdir-patch-origin");
+    fs::create_dir(&patch_origin).unwrap();
+    let archive_file = File::create(patch_origin.join("root.patch.tar.gz")).unwrap();
+    let mut archive = tar::Builder::new(GzEncoder::new(archive_file, Compression::default()));
+    let patch = b"--- a/fixture-src/value.txt\n+++ b/fixture-src/value.txt\n@@ -1 +1 @@\n-trusted payload\n+patched at root\n";
+    let mut header = tar::Header::new_gnu();
+    header.set_size(patch.len() as u64);
+    header.set_mode(0o644);
+    header.set_cksum();
+    archive
+        .append_data(&mut header, "root.patch", &patch[..])
+        .unwrap();
+    archive.into_inner().unwrap().finish().unwrap();
+
+    let destination = root.path().join("subdir-destination");
+    let output = Command::new(env!("CARGO_BIN_EXE_aros-fetch"))
+        .args([
+            "--archive",
+            "fixture",
+            "--suffixes",
+            "tar.gz",
+            "--archive-origins",
+            root.path().join("origin").to_str().unwrap(),
+            "--checksums",
+            &format!("fixture.tar.gz=sha256:{digest}"),
+            "--location",
+            root.path().join("subdir-cache").to_str().unwrap(),
+            "--destination",
+            destination.to_str().unwrap(),
+            "--base",
+            root.path().join("subdir-base").to_str().unwrap(),
+            "--patch-origins",
+            patch_origin.to_str().unwrap(),
+            "--patches",
+            "root.patch:missing:-p1",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("fixture-src/value.txt")).unwrap(),
+        "patched at root\n"
+    );
+    assert!(!destination.join("missing").exists());
+}
