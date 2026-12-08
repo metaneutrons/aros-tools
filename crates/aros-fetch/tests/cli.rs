@@ -744,6 +744,100 @@ fn stale_legacy_marker_never_authorizes_a_skip() {
     );
 }
 
+fn fetch_into(
+    root: &std::path::Path,
+    digest: &str,
+    label: &str,
+) -> (Vec<String>, std::path::PathBuf) {
+    let destination = root.join(format!("{label}-destination"));
+    let arguments = vec![
+        "--archive".to_owned(),
+        "fixture".to_owned(),
+        "--suffixes".to_owned(),
+        "tar.gz".to_owned(),
+        "--archive-origins".to_owned(),
+        root.join("origin").to_str().unwrap().to_owned(),
+        "--checksums".to_owned(),
+        format!("fixture.tar.gz=sha256:{digest}"),
+        "--location".to_owned(),
+        root.join(format!("{label}-cache"))
+            .to_str()
+            .unwrap()
+            .to_owned(),
+        "--destination".to_owned(),
+        destination.to_str().unwrap().to_owned(),
+        "--base".to_owned(),
+        root.join(format!("{label}-base"))
+            .to_str()
+            .unwrap()
+            .to_owned(),
+    ];
+    (arguments, destination)
+}
+
+#[test]
+fn rerun_keeps_files_a_build_added_to_an_intact_published_tree() {
+    let (root, digest) = fixture();
+    let (arguments, destination) = fetch_into(root.path(), &digest, "grown");
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_aros-fetch"))
+            .args(&arguments)
+            .output()
+            .unwrap()
+    };
+    let first = run();
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    fs::write(destination.join("fixture-src/generated.h"), "generated\n").unwrap();
+    let retry = run();
+    assert!(
+        retry.status.success(),
+        "{}",
+        String::from_utf8_lossy(&retry.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("fixture-src/generated.h")).unwrap(),
+        "generated\n"
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("fixture-src/value.txt")).unwrap(),
+        "trusted payload\n"
+    );
+}
+
+#[test]
+fn rerun_refuses_a_published_tree_whose_payload_changed() {
+    let (root, digest) = fixture();
+    let (arguments, destination) = fetch_into(root.path(), &digest, "edited");
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_aros-fetch"))
+            .args(&arguments)
+            .output()
+            .unwrap()
+    };
+    let first = run();
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    fs::write(destination.join("fixture-src/value.txt"), "edited\n").unwrap();
+    let retry = run();
+    assert!(!retry.status.success());
+    assert!(
+        String::from_utf8_lossy(&retry.stderr).contains("refusing to replace existing destination"),
+        "{}",
+        String::from_utf8_lossy(&retry.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("fixture-src/value.txt")).unwrap(),
+        "edited\n"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn indeterminate_exchange_retry_uses_internal_receipt() {

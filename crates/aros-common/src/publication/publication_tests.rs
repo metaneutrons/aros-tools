@@ -2189,3 +2189,40 @@ fn owned_metadata_exception_binds_every_other_name_kind_mode_and_byte() {
     let after = measure_tree_content_cas_bounded(&root, limits).unwrap();
     assert!(!before.matches_content_except_regular_file(&after, "missing"));
 }
+
+#[cfg(unix)]
+#[test]
+fn payload_subset_allows_added_entries_but_binds_every_published_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let temporary = tempfile::tempdir().unwrap();
+    let published = temporary.path().join("published");
+    let current = temporary.path().join("current");
+    for root in [&published, &current] {
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/source.c"), b"source").unwrap();
+    }
+    let limits = TreeTraversalLimits::new(100, 1024).unwrap();
+    let payload = measure_tree_content_cas_bounded(&published, limits).unwrap();
+    let check = || {
+        let after = measure_tree_content_cas_bounded(&current, limits).unwrap();
+        payload.is_payload_subset_of(&after)
+    };
+    assert!(check());
+    std::fs::write(current.join("src/generated.h"), b"generated").unwrap();
+    assert!(check());
+    std::fs::write(current.join("src/source.c"), b"changed").unwrap();
+    assert!(!check());
+    std::fs::write(current.join("src/source.c"), b"source").unwrap();
+    let mode = std::fs::metadata(current.join("src/source.c"))
+        .unwrap()
+        .permissions()
+        .mode();
+    std::fs::set_permissions(
+        current.join("src/source.c"),
+        std::fs::Permissions::from_mode(mode ^ 0o100),
+    )
+    .unwrap();
+    assert!(!check());
+    std::fs::remove_file(current.join("src/source.c")).unwrap();
+    assert!(!check());
+}

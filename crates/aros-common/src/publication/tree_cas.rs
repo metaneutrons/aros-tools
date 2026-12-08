@@ -99,6 +99,22 @@ impl TreeContentCas {
         })
     }
 
+    /// Whether every entry of this snapshot exists in `other` with the same
+    /// node kind, permission mode and content. `other` may hold additional
+    /// entries, so this recognises a published payload that later gained
+    /// files (for example headers generated into a source tree). A missing,
+    /// changed or retyped entry fails.
+    #[must_use]
+    pub fn is_payload_subset_of(&self, other: &Self) -> bool {
+        self.entries.iter().all(|(path, entry)| {
+            other.entries.get(path).is_some_and(|candidate| {
+                candidate.snapshot.kind == entry.snapshot.kind
+                    && candidate.snapshot.mode & 0o7777 == entry.snapshot.mode & 0o7777
+                    && candidate.content == entry.content
+            })
+        })
+    }
+
     /// Number of filesystem objects below the measured root.
     #[must_use]
     pub fn entry_count(&self) -> usize {
