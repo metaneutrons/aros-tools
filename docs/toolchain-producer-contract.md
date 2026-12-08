@@ -3,7 +3,7 @@
 Status: M1 and M2 are accepted. M3 now implements a controlled local native
 lifecycle after declaration binding: isolated committed snapshots, verified
 offline source cache, private Python/Cargo environments, source `configure`,
-source-owned `crosstools-release`, the exact collector build and durable phase
+source-owned `crosstools`, the exact collector build and durable phase
 receipts. Recursive raw worktree/index/submodule inspection remains mandatory.
 Trusted executor-origin verification, receipt revalidation/resume, a complete
 candidate inventory and real host/profile evidence remain M3 gates. This
@@ -96,7 +96,7 @@ The native lifecycle requires a selected committed
 profiles bind exactly to the recipe. It has one fixed prepared-cache-only input
 mode: a verified prepared cache, fresh work/output roots, positive
 jobs/deadline and the frontend's internal verified MetaMake bridge. It runs
-only unchanged source programs (`configure` and `crosstools-release`) inside
+only unchanged source programs (`configure` and `crosstools`) inside
 the controlled Rust lifecycle. There is no native `--offline` selector,
 environment-selected alternate mode, backend option, or historical producer
 fallback.
@@ -126,7 +126,7 @@ The implemented M3 native path preserves the upstream build boundary rather
 than translating it: after new ownership reservations and three isolated
 committed snapshots, it rebinds the producer declaration, checks exact cached
 sources, prepares the locked Python and Cargo environments, then invokes AROS
-`configure` and its `crosstools-release` target. The only MetaMake download
+`configure` and its `crosstools` target. The only MetaMake download
 entry is a hidden Rust bridge in the same `aros` binary; it resolves a declared
 cache payload, seals a private verified copy and calls the unchanged upstream
 helper with mandatory offline/checksum policy. It records source use in the

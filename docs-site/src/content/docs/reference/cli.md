@@ -617,7 +617,7 @@ aros toolchain build --preset pc-x86_64 \
 reserves fresh non-overlapping work/output leaves. It snapshots committed source,
 producer and tools material, prepares private locked Python/Cargo environments,
 then runs unchanged AROS `configure` and source-owned
-`crosstools-release`. A hidden Rust MetaMake bridge supplies only declared cache
+`crosstools`. A hidden Rust MetaMake bridge supplies only declared cache
 payloads and records exact source use before calling the upstream helper. The
 same lifecycle builds the vendored `aros-collect`, installs the collector aliases
 and writes a canonical receipt after each completed phase. The child environment

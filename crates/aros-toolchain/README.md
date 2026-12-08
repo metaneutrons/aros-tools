@@ -269,7 +269,7 @@ The CLI consumer `install`, `list`, `verify` and `path` commands are unchanged.
 `toolchain build` defaults to the native lifecycle and requires a prepared,
 verified source cache, an exact declaration, fresh work/output roots, and
 explicit jobs/deadline. It has no online mode. It invokes unchanged AROS `configure`, MetaMake's
-source-owned `crosstools-release` target and a hidden Rust fetch bridge that
+source-owned `crosstools` target and a hidden Rust fetch bridge that
 serves only declared cache payloads, then builds the exact vendored
 `aros-collect`. Every phase writes a canonical self-verifying receipt and the
 candidate selects configure arguments and collector layout from its bound
