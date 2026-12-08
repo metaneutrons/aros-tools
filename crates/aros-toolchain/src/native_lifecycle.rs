@@ -1,8 +1,8 @@
 //! Controlled native lifecycle for one local AROS toolchain candidate.
 //!
 //! The Rust layer owns lifecycle state, input binding, environment selection,
-//! process supervision and receipts. `configure`, MetaMake and the
-//! `crosstools-release` target remain unmodified source-owned programs. This
+//! process supervision and receipts. `configure`, MetaMake and upstream's
+//! `crosstools` target remain unmodified source-owned programs. This
 //! module has no packaging, release-publication or release-attestation
 //! capability. It does durably publish a completed *local* candidate into its
 //! reserved output root; that operation cannot create, modify or promote a
@@ -380,7 +380,7 @@ fn run_owned(
         .arg(&build)
         .arg("-j")
         .arg(request.jobs.to_string())
-        .arg("crosstools-release")
+        .arg("crosstools")
         .arg("AROS_TOOLCHAIN_DEFAULT_SYSROOT=")
         .arg(format!("FETCH={fetch}"));
     apply_child_environment(&mut compiler, &environment, &python, &lifecycle);

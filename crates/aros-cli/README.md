@@ -173,7 +173,7 @@ accepts immutable source/producer/tools paths, a recipe, a prepared offline
 cache, and fresh work/output roots. It runs a
 controlled local lifecycle only when the selected producer provides a matching
 `producer-executor-v1.toml`: AROS `configure`, source-owned
-`crosstools-release`, the verified MetaMake fetch bridge, and the exact
+`crosstools`, the verified MetaMake fetch bridge, and the exact
 `aros-collect` build. It never publishes or tags, and reports a local-only
 result. There is no backend option or historical producer fallback.
 

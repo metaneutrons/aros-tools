@@ -60,7 +60,7 @@ class ToolchainProducerContractTests(unittest.TestCase):
         inputs = self.contract["inputs"]
         self.assertEqual(inputs["recipe_schema"], "aros-toolchain-recipe-v2")
         self.assertEqual(inputs["source_lock_schema"], "aros-toolchain-source-lock-v2")
-        self.assertEqual(inputs["source_target"], "crosstools-release")
+        self.assertEqual(inputs["source_target"], "crosstools")
         self.assertEqual(self.contract["commands"]["preserved"], ["install", "list", "verify", "path"])
         self.assertNotIn("backend", self.contract["commands"]["common_optional"])
         self.assertFalse(self.contract["artifacts"]["index_is_consumer_lock"])
