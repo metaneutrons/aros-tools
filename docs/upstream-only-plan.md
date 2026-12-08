@@ -1,6 +1,6 @@
 # Upstream AROS as the only source
 
-Status: planned on 2026-12-07.
+Status: planned on 2026-12-07; U5 in progress since 2026-12-08.
 
 ## Outcome
 
@@ -112,6 +112,20 @@ becomes the only checkout.
 
 Acceptance: a `qualify-v2` run on upstream passes; a `qualify-v2-full` run
 and an rc follow only with explicit approval.
+
+Progress on 2026-12-08: aros-tools 0.6.18 is the locked runtime
+(aros-toolchains#183), the V1 produce path is gone (aros-toolchains#184), and
+a compiler-only selection no longer loads the compatibility ports lock, whose
+`zlib.tar.gz` collided with the upstream source closure (aros-toolchains#185).
+The first gnu-rv32 compiler run on upstream (aros-toolchains run 48120705029)
+built GCC 16.2.0 on all six lanes, then failed the package gate (AX0601):
+`libgcc.a`, `libstdc++.a`, `gmp.h`, `mkheaders.conf`, the fixed headers and
+`libdep.so` still contain build prefixes. Upstream's `tools/crosstools/gnu`
+does not pass the prefix maps to target libraries and build dependencies,
+and it has no neutral-prefix staging. AROS-NX solved this in its relocatable
+GNU release recipes (AROS-NX commits fc63183b38 and 2ea71a8656). Those changes,
+or an equivalent owned by aros-tools, are the next step before any compiler
+group can pass.
 
 ### U7: LLVM as an additional family (after the first GNU release)
 
