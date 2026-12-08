@@ -48,6 +48,8 @@ mod release_evidence_selection;
 mod release_index_family;
 mod release_plan;
 mod repackage_family;
+mod source_overlay;
+use source_overlay::{overlay, OverlayArgs};
 
 /// Closed native producer stages exposed by `aros toolchain producer`.
 #[derive(Args)]
@@ -65,6 +67,7 @@ impl ProducerArgs {
     pub const fn diagnostic_mode(&self) -> &'static str {
         match &self.command {
             ProducerCommand::Recipe(_) => "toolchain.producer.recipe",
+            ProducerCommand::Overlay(_) => "toolchain.producer.overlay",
             ProducerCommand::Environment(_) => "toolchain.producer.environment",
             ProducerCommand::Profile(_) => "toolchain.producer.profile",
             ProducerCommand::HostPreflight(_) => "toolchain.producer.host-preflight",
@@ -107,6 +110,8 @@ impl ProducerArgs {
 enum ProducerCommand {
     /// Construct one non-overwriting recipe-v2 from committed Git inputs
     Recipe(RecipeArgs),
+    /// Generate the source overlay from the branches named in overlays.toml
+    Overlay(OverlayArgs),
     /// Write the deterministic build-environment receipt embedded in a package
     Environment(EnvironmentArgs),
     /// Read one recipe-bound producer profile without duplicating its selectors
@@ -745,6 +750,7 @@ struct IndexArgs {
 pub async fn run(args: ProducerArgs) -> miette::Result<()> {
     match args.command {
         ProducerCommand::Recipe(args) => recipe(args),
+        ProducerCommand::Overlay(args) => overlay(&args),
         ProducerCommand::Environment(args) => environment(&args),
         ProducerCommand::Profile(args) => profile(&args),
         ProducerCommand::HostPreflight(args) => host_preflight::run(&args),

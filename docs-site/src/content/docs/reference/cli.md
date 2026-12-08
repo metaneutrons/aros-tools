@@ -204,6 +204,7 @@ the safe entry stages and explains the required checkout/cache separation.
 
 | Command | Effect and boundary |
 | --- | --- |
+| `aros toolchain producer overlay` | Generate, or with `--check` verify, the source overlay from the branches named in `toolchains/source-overlays/overlays.toml` |
 | `aros toolchain producer recipe` | Construct one non-overwriting recipe from committed source, producer and tools inputs |
 | `aros toolchain producer environment` | Write a deterministic build-environment receipt |
 | `aros toolchain producer profile` | Read one recipe-bound profile; paired source selectors additionally inspect the committed SDK policy |
