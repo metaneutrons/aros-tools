@@ -376,6 +376,10 @@ pub struct CopyDirectoryDecl {
     /// Exact `%fetch` endpoints that must complete before the copy runs.
     #[serde(default)]
     pub dependencies: Vec<String>,
+    /// Finite basenames to copy from `source`. Empty means the whole directory
+    /// (`%copy_dir_recursive`); a non-empty list comes from `%copy_files_q`.
+    #[serde(default)]
+    pub files: Vec<String>,
 }
 
 /// A generated header whose complete contents are proven literal `#define`
