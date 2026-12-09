@@ -765,6 +765,7 @@ fn recursive_directory_copy_emits_concrete_target_and_fetch_dependency() {
             file: "compiler/boost/mmakefile.src".to_owned(),
             line: 27,
             dependencies: Vec::new(),
+            files: Vec::new(),
         }])
         .is_empty());
     assert!(graph.resolve_copy_directories().is_empty());
