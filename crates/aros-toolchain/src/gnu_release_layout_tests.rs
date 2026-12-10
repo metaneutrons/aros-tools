@@ -138,7 +138,11 @@ fn installs_stage_through_destdir_and_target_libraries_get_the_maps() {
     );
     assert_eq!(
         argument(&arguments, "crosstools-gcc--make-env"),
-        "-C $(crosstools-gcc--pkgdir) DESTDIR=/work/root/gnu-release-destdir BUILD_SYSTEM_HEADER_DIR=$(AROS_DEVELOPER)/include"
+        "-C $(crosstools-gcc--pkgdir) DESTDIR=/work/root/gnu-release-destdir with_build_sysroot=$(AROS_DEVELOPER)"
+    );
+    assert_eq!(
+        argument(&arguments, "crosstools-gcc-make-env"),
+        "with_build_sysroot=$(AROS_DEVELOPER)"
     );
     assert_eq!(
         argument(&arguments, "crosstools-gcc-install-env"),
@@ -283,9 +287,14 @@ fn package_gate_rejects_build_paths_and_accepts_the_neutral_candidate() {
         "candidate/include/gmp.h",
         &format!("#define __GMP_CFLAGS \"-I{}\"\n", work.display()),
     );
+    let mkheaders = "candidate/lib/gcc/riscv-aros/16.2.0/install-tools/mkheaders.conf";
     fixture.write(
-        "candidate/lib/gcc/riscv-aros/16.2.0/install-tools/mkheaders.conf",
-        "SYSTEM_HEADER_DIR=\"/aros-toolchain/riscv-aros/sys-root${sysroot_headers_suffix}/include\"\n",
+        mkheaders,
+        &format!(
+            "SYSTEM_HEADER_DIR=\"{}${{sysroot_headers_suffix}}/include\"\n\
+             OTHER_FIXINCLUDES_DIRS=\"\"\nSTMP_FIXINC=\"stmp-fixinc\"\n",
+            sdk.parent().unwrap().display()
+        ),
     );
     let forbidden = [work];
 
@@ -294,10 +303,10 @@ fn package_gate_rejects_build_paths_and_accepts_the_neutral_candidate() {
         "include/gmp.h",
         "lib/gcc/riscv-aros/16.2.0/include-fixed/aros/system.h",
         "lib/gcc/riscv-aros/16.2.0/include-fixed/pthread.h",
+        "lib/gcc/riscv-aros/16.2.0/install-tools/mkheaders.conf",
     ] {
         assert!(error.contains(finding), "{finding} missing from {error}");
     }
-    assert!(!error.contains("mkheaders.conf"), "{error}");
 
     finalize_candidate(&prefix, Some(&sdk)).unwrap();
 
@@ -306,6 +315,11 @@ fn package_gate_rejects_build_paths_and_accepts_the_neutral_candidate() {
         fs::read_to_string(prefix.join("lib/gcc/riscv-aros/16.2.0/include-fixed/pthread.h"))
             .unwrap(),
         fixed_header("/aros-sdk/include/pthread.h")
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.root.join(mkheaders)).unwrap(),
+        "SYSTEM_HEADER_DIR=\"/aros-sdk${sysroot_headers_suffix}/include\"\n\
+         OTHER_FIXINCLUDES_DIRS=\"\"\nSTMP_FIXINC=\"stmp-fixinc\"\n"
     );
 
     // Counter-probe: a build path outside the provenance comment survives
@@ -363,4 +377,24 @@ fn mach_o_selection_covers_executables_and_plugins_only() {
             "riscv-aros-gcc",
         ]
     );
+}
+
+#[test]
+fn mkheaders_conf_maps_only_the_sdk_root_in_system_header_dir() {
+    let developer = "/w/AROS/Developer";
+    assert_eq!(
+        neutral_mkheaders_conf(
+            b"SYSTEM_HEADER_DIR=\"/w/AROS/Developer${sysroot_headers_suffix}/include\"\nX=\"/w/AROS/Developer\"\n",
+            developer
+        )
+        .unwrap(),
+        b"SYSTEM_HEADER_DIR=\"/aros-sdk${sysroot_headers_suffix}/include\"\nX=\"/w/AROS/Developer\"\n"
+    );
+    for unchanged in [
+        "SYSTEM_HEADER_DIR=\"/w/AROS/DeveloperX/include\"\n",
+        "SYSTEM_HEADER_DIR=\"/aros-toolchain/riscv-aros/sys-root/include\"\n",
+        " SYSTEM_HEADER_DIR=\"/w/AROS/Developer/include\"\n",
+    ] {
+        assert!(neutral_mkheaders_conf(unchanged.as_bytes(), developer).is_none());
+    }
 }

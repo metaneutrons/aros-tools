@@ -22,13 +22,17 @@
 //!   `CFLAGS_FOR_TARGET`/`CXXFLAGS_FOR_TARGET` and the build sysroot through
 //!   `--sysroot`. Neither is a configure argument, so GCC's recorded
 //!   configuration (`gcc -v`, `configargs.h`) holds only neutral values.
-//! - Fixincludes still reads the real build SDK through
-//!   `BUILD_SYSTEM_HEADER_DIR`, as it did through upstream's default sysroot.
+//! - Fixincludes still reads the real build SDK, as it did through
+//!   upstream's default sysroot. GCC's `gcc/configure` takes it from the
+//!   `with_build_sysroot` shell variable, which the compiler make exports to
+//!   that sub-configure. A `--with-build-sysroot` argument would be recorded
+//!   in the driver, and a `BUILD_SYSTEM_HEADER_DIR` make variable does not
+//!   reach `gcc/`: GCC's makefiles clear `MAKEOVERRIDES`.
 //!
 //! After the build, [`finalize_candidate`] removes the GMP, MPFR, MPC and
-//! ISL build dependencies (GCC links them statically) and maps the SDK path
-//! that fixincludes writes into each fixed header's comment to
-//! `/aros-sdk/include`.
+//! ISL build dependencies (GCC links them statically) and maps the build SDK
+//! that fixincludes records (each fixed header's comment and
+//! `mkheaders.conf`) to `/aros-sdk`.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -39,8 +43,12 @@ use crate::ContractError;
 
 /// Neutral configure prefix of every GNU release candidate.
 pub const NEUTRAL_PREFIX: &str = "/aros-toolchain";
+/// Neutral name of the build SDK (`AROS/Developer`) in recorded paths.
+const NEUTRAL_SDK: &str = "/aros-sdk";
 /// Neutral name of the SDK include directory in fixed-header comments.
 const NEUTRAL_SDK_INCLUDE: &str = "/aros-sdk/include";
+const MKHEADERS_SYSTEM_HEADER_DIR: &str = "SYSTEM_HEADER_DIR=\"";
+const MAX_MKHEADERS_CONF_BYTES: u64 = 64 * 1024;
 const DESTDIR_LEAF: &str = "gnu-release-destdir";
 const FIXINCLUDES_MARKER: &str = "It has been auto-edited by fixincludes from:";
 const MAX_FIXED_HEADER_BYTES: u64 = 16 * 1024 * 1024;
@@ -169,9 +177,12 @@ impl GnuReleaseLayout {
                 "crosstools-binutils--make-env=-C $(crosstools-binutils--pkgdir) bindir={NEUTRAL_PREFIX}/ DESTDIR={destdir}"
             ),
             format!(
-                "crosstools-gcc--make-env=-C $(crosstools-gcc--pkgdir) DESTDIR={destdir} BUILD_SYSTEM_HEADER_DIR=$(AROS_DEVELOPER)/include"
+                "crosstools-gcc--make-env=-C $(crosstools-gcc--pkgdir) DESTDIR={destdir} with_build_sysroot=$(AROS_DEVELOPER)"
             ),
-            "crosstools-gcc-make-env=BUILD_SYSTEM_HEADER_DIR=$(AROS_DEVELOPER)/include".to_owned(),
+            // Make exports command-line variables to its recipes, so the
+            // `gcc/` sub-configure sees the build sysroot as a preset shell
+            // variable without recording it as an argument.
+            "crosstools-gcc-make-env=with_build_sysroot=$(AROS_DEVELOPER)".to_owned(),
             format!("crosstools-gcc-install-env=DESTDIR={destdir}"),
             format!(
                 "BINUTILS_EXTRA_OPTS=--target=$(AROS_TARGET_CPU)-aros --bindir={NEUTRAL_PREFIX} \
@@ -200,8 +211,9 @@ impl GnuReleaseLayout {
 /// # Errors
 ///
 /// Fails when a dependency path is not a regular file or real directory, or
-/// when a fixed header cannot be rewritten. Without a build SDK, fixincludes
-/// had nothing to read and no header is rewritten.
+/// when a fixed header or `mkheaders.conf` cannot be rewritten. `sdk_include`
+/// is the build SDK's `include` directory; without one, fixincludes had
+/// nothing to read and nothing is rewritten.
 pub fn finalize_candidate(prefix: &Path, sdk_include: Option<&Path>) -> Result<(), ContractError> {
     require_directory(prefix, "GNU candidate prefix")?;
     for relative in BUILD_DEPENDENCY_FILES {
@@ -283,6 +295,11 @@ fn neutralize_fixed_headers(prefix: &Path, sdk_include: &Path) -> Result<(), Con
     let sdk = sdk_include
         .to_str()
         .ok_or_else(|| ContractError::invalid("GNU build SDK path is not UTF-8"))?;
+    let developer = sdk_include
+        .parent()
+        .and_then(Path::to_str)
+        .filter(|developer| !developer.is_empty() && *developer != "/")
+        .ok_or_else(|| ContractError::invalid("GNU build SDK include path has no SDK root"))?;
     for triple in read_directories(&gcc)? {
         for version in read_directories(&triple)? {
             let fixed = version.join("include-fixed");
@@ -290,9 +307,56 @@ fn neutralize_fixed_headers(prefix: &Path, sdk_include: &Path) -> Result<(), Con
                 require_directory(&fixed, "GCC fixed-header directory")?;
                 rewrite_fixed_headers(&fixed, sdk)?;
             }
+            rewrite_mkheaders_conf(&version.join("install-tools/mkheaders.conf"), developer)?;
         }
     }
     Ok(())
+}
+
+fn rewrite_mkheaders_conf(path: &Path, developer: &str) -> Result<(), ContractError> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(ContractError::collector("cannot inspect mkheaders.conf")),
+    };
+    if !metadata.file_type().is_file() {
+        return Err(ContractError::collector(
+            "mkheaders.conf is not a regular file",
+        ));
+    }
+    if metadata.len() > MAX_MKHEADERS_CONF_BYTES {
+        return Err(ContractError::collector("mkheaders.conf is too large"));
+    }
+    let content =
+        fs::read(path).map_err(|_| ContractError::collector("cannot read mkheaders.conf"))?;
+    if let Some(rewritten) = neutral_mkheaders_conf(&content, developer) {
+        fs::write(path, rewritten)
+            .map_err(|_| ContractError::collector("cannot rewrite mkheaders.conf"))?;
+    }
+    Ok(())
+}
+
+/// Map the build SDK root in `mkheaders.conf`'s `SYSTEM_HEADER_DIR`.
+///
+/// With a build sysroot, GCC writes `SYSTEM_HEADER_DIR="<sdk>${sysroot_headers_suffix}/include"`
+/// there. Only that assignment is changed, and only when its value starts
+/// with the SDK root followed by `/`, `$` or the closing quote.
+fn neutral_mkheaders_conf(content: &[u8], developer: &str) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(content).ok()?;
+    let mut changed = false;
+    let rewritten = text
+        .split_inclusive('\n')
+        .map(|line| {
+            let mapped = line
+                .strip_prefix(MKHEADERS_SYSTEM_HEADER_DIR)
+                .and_then(|value| value.strip_prefix(developer))
+                .filter(|rest| rest.starts_with(['/', '$', '"']))
+                .map(|rest| format!("{MKHEADERS_SYSTEM_HEADER_DIR}{NEUTRAL_SDK}{rest}"));
+            changed |= mapped.is_some();
+            mapped.unwrap_or_else(|| line.to_owned())
+        })
+        .collect::<String>();
+    changed.then(|| rewritten.into_bytes())
 }
 
 fn rewrite_fixed_headers(directory: &Path, sdk: &str) -> Result<(), ContractError> {
