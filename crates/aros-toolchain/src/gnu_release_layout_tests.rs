@@ -138,8 +138,7 @@ fn installs_stage_through_destdir_and_target_libraries_get_the_maps() {
     );
     assert_eq!(
         argument(&arguments, "crosstools-gcc--make-env"),
-        "-C $(crosstools-gcc--pkgdir) DESTDIR=/work/root/gnu-release-destdir with_build_sysroot=$(AROS_DEVELOPER) \
-         SYSROOT_CFLAGS_FOR_TARGET=--sysroot=$(AROS_DEVELOPER)"
+        "-C $(crosstools-gcc--pkgdir) DESTDIR=/work/root/gnu-release-destdir with_build_sysroot=$(AROS_DEVELOPER)"
     );
     assert_eq!(
         argument(&arguments, "crosstools-gcc-make-env"),
@@ -151,7 +150,7 @@ fn installs_stage_through_destdir_and_target_libraries_get_the_maps() {
     );
     assert_eq!(
         argument(&arguments, "GCC_ENV"),
-        "$(gcc_build_libatomic) \
+        "$(gcc_build_libatomic) with_build_sysroot=$(AROS_DEVELOPER) \
          CFLAGS_FOR_TARGET=\"$(strip $(if $(strip $(GCC_TARGET_CFLAGS)),$(GCC_TARGET_CFLAGS),-g -O2) -fdebug-prefix-map=/work/root=/usr/src/aros-build)\" \
          CXXFLAGS_FOR_TARGET=\"$(strip $(if $(strip $(GCC_TARGET_CXXFLAGS)),$(GCC_TARGET_CXXFLAGS),-g -O2) -fdebug-prefix-map=/work/root=/usr/src/aros-build)\""
     );

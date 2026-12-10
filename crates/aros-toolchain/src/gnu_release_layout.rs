@@ -19,10 +19,11 @@
 //!   candidate is reached as `<destdir>/aros-toolchain`, a symbolic link in
 //!   the private work root.
 //! - Target libraries receive the producer prefix maps through
-//!   `CFLAGS_FOR_TARGET`/`CXXFLAGS_FOR_TARGET`, and the build sysroot through
-//!   `SYSROOT_CFLAGS_FOR_TARGET`, which GCC's top-level makefile adds to the
+//!   `CFLAGS_FOR_TARGET`/`CXXFLAGS_FOR_TARGET`. GCC's top-level configure
+//!   sees the build sysroot as a preset `with_build_sysroot` shell variable
+//!   and turns it into `SYSROOT_CFLAGS_FOR_TARGET`, which is part of the
 //!   target compiler command itself, so configure probes that omit `CFLAGS`
-//!   see it too. Neither is a configure argument, so GCC's recorded
+//!   see it too. None of this is a configure argument, so GCC's recorded
 //!   configuration (`gcc -v`, `configargs.h`) holds only neutral values.
 //! - Fixincludes still reads the real build SDK, as it did through
 //!   upstream's default sysroot. GCC's `gcc/configure` takes it from the
@@ -177,8 +178,7 @@ impl GnuReleaseLayout {
                 "crosstools-binutils--make-env=-C $(crosstools-binutils--pkgdir) bindir={NEUTRAL_PREFIX}/ DESTDIR={destdir}"
             ),
             format!(
-                "crosstools-gcc--make-env=-C $(crosstools-gcc--pkgdir) DESTDIR={destdir} with_build_sysroot=$(AROS_DEVELOPER) \
-                 SYSROOT_CFLAGS_FOR_TARGET=--sysroot=$(AROS_DEVELOPER)"
+                "crosstools-gcc--make-env=-C $(crosstools-gcc--pkgdir) DESTDIR={destdir} with_build_sysroot=$(AROS_DEVELOPER)"
             ),
             // Make exports command-line variables to its recipes, so the
             // `gcc/` sub-configure sees the build sysroot as a preset shell
@@ -199,7 +199,7 @@ impl GnuReleaseLayout {
                  $(if $(filter yes,$(TARGET_LTO)),,--disable-plugin)"
             ),
             format!(
-                "GCC_ENV=$(gcc_build_libatomic) CFLAGS_FOR_TARGET=\"{}\" CXXFLAGS_FOR_TARGET=\"{}\"",
+                "GCC_ENV=$(gcc_build_libatomic) with_build_sysroot=$(AROS_DEVELOPER) CFLAGS_FOR_TARGET=\"{}\" CXXFLAGS_FOR_TARGET=\"{}\"",
                 target_flags("GCC_TARGET_CFLAGS"),
                 target_flags("GCC_TARGET_CXXFLAGS"),
             ),
