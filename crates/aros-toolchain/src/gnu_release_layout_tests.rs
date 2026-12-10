@@ -287,7 +287,7 @@ fn package_gate_rejects_build_paths_and_accepts_the_neutral_candidate() {
         "candidate/lib/gcc/riscv-aros/16.2.0/install-tools/mkheaders.conf",
         "SYSTEM_HEADER_DIR=\"/aros-toolchain/riscv-aros/sys-root${sysroot_headers_suffix}/include\"\n",
     );
-    let forbidden = [work.clone()];
+    let forbidden = [work];
 
     let error = scan_prefixes(&prefix, &forbidden).unwrap_err().to_string();
     for finding in [
@@ -319,5 +319,48 @@ fn package_gate_rejects_build_paths_and_accepts_the_neutral_candidate() {
     assert!(
         error.contains("lib/gcc/riscv-aros/16.2.0/include-fixed/stdio.h"),
         "{error}"
+    );
+}
+
+#[test]
+fn mach_o_selection_covers_executables_and_plugins_only() {
+    let fixture = Fixture::new("mach-o");
+    let prefix = fixture.root.join("candidate");
+    let write = |relative: &str, bytes: &[u8]| {
+        let path = prefix.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    };
+    write("riscv-aros-gcc", &[0xcf, 0xfa, 0xed, 0xfe, 7, 0, 0, 1]);
+    write(
+        "libexec/gcc/riscv-aros/16.2.0/liblto_plugin.so",
+        &[0xcf, 0xfa, 0xed, 0xfe],
+    );
+    write("riscv-aros/bin/ld", &[0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2]);
+    write("lib/gcc/riscv-aros/16.2.0/libgcc.a", b"!<arch>\n");
+    write(
+        "lib/gcc/riscv-aros/16.2.0/crtbegin.o",
+        &[0x7f, b'E', b'L', b'F'],
+    );
+    write("riscv-aros/lib/ldscripts/x", b"SEARCH_DIR");
+    write("short", &[0xcf, 0xfa]);
+    symlink(
+        prefix.join("riscv-aros-gcc"),
+        prefix.join("riscv-aros-cc-link"),
+    )
+    .unwrap();
+
+    let found = mach_o_files(&prefix).unwrap();
+    let relative = found
+        .iter()
+        .map(|path| path.strip_prefix(&prefix).unwrap().to_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        relative,
+        [
+            "libexec/gcc/riscv-aros/16.2.0/liblto_plugin.so",
+            "riscv-aros/bin/ld",
+            "riscv-aros-gcc",
+        ]
     );
 }

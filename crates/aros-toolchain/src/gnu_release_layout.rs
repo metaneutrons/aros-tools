@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 use crate::ContractError;
 
 /// Neutral configure prefix of every GNU release candidate.
-pub(crate) const NEUTRAL_PREFIX: &str = "/aros-toolchain";
+pub const NEUTRAL_PREFIX: &str = "/aros-toolchain";
 /// Neutral name of the SDK include directory in fixed-header comments.
 const NEUTRAL_SDK_INCLUDE: &str = "/aros-sdk/include";
 const DESTDIR_LEAF: &str = "gnu-release-destdir";
@@ -77,7 +77,7 @@ const PRUNE_IF_EMPTY: &[&str] = &["lib/pkgconfig", "include", "share/doc"];
 
 /// The staged relocatable layout of one GNU candidate.
 #[derive(Debug, Clone)]
-pub(crate) struct GnuReleaseLayout {
+pub struct GnuReleaseLayout {
     destdir: PathBuf,
     install_dir: PathBuf,
     candidate: PathBuf,
@@ -91,7 +91,7 @@ impl GnuReleaseLayout {
     ///
     /// Rejects relative or make-unsafe paths and refuses to reuse an
     /// existing destination.
-    pub(crate) fn create(work_root: &Path, candidate: &Path) -> Result<Self, ContractError> {
+    pub fn create(work_root: &Path, candidate: &Path) -> Result<Self, ContractError> {
         let layout = Self::describe(work_root, candidate)?;
         fs::create_dir(&layout.destdir).map_err(|_| {
             ContractError::state("cannot create the fresh GNU release staging directory")
@@ -102,7 +102,7 @@ impl GnuReleaseLayout {
         Ok(layout)
     }
 
-    pub(crate) fn describe(work_root: &Path, candidate: &Path) -> Result<Self, ContractError> {
+    pub fn describe(work_root: &Path, candidate: &Path) -> Result<Self, ContractError> {
         for (path, label) in [(work_root, "work root"), (candidate, "candidate prefix")] {
             if !path.is_absolute() || !make_safe_path(path) {
                 return Err(ContractError::invalid(format!(
@@ -120,7 +120,7 @@ impl GnuReleaseLayout {
     }
 
     /// Value for upstream's `--with-aros-toolchain-install`.
-    pub(crate) fn install_dir(&self) -> &Path {
+    pub fn install_dir(&self) -> &Path {
         &self.install_dir
     }
 
@@ -128,7 +128,7 @@ impl GnuReleaseLayout {
     /// neutral prefix. They must follow the producer's own maps: GCC applies
     /// the last matching map, and the destination link lies below the work
     /// root.
-    pub(crate) fn candidate_prefix_maps(&self) -> String {
+    pub fn candidate_prefix_maps(&self) -> String {
         [&self.candidate, &self.install_dir]
             .into_iter()
             .flat_map(|from| {
@@ -148,7 +148,7 @@ impl GnuReleaseLayout {
     /// `target_prefix_maps` is the complete map sequence for target
     /// libraries. Values may reference MetaMake variables; make expands them
     /// where the recipe uses the overridden name.
-    pub(crate) fn make_arguments(&self, target_prefix_maps: &str) -> Vec<String> {
+    pub fn make_arguments(&self, target_prefix_maps: &str) -> Vec<String> {
         let destdir = self.destdir.display();
         let maps = target_prefix_maps.trim();
         let target_flags = |selected: &str| {
@@ -202,10 +202,7 @@ impl GnuReleaseLayout {
 /// Fails when a dependency path is not a regular file or real directory, or
 /// when a fixed header cannot be rewritten. Without a build SDK, fixincludes
 /// had nothing to read and no header is rewritten.
-pub(crate) fn finalize_candidate(
-    prefix: &Path,
-    sdk_include: Option<&Path>,
-) -> Result<(), ContractError> {
+pub fn finalize_candidate(prefix: &Path, sdk_include: Option<&Path>) -> Result<(), ContractError> {
     require_directory(prefix, "GNU candidate prefix")?;
     for relative in BUILD_DEPENDENCY_FILES {
         remove_file_if_present(&prefix.join(relative))?;
@@ -223,9 +220,58 @@ pub(crate) fn finalize_candidate(
             })?;
         }
     }
-    match sdk_include {
-        Some(sdk_include) => neutralize_fixed_headers(prefix, sdk_include),
-        None => Ok(()),
+    sdk_include.map_or(Ok(()), |sdk_include| {
+        neutralize_fixed_headers(prefix, sdk_include)
+    })
+}
+
+/// Mach-O files in the candidate, in a stable order.
+///
+/// On macOS the linker records every object file's build path in the
+/// executable's debug map (`OSO` entries); prefix maps do not reach it. The
+/// lifecycle removes that map with `strip -S` from exactly these files.
+///
+/// # Errors
+///
+/// Fails when the candidate cannot be read.
+pub fn mach_o_files(prefix: &Path) -> Result<Vec<PathBuf>, ContractError> {
+    let mut found = Vec::new();
+    collect_mach_o(prefix, &mut found)?;
+    found.sort();
+    Ok(found)
+}
+
+fn collect_mach_o(directory: &Path, found: &mut Vec<PathBuf>) -> Result<(), ContractError> {
+    for entry in fs::read_dir(directory)
+        .map_err(|_| ContractError::collector("cannot read a GNU candidate directory"))?
+    {
+        let path = entry
+            .map_err(|_| ContractError::collector("cannot enumerate a GNU candidate directory"))?
+            .path();
+        let metadata = fs::symlink_metadata(&path)
+            .map_err(|_| ContractError::collector("cannot inspect a GNU candidate entry"))?;
+        if metadata.file_type().is_dir() {
+            collect_mach_o(&path, found)?;
+        } else if metadata.file_type().is_file() && is_mach_o(&path)? {
+            found.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn is_mach_o(path: &Path) -> Result<bool, ContractError> {
+    use std::io::Read;
+
+    let mut magic = [0_u8; 4];
+    let mut file = fs::File::open(path)
+        .map_err(|_| ContractError::collector("cannot open a GNU candidate file"))?;
+    match file.read_exact(&mut magic) {
+        Ok(()) => Ok(matches!(
+            u32::from_be_bytes(magic),
+            0xfeed_face | 0xfeed_facf | 0xcefa_edfe | 0xcffa_edfe | 0xcafe_babe
+        )),
+        Err(error) if error.kind() == ErrorKind::UnexpectedEof => Ok(false),
+        Err(_) => Err(ContractError::collector("cannot read a GNU candidate file")),
     }
 }
 

@@ -2,7 +2,8 @@
 //!
 //! The Rust layer owns lifecycle state, input binding, environment selection,
 //! process supervision and receipts. `configure`, MetaMake and upstream's
-//! `crosstools` target remain unmodified source-owned programs. This
+//! `crosstools` target remain unmodified source-owned programs; a GNU build
+//! only receives the layout variables of [`crate::gnu_release_layout`]. This
 //! module has no packaging, release-publication or release-attestation
 //! capability. It does durably publish a completed *local* candidate into its
 //! reserved output root; that operation cannot create, modify or promote a
@@ -444,6 +445,22 @@ fn run_owned(
             &prefix,
             build_sdk_include(&build)?.as_deref(),
         )?;
+        if cfg!(target_os = "macos") {
+            let files = crate::gnu_release_layout::mach_o_files(&prefix)?;
+            if !files.is_empty() {
+                let mut strip = Command::new("strip");
+                environment.apply_to(&mut strip);
+                strip.arg("-S").args(&files);
+                run_phase_with_log(
+                    "compiler",
+                    "compiler-strip",
+                    &mut strip,
+                    &lifecycle,
+                    deadline,
+                    cancellation,
+                )?;
+            }
+        }
     }
     let compiler_outputs = measured_files(&prefix, "toolchain")?;
     let compiler_input = phase_input("compiler", &execution_context, Some(&configure_receipt))?;
