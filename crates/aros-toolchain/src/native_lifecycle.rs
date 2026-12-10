@@ -30,6 +30,7 @@ use crate::cargo_vendor::{
 };
 use crate::cargo_working_directory::CargoWorkingDirectory;
 use crate::executor::{BuildRequest, BuildResult, Evidence, Output, ResumePhase, ToolObservation};
+use crate::gnu_release_layout::GnuReleaseLayout;
 use crate::metamake_fetch::SourceUseLedger;
 use crate::native_compiler_cache::{self, HostCompilerLaunchers};
 use crate::native_declaration::NativeExecutorDeclaration;
@@ -321,6 +322,15 @@ fn run_owned(
     let build = lifecycle.work_root().join("build");
     fs::create_dir(&build)
         .map_err(|_| ContractError::state("cannot create fresh native configure root"))?;
+    let gnu_family = bound.source_lock().family() == crate::source_lock::CompilerFamily::Gnu;
+    let gnu_layout = if gnu_family {
+        Some(GnuReleaseLayout::create(lifecycle.work_root(), &prefix)?)
+    } else {
+        None
+    };
+    let install_dir = gnu_layout
+        .as_ref()
+        .map_or(prefix.as_path(), GnuReleaseLayout::install_dir);
 
     let mut configure = Command::new(source.root().join("configure"));
     configure
@@ -340,9 +350,21 @@ fn run_owned(
         ))
         .arg(format!(
             "--with-aros-toolchain-install={}",
-            prefix.display()
+            install_dir.display()
         ));
     apply_child_environment(&mut configure, &environment, &python, &lifecycle);
+    if let Some(layout) = &gnu_layout {
+        // Configure binds these into HOST_*FLAGS. Host tools see the
+        // candidate through GMP/MPFR/MPC/ISL include paths.
+        let host_maps = format!(
+            "{} {}",
+            environment.prefix_maps(),
+            layout.candidate_prefix_maps()
+        );
+        configure
+            .env("CFLAGS", &host_maps)
+            .env("CXXFLAGS", &host_maps);
+    }
     native_compiler_cache::apply_environment(compiler_cache, &mut configure);
     if let Some(launchers) = &host_compilers {
         launchers.apply_compilers(&mut configure);
@@ -383,9 +405,16 @@ fn run_owned(
         .arg("crosstools")
         .arg("AROS_TOOLCHAIN_DEFAULT_SYSROOT=")
         .arg(format!("FETCH={fetch}"));
+    if let Some(layout) = &gnu_layout {
+        compiler.args(layout.make_arguments(&format!(
+            "{} {}",
+            environment.prefix_maps(),
+            layout.candidate_prefix_maps()
+        )));
+    }
     apply_child_environment(&mut compiler, &environment, &python, &lifecycle);
     native_compiler_cache::apply_environment(compiler_cache, &mut compiler);
-    if bound.source_lock().family() == crate::source_lock::CompilerFamily::Gnu {
+    if gnu_family {
         // Configure has already bound the host prefix maps in HOST_*FLAGS.
         // Importing CFLAGS/CXXFLAGS into make retains their export attribute:
         // source-owned target assignments then leak ISA flags into host tools.
@@ -410,6 +439,12 @@ fn run_owned(
         cancellation,
     )?;
     usage.verify_complete(bound.source_lock())?;
+    if gnu_layout.is_some() {
+        crate::gnu_release_layout::finalize_candidate(
+            &prefix,
+            build_sdk_include(&build)?.as_deref(),
+        )?;
+    }
     let compiler_outputs = measured_files(&prefix, "toolchain")?;
     let compiler_input = phase_input("compiler", &execution_context, Some(&configure_receipt))?;
     let compiler_receipt = persist_receipt(
@@ -1457,6 +1492,33 @@ fn remove_producer_only_llvm_inputs(prefix: &Path) -> Result<(), ContractError> 
         }
     }
     Ok(())
+}
+
+/// The build's `AROS/Developer/include`, which fixincludes reads.
+///
+/// Upstream places it at `<build>/bin/<target>/AROS/Developer`. A build that
+/// never reached the SDK headers has none; two candidates are ambiguous.
+fn build_sdk_include(build: &Path) -> Result<Option<PathBuf>, ContractError> {
+    let bin = build.join("bin");
+    let Ok(entries) = fs::read_dir(&bin) else {
+        return Ok(None);
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry =
+            entry.map_err(|_| ContractError::state("cannot enumerate the native build tree"))?;
+        let include = entry.path().join("AROS/Developer/include");
+        if fs::symlink_metadata(&include).is_ok_and(|metadata| metadata.file_type().is_dir()) {
+            found.push(include);
+        }
+    }
+    match found.len() {
+        0 => Ok(None),
+        1 => Ok(found.pop()),
+        _ => Err(ContractError::state(
+            "native build tree holds more than one AROS SDK include directory",
+        )),
+    }
 }
 
 fn require_real_directory(path: &Path, label: &str) -> Result<(), ContractError> {

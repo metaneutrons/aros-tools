@@ -21,6 +21,7 @@ mod error;
 pub mod executor;
 #[cfg(unix)]
 mod filesystem;
+mod gnu_release_layout;
 #[cfg(unix)]
 pub mod idf_bootloader;
 mod inspection;
