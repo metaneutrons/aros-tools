@@ -241,9 +241,22 @@ impl Fixture {
         }
         let gcc_payload = b"fixture gcc 16.2.0 source";
         let binutils_payload = b"fixture binutils 2.47 source";
+        // The private zstd build runs the real host make on this Makefile.
+        let zstd_payload = python_archive(
+            "zstd-1.5.7",
+            &[
+                ("LICENSE", b"BSD fixture\n"),
+                ("lib/Makefile", b"libzstd.a:\n\tprintf static > $@\n"),
+                ("lib/zstd.h", b""),
+                ("lib/zdict.h", b""),
+                ("lib/zstd_errors.h", b""),
+                ("programs/zstd.c", b""),
+            ],
+        );
         if gnu {
             fs::write(cache.join("gcc-16.2.0.tar.xz"), gcc_payload).unwrap();
             fs::write(cache.join("binutils-2.47.tar.bz2"), binutils_payload).unwrap();
+            fs::write(cache.join("zstd-1.5.7.tar.gz"), &zstd_payload).unwrap();
         }
         let mako = python_archive(
             "mako",
@@ -328,7 +341,10 @@ impl Fixture {
                      "sha256": sha256_bytes(gcc_payload), "size": gcc_payload.len()},
                     {"component": "binutils", "version": "2.47", "purpose": "toolchain-component",
                      "filename": "binutils-2.47.tar.bz2", "url": "https://example.invalid/binutils-2.47.tar.bz2",
-                     "sha256": sha256_bytes(binutils_payload), "size": binutils_payload.len()}
+                     "sha256": sha256_bytes(binutils_payload), "size": binutils_payload.len()},
+                    {"component": "zstd", "version": "1.5.7", "purpose": "target-build-dependency",
+                     "filename": "zstd-1.5.7.tar.gz", "url": "https://example.invalid/zstd-1.5.7.tar.gz",
+                     "sha256": sha256_bytes(&zstd_payload), "size": zstd_payload.len()}
                 ],
                 "host_python_packages": [
                     {"name": "mako", "version": "1.3.10", "filename": "mako.tar.gz", "url": "https://example.invalid/mako.tar.gz", "sha256": sha256_bytes(&mako), "size": mako.len(), "source_root": "mako", "python_path": "."},
@@ -1247,7 +1263,19 @@ fn native_gnu_lifecycle_builds_locked_rv64_tools_and_binds_collector_layout() {
             .join("work/native-lifecycle/verified-source-usage.log"),
     )
     .unwrap();
-    assert_eq!(usage, "gcc-16.2.0.tar.xz\nbinutils-2.47.tar.bz2\n");
+    assert_eq!(
+        usage,
+        "zstd-1.5.7.tar.gz\ngcc-16.2.0.tar.xz\nbinutils-2.47.tar.bz2\n"
+    );
+    assert_eq!(
+        fs::read(prefix.join("share/licenses/zstd/LICENSE")).unwrap(),
+        b"BSD fixture\n"
+    );
+    let zstd = fixture
+        .root
+        .join("work/native-lifecycle/gnu-builddeps/zstd");
+    assert_eq!(fs::read(zstd.join("lib/libzstd.a")).unwrap(), b"static");
+    assert!(!prefix.join("lib/libzstd.a").exists());
     let mut previous: Option<String> = None;
     for phase in [
         "preflight",

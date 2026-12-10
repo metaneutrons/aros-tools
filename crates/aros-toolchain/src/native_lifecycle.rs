@@ -30,6 +30,8 @@ use crate::cargo_vendor::{
 };
 use crate::cargo_working_directory::CargoWorkingDirectory;
 use crate::executor::{BuildRequest, BuildResult, Evidence, Output, ResumePhase, ToolObservation};
+use crate::gnu_release_layout::GnuReleaseLayout;
+use crate::gnu_zstd::ZstdBuild;
 use crate::metamake_fetch::SourceUseLedger;
 use crate::native_compiler_cache::{self, HostCompilerLaunchers};
 use crate::native_declaration::NativeExecutorDeclaration;
@@ -321,7 +323,12 @@ fn run_owned(
     let build = lifecycle.work_root().join("build");
     fs::create_dir(&build)
         .map_err(|_| ContractError::state("cannot create fresh native configure root"))?;
+    let gnu =
+        GnuReleaseLayout::select(bound.source_lock().family(), lifecycle.work_root(), &prefix)?;
 
+    let run = |phase: &'static str, command: &mut Command| {
+        run_phase(phase, command, &lifecycle, deadline, cancellation)
+    };
     let mut configure = Command::new(source.root().join("configure"));
     configure
         .current_dir(&build)
@@ -340,9 +347,12 @@ fn run_owned(
         ))
         .arg(format!(
             "--with-aros-toolchain-install={}",
-            prefix.display()
+            GnuReleaseLayout::install_dir_or(gnu.as_ref(), &prefix).display()
         ));
     apply_child_environment(&mut configure, &environment, &python, &lifecycle);
+    if let Some(layout) = &gnu {
+        layout.apply_to_configure(&mut configure, environment.prefix_maps());
+    }
     native_compiler_cache::apply_environment(compiler_cache, &mut configure);
     if let Some(launchers) = &host_compilers {
         launchers.apply_compilers(&mut configure);
@@ -351,13 +361,7 @@ fn run_owned(
             .env("CC", host_tool(&host, "cc")?)
             .env("CXX", host_tool(&host, "c++")?);
     }
-    run_phase(
-        "configure",
-        &mut configure,
-        &lifecycle,
-        deadline,
-        cancellation,
-    )?;
+    run("configure", &mut configure)?;
     let configure_outputs = measured_files(&lifecycle.work_root().join("build"), "build")?;
     let configure_input = phase_input("configure", &execution_context, Some(&environment_receipt))?;
     let configure_receipt = persist_receipt(
@@ -374,6 +378,13 @@ fn run_owned(
     let bridge = fetch_bridge(request)?;
     let make = host_tool(&host, "gmake").or_else(|_| host_tool(&host, "make"))?;
     let fetch = shell_fetch_command(&bridge)?;
+    if let Some(layout) = &gnu {
+        let cc = host_tool(&host, "cc")?;
+        let build = ZstdBuild::new(&make, &cc, request.jobs, &environment);
+        let lock = bound.source_lock();
+        let mut zstd = layout.prepare_zstd(lock, &request.cache_dir, &usage, build)?;
+        run("zstd", &mut zstd)?;
+    }
     let mut compiler = Command::new(make);
     compiler
         .arg("-C")
@@ -385,11 +396,8 @@ fn run_owned(
         .arg(format!("FETCH={fetch}"));
     apply_child_environment(&mut compiler, &environment, &python, &lifecycle);
     native_compiler_cache::apply_environment(compiler_cache, &mut compiler);
-    if bound.source_lock().family() == crate::source_lock::CompilerFamily::Gnu {
-        // Configure has already bound the host prefix maps in HOST_*FLAGS.
-        // Importing CFLAGS/CXXFLAGS into make retains their export attribute:
-        // source-owned target assignments then leak ISA flags into host tools.
-        compiler.env_remove("CFLAGS").env_remove("CXXFLAGS");
+    if let Some(layout) = &gnu {
+        layout.apply_to_compiler(&mut compiler, environment.prefix_maps())?;
     }
     compiler
         .env(
@@ -402,14 +410,14 @@ fn run_owned(
             "AROS_TOOLCHAIN_FETCH_UPSTREAM",
             source.root().join("scripts/fetch.sh"),
         );
-    run_phase(
-        "compiler",
-        &mut compiler,
-        &lifecycle,
-        deadline,
-        cancellation,
-    )?;
+    run("compiler", &mut compiler)?;
     usage.verify_complete(bound.source_lock())?;
+    let strip = gnu
+        .as_ref()
+        .map(|layout| layout.finalize(&build, &environment));
+    if let Some(mut strip) = strip.transpose()?.flatten() {
+        run("compiler-strip", &mut strip)?;
+    }
     let compiler_outputs = measured_files(&prefix, "toolchain")?;
     let compiler_input = phase_input("compiler", &execution_context, Some(&configure_receipt))?;
     let compiler_receipt = persist_receipt(
@@ -461,13 +469,7 @@ fn run_owned(
         collector.env("RUSTUP_TOOLCHAIN", channel);
     }
     cargo_working_directory.revalidate()?;
-    run_phase(
-        "collector",
-        &mut collector,
-        &lifecycle,
-        deadline,
-        cancellation,
-    )?;
+    run("collector", &mut collector)?;
     cargo_working_directory.revalidate()?;
     install_family_collector(&lifecycle.rust_target, &prefix, &bound)?;
     let collector_outputs = measure_collectors(&prefix, bound.selected_profile())?;
