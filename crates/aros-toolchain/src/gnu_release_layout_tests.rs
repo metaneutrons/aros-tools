@@ -111,6 +111,7 @@ fn configure_visible_arguments_name_only_the_neutral_prefix() {
         assert!(!value.contains("$(CROSSTOOLSDIR)"), "{name}: {value}");
         assert!(!value.contains("$(AROS_DEVELOPER)"), "{name}: {value}");
         assert!(value.contains("--with-sysroot=yes"), "{name}: {value}");
+        assert!(value.contains("--without-zstd"), "{name}: {value}");
         assert!(
             value.contains("--bindir=/aros-toolchain --libdir=/aros-toolchain/lib"),
             "{name}: {value}"
@@ -138,11 +139,23 @@ fn installs_stage_through_destdir_and_target_libraries_get_the_maps() {
     );
     assert_eq!(
         argument(&arguments, "crosstools-gcc--make-env"),
-        "-C $(crosstools-gcc--pkgdir) DESTDIR=/work/root/gnu-release-destdir with_build_sysroot=$(AROS_DEVELOPER)"
+        "-C $(crosstools-gcc--pkgdir) DESTDIR=/work/root/gnu-release-destdir with_build_sysroot=$(AROS_DEVELOPER) \
+         'TOPLEVEL_CONFIGURE_ARGUMENTS=/aros-source/gcc/configure \
+         $(strip $(crosstools-gcc--config_opts) $(GCC_EXTRA_OPTS))'"
     );
     assert_eq!(
         argument(&arguments, "crosstools-gcc-make-env"),
-        "with_build_sysroot=$(AROS_DEVELOPER)"
+        "with_build_sysroot=$(AROS_DEVELOPER) \
+         'TOPLEVEL_CONFIGURE_ARGUMENTS=/aros-source/gcc/configure \
+         $(strip $(crosstools-gcc--config_opts) $(GCC_EXTRA_OPTS))'"
+    );
+    assert_eq!(
+        argument(&arguments, "crosstools-gcc--HOST_CFLAGS"),
+        "$(HOST_ISA_CFLAGS) $(HOST_CFLAGS)"
+    );
+    assert_eq!(
+        argument(&arguments, "crosstools-gcc--HOST_CXXFLAGS"),
+        "$(HOST_ISA_CFLAGS) $(HOST_CXXFLAGS)"
     );
     assert_eq!(
         argument(&arguments, "crosstools-gcc-install-env"),
@@ -217,6 +230,7 @@ fn finalize_removes_build_dependencies_and_keeps_compiler_files() {
         "lib/pkgconfig/gmp.pc",
         "lib/pkgconfig/isl.pc",
         "share/doc/mpfr/NEWS",
+        "libexec/gcc/riscv-aros/16.2.0/liblto_plugin.la",
     ] {
         fixture.write(&format!("candidate/{relative}"), "dependency");
     }
@@ -225,6 +239,7 @@ fn finalize_removes_build_dependencies_and_keeps_compiler_files() {
         "lib/gcc/riscv-aros/16.2.0/libgcc.a",
         "lib/bfd-plugins/libdep.so",
         "share/man/man1/riscv-aros-gcc.1",
+        "libexec/gcc/riscv-aros/16.2.0/liblto_plugin.so",
     ] {
         fixture.write(&format!("candidate/{relative}"), "compiler");
     }
@@ -237,6 +252,7 @@ fn finalize_removes_build_dependencies_and_keeps_compiler_files() {
         "lib/libgmp.la",
         "lib/libisl.a",
         "share/doc",
+        "libexec/gcc/riscv-aros/16.2.0/liblto_plugin.la",
     ] {
         assert!(!prefix.join(gone).exists(), "{gone} survived");
     }
@@ -245,6 +261,7 @@ fn finalize_removes_build_dependencies_and_keeps_compiler_files() {
         "lib/gcc/riscv-aros/16.2.0/libgcc.a",
         "lib/bfd-plugins/libdep.so",
         "share/man/man1/riscv-aros-gcc.1",
+        "libexec/gcc/riscv-aros/16.2.0/liblto_plugin.so",
     ] {
         assert!(prefix.join(kept).is_file(), "{kept} was removed");
     }

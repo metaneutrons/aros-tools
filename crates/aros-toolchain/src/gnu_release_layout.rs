@@ -32,8 +32,14 @@
 //!   in the driver, and a `BUILD_SYSTEM_HEADER_DIR` make variable does not
 //!   reach `gcc/`: GCC's makefiles clear `MAKEOVERRIDES`.
 //!
+//! - GCC's recorded configuration names its configure script as
+//!   `/aros-source/gcc/configure`, and its host programs get the producer
+//!   prefix maps through the host flags upstream already defines.
+//! - Neither Binutils nor GCC links the host's shared zstd library.
+//!
 //! After the build, [`finalize_candidate`] removes the GMP, MPFR, MPC and
-//! ISL build dependencies (GCC links them statically) and maps the build SDK
+//! ISL build dependencies (GCC links them statically) and GCC's Libtool
+//! archives under `libexec`, and maps the build SDK
 //! that fixincludes records (each fixed header's comment and
 //! `mkheaders.conf`) to `/aros-sdk`.
 
@@ -53,6 +59,8 @@ const NEUTRAL_SDK_INCLUDE: &str = "/aros-sdk/include";
 const MKHEADERS_SYSTEM_HEADER_DIR: &str = "SYSTEM_HEADER_DIR=\"";
 const MAX_MKHEADERS_CONF_BYTES: u64 = 64 * 1024;
 const DESTDIR_LEAF: &str = "gnu-release-destdir";
+/// Neutral path of GCC's configure script in the recorded configuration.
+const NEUTRAL_GCC_CONFIGURE: &str = "/aros-source/gcc/configure";
 const FIXINCLUDES_MARKER: &str = "It has been auto-edited by fixincludes from:";
 const MAX_FIXED_HEADER_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -167,6 +175,14 @@ impl GnuReleaseLayout {
             // upstream replaces that default only with its target flags.
             format!("$(strip $(if $(strip $({selected})),$({selected}),-g -O2) {maps})")
         };
+        // GCC records `$0` and its arguments as `TOPLEVEL_CONFIGURE_ARGUMENTS`
+        // and hands that copy to `gcc/configure` for `gcc -v`. The make that
+        // configures `gcc/` receives the same arguments behind a neutral
+        // script path; the arguments used to configure stay unchanged.
+        let recorded_arguments = format!(
+            "'TOPLEVEL_CONFIGURE_ARGUMENTS={NEUTRAL_GCC_CONFIGURE} \
+             $(strip $(crosstools-gcc--config_opts) $(GCC_EXTRA_OPTS))'"
+        );
         vec![
             format!("crosstools-binutils-prefix={NEUTRAL_PREFIX}"),
             format!("crosstools-gcc-prefix={NEUTRAL_PREFIX}"),
@@ -178,24 +194,33 @@ impl GnuReleaseLayout {
                 "crosstools-binutils--make-env=-C $(crosstools-binutils--pkgdir) bindir={NEUTRAL_PREFIX}/ DESTDIR={destdir}"
             ),
             format!(
-                "crosstools-gcc--make-env=-C $(crosstools-gcc--pkgdir) DESTDIR={destdir} with_build_sysroot=$(AROS_DEVELOPER)"
+                "crosstools-gcc--make-env=-C $(crosstools-gcc--pkgdir) DESTDIR={destdir} \
+                 with_build_sysroot=$(AROS_DEVELOPER) {recorded_arguments}"
             ),
             // Make exports command-line variables to its recipes, so the
             // `gcc/` sub-configure sees the build sysroot as a preset shell
             // variable without recording it as an argument.
-            "crosstools-gcc-make-env=with_build_sysroot=$(AROS_DEVELOPER)".to_owned(),
+            format!(
+                "crosstools-gcc-make-env=with_build_sysroot=$(AROS_DEVELOPER) {recorded_arguments}"
+            ),
+            // Upstream builds GCC's host programs without the host flags that
+            // carry the producer prefix maps; Binutils already receives them.
+            "crosstools-gcc--HOST_CFLAGS=$(HOST_ISA_CFLAGS) $(HOST_CFLAGS)".to_owned(),
+            "crosstools-gcc--HOST_CXXFLAGS=$(HOST_ISA_CFLAGS) $(HOST_CXXFLAGS)".to_owned(),
             format!("crosstools-gcc-install-env=DESTDIR={destdir}"),
             format!(
                 "BINUTILS_EXTRA_OPTS=--target=$(AROS_TARGET_CPU)-aros --bindir={NEUTRAL_PREFIX} \
-                 --libdir={NEUTRAL_PREFIX}/lib --with-sysroot=yes --disable-werror --disable-nls \
+                 --libdir={NEUTRAL_PREFIX}/lib --with-sysroot=yes --without-zstd --disable-werror --disable-nls \
                  $(if $(filter yes,$(TARGET_LTO)),--enable-plugins --enable-lto) \
                  $(if $(filter-out no,$(BINUTILS_NOSEPCODE)),$(if $(filter i386 x86_64,$(AROS_TARGET_CPU)),--enable-separate-code=no))"
             ),
             // `--disable-plugins` (plural) is a different generic option; the
             // singular one keeps GCC's plugin development payload out.
+            // `--without-zstd` here and for Binutils keeps the host's shared
+            // zstd library (on macOS a Homebrew path) out of the executables.
             format!(
                 "GCC_EXTRA_OPTS=$(filter-out --bindir=% --libdir=% --with-sysroot=% --with-isl=%,$(GCC_COMMON_OPTS)) \
-                 --bindir={NEUTRAL_PREFIX} --libdir={NEUTRAL_PREFIX}/lib --with-sysroot=yes \
+                 --bindir={NEUTRAL_PREFIX} --libdir={NEUTRAL_PREFIX}/lib --with-sysroot=yes --without-zstd \
                  $(if $(filter yes,$(TARGET_LTO)),,--disable-plugin)"
             ),
             format!(
@@ -233,9 +258,37 @@ pub fn finalize_candidate(prefix: &Path, sdk_include: Option<&Path>) -> Result<(
             })?;
         }
     }
+    remove_libexec_libtool_archives(prefix)?;
     sdk_include.map_or(Ok(()), |sdk_include| {
         neutralize_fixed_headers(prefix, sdk_include)
     })
+}
+
+/// GCC installs `liblto_plugin.la` next to the plugin. Its
+/// `dependency_libs` names the staging directory, and nothing loads a plugin
+/// through Libtool.
+fn remove_libexec_libtool_archives(prefix: &Path) -> Result<(), ContractError> {
+    let libexec = prefix.join("libexec/gcc");
+    if fs::symlink_metadata(&libexec).is_err() {
+        return Ok(());
+    }
+    for triple in read_directories(&libexec)? {
+        for version in read_directories(&triple)? {
+            for entry in fs::read_dir(&version)
+                .map_err(|_| ContractError::collector("cannot read a GCC libexec directory"))?
+            {
+                let path = entry
+                    .map_err(|_| {
+                        ContractError::collector("cannot enumerate a GCC libexec directory")
+                    })?
+                    .path();
+                if path.extension().is_some_and(|extension| extension == "la") {
+                    remove_file_if_present(&path)?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Mach-O files in the candidate, in a stable order.
