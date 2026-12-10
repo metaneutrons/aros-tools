@@ -32,24 +32,11 @@ class WorkspaceGateTests(unittest.TestCase):
         self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                  "-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-qm", "fixture")
         self.commit = self.git("rev-parse", "HEAD").stdout.strip()
-        self.legacy_source = self.root / "mesa20-source"
-        subprocess.run(["git", "clone", "--quiet", str(self.source), str(self.legacy_source)],
-                       env=self.env, check=True, capture_output=True, timeout=30)
-        subprocess.run(["git", "-C", str(self.legacy_source), "-c", "user.name=Fixture",
-                        "-c", "user.email=fixture@example.invalid", "-c", "core.hooksPath=/dev/null",
-                        "commit", "--allow-empty", "-qm", "historical Mesa 20 fixture"],
-                       env=self.env, check=True, capture_output=True, timeout=30)
-        self.legacy_commit = subprocess.run(
-            ["git", "-C", str(self.legacy_source), "rev-parse", "HEAD"], env=self.env,
-            check=True, capture_output=True, text=True, timeout=30).stdout.strip()
         self.write("contracts/aros-source-v1.toml", f'[source]\ncommit = "{self.commit}"\n')
-        # The inert source fixture has a fresh commit, so substitute that
-        # identity only in this copied gate. Production retains the fixed
-        # historical Mesa 20 pin and validates it before running Cargo.
-        fixture_gate = (ROOT / "scripts/check-workspace.sh").read_text().replace(
-            "cb6974f1c3de43c6f1168d69039af7c32e56153c", self.legacy_commit
+        self.gate = self.write(
+            "scripts/check-workspace.sh",
+            (ROOT / "scripts/check-workspace.sh").read_text(),
         )
-        self.gate = self.write("scripts/check-workspace.sh", fixture_gate)
         self.fixtures = self.repo / "crates/aros-cmake-engine/engine/tests"
         self.fixtures.mkdir(parents=True)
         for name in ("AhiBuildTest.cmake", "GrubBuildTest.cmake", "NewTest.cmake"):
@@ -161,7 +148,6 @@ if name == "cmake" and (root / "fail-engine").exists():
         env.update(extra_env or {})
         if source:
             env["AROS_TEST_SOURCE_ROOT"] = str(self.source)
-            env["AROS_TEST_MESA20_SOURCE_ROOT"] = str(self.legacy_source)
             env["AROS_TEST_MESA26_SOURCE_ROOT"] = str(self.source)
         return subprocess.run(["bash", str(self.gate), *args], cwd=self.root,
                               env=env, capture_output=True, text=True, timeout=30)
@@ -307,31 +293,27 @@ if name == "cmake" and (root / "fail-engine").exists():
         self.assertFalse(self.calls("cmake"))
         self.assertFalse(self.calls("npm"))
 
-    def test_current_and_historical_sources_remain_distinct_in_every_stage(self):
-        self.assertNotEqual(self.commit, self.legacy_commit)
+    def test_every_stage_uses_the_contract_source(self):
         self.assert_ok(self.run_gate("test", source=True))
         records = [json.loads(line) for line in (self.root / "sources.jsonl").read_text().splitlines()]
         self.assertTrue(records)
         for record in records:
             self.assertEqual(Path(record["current"]).resolve(), self.source.resolve(), record)
-            self.assertEqual(Path(record["mesa20"]).resolve(), self.legacy_source.resolve(), record)
+            self.assertIsNone(record["mesa20"], record)
             self.assertEqual(Path(record["mesa26"]).resolve(), self.source.resolve(), record)
+        self.assertNotIn("cb6974f1c3de43c6f1168d69039af7c32e56153c",
+                         (ROOT / "scripts/check-workspace.sh").read_text())
 
     def test_integration_identity_does_not_retarget_the_producer_source(self):
         self.write("contracts/aros-source-v1.toml",
-                   f'[source]\ncommit = "{self.legacy_commit}"\n'
+                   f'[source]\ncommit = "{"1" * 40}"\n'
                    f'[integration]\ncommit = "{self.commit}"\n')
         self.assert_ok(self.run_gate("source-test", source=True))
         self.write("contracts/aros-source-v1.toml",
-                   f'[source]\ncommit = "{self.legacy_commit}"\n'
+                   f'[source]\ncommit = "{"1" * 40}"\n'
                    f'[integration]\ncommit = "{"0" * 40}"\n')
         result = self.run_gate("source-test", source=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(self.calls("cargo"))
-
-    def test_dirty_historical_source_fails_before_test_tools(self):
-        (self.legacy_source / "untracked").write_text("not qualified\n")
-        self.assertNotEqual(self.run_gate("source-test", source=True).returncode, 0)
         self.assertFalse(self.calls("cargo"))
 
     def test_explicit_all_keeps_quality_docs_and_complete_integration(self):
@@ -399,7 +381,7 @@ if name == "cmake" and (root / "fail-engine").exists():
         self.assertEqual(result.returncode, 29)
         self.assertNotIn("engine tests passed", result.stdout)
 
-    def test_ci_uses_a_fail_closed_host_planner_and_routes_only_the_source_lane(self):
+    def test_ci_uses_a_fail_closed_host_planner_and_runs_portable_tests_on_every_lane(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
         planner = (ROOT / "scripts/plan_ci_platform_matrix.py").read_text()
         self.assertIn("name: Tests (${{ matrix.name }})", workflow)
@@ -418,19 +400,16 @@ if name == "cmake" and (root / "fail-engine").exists():
         self.assertIn('git diff --name-only --no-renames "$BEFORE_SHA" "$PUSH_SHA"', workflow)
         self.assertIn("documentation-only pull request", planner)
         self.assertIn("pull request changes executable or unclassified inputs", planner)
-        for event, gate in (("==", "source-test"), ("!=", "test")):
-            condition = f"if: matrix.source_qualification && github.event_name {event} 'pull_request'"
-            block = workflow.split(condition, 1)[1].split("      - name:", 1)[0]
-            self.assertIn("run: scripts/check-workspace.sh " + gate + "\n", block)
-            self.assertIn("AROS_TEST_SOURCE_ROOT: ${{ github.workspace }}/aros-source", block)
-            self.assertIn(
-                "AROS_TEST_MESA20_SOURCE_ROOT: ${{ github.workspace }}/aros-mesa20-source",
-                block,
-            )
-            self.assertIn(
-                "AROS_TEST_MESA26_SOURCE_ROOT: ${{ github.workspace }}/aros-source",
-                block,
-            )
+        # No lane runs source-coupled tests against a source checkout until
+        # they are re-qualified against upstream AROS.
+        portable = workflow.split("      - name: Run portable workspace tests\n", 1)[1]
+        portable = portable.split("      - name:", 1)[0]
+        self.assertNotIn("if:", portable)
+        for retired in ("scripts/check-workspace.sh source-test",
+                        "scripts/check-workspace.sh test\n",
+                        "AROS_TEST_SOURCE_ROOT", "AROS_TEST_MESA20_SOURCE_ROOT",
+                        "metaneutrons/AROS-NX"):
+            self.assertNotIn(retired, workflow)
         self.assertNotIn("continue-on-error", workflow)
 
     def test_release_qualification_is_explicit_or_tag_addressed(self):

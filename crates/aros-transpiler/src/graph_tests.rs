@@ -62,6 +62,7 @@ fn port_directory_copy_binds_its_unique_fetch_owner() {
             file: "compiler/boost/mmakefile.src".to_owned(),
             line: 27,
             dependencies: Vec::new(),
+            files: Vec::new(),
         }])
         .is_empty());
 
@@ -1335,6 +1336,7 @@ fn cyclic_directory_copy_graph() -> DependencyGraph {
             file: "public/mmakefile.src".into(),
             line: 9,
             dependencies: vec!["source-fetch".into()],
+            files: Vec::new(),
         }])
         .is_empty());
     graph

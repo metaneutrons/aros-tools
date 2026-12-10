@@ -36,12 +36,34 @@ impl DependencyGraph {
         for declaration in decls {
             let Some(existing) = self
                 .copy_directories
-                .iter()
+                .iter_mut()
                 .find(|existing| existing.name == declaration.name)
             else {
                 self.copy_directories.push(declaration);
                 continue;
             };
+            // Several `%copy_files_q` lines may name one target, as MetaMake
+            // runs every recipe of a target. Same directories: join the lists.
+            if existing.source == declaration.source
+                && existing.destination == declaration.destination
+                && !existing.files.is_empty()
+                && !declaration.files.is_empty()
+            {
+                for file in declaration.files {
+                    if !existing.files.contains(&file) {
+                        existing.files.push(file);
+                    }
+                }
+                continue;
+            }
+            // A whole-directory copy covers any list of the same directories.
+            if existing.source == declaration.source
+                && existing.destination == declaration.destination
+                && declaration.files.is_empty()
+            {
+                existing.files.clear();
+                continue;
+            }
             if existing.source != declaration.source
                 || existing.destination != declaration.destination
             {
