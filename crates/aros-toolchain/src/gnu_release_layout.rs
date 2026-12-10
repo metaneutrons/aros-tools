@@ -19,8 +19,10 @@
 //!   candidate is reached as `<destdir>/aros-toolchain`, a symbolic link in
 //!   the private work root.
 //! - Target libraries receive the producer prefix maps through
-//!   `CFLAGS_FOR_TARGET`/`CXXFLAGS_FOR_TARGET` and the build sysroot through
-//!   `--sysroot`. Neither is a configure argument, so GCC's recorded
+//!   `CFLAGS_FOR_TARGET`/`CXXFLAGS_FOR_TARGET`, and the build sysroot through
+//!   `SYSROOT_CFLAGS_FOR_TARGET`, which GCC's top-level makefile adds to the
+//!   target compiler command itself, so configure probes that omit `CFLAGS`
+//!   see it too. Neither is a configure argument, so GCC's recorded
 //!   configuration (`gcc -v`, `configargs.h`) holds only neutral values.
 //! - Fixincludes still reads the real build SDK, as it did through
 //!   upstream's default sysroot. GCC's `gcc/configure` takes it from the
@@ -162,9 +164,7 @@ impl GnuReleaseLayout {
         let target_flags = |selected: &str| {
             // GCC defaults *_FOR_TARGET to `-g -O2` for a cross compiler;
             // upstream replaces that default only with its target flags.
-            format!(
-                "$(strip $(if $(strip $({selected})),$({selected}),-g -O2) {maps} --sysroot=$(AROS_DEVELOPER))"
-            )
+            format!("$(strip $(if $(strip $({selected})),$({selected}),-g -O2) {maps})")
         };
         vec![
             format!("crosstools-binutils-prefix={NEUTRAL_PREFIX}"),
@@ -177,7 +177,8 @@ impl GnuReleaseLayout {
                 "crosstools-binutils--make-env=-C $(crosstools-binutils--pkgdir) bindir={NEUTRAL_PREFIX}/ DESTDIR={destdir}"
             ),
             format!(
-                "crosstools-gcc--make-env=-C $(crosstools-gcc--pkgdir) DESTDIR={destdir} with_build_sysroot=$(AROS_DEVELOPER)"
+                "crosstools-gcc--make-env=-C $(crosstools-gcc--pkgdir) DESTDIR={destdir} with_build_sysroot=$(AROS_DEVELOPER) \
+                 SYSROOT_CFLAGS_FOR_TARGET=--sysroot=$(AROS_DEVELOPER)"
             ),
             // Make exports command-line variables to its recipes, so the
             // `gcc/` sub-configure sees the build sysroot as a preset shell
