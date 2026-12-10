@@ -231,6 +231,12 @@ pub(super) fn emit_include_copies(out: &mut String, graph: &DependencyGraph) {
                     .collect::<Vec<_>>();
                 writeln!(out, "    DEPENDS {}", dependencies.join(" ")).unwrap();
             }
+            if !declaration.files.is_empty() {
+                writeln!(out, "    FILES").unwrap();
+                for file in &declaration.files {
+                    writeln!(out, "        {}", cmake_arg(file)).unwrap();
+                }
+            }
             writeln!(out, ")\n").unwrap();
         }
     }
