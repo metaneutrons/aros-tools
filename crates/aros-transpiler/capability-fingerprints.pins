@@ -54,8 +54,6 @@ mesa26-galliumaux-recipe = 56a50e703f8945ef536d83252cf0bd2c036c1bae337836be13719
 mesa26-galliumaux-recipe-llvmpipe-only = 406b9e7483ef36ace8a3ee354f66e67ae514a221bc293f0b9d9add1985548e79
 mesa26-galliumaux-manifest = adac2a684f3773e07288b7ec60c0c25ed95c32fb574e04c2e10940d26097c560
 mesa26-util-recipe = ca9559255330524cf0d31bc9b7a3dc1ff7ca2b2d96d03a08641096248e0160fa
-# AROS-NX #90 moves the Chromium zlib include directory to 2b1b62fe; nothing else in the recipe changes.
-mesa26-util-recipe-chromium-2b1b62f = 48228fcadedf9c79b1647f5bf8eedafb769a6cc9dbd6120188955dfa4cdd5f01
 mesa26-util-manifest = 5d1f0fa06327e782cce721f9b51038f98bb2a6886dde877b4ccc8767526cc5ec
 mesa26-v3d-recipe = 9c352d4b1388c8f6e9d6faf2aae94b5870c21cfb51e5fa5fc55c68d1026fc4df
 # Upstream 13484a98 adds v3d_dt to the HIDD; the Mesa archive remains unchanged.

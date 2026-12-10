@@ -52,7 +52,7 @@ From the tools repository:
 | `scripts/check-workspace.sh docs` | Locked docs dependency audit, Astro build, links and static-output validation |
 | `scripts/check-workspace.sh quality` | Workspace quality, architecture and policy checks |
 | `scripts/check-workspace.sh portable-test` | Source-independent tests |
-| `scripts/check-workspace.sh source-test` | Full Rust tests with the exact qualified AROS-NX checkout; no CMake fixtures |
+| `scripts/check-workspace.sh source-test` | Full Rust tests with the exact upstream AROS checkout; no CMake fixtures |
 | `scripts/check-workspace.sh test` | Explicit integration checkpoint: source Rust + every host-compatible CMake fixture |
 | `scripts/check-workspace.sh all` | Explicit complete gate: quality, docs and integration |
 | `scripts/check-workspace.sh` | Default iteration gate: quality + portable Rust; no product build |
@@ -63,15 +63,14 @@ Use its `[integration]` pin, or `[source]` for an older contract without that
 table. The `[source]`/`[producer]` pair records the qualified toolchain producer;
 it is not changed merely to advance development tests.
 
-Historical Mesa 20 regression tests also need a separate, clean recursive
-AROS-NX checkout at `cb6974f1c3de43c6f1168d69039af7c32e56153c`.
-Pass both checkouts explicitly; the Mesa 26 input is the current integration
-checkout, not the historical tree:
+The source-coupled tests were qualified against the retired AROS-NX tree and
+do not pass against upstream AROS yet; re-qualifying them is milestone U2 of the
+upstream-only plan. Until then CI runs `portable-test` on every lane. The Mesa 26
+input is the same checkout:
 
 ```sh
-AROS_TEST_SOURCE_ROOT=/absolute/path/to/qualified/AROS-NX \
-AROS_TEST_MESA20_SOURCE_ROOT=/absolute/path/to/mesa20/AROS-NX \
-AROS_TEST_MESA26_SOURCE_ROOT=/absolute/path/to/qualified/AROS-NX \
+AROS_TEST_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
+AROS_TEST_MESA26_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
   scripts/check-workspace.sh all
 ```
 

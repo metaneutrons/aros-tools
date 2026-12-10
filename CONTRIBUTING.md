@@ -25,7 +25,7 @@ rather than relying on a particular runner image.
 Source-value parity fixtures require GNU sed as an independent test oracle;
 install Homebrew's `gnu-sed` on macOS (`gsed`). Native extraction itself does
 not execute sed or depend on it.
-Source-contract tests need the immutable AROS-NX revision named in
+Source-contract tests need the immutable upstream AROS revision named in
 `contracts/aros-source-v1.toml`; do not substitute a moving branch or infer a
 neighboring checkout.
 
@@ -114,9 +114,8 @@ module source-group fixture needs a host compiler that builds Objective-C
 (`gobjc` on Debian and Ubuntu). The local invocation is:
 
 ```sh
-AROS_TEST_SOURCE_ROOT=/absolute/path/to/current/AROS-NX \
-AROS_TEST_MESA20_SOURCE_ROOT=/absolute/path/to/AROS-NX-at-cb6974f \
-AROS_TEST_MESA26_SOURCE_ROOT=/absolute/path/to/current/AROS-NX \
+AROS_TEST_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
+AROS_TEST_MESA26_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
   scripts/check-workspace.sh all
 ```
 
@@ -162,7 +161,7 @@ immutable-asset verification remain separate authorities and are not proven by
 this compiler-role fixture.
 
 ```sh
-AROS_TEST_SOURCE_ROOT=/absolute/path/to/current/AROS-NX \
+AROS_TEST_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
 AROS_TEST_GNU_SOURCE_PRESET=source-preset \
 AROS_TEST_GNU_TOOLCHAIN_ROOT=/absolute/path/to/extracted/gnu-package \
 AROS_TEST_AROS=/absolute/path/to/aros \
@@ -174,14 +173,14 @@ The current source must match `[integration]` in `contracts/aros-source-v1.toml`
 `[producer]` pins remain the paired identities of the qualified toolchain
 producer; advancing development integration does not retarget that release.
 `AROS_TEST_MESA26_SOURCE_ROOT` selects that same current tree for Mesa 26
-capability probes. The separate `AROS_TEST_MESA20_SOURCE_ROOT` must be the
-clean, recursively initialized AROS-NX checkout at
-`cb6974f1c3de43c6f1168d69039af7c32e56153c`. The source-coupled Rust
-suite uses the current source by default. Only the Mesa 20 patch/inventory and
-Mesa 20 Nouveau Gallium regression tests explicitly use the historical oracle;
-whole-tree inventories, CLI source workflows and Mesa 26 probes use the current
-source. CI checks out and validates both trees. The current source's complete
-product graph is qualified separately by the AROS-NX product matrix.
+capability probes. The gate no longer pins a Mesa 20 tree; tests that read
+`AROS_TEST_MESA20_SOURCE_ROOT` take it from the caller's environment.
+
+The source-coupled Rust tests and the source-dependent CMake engine fixtures
+were qualified against the retired AROS-NX tree. Against upstream AROS they do
+not pass yet; re-qualifying them is milestone U2 of the
+[upstream-only plan](docs/upstream-only-plan.md). Until then CI compiles them
+and runs `scripts/check-workspace.sh portable-test` on every lane.
 
 Build the documentation with the checked-in JavaScript lockfile:
 
@@ -278,9 +277,9 @@ than a public issue.
 
 ## Updating the AROS source contract
 
-Change `contracts/aros-source-v1.toml` only after the referenced AROS-NX commit
-and the pinned `aros-toolchains` producer commit select the same immutable
-source revision. `scripts/validate-source-contract.py` and CI verify that
+Change `contracts/aros-source-v1.toml` only after the referenced upstream AROS
+commit and the pinned `aros-toolchains` producer commit select the same
+immutable source revision. `scripts/validate-source-contract.py` and CI verify that
 relationship. Include the producer qualification evidence in the pull request.
 
 ## Release changes

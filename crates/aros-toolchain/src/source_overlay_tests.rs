@@ -66,7 +66,7 @@ fn document(patch: &str) -> Value {
             "id": "change",
             "upstream": "https://github.com/aros-development-team/AROS/pull/2586",
             "origin": {
-                "repository": "https://github.com/metaneutrons/AROS-NX",
+                "repository": "https://github.com/example/AROS",
                 "branch": "upstream/change",
                 "base": "3".repeat(40),
                 "commit": "4".repeat(40),
