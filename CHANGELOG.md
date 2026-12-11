@@ -4,6 +4,15 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.19](https://github.com/metaneutrons/aros-tools/compare/v0.6.18...v0.6.19) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** update serde to 1.0.230, as 1.0.229 was yanked ([#597](https://github.com/metaneutrons/aros-tools/issues/597)) ([9974ff3](https://github.com/metaneutrons/aros-tools/commit/9974ff368fc93630935188370f2e4aa1c95e9801))
+* **toolchain:** stage GNU candidates in a neutral relocatable layout ([#599](https://github.com/metaneutrons/aros-tools/issues/599)) ([db0417c](https://github.com/metaneutrons/aros-tools/commit/db0417c465236907f085045c0f82cd1e169e6029))
+* **transpiler:** stage %copy_files_q data files into the system image ([dd4b1b8](https://github.com/metaneutrons/aros-tools/commit/dd4b1b85b786742ace9e134a8c0874b6c14fe21e))
+
 ## [0.6.18](https://github.com/metaneutrons/aros-tools/compare/v0.6.17...v0.6.18) (2026-12-08)
 
 
