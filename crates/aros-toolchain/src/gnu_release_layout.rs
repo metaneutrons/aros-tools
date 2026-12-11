@@ -40,6 +40,14 @@
 //!   `ZSTD_CFLAGS`/`ZSTD_LIBS`, GCC's `gcc/configure` through a preset
 //!   `with_zstd` shell variable, so no build path is recorded.
 //!
+//! - GCC embeds an `executable_checksum` in `cc1` and `cc1plus`, which
+//!   `genchecksum` computes over the object files and the file
+//!   `gcc/checksum-options`. GCC writes that file from its link command,
+//!   which names the work root, so builds in different directories differ.
+//!   The rule has no prerequisites: the engine seeds the file with a fixed
+//!   text before the build, and GCC keeps it. The object files still enter
+//!   the checksum; the link flags are fixed by the producer recipe.
+//!
 //! After the build, [`finalize_candidate`] removes the GMP, MPFR, MPC and
 //! ISL build dependencies (GCC links them statically) and GCC's Libtool
 //! archives under `libexec`, and maps the build SDK
@@ -73,6 +81,11 @@ const BUILDDEPS_LEAF: &str = "gnu-builddeps";
 const NEUTRAL_GCC_CONFIGURE: &str = "/aros-source/gcc/configure";
 const FIXINCLUDES_MARKER: &str = "It has been auto-edited by fixincludes from:";
 const MAX_FIXED_HEADER_BYTES: u64 = 16 * 1024 * 1024;
+/// GCC's package directory below the host gen directory (`HOSTGENDIR`).
+const GCC_PACKAGE_DIR: &str = "tools/crosstools/gnu/gcc/gcc";
+/// Neutral content of `gcc/checksum-options`; see the module documentation.
+const NEUTRAL_CHECKSUM_OPTIONS: &str =
+    "aros-tools neutral checksum options: link flags are fixed by the producer recipe\n";
 
 /// Build-only GNU dependencies that `tools/crosstools/gnu` installs into the
 /// candidate prefix. GCC links them statically (`--disable-shared`), so the
@@ -157,18 +170,22 @@ impl GnuReleaseLayout {
             .prepare(lock, cache_root, ledger, build, &prefix_maps)
     }
 
-    /// Install the built zstd and add the layout variables to the
+    /// Install the built zstd, seed GCC's `checksum-options` in the
+    /// configured `build` tree and add the layout variables to the
     /// `crosstools` make.
     ///
     /// # Errors
     ///
-    /// Fails when the private zstd build is incomplete.
+    /// Fails when the private zstd build is incomplete or the GCC checksum
+    /// options cannot be seeded.
     pub fn apply_to_compiler(
         &self,
         compiler: &mut Command,
+        build: &Path,
         producer_maps: &str,
     ) -> Result<(), ContractError> {
         self.zstd.install()?;
+        seed_checksum_options(build)?;
         compiler.args(self.make_arguments(&self.all_prefix_maps(producer_maps)));
         // Configure has already bound the host prefix maps in HOST_*FLAGS.
         // Importing CFLAGS/CXXFLAGS into make retains their export attribute:
@@ -189,6 +206,7 @@ impl GnuReleaseLayout {
         build: &Path,
         environment: &ProducerEnvironment,
     ) -> Result<Option<Command>, ContractError> {
+        verify_checksum_options(build)?;
         finalize_candidate(&self.candidate, build_sdk_include(build)?.as_deref())?;
         let licenses = self.candidate.join("share/licenses/zstd");
         fs::create_dir_all(&licenses)
@@ -368,6 +386,73 @@ fn build_sdk_include(build: &Path) -> Result<Option<PathBuf>, ContractError> {
         1 => Ok(found.pop()),
         _ => Err(ContractError::state(
             "native build tree holds more than one AROS SDK include directory",
+        )),
+    }
+}
+
+/// `gcc/checksum-options` in the configured native `build` tree.
+///
+/// AROS configure writes `<build>/bin/<host>/gen/host/config/host.cfg`;
+/// GCC builds in the `crosstools` package directory below that host gen
+/// directory. Exactly one host gen directory must exist.
+fn checksum_options_path(build: &Path) -> Result<PathBuf, ContractError> {
+    let entries = fs::read_dir(build.join("bin"))
+        .map_err(|_| ContractError::state("native build tree has no configured host directory"))?;
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry =
+            entry.map_err(|_| ContractError::state("cannot enumerate the native build tree"))?;
+        let host_gen = entry.path().join("gen/host");
+        if fs::symlink_metadata(host_gen.join("config/host.cfg"))
+            .is_ok_and(|metadata| metadata.file_type().is_file())
+        {
+            found.push(host_gen);
+        }
+    }
+    match found.as_slice() {
+        [host_gen] => Ok(host_gen.join(GCC_PACKAGE_DIR).join("checksum-options")),
+        [] => Err(ContractError::state(
+            "native build tree has no configured host directory",
+        )),
+        _ => Err(ContractError::state(
+            "native build tree holds more than one configured host directory",
+        )),
+    }
+}
+
+/// Seed `gcc/checksum-options` with the neutral text before GCC is built.
+///
+/// # Errors
+///
+/// Fails when the host directory is ambiguous or the file already exists.
+pub fn seed_checksum_options(build: &Path) -> Result<(), ContractError> {
+    let path = checksum_options_path(build)?;
+    let directory = path
+        .parent()
+        .ok_or_else(|| ContractError::state("GCC package directory has no parent"))?;
+    fs::create_dir_all(directory)
+        .map_err(|_| ContractError::state("cannot create the GCC package directory"))?;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|_| ContractError::state("cannot seed a fresh GCC checksum-options file"))?;
+    std::io::Write::write_all(&mut file, NEUTRAL_CHECKSUM_OPTIONS.as_bytes())
+        .map_err(|_| ContractError::state("cannot write the GCC checksum-options file"))
+}
+
+/// Verify that GCC kept the seeded `checksum-options`.
+///
+/// # Errors
+///
+/// Fails when GCC rewrote or removed the file: its executable checksum
+/// would then record the build directory.
+pub fn verify_checksum_options(build: &Path) -> Result<(), ContractError> {
+    let path = checksum_options_path(build)?;
+    match fs::read(&path) {
+        Ok(content) if content == NEUTRAL_CHECKSUM_OPTIONS.as_bytes() => Ok(()),
+        _ => Err(ContractError::state(
+            "GCC replaced the seeded checksum-options; cc1 would record the build directory",
         )),
     }
 }
