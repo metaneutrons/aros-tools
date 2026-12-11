@@ -4,6 +4,13 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.20](https://github.com/metaneutrons/aros-tools/compare/v0.6.19...v0.6.20) (2026-12-11)
+
+
+### Bug Fixes
+
+* **collect:** follow upstream collect-aros in library resupply, sets and queries ([#601](https://github.com/metaneutrons/aros-tools/issues/601)) ([b68b1ea](https://github.com/metaneutrons/aros-tools/commit/b68b1ea49360ccced66dfe7cf7c8d911befeec71))
+
 ## [0.6.19](https://github.com/metaneutrons/aros-tools/compare/v0.6.18...v0.6.19) (2026-12-11)
 
 
