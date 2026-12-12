@@ -70,8 +70,10 @@ page records measured storage from the current PC proof. Treat those values as
 an observed floor, not a reservation guarantee.
 
 GNU candidates additionally require GNU Make 4.0 or newer, bison, flex, patch,
-pkg-config and Ninja. On macOS select `gmake`; Apple's Make 3.81 cannot execute
-the source's generated rules. With a Clang host compiler, `llvm-ar` and
+pkg-config and Ninja. On macOS, the native producer selects GNU Make. When
+building upstream AROS directly, put Homebrew Make's `libexec/gnubin` on
+`PATH` so MetaMake also resolves its nested `make` calls to GNU Make.
+With a Clang host compiler, `llvm-ar` and
 `llvm-ranlib` must also be on `PATH`: preflight observes both before admitting
 their directories to the isolated build environment. A missing tool fails
 before source execution, not during a host-library build.
@@ -229,10 +231,9 @@ diagnostic, not an invitation to change its identities manually.
   --jobs 8 --timeout-seconds 21600 --release-id local-pc-candidate \
   --format json
 
-cd "$AROS_SOURCE"
-"$AROS" toolchain verify --preset pc-x86_64 --local "$OUTPUT/toolchain"
-"$OUTPUT/toolchain/bin/clang" --version
-"$OUTPUT/toolchain/bin/ld.lld" --version
+"$OUTPUT/toolchain/x86_64-aros-gcc" -dumpmachine
+"$OUTPUT/toolchain/x86_64-aros-gcc" -dumpfullversion
+"$OUTPUT/toolchain/x86_64-aros-ld" --version
 ```
 
 The six phase receipts bind the selected inputs. A separate
