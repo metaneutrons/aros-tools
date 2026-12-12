@@ -7,22 +7,21 @@ use super::{
     collect_flags, collect_flexcat_source_rules, collect_ilbm_sources, collect_includes,
     collect_includes_at, collect_make_opts, collect_vars, collect_vars_impl,
     collect_vars_impl_with_forward_locals, collector_forward_local_prelude, copy_directories,
-    current_profile, declaration_flags_at, declaration_global_link_options,
-    declaration_owned_port_scope, evaluate_linklib_list, evaluate_macro_sources,
-    evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
-    evaluate_output_directory, exact_mmake_target, expand_file_list,
-    expected_ahi_profile_exclusion, expected_grub_profile_exclusion, external_cmake, generators,
-    implicit_module_meta_rules, inline_collector_make_includes, inline_local_make_includes,
-    is_concrete_build_invocation, is_explicit_genmodule_only, join_continuations, literal_defines,
-    macro_arg, map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
-    read_genmodule_linklib_config_files, read_source, record_partial_source_lists,
-    remaining_linklib_sources, render_meta_token, resolve_generated_linklib_sources,
+    declaration_flags_at, declaration_global_link_options, declaration_owned_port_scope,
+    evaluate_linklib_list, evaluate_macro_sources, evaluate_macro_sources_with_files,
+    evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
+    expand_file_list, expected_ahi_profile_exclusion, expected_grub_profile_exclusion,
+    external_cmake, implicit_module_meta_rules, inline_collector_make_includes,
+    inline_local_make_includes, is_concrete_build_invocation, is_explicit_genmodule_only,
+    join_continuations, literal_defines, macro_arg, map_linklib_object_sources,
+    merge_named_link_flags, read_genmodule_linklib_config, read_genmodule_linklib_config_files,
+    read_source, record_partial_source_lists, render_meta_token, resolve_generated_linklib_sources,
     resolve_module_suffix, resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
-    safe_build_tree_output_directory, sanitize_ident, select_target_invocations, sse41,
+    safe_build_tree_output_directory, sanitize_ident, select_target_invocations,
     unique_mmake_owners, wildcard_c_sources, Diagnostic, EvaluatedSources, FetchDecl,
     GenmoduleConfigFacts, GenmoduleLinklibs, HashSet, Invocation, LocalMakeFragmentPolicy,
     LocalMakeIncludeLimits, MakeExprContext, MetaTargetRule, ModuleType, ParsedMmakefile, Path,
-    Regex, Result, TargetContext, TargetDefinition, PRIVATE_LIBDIR,
+    Regex, Result, TargetContext, TargetDefinition,
 };
 use crate::capability::mesa::mesa26;
 
@@ -1399,7 +1398,6 @@ pub(super) fn parse_mmakefile_impl(
         rel_dir: &rel_dir,
         relative_path: &relative_path,
         parent_dir,
-        content: &content,
         joined: &joined,
         scope: &scope,
         flag_set: &flag_set,
@@ -1448,24 +1446,14 @@ pub(super) fn parse_mmakefile_impl(
     }
 
     let sse41_result =
-        if target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5") {
-            mesa26::validate_empty_sse41(root, &rel_dir, target, &targets, &ownership_fetches)
-        } else {
-            sse41::validate(
-                root,
-                &rel_dir,
-                target,
-                &content,
-                &targets,
-                &ownership_fetches,
-            )
-        };
+        mesa26::validate_empty_sse41(root, &rel_dir, target, &targets, &ownership_fetches);
     if let Err(reason) = sse41_result {
         // The ordinary parser may have resolved part of this declaration, but
         // executable empty-archive support and the target-only ISA flag are
         // admitted as one atomic capability. Any drift removes the target.
-        let owners = unique_mmake_owners(&invocation_owners, &[sse41::MMAKE]).unwrap_or_default();
-        targets.retain(|candidate| candidate.mmake_name != sse41::MMAKE);
+        let owners =
+            unique_mmake_owners(&invocation_owners, &[mesa26::SSE41_MMAKE]).unwrap_or_default();
+        targets.retain(|candidate| candidate.mmake_name != mesa26::SSE41_MMAKE);
         capability_errors.extend(capability_diagnostics_for_targets(
             &relative_path,
             None,
@@ -1553,7 +1541,6 @@ pub(super) fn parse_mmakefile_impl(
             rel_dir: &rel_dir,
             relative_path: &relative_path,
             target,
-            content: &content,
             invocation_owners: &invocation_owners,
             targets: &mut targets,
             ownership_fetches: &ownership_fetches,

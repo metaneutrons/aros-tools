@@ -260,8 +260,6 @@ PY
         printf '%s\n' 'error: Mesa 26 source must be the current source-contract checkout' >&2
         return 1
     fi
-    # The current integration source is the default oracle. Tests which select
-    # AROS_TEST_MESA20_SOURCE_ROOT read it from the caller's environment.
     local -x AROS_TEST_SOURCE_ROOT="$source_root"
     # A host with ld.lld makes the engine require aros-collect. Tests that
     # configure it find the suite this run just built instead of an installed one.

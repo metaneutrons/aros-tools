@@ -4,10 +4,7 @@ use crate::ast::{
     TargetDefinition,
 };
 use crate::capability::literal_defines::safe_build_tree_output_directory;
-use crate::capability::mesa::{
-    compile_contract, current_profile, remaining_linklib_sources, PRIVATE_LIBDIR,
-};
-use crate::capability::mesa::{generators, sse41};
+use crate::capability::mesa::mesa26;
 use crate::capability::{external_cmake, literal_defines};
 use crate::collector::{
     all_sources_are_fetch_owned, collector_forward_local_prelude, declaration_owned_port_scope,
@@ -248,7 +245,7 @@ fn apply_mesa_compile_contract(
     flags: &mut FlagSet,
     includes: &mut crate::includes::IncludeSet,
 ) -> std::result::Result<bool, String> {
-    let Some(contract) = compile_contract(rel_dir, mmake, target)? else {
+    let Some(contract) = mesa26::compile_contract(rel_dir, mmake, target)? else {
         return Ok(false);
     };
     flags.defines = contract.defines;

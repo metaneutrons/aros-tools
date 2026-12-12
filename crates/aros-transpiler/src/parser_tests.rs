@@ -1516,40 +1516,6 @@ fn strict_expression_fallback_keeps_language_lanes_and_rejects_conditions() {
 }
 
 #[test]
-fn module_declarations_receive_the_checked_mesa_contract() {
-    let root = root();
-    for (mmakefile, mmake) in [
-        ("workbench/hidds/gallium/mmakefile.src", "hidd-gallium"),
-        (
-            "workbench/libs/gallium/mmakefile.src",
-            "workbench-libs-gallium",
-        ),
-    ] {
-        let parsed = super::parse_mmakefile_with_dirs_and_context(
-            &root.join(mmakefile),
-            &root,
-            &dirs(),
-            &target_context("arm", "raspi", "hard"),
-        )
-        .unwrap();
-        let target = parsed
-            .targets
-            .iter()
-            .find(|target| target.mmake_name == mmake)
-            .expect("Gallium module target");
-        assert!(target
-            .include_dirs
-            .contains(&"${AROS_PORTS_DIR}/mesa/mesa-20.0.8/src/gallium/include".to_owned()));
-        assert!(target
-            .defines
-            .contains(&"USE_GCC_ATOMIC_BUILTINS".to_owned()));
-        assert!(target
-            .compile_options
-            .contains(&"-fno-strict-aliasing".to_owned()));
-    }
-}
-
-#[test]
 fn freetype_keeps_independent_prefixed_source_fragments() {
     let root = root();
     let parsed = super::parse_mmakefile_with_dirs_and_context(

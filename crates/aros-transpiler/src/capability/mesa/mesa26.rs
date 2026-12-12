@@ -1,6 +1,8 @@
 //! Closed Mesa 26.2.5 capabilities. These do not reuse Mesa 20 inventories.
 
 use super::{inventory_stems, CompileContract};
+
+pub(crate) const SSE41_MMAKE: &str = "mesa3d-linklib-mesa-sse41";
 use crate::ast::{
     ModuleType, PythonGeneratorJob, PythonOutputsDecl, PythonPackageDecl, TargetDefinition,
 };
@@ -140,9 +142,7 @@ enum Mesa26Target {
 /// graph; profile support must not be checked for unrelated declarations.
 fn target_identity(relative_dir: &Path, mmake: &str) -> Option<Mesa26Target> {
     match (relative_dir.to_str()?, mmake) {
-        ("workbench/libs/mesa/libmesa", "mesa3d-linklib-mesa-sse41") => {
-            Some(Mesa26Target::MesaSse41)
-        }
+        ("workbench/libs/mesa/libmesa", SSE41_MMAKE) => Some(Mesa26Target::MesaSse41),
         ("workbench/hidds/gallium", "hidd-gallium") => Some(Mesa26Target::GalliumHidd),
         ("workbench/libs/gallium", "workbench-libs-gallium") => Some(Mesa26Target::GalliumLibrary),
         ("workbench/libs/egl", "workbench-libs-egl") => Some(Mesa26Target::EglLibrary),
@@ -874,6 +874,51 @@ fn verify_mesa_fetch(fetches: &[FetchDecl]) -> Result<(), String> {
     Ok(())
 }
 
+fn python_packages() -> Vec<PythonPackageDecl> {
+    vec![
+        PythonPackageDecl {
+            fetch_target: "mesa3d-mako-fetch".to_owned(),
+            source_root: "${AROS_PORTS_DIR}/mesa-python/mako-1.3.10".to_owned(),
+            python_path: ".".to_owned(),
+        },
+        PythonPackageDecl {
+            fetch_target: "mesa3d-markupsafe-fetch".to_owned(),
+            source_root: "${AROS_PORTS_DIR}/mesa-python/markupsafe-3.0.2".to_owned(),
+            python_path: "src".to_owned(),
+        },
+    ]
+}
+
+fn fetch_is_exact(fetch: &FetchDecl, name: &str) -> bool {
+    match name {
+        "mesa3d-mako-fetch" => {
+            fetch.archive == "mako-1.3.10"
+                && fetch.suffixes == "tar.gz"
+                && fetch.origins
+                    == "https://files.pythonhosted.org/packages/9e/38/bd5b78a920a64d708fe6bc8e0a2c075e1389d53bef8413725c63ba041535"
+                && fetch.location == "${AROS_PORTS_SOURCE_DIR}"
+                && fetch.destination == "${AROS_PORTS_DIR}/mesa-python"
+                && fetch.base.is_empty()
+                && fetch.patch_origins == "${AROS_SOURCE_DIR}/workbench/libs/mesa"
+                && fetch.patches == "::"
+                && fetch.dir == "workbench/libs/mesa"
+        }
+        "mesa3d-markupsafe-fetch" => {
+            fetch.archive == "markupsafe-3.0.2"
+                && fetch.suffixes == "tar.gz"
+                && fetch.origins
+                    == "https://files.pythonhosted.org/packages/b2/97/5d42485e71dfc078108a86d6de8fa46db44a1a9295e89c5d6d4a06e23a62"
+                && fetch.location == "${AROS_PORTS_SOURCE_DIR}"
+                && fetch.destination == "${AROS_PORTS_DIR}/mesa-python"
+                && fetch.base.is_empty()
+                && fetch.patch_origins == "${AROS_SOURCE_DIR}/workbench/libs/mesa"
+                && fetch.patches == "::"
+                && fetch.dir == "workbench/libs/mesa"
+        }
+        _ => false,
+    }
+}
+
 fn verified_python_packages(fetches: &[FetchDecl]) -> Result<Vec<PythonPackageDecl>, String> {
     for name in ["mesa3d-mako-fetch", "mesa3d-markupsafe-fetch"] {
         let matching = fetches
@@ -883,13 +928,13 @@ fn verified_python_packages(fetches: &[FetchDecl]) -> Result<Vec<PythonPackageDe
         let [fetch] = matching.as_slice() else {
             return Err(format!("Mesa 26 requires exactly one {name} declaration"));
         };
-        if !super::mesa20::fetch_is_exact(fetch, name) {
+        if !fetch_is_exact(fetch, name) {
             return Err(format!(
                 "Mesa 26 Python package {name} differs from its reviewed source"
             ));
         }
     }
-    Ok(super::mesa20::python_packages())
+    Ok(python_packages())
 }
 
 fn verified_pyyaml_package(fetches: &[FetchDecl]) -> Result<PythonPackageDecl, String> {
@@ -1905,7 +1950,7 @@ pub(crate) fn validate_empty_sse41(
     targets: &[TargetDefinition],
     fetches: &[FetchDecl],
 ) -> Result<(), String> {
-    const MMAKE: &str = "mesa3d-linklib-mesa-sse41";
+    const MMAKE: &str = SSE41_MMAKE;
     if relative_dir != Path::new("workbench/libs/mesa/libmesa") || profile(target)?.is_none() {
         return Ok(());
     }
