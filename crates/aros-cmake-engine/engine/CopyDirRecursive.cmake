@@ -24,12 +24,33 @@ if(NOT IS_DIRECTORY "${AROS_COPY_DIR_SOURCE}")
 endif()
 
 file(MAKE_DIRECTORY "${AROS_COPY_DIR_DESTINATION}")
-file(COPY "${AROS_COPY_DIR_SOURCE}/"
-    DESTINATION "${AROS_COPY_DIR_DESTINATION}"
-    PATTERN ".cvsignore" EXCLUDE
-    PATTERN "mmakefile.src" EXCLUDE
-    PATTERN "mmakefile" EXCLUDE
-    PATTERN "CVS" EXCLUDE
-    PATTERN ".svn" EXCLUDE
-    PATTERN ".git*" EXCLUDE)
+if(DEFINED AROS_COPY_DIR_FILES AND NOT "${AROS_COPY_DIR_FILES}" STREQUAL "")
+    # %copy_files_q: exactly the named files, nothing else of the directory.
+    # Check every name before the first copy, so a refusal stages nothing.
+    foreach(_aros_copy_file IN LISTS AROS_COPY_DIR_FILES)
+        if(_aros_copy_file MATCHES "[/\\\\]" OR _aros_copy_file MATCHES "^\\.\\.?$")
+            message(FATAL_ERROR
+                "%copy_files_q file is not a plain basename: '${_aros_copy_file}'")
+        endif()
+        set(_aros_copy_input "${AROS_COPY_DIR_SOURCE}/${_aros_copy_file}")
+        if(NOT EXISTS "${_aros_copy_input}" OR IS_DIRECTORY "${_aros_copy_input}")
+            message(FATAL_ERROR
+                "%copy_files_q input is not a file: ${_aros_copy_input}")
+        endif()
+    endforeach()
+    foreach(_aros_copy_file IN LISTS AROS_COPY_DIR_FILES)
+        set(_aros_copy_input "${AROS_COPY_DIR_SOURCE}/${_aros_copy_file}")
+        file(COPY "${_aros_copy_input}"
+            DESTINATION "${AROS_COPY_DIR_DESTINATION}")
+    endforeach()
+else()
+    file(COPY "${AROS_COPY_DIR_SOURCE}/"
+        DESTINATION "${AROS_COPY_DIR_DESTINATION}"
+        PATTERN ".cvsignore" EXCLUDE
+        PATTERN "mmakefile.src" EXCLUDE
+        PATTERN "mmakefile" EXCLUDE
+        PATTERN "CVS" EXCLUDE
+        PATTERN ".svn" EXCLUDE
+        PATTERN ".git*" EXCLUDE)
+endif()
 file(TOUCH "${AROS_COPY_DIR_STAMP}")

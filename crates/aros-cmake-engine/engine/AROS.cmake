@@ -999,7 +999,7 @@ endfunction()
 
 # aros_copy_dir_recursive(NAME <mmake-id> SOURCE <absolute-or-source-relative>
 #                         DESTINATION <build-tree-directory>
-#                         [DEPENDS <target>...])
+#                         [DEPENDS <target>...] [FILES <basename>...])
 #
 # Materialises the safe subset of MetaMake's %copy_dir_recursive.  A fetched
 # source tree does not exist while CMake configures, so the copy has one real
@@ -1008,10 +1008,12 @@ endfunction()
 # MetaMake's overlay semantics, so sibling declarations may safely stage into
 # nested destination directories.  The destination is deliberately confined to
 # the build tree: this helper models staged build products, not arbitrary host
-# filesystem writes.
+# filesystem writes.  With FILES only those basenames of SOURCE are copied, as
+# MetaMake's %copy_files_q does; each must be a plain name without a separator
+# or a leading dot-dot, and a missing file stops the build.
 function(aros_copy_dir_recursive)
     set(oneValueArgs NAME SOURCE DESTINATION)
-    set(multiValueArgs DEPENDS)
+    set(multiValueArgs DEPENDS FILES)
     cmake_parse_arguments(CDR "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
     if(CDR_UNPARSED_ARGUMENTS OR CDR_KEYWORDS_MISSING_VALUES OR
@@ -1023,6 +1025,15 @@ function(aros_copy_dir_recursive)
     if(NOT TARGET "${CDR_NAME}")
         add_custom_target("${CDR_NAME}")
     endif()
+
+    foreach(_cdr_file IN LISTS CDR_FILES)
+        if(_cdr_file STREQUAL "" OR _cdr_file MATCHES "[/\\\\]" OR
+           _cdr_file STREQUAL "." OR _cdr_file STREQUAL ".." OR
+           _cdr_file MATCHES "^\\.\\.")
+            message(FATAL_ERROR
+                "${CDR_NAME}: %copy_files_q file is not a plain basename: '${_cdr_file}'")
+        endif()
+    endforeach()
 
     if(IS_ABSOLUTE "${CDR_SOURCE}")
         set(_source "${CDR_SOURCE}")
@@ -1100,8 +1111,21 @@ function(aros_copy_dir_recursive)
         # Concrete in-tree assets should retrigger the staging rule when any
         # payload changes.  Fetched ports are immutable after their completion
         # stamp, so their stamp is the correct dependency instead.
-        file(GLOB_RECURSE _source_inputs CONFIGURE_DEPENDS
-            LIST_DIRECTORIES FALSE "${_source}/*")
+        if(CDR_FILES)
+            set(_source_inputs "")
+            foreach(_cdr_file IN LISTS CDR_FILES)
+                if(NOT EXISTS "${_source}/${_cdr_file}" OR
+                   IS_DIRECTORY "${_source}/${_cdr_file}")
+                    message(FATAL_ERROR
+                        "${CDR_NAME}: %copy_files_q input is not a file: "
+                        "${_source}/${_cdr_file}")
+                endif()
+                list(APPEND _source_inputs "${_source}/${_cdr_file}")
+            endforeach()
+        else()
+            file(GLOB_RECURSE _source_inputs CONFIGURE_DEPENDS
+                LIST_DIRECTORIES FALSE "${_source}/*")
+        endif()
         list(APPEND _dependencies ${_source_inputs})
     elseif(NOT _dependencies)
         message(FATAL_ERROR
@@ -1110,8 +1134,13 @@ function(aros_copy_dir_recursive)
     endif()
     list(REMOVE_DUPLICATES _dependencies)
 
-    string(SHA256 _copy_hash
-        "${CDR_NAME}|${_source}|${_destination}")
+    set(_copy_files "")
+    set(_copy_hash_input "${CDR_NAME}|${_source}|${_destination}")
+    if(CDR_FILES)
+        string(JOIN ";" _copy_files ${CDR_FILES})
+        string(APPEND _copy_hash_input "|${_copy_files}")
+    endif()
+    string(SHA256 _copy_hash "${_copy_hash_input}")
     string(SUBSTRING "${_copy_hash}" 0 16 _copy_hash)
     set(_stamp
         "${CMAKE_BINARY_DIR}/CMakeFiles/aros-copy-dir-${_copy_hash}.stamp")
@@ -1123,6 +1152,7 @@ function(aros_copy_dir_recursive)
                 "-DAROS_COPY_DIR_SOURCE=${_source}"
                 "-DAROS_COPY_DIR_DESTINATION=${_destination}"
                 "-DAROS_COPY_DIR_STAMP=${_stamp}"
+                "-DAROS_COPY_DIR_FILES=${_copy_files}"
                 -P "${AROS_CMAKE_ENGINE_DIR}/CopyDirRecursive.cmake"
             DEPENDS ${_dependencies}
             COMMENT "Staging recursive directory ${CDR_NAME}"

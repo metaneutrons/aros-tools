@@ -555,7 +555,7 @@ fn remove_embedded_manifest(root: &Path) -> Result<(), ContractError> {
     }
 }
 
-fn scan_prefixes(root: &Path, prefixes: &[PathBuf]) -> Result<(), ContractError> {
+pub(crate) fn scan_prefixes(root: &Path, prefixes: &[PathBuf]) -> Result<(), ContractError> {
     let needles = prefixes
         .iter()
         .map(|path| {

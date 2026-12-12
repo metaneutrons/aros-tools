@@ -67,14 +67,16 @@ function(aros_build_mesa26_gallium_core_api)
             message(FATAL_ERROR "Mesa 26 GalliumCoreAPI input is missing: ${_source}")
         endif()
     endforeach()
+    # Both digests are the upstream AROS revision 994fc8c9df80, the last
+    # upstream tree that ships the Mesa 26.2.5 patch.
     file(SHA256 "${_source_script}" _script_sha)
     if(NOT _script_sha STREQUAL
-       "02ff4dcc8c3395fa3e7ab3a2f005ef0b2e6c3b777b316bb7d0a8bff5a0a26e19")
+       "3dfe0d28d5b60437e84dd93643d73444f39f8fe23af895d04c3e58d5f0197f98")
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI generator changed without review")
     endif()
     file(SHA256 "${_source_patch}" _patch_sha)
     if(NOT _patch_sha STREQUAL
-       "3fdbd183fd103162bba084ff5d17c7a7931016f485d6285dc742d085593db16e")
+       "bbfb69aad61d3b134459e2e510fc58c43cef0abbe95d32ddaacd10cecc9c6581")
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI ABI patch changed without review")
     endif()
 

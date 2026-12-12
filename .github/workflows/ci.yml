@@ -375,46 +375,6 @@ jobs:
           python3 aros-tools/scripts/validate-source-contract.py \
             --contract aros-tools/contracts/aros-source-v1.toml \
             --producer-workflow "$RUNNER_TEMP/qualified-producer-workflow.yml"
-      - name: Checkout qualified AROS-NX source contract
-        if: matrix.source_qualification
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ steps.contract.outputs.integration_repository }}
-          ref: ${{ steps.contract.outputs.integration_commit }}
-          path: aros-source
-          submodules: recursive
-          persist-credentials: false
-      - name: Require the exact qualified AROS-NX source identity
-        if: matrix.source_qualification
-        shell: bash
-        env:
-          SOURCE_COMMIT: ${{ steps.contract.outputs.integration_commit }}
-        run: |
-          set -euo pipefail
-          if [[ $(git -C aros-source rev-parse HEAD) != "$SOURCE_COMMIT" ]]; then
-            echo '::error::qualified source checkout does not match its contract commit'
-            exit 1
-          fi
-      # Keep Mesa 20 regression probes bound to the last qualified source
-      # tree while the current source/producer contract selects Mesa 26.
-      - name: Checkout exact Mesa 20 regression source
-        if: matrix.source_qualification
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: metaneutrons/AROS-NX
-          ref: cb6974f1c3de43c6f1168d69039af7c32e56153c
-          path: aros-mesa20-source
-          submodules: recursive
-          persist-credentials: false
-      - name: Require exact Mesa 20 regression source identity
-        if: matrix.source_qualification
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ $(git -C aros-mesa20-source rev-parse HEAD) != cb6974f1c3de43c6f1168d69039af7c32e56153c ]]; then
-            echo '::error::Mesa 20 regression source checkout does not match its pinned commit'
-            exit 1
-          fi
       - name: Activate pinned Rust toolchain
         working-directory: aros-tools
         run: |
@@ -422,27 +382,10 @@ jobs:
           toolchain=$(scripts/release/read-rust-toolchain.sh)
           rustup toolchain install "$toolchain" --profile minimal
           rustup show active-toolchain
-      - name: Run source-coupled Rust tests for the pull request
-        if: matrix.source_qualification && github.event_name == 'pull_request'
-        working-directory: aros-tools
-        env:
-          AROS_TEST_SOURCE_ROOT: ${{ github.workspace }}/aros-source
-          AROS_TEST_MESA20_SOURCE_ROOT: ${{ github.workspace }}/aros-mesa20-source
-          AROS_TEST_MESA26_SOURCE_ROOT: ${{ github.workspace }}/aros-source
-        run: scripts/check-workspace.sh source-test
-      # Product-build fixtures run once on the integrated main commit, not on
-      # every PR edit/push. workflow_dispatch is the explicit pre-integration
-      # path when an engine/source-boundary change requires earlier evidence.
-      # The required host test job is never skipped or renamed by this policy.
-      - name: Run complete workspace integration checkpoint
-        if: matrix.source_qualification && github.event_name != 'pull_request'
-        working-directory: aros-tools
-        env:
-          AROS_TEST_SOURCE_ROOT: ${{ github.workspace }}/aros-source
-          AROS_TEST_MESA20_SOURCE_ROOT: ${{ github.workspace }}/aros-mesa20-source
-          AROS_TEST_MESA26_SOURCE_ROOT: ${{ github.workspace }}/aros-source
-        run: scripts/check-workspace.sh test
+      # The source-coupled Rust tests and the source-dependent CMake engine
+      # fixtures were qualified against the retired AROS-NX tree. Until they
+      # are re-qualified against upstream AROS, every lane compiles them and
+      # runs only the source-independent suite.
       - name: Run portable workspace tests
-        if: ${{ !matrix.source_qualification }}
         working-directory: aros-tools
         run: scripts/check-workspace.sh portable-test

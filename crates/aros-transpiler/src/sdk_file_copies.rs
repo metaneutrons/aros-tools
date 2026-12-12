@@ -1143,6 +1143,12 @@ fn safe_basename(value: &str) -> bool {
         })
 }
 
+/// Whether `raw` names one of the configured Developer destinations that this
+/// capability models. Other `%copy_files_q` destinations are staged elsewhere.
+pub(crate) fn is_developer_destination(raw: &str, context: &MakeExprContext<'_>) -> bool {
+    classify_destination(raw, context).is_some()
+}
+
 fn classify_destination(raw: &str, context: &MakeExprContext<'_>) -> Option<CopyDestination> {
     let resolved = evaluate_make_expr(raw, context).ok();
     let fd_root =
@@ -1225,7 +1231,7 @@ fn contains_make_variable(expression: &str, expected: &str) -> bool {
     false
 }
 
-fn evaluate_source_file_list(
+pub(crate) fn evaluate_source_file_list(
     raw: &str,
     context: &MakeExprContext<'_>,
     scope: &VarScope,

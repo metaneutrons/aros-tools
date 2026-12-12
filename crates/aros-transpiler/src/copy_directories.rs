@@ -211,6 +211,7 @@ pub(crate) fn collect(
     root: &Path,
     relative_dir: &Path,
     line_states: Option<&[ConditionalTruth]>,
+    source_snapshot: &str,
 ) -> (Vec<CopyDirectoryDecl>, Vec<String>) {
     let file = if relative_dir.as_os_str().is_empty() {
         "mmakefile.src".to_owned()
@@ -348,8 +349,234 @@ pub(crate) fn collect(
             file: file.clone(),
             line: invocation.line + 1,
             dependencies: Vec::new(),
+            files: Vec::new(),
         });
     }
 
+    collect_system_file_copies(
+        invocations,
+        scope,
+        dirs,
+        root,
+        relative_dir,
+        line_states,
+        source_snapshot,
+        &file,
+        &mut declarations,
+        &mut skipped,
+    );
+
     (declarations, skipped)
+}
+
+/// A destination is part of the system image when it renders below `SYS`.
+const SYSTEM_IMAGE_ROOT: &str = "${AROS_BUILD_DIR}/SYS/";
+
+/// `%copy_files_q` into the system image: a finite list of data files that a
+/// MetaMake build installs next to the programs, such as the `db` directory of
+/// AROSTCP. The Developer destinations belong to `sdk_file_copies`; everything
+/// else that does not fit is reported, because a declaration that is dropped
+/// without a word leaves a file missing from the image and nobody knows why.
+#[allow(clippy::too_many_arguments)]
+fn collect_system_file_copies(
+    invocations: &[Invocation],
+    scope: &VarScope,
+    dirs: &crate::dirs::DirVars,
+    root: &Path,
+    relative_dir: &Path,
+    line_states: Option<&[ConditionalTruth]>,
+    source_snapshot: &str,
+    file: &str,
+    declarations: &mut Vec<CopyDirectoryDecl>,
+    skipped: &mut Vec<String>,
+) {
+    for invocation in invocations
+        .iter()
+        .filter(|invocation| invocation.name == "copy_files_q")
+    {
+        let context = MakeExprContext::new(scope, dirs, invocation.line, root, relative_dir);
+        let Some(destination_raw) = macro_arg(&invocation.args, "dst") else {
+            continue;
+        };
+        if crate::sdk_file_copies::is_developer_destination(&destination_raw, &context) {
+            continue;
+        }
+        // A copy inside a rule recipe belongs to a hand-written rule.
+        if source_snapshot
+            .lines()
+            .nth(invocation.line)
+            .is_some_and(|line| line.starts_with('\t'))
+        {
+            continue;
+        }
+        let at = invocation.line + 1;
+        let name = macro_arg(&invocation.args, "mmake").unwrap_or_default();
+        let note = |reason: String| {
+            format!("{file}:{at}: %copy_files_q mmake={name} is not staged: {reason}")
+        };
+        match line_states
+            .and_then(|states| states.get(invocation.line))
+            .copied()
+            .unwrap_or(ConditionalTruth::Unknown)
+        {
+            ConditionalTruth::False => continue,
+            ConditionalTruth::Unknown => {
+                skipped.push(note(
+                    "it is guarded by an unresolved Make conditional".into(),
+                ));
+                continue;
+            }
+            ConditionalTruth::True => {}
+        }
+        match system_file_copy(
+            invocation,
+            &name,
+            &destination_raw,
+            &context,
+            scope,
+            root,
+            relative_dir,
+            file,
+        ) {
+            Ok(declaration) => declarations.push(declaration),
+            Err(reason) => skipped.push(note(reason)),
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn system_file_copy(
+    invocation: &Invocation,
+    name: &str,
+    destination_raw: &str,
+    context: &MakeExprContext<'_>,
+    scope: &VarScope,
+    root: &Path,
+    relative_dir: &Path,
+    file: &str,
+) -> Result<CopyDirectoryDecl, String> {
+    let names = macro_argument_names(&invocation.args);
+    let mut unique = names.clone();
+    unique.sort();
+    unique.dedup();
+    if names.len() != unique.len()
+        || !unique
+            .iter()
+            .all(|argument| matches!(argument.as_str(), "mmake" | "files" | "src" | "dst"))
+    {
+        return Err("it has unsupported or duplicate arguments".into());
+    }
+    if !valid_copy_directory_target_name(name) {
+        return Err("it has no concrete mmake= owner".into());
+    }
+    let source_raw = macro_arg(&invocation.args, "src").unwrap_or_else(|| ".".to_owned());
+    let source = render_copy_directory_path(&source_raw, context, relative_dir)
+        .map_err(|reason| format!("src={source_raw} {reason}"))?;
+    if !source.starts_with("${AROS_SOURCE_DIR}")
+        || !in_tree_copy_directory_source_is_safe(&source, root)
+    {
+        return Err(format!(
+            "source {source} is not a real directory of the source tree"
+        ));
+    }
+    let destination = render_copy_directory_path(destination_raw, context, relative_dir)
+        .map_err(|reason| format!("dst={destination_raw} {reason}"))?;
+    if !destination.starts_with(SYSTEM_IMAGE_ROOT) {
+        return Err(format!(
+            "destination {destination} is not below the system image"
+        ));
+    }
+    let raw_files =
+        macro_arg(&invocation.args, "files").ok_or_else(|| "it has no file list".to_owned())?;
+    let directory = root.join(
+        source
+            .trim_start_matches("${AROS_SOURCE_DIR}")
+            .trim_start_matches('/'),
+    );
+    let files = match wildcard_without(&raw_files, &directory)? {
+        Some(files) => files,
+        None => crate::sdk_file_copies::evaluate_source_file_list(
+            &raw_files,
+            context,
+            scope,
+            invocation.line,
+            "system file copy",
+        )?,
+    };
+    for entry in &files {
+        let is_regular = fs::symlink_metadata(directory.join(entry))
+            .is_ok_and(|metadata| metadata.file_type().is_file());
+        if !is_regular {
+            return Err(format!("`{entry}` is not a regular file of {source}"));
+        }
+    }
+    Ok(CopyDirectoryDecl {
+        name: name.to_owned(),
+        source,
+        destination,
+        file: file.to_owned(),
+        line: invocation.line + 1,
+        dependencies: Vec::new(),
+        files,
+    })
+}
+
+/// `$(filter-out <names>, $(call WILDCARD, *))`: every visible file of the
+/// recipe directory except the named ones, as AROSTCP lists its `db` files.
+/// Returns `Ok(None)` when `raw` has another shape. Only plain files are
+/// admitted; a subdirectory would need a recursive copy, so it is reported.
+fn wildcard_without(raw: &str, directory: &Path) -> Result<Option<Vec<String>>, String> {
+    let compact = raw.trim();
+    let Some(inner) = compact
+        .strip_prefix("$(filter-out")
+        .filter(|rest| rest.starts_with(char::is_whitespace))
+        .and_then(|rest| rest.trim_end().strip_suffix(')'))
+    else {
+        return Ok(None);
+    };
+    let Some((excluded, pattern)) = inner.split_once(',') else {
+        return Ok(None);
+    };
+    let pattern = pattern.split_whitespace().collect::<Vec<_>>().join(" ");
+    if pattern != "$(call WILDCARD, *)" {
+        return Ok(None);
+    }
+    let excluded = excluded.split_whitespace().collect::<Vec<_>>();
+    if excluded.is_empty()
+        || !excluded.iter().all(|name| {
+            name.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b'+')
+            })
+        })
+    {
+        return Ok(None);
+    }
+    let mut files = Vec::new();
+    let entries = fs::read_dir(directory)
+        .map_err(|error| format!("cannot list {}: {error}", directory.display()))?;
+    for entry in entries {
+        let entry =
+            entry.map_err(|error| format!("cannot list {}: {error}", directory.display()))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || excluded.contains(&name.as_str()) {
+            continue;
+        }
+        let kind = entry
+            .file_type()
+            .map_err(|error| format!("cannot inspect `{name}`: {error}"))?;
+        if !kind.is_file() {
+            return Err(format!(
+                "`{name}` is not a regular file, a wildcard copy cannot stage it"
+            ));
+        }
+        files.push(name);
+    }
+    files.sort();
+    if files.is_empty() {
+        return Err("the wildcard names no file".to_owned());
+    }
+    if files.len() > 128 {
+        return Err("the wildcard names more than 128 files".to_owned());
+    }
+    Ok(Some(files))
 }

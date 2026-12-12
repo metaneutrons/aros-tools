@@ -19,6 +19,8 @@ use crate::{extra, libreq, sets};
 #[cfg(test)]
 mod driver_output_tests;
 mod driver_tools;
+#[cfg(test)]
+mod engine_tests;
 
 use driver_tools::{resolve_driver_tools, run_tool, validate_emulation, TOOL_MANIFEST_NAME};
 
@@ -116,10 +118,9 @@ pub fn run_entry(
         })?
         .to_owned();
     let raw: Vec<OsString> = arguments.collect();
-    if raw
-        .iter()
-        .any(|argument| argument == "--help" || argument == "-help")
-    {
+    // Alone, these describe the collector. Inside a linker command line
+    // they are a query for the linker, which is answered further down.
+    if raw.len() == 1 && (raw[0] == "--help" || raw[0] == "-help") {
         aros_common::outputln!(
             "{name}: AROS linker collector\n\
              usage: {name} [collector observability options] \
@@ -136,7 +137,7 @@ pub fn run_entry(
         );
         return Ok(());
     }
-    if raw.iter().any(|argument| argument == "--version") {
+    if raw.len() == 1 && raw[0] == "--version" {
         aros_common::outputln!("{name} {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
@@ -223,6 +224,35 @@ pub fn run_entry(
             DiagnosticContext::default(),
         )
     })?;
+    // --version and --help make ld report and exit without linking, so the
+    // first pass would leave no relocatable object for the next one to read.
+    // Build systems probe the linker this way (`cc -Wl,--version`) and look
+    // at the banner, so hand the command line to ld once. -V is not one of
+    // them: ld prints its version and links.
+    if args
+        .iter()
+        .any(|argument| argument == "--version" || argument == "--help")
+    {
+        let status =
+            run_tool(&tools.linker, Some(tools.names.linker.as_str()), &args).map_err(|error| {
+                failure(
+                    DiagnosticCode::CollectorFirstLink,
+                    DiagnosticStage::FirstLink,
+                    format!("{error:#}"),
+                    DiagnosticContext::default(),
+                )
+            })?;
+        if !status.success() {
+            return Err(process_failure(
+                DiagnosticCode::CollectorFirstLink,
+                DiagnosticStage::FirstLink,
+                "the linker query failed",
+                status,
+                DiagnosticContext::default(),
+            ));
+        }
+        return Ok(());
+    }
     let mut request = parse_configured(
         name,
         tools.linker,
@@ -806,11 +836,14 @@ where
         .map(|names| names.linker.as_str());
     let staged = adjacent(&request.output, ".collect-pre");
     let final_staged = adjacent(&request.output, ".collect-final");
+    let merged: Vec<PathBuf> = (0..MERGE_PASSES)
+        .map(|pass| adjacent(&request.output, &format!(".collect-merge{pass}")))
+        .collect();
     let script = request
         .keep_script
         .clone()
         .unwrap_or_else(|| adjacent(&request.output, ".collect-sets.ld"));
-    for path in [&staged, &final_staged] {
+    for path in [&staged, &final_staged].into_iter().chain(&merged) {
         remove_if_exists(path).map_err(|error| {
             failure(
                 DiagnosticCode::CollectorPublication,
@@ -831,6 +864,7 @@ where
         })?;
     }
     let mut cleanup_paths = vec![staged.clone(), final_staged.clone()];
+    cleanup_paths.extend(merged.iter().cloned());
     if request.keep_script.is_none() {
         cleanup_paths.push(script.clone());
     }
@@ -892,17 +926,83 @@ where
         return Ok(());
     }
 
-    let object = read_object(&staged).map_err(|error| {
-        failure(
-            DiagnosticCode::CollectorObjectInspection,
-            DiagnosticStage::ObjectInspection,
-            format!("{error:#}"),
-            DiagnosticContext {
-                output: Some(staged.display().to_string()),
-                ..request_context(request)
-            },
-        )
-    })?;
+    let inspect = |path: &Path| {
+        read_object(path).map_err(|error| {
+            failure(
+                DiagnosticCode::CollectorObjectInspection,
+                DiagnosticStage::ObjectInspection,
+                format!("{error:#}"),
+                DiagnosticContext {
+                    output: Some(path.display().to_string()),
+                    ..request_context(request)
+                },
+            )
+        })
+    };
+    let mut relocatable = staged;
+    let mut object = inspect(&relocatable)?;
+    // Libraries go back into the link only when the relocatable object still
+    // has undefined symbols; a clean link keeps its plain second pass.
+    let resupplied = if request.frontend.is_driver() && has_undefined(&object) {
+        resupplied_libraries(&request.args)
+    } else {
+        Vec::new()
+    };
+
+    // The set and library lists of the linker script are read from the
+    // relocatable object. Members that only the extra files (libpthread, the
+    // C++ pure virtual handler) or the re-supplied libraries bring in would
+    // be missing from them, and an init or exit function in such a member
+    // would never run. Link those inputs in first and read the lists from
+    // the result; a member added here can need an extra file itself, so look
+    // again, a few times at most.
+    if request.frontend.is_driver() {
+        for (pass, merge_output) in merged.iter().enumerate() {
+            let extra_files = extra_inputs(request, extra::discover(&object.symbols))?;
+            if extra_files.is_empty()
+                && (pass > 0 || resupplied.is_empty() || !has_library_references(&object))
+            {
+                break;
+            }
+            let mut merge = vec![OsString::from("-r")];
+            if let Some(emulation) = &request.emulation {
+                merge.push(OsString::from("-m"));
+                merge.push(OsString::from(emulation));
+            }
+            merge.extend([
+                OsString::from("-o"),
+                merge_output.clone().into_os_string(),
+                relocatable.clone().into_os_string(),
+            ]);
+            merge.extend(extra_files.into_iter().map(PathBuf::into_os_string));
+            merge.extend(resupplied.iter().cloned());
+            logger.event(
+                LogLevel::Debug,
+                "link.merge.start",
+                "linking extra inputs into the relocatable object",
+                &request_context(request),
+            )?;
+            let status = execute(&request.linker, linker_invocation, &merge).map_err(|error| {
+                failure(
+                    DiagnosticCode::CollectorSecondLink,
+                    DiagnosticStage::SecondLink,
+                    format!("{error:#}"),
+                    request_context(request),
+                )
+            })?;
+            if !status.success() {
+                return Err(process_failure(
+                    DiagnosticCode::CollectorSecondLink,
+                    DiagnosticStage::SecondLink,
+                    "linking the extra inputs into the relocatable object failed",
+                    status,
+                    request_context(request),
+                ));
+            }
+            relocatable.clone_from(merge_output);
+            object = inspect(&relocatable)?;
+        }
+    }
     let section_names = object.section_names();
     let (found, mut reported) = sets::discover(&section_names);
     let (requirements, libreq_reported) = libreq::discover(&object.symbols);
@@ -944,7 +1044,7 @@ where
     })?;
 
     if request.frontend.skips_empty_second_pass() && found.is_empty() && requirements.is_empty() {
-        publish(&staged, &request.output).map_err(|error| {
+        publish(&relocatable, &request.output).map_err(|error| {
             failure(
                 DiagnosticCode::CollectorPublication,
                 DiagnosticStage::Publication,
@@ -968,10 +1068,6 @@ where
         )
     })?;
 
-    let extras = request
-        .frontend
-        .is_driver()
-        .then(|| extra::discover(&object.symbols));
     let mut second = vec![OsString::from("-r")];
     if let Some(emulation) = &request.emulation {
         second.push(OsString::from("-m"));
@@ -980,27 +1076,14 @@ where
     second.extend([
         OsString::from("-o"),
         final_staged.clone().into_os_string(),
-        staged.into_os_string(),
+        relocatable.into_os_string(),
     ]);
-    if extras
-        .as_ref()
-        .is_some_and(|extras| extras.cxx_pure_virtual)
-    {
-        second.push(
-            require_sysroot_library(request, "static-cxx-cxa-pure-virtual.o")
-                .map_err(|error| required_input_failure(request, &error))?
-                .into_os_string(),
-        );
-    }
-    if extras.as_ref().is_some_and(|extras| extras.pthread) {
-        second.push(
-            require_sysroot_library(request, "libpthread.a")
-                .map_err(|error| required_input_failure(request, &error))?
-                .into_os_string(),
-        );
-    }
-    if request.frontend.is_driver() && has_undefined(&object) {
-        second.extend(resupplied_libraries(&request.args));
+    second.extend(resupplied);
+    // A finished program has its common symbols allocated in .bss: neither
+    // the AROS ELF loader nor elf2hunk can allocate SHN_COMMON symbols. A
+    // relocatable collector output is linked again and keeps them common.
+    if request.mode == LinkMode::Final {
+        second.push(OsString::from("-d"));
     }
     second.push(OsString::from("-T"));
     second.push(script.into_os_string());
@@ -1267,6 +1350,57 @@ fn undefined_names(object: &Object) -> BTreeSet<String> {
         .collect()
 }
 
+/// Passes that link the extra inputs into the relocatable object, at most.
+const MERGE_PASSES: usize = 3;
+
+/// Symbols that every generated linker script, or the linker itself,
+/// defines. A reference to one of them is still undefined in the relocatable
+/// object, and no library has to be searched for it.
+const LINKER_DEFINED: &[&str] = &[
+    "_GLOBAL_OFFSET_TABLE_",
+    "__exidx_start",
+    "__exidx_end",
+    "__eh_frame_start",
+    "__eh_frame_end",
+    "__bss_start",
+    "_edata",
+    "edata",
+    "_end",
+];
+
+/// Whether a member of a link library could define one of the object's
+/// undefined symbols: a reference that is not weak, to a symbol the linker
+/// does not define itself. What an ordinary program has left at this point
+/// (weak `__aros_libreq_*` references, `__eh_frame_start`) takes none.
+fn has_library_references(object: &Object) -> bool {
+    object.symbols.iter().any(|symbol| {
+        symbol.home == Home::Undefined
+            && symbol.binding == Binding::Global
+            && !symbol.name.is_empty()
+            && !LINKER_DEFINED.contains(&symbol.name.as_str())
+    })
+}
+
+/// The sysroot files the collector adds on its own for the references it found.
+fn extra_inputs(
+    request: &EngineRequest,
+    extras: extra::Requirements,
+) -> CollectorResult<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for (needed, name) in [
+        (extras.cxx_pure_virtual, "static-cxx-cxa-pure-virtual.o"),
+        (extras.pthread, "libpthread.a"),
+    ] {
+        if needed {
+            files.push(
+                require_sysroot_library(request, name)
+                    .map_err(|error| required_input_failure(request, &error))?,
+            );
+        }
+    }
+    Ok(files)
+}
+
 fn resupplied_libraries(args: &[OsString]) -> Vec<OsString> {
     let mut supplied = vec![OsString::from("--allow-multiple-definition")];
     let mut index = 0;
@@ -1275,19 +1409,18 @@ fn resupplied_libraries(args: &[OsString]) -> Vec<OsString> {
         if !text.starts_with('-') && text.ends_with(".a") {
             supplied.push(args[index].clone());
         } else if text == "-L" || text == "-l" {
+            // The compiler support libraries go back too: a member pulled in
+            // by the final link can call one of their helpers, as libpthread's
+            // CPU set counting calls __popcountsi2 on a target without a
+            // popcount instruction, and the driver passes their directories
+            // as ordinary -L options.
             if let Some(value) = args.get(index + 1) {
-                if text != "-l" || !value.to_string_lossy().starts_with("gcc") {
-                    supplied.push(args[index].clone());
-                    supplied.push(value.clone());
-                }
+                supplied.push(args[index].clone());
+                supplied.push(value.clone());
                 index += 1;
             }
-        } else if text.starts_with("-L") {
+        } else if text.starts_with("-L") || text.starts_with("-l") {
             supplied.push(args[index].clone());
-        } else if let Some(name) = text.strip_prefix("-l") {
-            if !name.starts_with("gcc") {
-                supplied.push(args[index].clone());
-            }
         }
         index += 1;
     }
@@ -1435,558 +1568,4 @@ fn parse_response(body: &str) -> Result<Vec<OsString>> {
         arguments.push(OsString::from(token));
     }
     Ok(arguments)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn strings(values: &[&str]) -> Vec<OsString> {
-        values.iter().map(OsString::from).collect()
-    }
-
-    fn put_u16(bytes: &mut [u8], offset: usize, value: u16) {
-        bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
-    }
-
-    fn put_u32(bytes: &mut [u8], offset: usize, value: u32) {
-        bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
-    }
-
-    fn put_u64(bytes: &mut [u8], offset: usize, value: u64) {
-        bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
-    }
-
-    /// Small ELF64 fixture containing only a section-name table and one named
-    /// section. That is sufficient to exercise the real collection engine.
-    fn elf64_with_section(section: &str) -> Vec<u8> {
-        let mut names = b"\0.shstrtab\0".to_vec();
-        let section_name_offset = u32::try_from(names.len()).unwrap();
-        names.extend_from_slice(section.as_bytes());
-        names.push(0);
-
-        let names_offset = 0x40;
-        let section_table_offset = 0x80;
-        let mut bytes = vec![0_u8; section_table_offset + 3 * 0x40];
-        bytes[..4].copy_from_slice(b"\x7fELF");
-        bytes[4] = 2;
-        bytes[5] = 1;
-        bytes[6] = 1;
-        put_u32(&mut bytes, 0x14, 1);
-        put_u16(&mut bytes, 0x34, 64);
-        put_u64(&mut bytes, 0x28, section_table_offset as u64);
-        put_u16(&mut bytes, 0x3a, 0x40);
-        put_u16(&mut bytes, 0x3c, 3);
-        put_u16(&mut bytes, 0x3e, 1);
-        bytes[names_offset..names_offset + names.len()].copy_from_slice(&names);
-
-        let names_header = section_table_offset + 0x40;
-        put_u32(&mut bytes, names_header, 1);
-        put_u32(&mut bytes, names_header + 4, 3);
-        put_u64(&mut bytes, names_header + 0x18, names_offset as u64);
-        put_u64(&mut bytes, names_header + 0x20, names.len() as u64);
-        put_u64(&mut bytes, names_header + 0x30, 1);
-
-        let section_header = section_table_offset + 2 * 0x40;
-        put_u32(&mut bytes, section_header, section_name_offset);
-        put_u32(&mut bytes, section_header + 4, 1);
-        put_u64(&mut bytes, section_header + 0x30, 1);
-        bytes
-    }
-
-    #[cfg(unix)]
-    fn test_exit_status(code: i32) -> ExitStatus {
-        use std::os::unix::process::ExitStatusExt;
-
-        ExitStatus::from_raw(code << 8)
-    }
-
-    fn output_argument(arguments: &[OsString]) -> PathBuf {
-        arguments
-            .windows(2)
-            .find(|pair| pair[0] == "-o")
-            .map(|pair| PathBuf::from(&pair[1]))
-            .or_else(|| {
-                arguments.iter().find_map(|argument| {
-                    argument
-                        .to_string_lossy()
-                        .strip_prefix("-o")
-                        .filter(|value| !value.is_empty())
-                        .map(PathBuf::from)
-                })
-            })
-            .expect("linker output argument")
-    }
-
-    #[test]
-    fn only_expected_aliases_select_driver_mode() {
-        assert!(is_driver_invocation(Some(OsStr::new("/tmp/collect-aros"))));
-        assert!(is_driver_invocation(Some(OsStr::new("collect-aros32"))));
-        assert!(is_driver_invocation(Some(OsStr::new(
-            "/opt/cross/bin/riscv-aros-collect-aros"
-        ))));
-        assert!(!is_driver_invocation(Some(OsStr::new("aros-collect"))));
-    }
-
-    #[test]
-    fn response_parser_preserves_grouping_and_escapes() {
-        let parsed = parse_response("-o 'an output.o' one\\ file.o \"two.o\"").unwrap();
-        assert_eq!(
-            parsed,
-            strings(&["-o", "an output.o", "one file.o", "two.o"])
-        );
-    }
-
-    #[test]
-    fn output_replacement_handles_both_spellings() {
-        assert_eq!(
-            replace_output(&strings(&["-r", "-o", "old.o"]), Path::new("new.o")).unwrap(),
-            strings(&["-r", "-o", "new.o"])
-        );
-        assert_eq!(
-            replace_output(&strings(&["-r", "-oold.o"]), Path::new("new.o")).unwrap(),
-            strings(&["-r", "-onew.o"])
-        );
-    }
-
-    #[test]
-    fn library_resupply_omits_compiler_private_archives() {
-        let supplied = resupplied_libraries(&strings(&[
-            "-L/sysroot/lib",
-            "-lfoo",
-            "-lgcc",
-            "one.a",
-            "one.o",
-        ]));
-        assert_eq!(
-            supplied,
-            strings(&[
-                "--allow-multiple-definition",
-                "-L/sysroot/lib",
-                "-lfoo",
-                "one.a"
-            ])
-        );
-    }
-
-    #[test]
-    fn publish_replaces_an_existing_output() {
-        let directory = tempfile::tempdir().unwrap();
-        let staged = directory.path().join("staged");
-        let output = directory.path().join("output");
-        fs::write(&staged, b"new").unwrap();
-        fs::write(&output, b"old").unwrap();
-
-        publish(&staged, &output).unwrap();
-
-        assert_eq!(fs::read(&output).unwrap(), b"new");
-        assert!(!staged.exists());
-    }
-
-    #[test]
-    fn configured_emulation_is_injected_and_repeated_matching_options_are_safe() {
-        let request = parse(
-            "riscv-aros-collect-aros".into(),
-            "ld.gnu".into(),
-            "strip.gnu".into(),
-            Some("riscv64elf_aros".into()),
-            strings(&[
-                "-m",
-                "riscv64elf_aros",
-                "-mriscv64elf_aros",
-                "-o",
-                "output.o",
-            ]),
-        )
-        .unwrap();
-        assert_eq!(
-            collect_user_emulations(&request.args)
-                .unwrap()
-                .into_iter()
-                .map(|selection| selection.value)
-                .collect::<Vec<_>>(),
-            ["riscv64elf_aros"]
-        );
-        assert_eq!(
-            collect_user_emulations(&strings(&["-m", "riscv64elf_aros", "--", "-m", "other",]))
-                .unwrap()
-                .into_iter()
-                .map(|selection| selection.value)
-                .collect::<Vec<_>>(),
-            ["riscv64elf_aros"]
-        );
-
-        let conflict = parse(
-            "riscv-aros-collect-aros".into(),
-            "ld.gnu".into(),
-            "strip.gnu".into(),
-            Some("riscv64elf_aros".into()),
-            strings(&["-mriscvelf_aros", "-o", "output.o"]),
-        )
-        .unwrap_err();
-        assert!(format!("{conflict:#}").contains("conflicting emulation"));
-
-        for unsupported in ["--emul=riscvelf_aros", "-mriscv64elf_aros=other"] {
-            let error = parse(
-                "riscv-aros-collect-aros".into(),
-                "ld.gnu".into(),
-                "strip.gnu".into(),
-                Some("riscv64elf_aros".into()),
-                strings(&[unsupported, "-o", "output.o"]),
-            )
-            .unwrap_err();
-            assert!(format!("{error:#}").contains("emulation option"));
-        }
-    }
-
-    #[test]
-    fn declared_driver_emulation_is_normalized_without_an_inferred_mapping() {
-        let request = parse_configured(
-            "collect-aros".into(),
-            "ld".into(),
-            "strip".into(),
-            Some("riscvelf_aros".into()),
-            Some("elf32lriscv"),
-            None,
-            strings(&["-melf32lriscv", "-m", "riscvelf_aros", "-o", "output.o"]),
-        )
-        .unwrap();
-        assert_eq!(request.emulation.as_deref(), Some("riscvelf_aros"));
-        assert_eq!(
-            collect_user_emulations(&request.args)
-                .unwrap()
-                .into_iter()
-                .map(|selection| selection.value)
-                .collect::<Vec<_>>(),
-            ["riscvelf_aros"]
-        );
-
-        let inferred = parse_configured(
-            "collect-aros".into(),
-            "ld".into(),
-            "strip".into(),
-            Some("riscvelf_aros".into()),
-            None,
-            None,
-            strings(&["-melf32lriscv", "-o", "output.o"]),
-        )
-        .unwrap_err();
-        assert!(format!("{inferred:#}").contains("conflicting emulation"));
-
-        let mismatch = parse_configured(
-            "collect-aros".into(),
-            "ld".into(),
-            "strip".into(),
-            Some("riscvelf_aros".into()),
-            Some("elf32lriscv"),
-            None,
-            strings(&["-melf64lriscv", "-o", "output.o"]),
-        )
-        .unwrap_err();
-        assert!(format!("{mismatch:#}").contains("conflicting emulation"));
-    }
-
-    #[test]
-    fn emulation_scanner_skips_known_operands_and_rejects_ambiguous_options() {
-        let parsed = collect_user_emulations(&strings(&[
-            "-o",
-            "-m-output.o",
-            "-T",
-            "-m-script.ld",
-            "--sysroot",
-            "-m-root",
-            "--emulation=elf32lriscv",
-            "--gc-sections",
-        ]))
-        .unwrap();
-        assert_eq!(parsed.len(), 1);
-        assert_eq!(parsed[0].value, "elf32lriscv");
-
-        let ambiguous =
-            collect_user_emulations(&strings(&["--unclassified-option", "-melf32lriscv"]))
-                .unwrap_err();
-        assert!(format!("{ambiguous:#}").contains("ambiguous linker option"));
-    }
-
-    #[test]
-    fn duplicate_output_spellings_are_rejected_before_a_request_is_built() {
-        for args in [
-            strings(&["-o", "one.o", "-o", "two.o"]),
-            strings(&["-oone.o", "--output", "two.o"]),
-            strings(&["--output=one.o", "-otwo.o"]),
-        ] {
-            let error = parse_configured(
-                "collect-aros".into(),
-                "ld".into(),
-                "strip".into(),
-                None,
-                None,
-                None,
-                args,
-            )
-            .unwrap_err();
-            assert!(format!("{error:#}").contains("specifies output more than once"));
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn malformed_non_utf8_attached_emulation_is_rejected() {
-        use std::os::unix::ffi::OsStringExt;
-
-        let argument = OsString::from_vec(b"-mriscv64elf_aros\xff".to_vec());
-        assert!(collect_user_emulations(&[argument]).is_err());
-    }
-
-    #[test]
-    fn sysroot_validation_does_not_require_a_library_directory() {
-        let directory = tempfile::tempdir().unwrap();
-        let sysroot = directory.path().join("absent-sdk");
-        let args = strings(&["--sysroot", sysroot.to_str().unwrap(), "-o", "output.o"]);
-        let multilib = parse(
-            "collect-aros32".into(),
-            "ld.lld".into(),
-            "llvm-strip".into(),
-            None,
-            args.clone(),
-        )
-        .unwrap();
-        assert!(validate_sysroot(&multilib).is_ok());
-        let native = parse(
-            "collect-aros".into(),
-            "ld.lld".into(),
-            "llvm-strip".into(),
-            None,
-            args,
-        )
-        .unwrap();
-        assert!(validate_sysroot(&native).is_ok());
-    }
-
-    #[test]
-    fn a_library_free_compiler_probe_accepts_a_sysroot_without_sdk_files() {
-        let directory = tempfile::tempdir().unwrap();
-        let sysroot = directory.path().join("absent-sdk");
-        let request = parse(
-            "collect-aros".into(),
-            "ld.lld".into(),
-            "llvm-strip".into(),
-            None,
-            strings(&[
-                "--sysroot",
-                sysroot.to_str().unwrap(),
-                "-Llib",
-                "probe.o",
-                "-o",
-                "conftest",
-            ]),
-        )
-        .unwrap();
-
-        assert_eq!(request.sysroot.as_deref(), Some(sysroot.as_path()));
-        assert!(validate_sysroot(&request).is_ok());
-    }
-
-    #[test]
-    fn sysroot_validation_still_rejects_relative_roots() {
-        let request = parse(
-            "collect-aros".into(),
-            "ld.lld".into(),
-            "llvm-strip".into(),
-            None,
-            strings(&["--sysroot", "relative/sysroot", "-o", "output.o"]),
-        )
-        .unwrap();
-
-        let error = validate_sysroot(&request).unwrap_err();
-        assert!(format!("{error:#}").contains("--sysroot must be absolute"));
-    }
-
-    #[test]
-    fn a_discovered_target_input_still_requires_a_sysroot() {
-        let request = parse(
-            "collect-aros".into(),
-            "ld.lld".into(),
-            "llvm-strip".into(),
-            None,
-            strings(&["-o", "output.o"]),
-        )
-        .unwrap();
-
-        let error = require_sysroot_library(&request, "libpthread.a").unwrap_err();
-        assert!(format!("{error:#}").contains("pass an absolute AROS Developer sysroot"));
-    }
-
-    #[test]
-    fn a_discovered_target_input_still_requires_a_regular_file_in_the_multilib_directory() {
-        let directory = tempfile::tempdir().unwrap();
-        let sysroot = directory.path().join("sysroot");
-        fs::create_dir(&sysroot).unwrap();
-        let request = parse(
-            "collect-aros32".into(),
-            "ld.lld".into(),
-            "llvm-strip".into(),
-            None,
-            strings(&["--sysroot", sysroot.to_str().unwrap(), "-o", "output.o"]),
-        )
-        .unwrap();
-
-        let error = require_sysroot_library(&request, "libpthread.a").unwrap_err();
-        let message = format!("{error:#}");
-        assert!(
-            message.contains("collector-required sysroot input is missing"),
-            "{message}"
-        );
-        assert!(message.contains("sysroot/lib32/libpthread.a"), "{message}");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_bad_first_link_never_replaces_the_existing_output() {
-        let directory = tempfile::tempdir().unwrap();
-        let sysroot = directory.path().join("sysroot");
-        fs::create_dir_all(sysroot.join("lib")).unwrap();
-        let output = directory.path().join("output.o");
-        fs::write(&output, b"previous good output").unwrap();
-        let request = parse(
-            "collect-aros".into(),
-            "test-linker".into(),
-            "test-strip".into(),
-            None,
-            vec![
-                OsString::from("--sysroot"),
-                sysroot.into_os_string(),
-                OsString::from("-o"),
-                output.clone().into_os_string(),
-            ],
-        )
-        .unwrap();
-
-        let logger = Logger::open(
-            &crate::observability::RuntimeOptions::default(),
-            "collect-aros",
-        )
-        .unwrap();
-        let execute = |_tool: &Path, _invocation: Option<&str>, arguments: &[OsString]| {
-            fs::write(output_argument(arguments), b"not an ELF")?;
-            Ok(test_exit_status(0))
-        };
-
-        assert!(run_with(&request, &logger, &mut Vec::new(), execute).is_err());
-        assert_eq!(fs::read(output).unwrap(), b"previous good output");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn direct_frontend_skips_an_empty_second_pass() {
-        let directory = tempfile::tempdir().unwrap();
-        let fixture = directory.path().join("fixture.o");
-        let output = directory.path().join("output.o");
-        fs::write(&fixture, elf64_with_section(".text")).unwrap();
-        fs::write(&output, b"previous output").unwrap();
-        let logger = Logger::open(
-            &crate::observability::RuntimeOptions::default(),
-            "aros-collect",
-        )
-        .unwrap();
-        let request = EngineRequest {
-            name: "aros-collect".into(),
-            linker: "test-linker".into(),
-            strip: None,
-            driver_tool_names: None,
-            emulation: None,
-            args: vec![
-                OsString::from("-r"),
-                OsString::from("-o"),
-                output.clone().into_os_string(),
-                OsString::from("input.o"),
-            ],
-            output: output.clone(),
-            sysroot: None,
-            mode: LinkMode::CollectRelocatable,
-            strip_output: false,
-            ignore_undefined: true,
-            report: None,
-            keep_script: None,
-            frontend: Frontend::Direct,
-        };
-        let mut calls = 0;
-        let mut execute = |_tool: &Path, _invocation: Option<&str>, arguments: &[OsString]| {
-            calls += 1;
-            fs::copy(&fixture, output_argument(arguments))?;
-            Ok(test_exit_status(0))
-        };
-
-        run_with(&request, &logger, &mut Vec::new(), &mut execute).unwrap();
-
-        assert_eq!(fs::read(&output).unwrap(), fs::read(&fixture).unwrap());
-        assert_eq!(calls, 1);
-        assert!(!adjacent(&output, ".collect-pre").exists());
-        assert!(!adjacent(&output, ".collect-final").exists());
-        assert!(!adjacent(&output, ".collect-sets.ld").exists());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn direct_second_pass_failure_is_atomic_and_keeps_an_explicit_script() {
-        let directory = tempfile::tempdir().unwrap();
-        let fixture = directory.path().join("fixture.o");
-        let output = directory.path().join("output.o");
-        let script = directory.path().join("sets.ld");
-        fs::write(&fixture, elf64_with_section(".aros.set.INITLIB.10")).unwrap();
-        fs::write(&output, b"previous good output").unwrap();
-        let logger = Logger::open(
-            &crate::observability::RuntimeOptions::default(),
-            "aros-collect",
-        )
-        .unwrap();
-        let request = EngineRequest {
-            name: "aros-collect".into(),
-            linker: "test-linker".into(),
-            strip: None,
-            driver_tool_names: None,
-            emulation: None,
-            args: vec![
-                OsString::from("-r"),
-                OsString::from("-o"),
-                output.clone().into_os_string(),
-                OsString::from("input.o"),
-            ],
-            output: output.clone(),
-            sysroot: None,
-            mode: LinkMode::CollectRelocatable,
-            strip_output: false,
-            ignore_undefined: true,
-            report: None,
-            keep_script: Some(script.clone()),
-            frontend: Frontend::Direct,
-        };
-        let mut calls = 0;
-        let mut execute = |_tool: &Path, _invocation: Option<&str>, arguments: &[OsString]| {
-            calls += 1;
-            let target = output_argument(arguments);
-            if calls == 1 {
-                fs::copy(&fixture, target)?;
-                Ok(test_exit_status(0))
-            } else {
-                fs::write(target, b"incomplete second pass")?;
-                Ok(test_exit_status(23))
-            }
-        };
-
-        let error = run_with(&request, &logger, &mut Vec::new(), &mut execute).unwrap_err();
-
-        assert_eq!(error.diagnostic().code, DiagnosticCode::CollectorSecondLink);
-        assert_eq!(
-            error.diagnostic().context.as_ref().unwrap().exit_code,
-            Some(23)
-        );
-        assert_eq!(fs::read(&output).unwrap(), b"previous good output");
-        assert_eq!(calls, 2);
-        assert!(fs::read_to_string(script)
-            .unwrap()
-            .contains("__INITLIB_LIST__"));
-        assert!(!adjacent(&output, ".collect-pre").exists());
-        assert!(!adjacent(&output, ".collect-final").exists());
-    }
 }
