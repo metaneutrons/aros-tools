@@ -166,10 +166,15 @@ pub(super) fn emit_include_copies(out: &mut String, graph: &DependencyGraph) {
         ordered.sort_by_key(|d| usize::from(d.source_dir.contains("/arch/")));
         for decl in ordered {
             let patterns: Vec<String> = decl.patterns.iter().map(|p| cmake_arg(p)).collect();
+            let optional: Vec<String> = decl
+                .optional_patterns
+                .iter()
+                .map(|p| cmake_arg(p))
+                .collect();
             let excludes: Vec<String> = decl.excludes.iter().map(|p| cmake_arg(p)).collect();
             writeln!(
                 out,
-                "aros_copy_includes(NAME \"{}\" DEST \"{}\" SOURCE \"{}\"{}{}{}{})",
+                "aros_copy_includes(NAME \"{}\" DEST \"{}\" SOURCE \"{}\"{}{}{}{}{})",
                 decl.name,
                 decl.dest,
                 decl.source_dir,
@@ -177,6 +182,11 @@ pub(super) fn emit_include_copies(out: &mut String, graph: &DependencyGraph) {
                     " PROVEN_EMPTY".to_owned()
                 } else {
                     format!(" PATTERNS {}", patterns.join(" "))
+                },
+                if optional.is_empty() {
+                    String::new()
+                } else {
+                    format!(" OPTIONAL_PATTERNS {}", optional.join(" "))
                 },
                 if excludes.is_empty() {
                     String::new()

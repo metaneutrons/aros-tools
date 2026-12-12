@@ -14,6 +14,8 @@ top_srcdir := $(top_mesa3dgldir)\n\
     let scan = collect_copy_includes_with_scope(
         source,
         &PathBuf::from("workbench/libs/mesa"),
+        std::path::Path::new("."),
+        &crate::dirs::DirVars::default(),
         &scope,
         Some(&target),
     );

@@ -1562,7 +1562,7 @@ fn mesa_included_config_resolves_fetch_and_public_headers_for_all_profiles() {
         ("x86_64", "pc", ""),
         ("arm", "raspi", "hard"),
         ("aarch64", "raspi", ""),
-        ("riscv64", "opensbi", ""),
+        ("riscv64", "sbi", ""),
     ] {
         let parsed = super::parse_mmakefile_with_dirs_and_context(
             &file,
@@ -1582,62 +1582,17 @@ fn mesa_included_config_resolves_fetch_and_public_headers_for_all_profiles() {
             "{cpu}: {:#?}",
             parsed.skipped_copy_includes
         );
-        assert_eq!(parsed.fetches.len(), 4, "{cpu}");
-        let fetch = parsed
-            .fetches
-            .iter()
-            .find(|fetch| fetch.name == "mesa3d-fetch")
-            .unwrap();
+        let [fetch] = parsed.fetches.as_slice() else {
+            panic!("{cpu}: {:#?}", parsed.fetches);
+        };
         assert_eq!(fetch.name, "mesa3d-fetch");
-        assert_eq!(fetch.archive, "mesa-26.2.5");
-        assert_eq!(fetch.suffixes, "tar.xz");
-        assert_eq!(
-            fetch.checksums,
-            "mesa-26.2.5.tar.xz=sha256:794b3d1729075dae7ebd47c7283b7ca0cdb5dec668f7f11cc0a5d82f6138a0a5"
-        );
+        assert_eq!(fetch.archive, "mesa-26.3.0");
+        assert_eq!(fetch.suffixes, "tar.xz tar.gz");
+        assert!(fetch.checksums.is_empty());
         assert_eq!(fetch.destination, "${AROS_PORTS_DIR}/mesa");
         assert_eq!(fetch.location, "${AROS_PORTS_SOURCE_DIR}");
         assert!(fetch.origins.ends_with("older-versions/26.x"));
-        assert_eq!(fetch.patches, "mesa-26.2.5-aros.diff:mesa-26.2.5:-p1");
-        for (name, archive, origin) in [
-            (
-                "mesa3d-mako-fetch",
-                "mako-1.3.10",
-                "https://files.pythonhosted.org/packages/9e/38/bd5b78a920a64d708fe6bc8e0a2c075e1389d53bef8413725c63ba041535",
-            ),
-            (
-                "mesa3d-markupsafe-fetch",
-                "markupsafe-3.0.2",
-                "https://files.pythonhosted.org/packages/b2/97/5d42485e71dfc078108a86d6de8fa46db44a1a9295e89c5d6d4a06e23a62",
-            ),
-        ] {
-            let package = parsed
-                .fetches
-                .iter()
-                .find(|fetch| fetch.name == name)
-                .unwrap();
-            assert_eq!(package.archive, archive);
-            assert_eq!(package.suffixes, "tar.gz");
-            assert_eq!(package.origins, origin);
-            assert_eq!(package.destination, "${AROS_PORTS_DIR}/mesa-python");
-            assert_eq!(package.location, "${AROS_PORTS_SOURCE_DIR}");
-            assert_eq!(package.patches, "::");
-        }
-
-        let pyyaml = parsed
-            .fetches
-            .iter()
-            .find(|fetch| fetch.name == "mesa3d-pyyaml-fetch")
-            .unwrap();
-        assert_eq!(pyyaml.archive, "pyyaml-6.0.3");
-        assert_eq!(pyyaml.suffixes, "tar.gz");
-        assert_eq!(
-            pyyaml.checksums,
-            "pyyaml-6.0.3.tar.gz=sha256:d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f"
-        );
-        assert_eq!(pyyaml.destination, "${AROS_PORTS_DIR}/mesa-python");
-        assert_eq!(pyyaml.location, "${AROS_PORTS_SOURCE_DIR}");
-        assert_eq!(pyyaml.patches, "::");
+        assert_eq!(fetch.patches, "mesa-26.3.0-aros.diff:mesa-26.3.0:-p1");
 
         assert_eq!(parsed.copy_includes.len(), 5, "{cpu}");
         assert!(parsed
@@ -1649,17 +1604,21 @@ fn mesa_included_config_resolves_fetch_and_public_headers_for_all_profiles() {
             .iter()
             .map(|copy| (copy.dest.as_str(), copy.patterns.as_slice()))
             .collect();
+        let optional: Vec<_> = parsed
+            .copy_includes
+            .iter()
+            .flat_map(|copy| {
+                copy.optional_patterns
+                    .iter()
+                    .map(|pattern| (copy.dest.as_str(), pattern.as_str()))
+            })
+            .collect();
+        assert_eq!(optional, [("EGL", "eglextchromium.h")]);
         assert_eq!(headers["GL"], ["gl.h", "glext.h"]);
         assert_eq!(headers["KHR"], ["khrplatform.h"]);
         assert_eq!(
             headers["EGL"],
-            [
-                "egl.h",
-                "eglext.h",
-                "eglplatform.h",
-                "eglmesaext.h",
-                "eglextchromium.h"
-            ]
+            ["egl.h", "eglext.h", "eglplatform.h", "eglmesaext.h"]
         );
         assert_eq!(
             headers["vulkan"],
@@ -1688,11 +1647,11 @@ fn mesa_included_config_resolves_fetch_and_public_headers_for_all_profiles() {
                 .iter()
                 .map(|copy| copy.patterns.len())
                 .sum::<usize>(),
-            24
+            23
         );
         assert!(parsed.copy_includes.iter().all(|copy| {
             copy.source_dir
-                .starts_with("${AROS_PORTS_DIR}/mesa/mesa-26.2.5/include/")
+                .starts_with("${AROS_PORTS_DIR}/mesa/mesa-26.3.0/include/")
         }));
     }
 }

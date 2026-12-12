@@ -45,6 +45,12 @@ file(READ "${_build}/SDK/include/zlib.h" _staged)
 if(NOT _staged STREQUAL "#define FIXTURE_HEADER_VALUE 42\n")
     message(FATAL_ERROR "staged header does not match the completed fetch")
 endif()
+foreach(_include_root IN ITEMS "${_build}/SDK/include" "${_build}/GENINCDIR")
+    if(NOT EXISTS "${_include_root}/optional-present.h" OR
+       EXISTS "${_include_root}/optional-absent.h")
+        message(FATAL_ERROR "optional headers do not match the completed fetch")
+    endif()
+endforeach()
 set(_ambiguous_build "${_build}-ambiguous")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -S "${_source}" -B "${_ambiguous_build}" -G Ninja

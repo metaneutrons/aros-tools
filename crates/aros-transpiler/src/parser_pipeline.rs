@@ -207,7 +207,7 @@ pub(super) fn parse_mmakefile_impl(
     let mut include_set = collect_includes(&content, &rel_dir);
     let mut arch_decls = collect_arch_decls(&content, &rel_dir);
     let mut copy_scan =
-        collect_copy_includes_with_scope(&content, &rel_dir, &collector_scope, target);
+        collect_copy_includes_with_scope(&content, &rel_dir, root, dirs, &collector_scope, target);
     // USER_CPPFLAGS / USER_CFLAGS apply to every rule in the mmakefile, so the
     // same set is attached to each target parsed out of it.
     let mut flag_set = collect_flags(&content);

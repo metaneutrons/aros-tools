@@ -194,6 +194,9 @@ pub struct CopyIncludesDecl {
     pub source_dir: String,
     /// Glob patterns or explicit file names, relative to `source_dir`.
     pub patterns: Vec<String>,
+    /// Literal headers staged only when present in the selected source.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub optional_patterns: Vec<String>,
     /// File names selected by the source list but deliberately not staged.
     ///
     /// MetaMake commonly expresses this as `$(filter-out name.h,$(call
@@ -249,13 +252,23 @@ pub fn collect_copy_includes(content: &str, rel_dir: &Path) -> CopyIncludesScan 
 pub(crate) fn collect_copy_includes_with_scope(
     content: &str,
     rel_dir: &Path,
+    root: &Path,
+    dirs: &crate::dirs::DirVars,
     scope: &VarScope,
     target: Option<&TargetContext>,
 ) -> CopyIncludesScan {
-    let external = |name: &str| {
-        scope
-            .raw_at(name, usize::MAX)
+    let lookup = |name: &str| {
+        make_expression::map_var(name)
+            .map(str::to_owned)
+            .or_else(|| scope.raw_at(name, usize::MAX))
             .or_else(|| target.and_then(|context| context.value_of(name)))
+    };
+    let expression = crate::MakeExprContext::new(scope, dirs, usize::MAX, root, rel_dir)
+        .with_lookup(&lookup)
+        .with_literal_source_wildcards();
+    let external = |name: &str| {
+        let raw = lookup(name)?;
+        Some(crate::evaluate_make_expr(&raw, &expression).unwrap_or(raw))
     };
     collect_copy_includes_with_lookup(content, rel_dir, Some(&external))
 }
@@ -340,7 +353,15 @@ fn collect_copy_includes_with_lookup(
                 body.push(' ');
                 body.push_str(t.trim_end_matches('\\').trim());
             }
-            resolve_directive(&body, &base, &vars, external, &mut decls, &mut skipped);
+            resolve_directive(
+                &body,
+                &base,
+                &vars,
+                external,
+                preceding_optional_header(&lines[..i]),
+                &mut decls,
+                &mut skipped,
+            );
             i = j + 1;
             continue;
         }
@@ -1419,12 +1440,54 @@ fn parse_script_output(
     }))
 }
 
+// A wildcard test immediately before a header declaration can make one
+// literal append conditional on the presence of that exact source header.
+fn preceding_optional_header<'a>(lines: &[&'a str]) -> Option<(&'a str, &'a str, &'a str)> {
+    let mut previous = lines
+        .iter()
+        .rev()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty() && !line.starts_with('#'));
+    if previous.next()? != "endif" {
+        return None;
+    }
+    let (name, header, append) = split_assignment(previous.next()?)?;
+    let header = header.trim();
+    if !append
+        || !header
+            .as_bytes()
+            .first()
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+        || !header
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.'))
+    {
+        return None;
+    }
+    let condition = previous
+        .next()?
+        .strip_prefix("ifneq ")?
+        .trim()
+        .strip_prefix('(')?
+        .strip_suffix(')')?;
+    let arguments = split_top_level_arguments(condition)?;
+    let [probe, empty] = arguments.as_slice() else {
+        return None;
+    };
+    if !empty.trim().is_empty() {
+        return None;
+    }
+    let path = outer_make_function(probe.trim(), "wildcard")?.trim();
+    Some((name.trim(), header, path))
+}
+
 /// Resolves one `%copy_includes` directive against the current variable state.
 fn resolve_directive(
     body: &str,
     base: &str,
     vars: &HashMap<String, String>,
     external: ExternalVarLookup<'_>,
+    optional_header: Option<(&str, &str, &str)>,
     decls: &mut Vec<CopyIncludesDecl>,
     skipped: &mut Vec<String>,
 ) {
@@ -1444,7 +1507,7 @@ fn resolve_directive(
     let (source_dir, flatten) = match dir {
         Some(d) => {
             let d = substitute(&d, vars, external, 8);
-            if d.starts_with("${") {
+            if d.starts_with("${") && !d.contains("$(") {
                 // An absolute CMake location, e.g. a directory inside a port
                 // unpacked by %fetch.
                 (d, true)
@@ -1458,7 +1521,7 @@ fn resolve_directive(
         None => (base.to_owned(), false),
     };
 
-    let patterns = if flatten {
+    let mut patterns: Vec<String> = if flatten {
         resolved
             .patterns
             .iter()
@@ -1481,11 +1544,39 @@ fn resolve_directive(
         return;
     }
 
+    let optional = optional_header.and_then(|(variable, header, probe)| {
+        let include_variable = raw_includes
+            .trim()
+            .strip_prefix("$(")
+            .and_then(|raw| raw.strip_suffix(')'));
+        let probe = substitute(probe, vars, external, 8);
+        let source = if source_dir.starts_with("${") {
+            source_dir.clone()
+        } else {
+            format!("${{AROS_SOURCE_DIR}}/{source_dir}")
+        };
+        if include_variable != Some(variable)
+            || probe != format!("{}/{header}", source.trim_end_matches('/'))
+        {
+            return None;
+        }
+        let index = patterns.iter().rposition(|pattern| pattern == header)?;
+        Some((header, index))
+    });
+    let mut optional_patterns = Vec::new();
+    if let Some((header, index)) = optional {
+        patterns.remove(index);
+        if !patterns.iter().any(|pattern| pattern == header) {
+            optional_patterns.push(header.to_owned());
+        }
+    }
+
     decls.push(CopyIncludesDecl {
         name,
         dest,
         source_dir,
         patterns,
+        optional_patterns,
         excludes,
         flatten,
         proven_empty: false,

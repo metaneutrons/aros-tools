@@ -557,6 +557,7 @@ fn unixio_public_header_is_the_exact_foreign_arch_exception() {
         dest: "hidd".to_owned(),
         source_dir: "arch/all-unix/hidd/unixio/include".to_owned(),
         patterns: vec!["*.h".to_owned()],
+        optional_patterns: Vec::new(),
         excludes: Vec::new(),
         flatten: true,
         proven_empty: false,
