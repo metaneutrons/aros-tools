@@ -40,7 +40,7 @@ for workflow, name, mode in (
     text = block(texts.get(workflow, ''), name)
     for marker in (
         'environment: apt-archive-publication',
-        'actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510',
+        'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
         'client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}',
         'private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}',
         'owner: metaneutrons', 'repositories: apt-archive',
