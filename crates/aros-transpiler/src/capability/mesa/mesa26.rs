@@ -20,8 +20,7 @@ pub(crate) const BUILD_ROOT: &str = "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/2
 pub(crate) const GLAPI_DIR: &str = "workbench/libs/mesa/libglapi";
 pub(crate) const GLAPI_MMAKE: &str = "mesa3d-linklib-glapi";
 pub(crate) const PRIVATE_LIBDIR: &str = "${AROS_BUILD_DIR}/gen/lib/mesa26.2.5";
-const LLVM11_INCLUDE: &str = "${AROS_BUILD_DIR}/gen/external-install/llvm11/include";
-const LLVM23_INCLUDE: &str = "${AROS_BUILD_DIR}/gen/external-install/llvm23/include";
+const LLVM_INCLUDE: &str = "${AROS_BUILD_DIR}/gen/external-install/llvm23/include";
 
 #[derive(Clone, Copy)]
 struct LlvmCompileVersion {
@@ -31,26 +30,14 @@ struct LlvmCompileVersion {
 }
 
 fn llvm_compile_version(target: &TargetContext) -> Result<LlvmCompileVersion, String> {
-    match target
-        .target_llvm_ver
-        .as_deref()
-        .filter(|version| !version.is_empty())
-        .unwrap_or("11.0.0")
-    {
-        "11.0.0" => Ok(LlvmCompileVersion {
-            version: "11.0.0",
-            have_define: "HAVE_LLVM=0x0b00",
-            include: LLVM11_INCLUDE,
-        }),
-        "23.1.0" => Ok(LlvmCompileVersion {
-            version: "23.1.0",
-            have_define: "HAVE_LLVM=0x1701",
-            include: LLVM23_INCLUDE,
-        }),
-        version => Err(format!(
-            "Mesa 26 LLVM compile contract does not support TARGET_LLVM_VER={version}"
-        )),
-    }
+    use crate::capability::llvm::{require_supported_version, LLVM_VERSION};
+
+    require_supported_version(target)?;
+    Ok(LlvmCompileVersion {
+        version: LLVM_VERSION,
+        have_define: "HAVE_LLVM=0x1701",
+        include: LLVM_INCLUDE,
+    })
 }
 
 const LLVMPPIPE_SOURCE_NAMES: &[&str] = &[

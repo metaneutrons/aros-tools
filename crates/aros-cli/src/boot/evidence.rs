@@ -31,8 +31,8 @@ pub(super) fn parse_llvmpipe_jit_proof(
     serial: &str,
 ) -> std::result::Result<LlvmPipeJitProof, String> {
     const EXPECTED_PIXEL: [u8; 4] = [64, 128, 191, 255];
-    const PASS_MARKER: &str = "=== LLVMPipe LLVM 11 GLSL/JIT PROBE PASS ===";
-    const FAIL_MARKER: &str = "=== LLVMPipe LLVM 11 GLSL/JIT PROBE FAIL ===";
+    const PASS_MARKER: &str = "=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE PASS ===";
+    const FAIL_MARKER: &str = "=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE FAIL ===";
 
     let lines = serial.lines().map(str::trim).collect::<Vec<_>>();
     if lines
@@ -50,10 +50,10 @@ pub(super) fn parse_llvmpipe_jit_proof(
     if renderer_lines.is_empty()
         || renderer_lines
             .iter()
-            .any(|renderer| !renderer.contains("llvmpipe") || !is_llvm_11_0_0(renderer))
+            .any(|renderer| !renderer.contains("llvmpipe") || !is_llvm_23_1_0(renderer))
     {
         return Err(
-            "missing a GL_RENDERER line containing llvmpipe and the exact LLVM 11.0.0 version"
+            "missing a GL_RENDERER line containing llvmpipe and the exact LLVM 23.1.0 version"
                 .to_owned(),
         );
     }
@@ -126,10 +126,10 @@ pub(super) fn parse_llvmpipe_jit_proof(
         .iter()
         .position(|line| *line == PASS_MARKER)
         .ok_or_else(|| {
-            "missing the exact llvmpipe LLVM 11 GLSL/JIT probe PASS marker".to_owned()
+            "missing the exact llvmpipe LLVM 23.1.0 GLSL/JIT probe PASS marker".to_owned()
         })?;
     if !lines.iter().enumerate().any(|(index, line)| {
-        index > pass_line && *line == "=== LLVMPipe LLVM 11 GLSL/JIT PROBE EXIT PASS ==="
+        index > pass_line && *line == "=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE EXIT PASS ==="
     }) {
         return Err("missing successful probe return and ELF unload evidence".to_owned());
     }
@@ -156,9 +156,9 @@ pub(super) fn is_nonzero_hex_pointer(address: &str) -> bool {
     u64::from_str_radix(digits, 16).is_ok_and(|value| value != 0)
 }
 
-fn is_llvm_11_0_0(renderer: &str) -> bool {
+fn is_llvm_23_1_0(renderer: &str) -> bool {
     renderer
-        .match_indices("LLVM 11.0.0")
+        .match_indices("LLVM 23.1.0")
         .any(|(start, version)| {
             let after = start + version.len();
             renderer[after..].chars().next().is_none_or(|character| {

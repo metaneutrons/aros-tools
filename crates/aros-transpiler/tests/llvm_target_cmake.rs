@@ -22,11 +22,13 @@ fn context() -> TargetContext {
 #[test]
 fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
     let root = common::source_root();
+    let mut target = context();
+    target.target_llvm_ver = None;
     let parsed = parse_mmakefile_with_dirs_and_context(
         &root.join("workbench/libs/llvm/mmakefile.src"),
         &root,
         &DirVars::load(&root),
-        &context(),
+        &target,
     )
     .unwrap();
     assert!(
@@ -95,44 +97,22 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
 fn target_llvm_rejects_an_explicit_unqualified_version_selector() {
     let root = common::source_root();
     let mut target = context();
-    target.target_llvm_ver = Some("21.1.0".to_owned());
-    let error = parse_mmakefile_with_dirs_and_context(
-        &root.join("workbench/libs/llvm/mmakefile.src"),
-        &root,
-        &DirVars::load(&root),
-        &target,
-    )
-    .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("supports 11.0.0 and 23.1.0, not 21.1.0"));
-}
-
-#[test]
-fn target_llvm_retains_the_explicit_llvm11_legacy_provider() {
-    let root = common::source_root();
-    let mut target = context();
-    target.target_llvm_ver = Some("11.0.0".to_owned());
-    let parsed = parse_mmakefile_with_dirs_and_context(
-        &root.join("workbench/libs/llvm/mmakefile.src"),
-        &root,
-        &DirVars::load(&root),
-        &target,
-    )
-    .unwrap();
-    let [declaration] = parsed.external_cmake.as_slice() else {
-        panic!("missing explicit LLVM 11 legacy provider");
-    };
-    assert_eq!(declaration.build_targets.len(), 44);
-    assert_eq!(
-        declaration.install_prefix,
-        "${AROS_BUILD_DIR}/gen/external-install/llvm11"
-    );
-    assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen@11.0.0"]);
-    let [fetch] = parsed.fetches.as_slice() else {
-        panic!("missing explicit LLVM 11 source");
-    };
-    assert_eq!(fetch.archive, "llvm-11.0.0.src");
+    for version in ["11.0.0", "21.1.0"] {
+        target.target_llvm_ver = Some(version.to_owned());
+        let error = parse_mmakefile_with_dirs_and_context(
+            &root.join("workbench/libs/llvm/mmakefile.src"),
+            &root,
+            &DirVars::load(&root),
+            &target,
+        )
+        .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("unsupported TARGET_LLVM_VER={version}")),
+            "{error}"
+        );
+    }
 }
 
 #[test]
@@ -276,14 +256,14 @@ fn raspi_target_llvm_rejects_unqualified_version_and_selector_substitutions() {
                 .unwrap_err();
         assert!(error
             .to_string()
-            .contains("supports 11.0.0 and 23.1.0, not 21.1.0"));
+            .contains("unsupported TARGET_LLVM_VER=21.1.0"));
     }
     for mut target in [
         raspi_context("arm", "soft"),
         raspi_context("aarch64", "hard"),
         raspi_context("riscv", ""),
     ] {
-        // An unqualified tuple must not inherit either closed provider.
+        // An unqualified tuple must not inherit the closed provider.
         target.target_llvm_ver = Some("23.1.0".to_owned());
         let parsed =
             parse_mmakefile_with_dirs_and_context(&recipe, &root, &DirVars::load(&root), &target)

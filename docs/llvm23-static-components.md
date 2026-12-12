@@ -27,7 +27,7 @@ Virtual components contribute dependencies but no fictitious archives.
 
 LLVM 23's generated graph currently maps the virtual `engine` component to the
 interpreter while the explicit `mcjit` root retains MCJIT. Both closures are
-therefore preserved instead of silently substituting the LLVM 11 inventory.
+included in the current inventory.
 
 This measurement establishes component selection, not successful AROS target
 compilation, Mesa linking, or runtime behavior. Those require qualification

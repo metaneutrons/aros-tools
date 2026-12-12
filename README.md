@@ -145,10 +145,9 @@ does not qualify or publish that release.
 
 Current-source translation and producer contracts support LLVM 23.1.0 target
 libraries for PC x86-64, Raspberry Pi ARM32 and Raspberry Pi ARM64, including
-the Mesa 26.2.5 Gallivm boundary. LLVM 11 remains an explicit legacy path rather
-than an implicit fallback. This capability does not publish a compiler: actual
-availability is still determined by the selected checkout's immutable
-`aros-toolchains` lock and the release-status page.
+the Mesa 26.2.5 Gallivm boundary. Target-side LLVM defaults to 23.1.0.
+The selected checkout's immutable `aros-toolchains` lock determines which
+cross compiler is available.
 
 ## Trust, reproducibility, and failure behavior
 

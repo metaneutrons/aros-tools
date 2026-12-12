@@ -76,8 +76,6 @@ pub const NAMES: &[&str] = &[
     "mesa26-llvmpipe-recipe",
     "mesa26-llvmpipe-recipe-with-llvm23-default",
     "mesa26-llvmpipe-hidd-recipe",
-    "llvm11-target-recipe",
-    "llvm11-target-recipe-with-precompiled-headers",
     "llvm-target-recipe-with-llvm23-default",
 ];
 

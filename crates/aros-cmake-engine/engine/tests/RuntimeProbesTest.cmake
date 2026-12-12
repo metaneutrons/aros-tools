@@ -70,10 +70,10 @@ endif()
 
 _configure(enabled TRUE "")
 _configure(reset-off TRUE "")
-foreach(_case IN ITEMS wrong-cpu wrong-platform wrong-mesa
+foreach(_case IN ITEMS wrong-cpu wrong-platform wrong-mesa wrong-llvm
         missing-hidd missing-gl-linklib missing-gl-provider missing-llvm-producer missing-lld)
     _configure("${_case}" FALSE
-        "llvmpipe runtime probe requires the native PC LLVM11/Mesa26 producers")
+        "llvmpipe runtime probe requires the native PC LLVM23/Mesa26 producers")
 endforeach()
 _configure(invalid-env FALSE
     "AROS_LLVMPIPE_RUNTIME_PROBE must be 0 or 1")

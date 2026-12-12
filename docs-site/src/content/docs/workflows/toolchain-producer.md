@@ -16,13 +16,13 @@ checkouts and absent work/output leaves.
 ## What you need
 
 The native lifecycle selects LLVM or GNU from the bound source lock and
-profile. GNU uses source-lock v3, profiles v2 and explicit RISC-V ISA/ABI
-contracts; all selected identities must agree. It selects the locked GCC and
+profile. GNU uses source-lock v3 and profiles v2. The RISC-V profiles also
+bind explicit ISA/ABI contracts. All selected identities must agree. It selects the locked GCC and
 binutils versions and installs the Rust collector with measured GNU tool roles.
 Package and verify-package accept these candidates with a schema-2 manifest
 and an inventory-bound executable layout. These are local development paths,
 not a published RISC-V compiler, native board-build qualification or boot claim.
-The examples below retain the existing PC/LLVM selection.
+The examples below use the PC GNU group.
 
 The unreleased V2 release-input collection can explicitly select a
 host-independent SDK identity and its required compiler profiles. Its source,
@@ -102,7 +102,7 @@ containing your preset when creating the recipe. Planning and building verify
 every declared group and select only the pair bound by that recipe's digests.
 
 ```sh
-export AROS_SOURCE=/absolute/path/to/AROS-NX
+export AROS_SOURCE=/absolute/path/to/AROS
 export PRODUCER=/absolute/path/to/aros-toolchains
 export TOOLS=/absolute/path/to/aros-tools
 export TOOLS_TARGET=/absolute/path/to/producer-tools-target
@@ -134,7 +134,7 @@ payload.
 
 ```sh
 "$AROS" cache sources fetch \
-  --source-lock "$PRODUCER/toolchains/llvm-11.0.0.sources.json" \
+  --source-lock "$PRODUCER/toolchains/gnu-16.2.0.sources.json" \
   --dir "$CACHE" --format json
 ```
 
@@ -167,7 +167,7 @@ fallback to the ambient Rust toolchain.
   --format json
 
 "$AROS" cache sources verify \
-  --source-lock "$PRODUCER/toolchains/llvm-11.0.0.sources.json" \
+  --source-lock "$PRODUCER/toolchains/gnu-16.2.0.sources.json" \
   --dir "$CACHE" --format json
 ```
 
@@ -208,8 +208,8 @@ never replaces an existing file.
 ```sh
 "$AROS" toolchain producer recipe \
   --source-dir "$AROS_SOURCE" --producer-dir "$PRODUCER" --tools-dir "$TOOLS" \
-  --source-lock "$PRODUCER/toolchains/llvm-11.0.0.sources.json" \
-  --profiles "$PRODUCER/toolchains/profiles-v1.json" --output "$RECIPE" --format json
+  --source-lock "$PRODUCER/toolchains/gnu-16.2.0.sources.json" \
+  --profiles "$PRODUCER/toolchains/profiles-sdk-gnu-v2.json" --output "$RECIPE" --format json
 
 "$AROS" toolchain plan --preset pc-x86_64 --recipe "$RECIPE" \
   --source-dir "$AROS_SOURCE" --producer-dir "$PRODUCER" --tools-dir "$TOOLS" \
