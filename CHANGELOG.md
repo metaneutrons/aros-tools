@@ -4,6 +4,13 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.21](https://github.com/metaneutrons/aros-tools/compare/v0.6.20...v0.6.21) (2026-12-12)
+
+
+### Bug Fixes
+
+* **toolchain:** seed neutral GCC checksum options for reproducible cc1 ([#603](https://github.com/metaneutrons/aros-tools/issues/603)) ([651dfcc](https://github.com/metaneutrons/aros-tools/commit/651dfcc3a6e00e32a483e423edf179f1f9119f02))
+
 ## [0.6.20](https://github.com/metaneutrons/aros-tools/compare/v0.6.19...v0.6.20) (2026-12-11)
 
 
