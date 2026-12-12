@@ -31,9 +31,9 @@ pub fn compiler_identity(
             ArosCompilerIdentity::Gnu {
                 gcc_version: source_lock.version().to_owned(),
                 binutils_version: binutils.version().to_owned(),
-                target: profile.target().cloned().ok_or_else(|| {
-                    ContractError::package("GNU profile omits its measured target contract")
-                })?,
+                // Profile validation requires the contract for RISC-V and
+                // forbids it for x86_64, aarch64 and arm.
+                target: profile.target().cloned(),
             }
         }
     };

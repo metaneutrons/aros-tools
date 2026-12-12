@@ -13,6 +13,8 @@ set(_profile "riscv64-consumer-fixture")
 set(_compiler_profile "riscv64-compiler-fixture")
 set(_platform "boardless-fixture")
 set(_triple "riscv64-aros")
+set(_cpu "riscv64")
+set(_expected_options "-march=rva22u64;-mabi=lp64d;-mcmodel=medany;-mstrict-align")
 set(_compiler_identity
     "{\"family\":\"gnu\",\"gcc_version\":\"16.2.0\",\"binutils_version\":\"2.47\",\"target\":{\"schema\":\"aros-riscv-target-v1\",\"isa\":\"rva22u64\",\"abi\":\"lp64d\",\"code_model\":\"medany\",\"architecture\":\"rv64i2p1_m2p0_a2p1_f2p2_d2p2_c2p0\",\"unaligned_access\":false,\"atomic_abi\":0,\"x3_reg_usage\":0}}")
 
@@ -62,20 +64,18 @@ function(_make_gnu_prefix out_prefix name case_name)
     endif()
 
     set(_driver [=[#!/bin/sh
-have_march=no
-have_mabi=no
-have_mcmodel=no
-for arg in "$@"; do
-    case "$arg" in
-        -march=rva22u64) have_march=yes ;;
-        -mabi=lp64d) have_mabi=yes ;;
-        -mcmodel=medany) have_mcmodel=yes ;;
-    esac
+for required in @REQUIRED_OPTIONS@; do
+    found=no
+    for arg in "$@"; do
+        if [ "$arg" = "$required" ]; then
+            found=yes
+        fi
+    done
+    if [ "$found" != yes ]; then
+        echo "missing manifest target flags" >&2
+        exit 91
+    fi
 done
-if [ "$have_march" != yes ] || [ "$have_mabi" != yes ] || [ "$have_mcmodel" != yes ]; then
-    echo "missing manifest target flags" >&2
-    exit 91
-fi
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 prefix=$(CDPATH= cd -- "$script_dir/.." && pwd)
 case "$*" in
@@ -104,6 +104,8 @@ else()
     set(_libgcc "${_prefix}/lib/gcc/libgcc.a")
 endif()
 string(REPLACE "@LIBGCC@" "${_libgcc}" _driver "${_driver}")
+string(REPLACE ";" " " _required_options "${_expected_options}")
+string(REPLACE "@REQUIRED_OPTIONS@" "${_required_options}" _driver "${_driver}")
 foreach(_tool IN ITEMS bin/gcc bin/g++)
     file(WRITE "${_prefix}/${_tool}" "${_driver}")
     file(CHMOD "${_prefix}/${_tool}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
@@ -236,7 +238,8 @@ function(_configure_gnu out_result out_text label prefix requested_triple c_comp
             "-DCMAKE_TOOLCHAIN_FILE=${_toolchain}"
             "-DAROS_TOOLCHAIN=gnu"
             "-DAROS_CROSS_TOOLCHAIN_ROOT=${prefix}"
-            "-DAROS_TARGET_CPU=riscv64"
+            "-DAROS_TARGET_CPU=${_cpu}"
+            "-DEXPECTED_GNU_OPTIONS=${_expected_options}"
             "-DAROS_TARGET_PLATFORM=${_platform}"
             "-DAROS_TARGET_PROFILE=${_profile}"
             ${_compiler_profile_argument}
@@ -361,6 +364,42 @@ _expect_gnu_failure(escaped-runtime "${_escaped_runtime}" "${_triple}"
 _make_gnu_prefix(_wrong_driver wrong-driver positive)
 _expect_gnu_failure(wrong-driver "${_wrong_driver}" "${_triple}"
     "${_suite_root}/unrelated-gcc" "CMAKE_C_COMPILER does not match")
+
+# x86_64, aarch64 and arm carry no RISC-V target contract. Their switches
+# come from the CPU, and a contract in the identity is refused.
+set(_riscv_compiler_identity "${_compiler_identity}")
+set(_plain_compiler_identity
+    "{\"family\":\"gnu\",\"gcc_version\":\"16.2.0\",\"binutils_version\":\"2.47\"}")
+foreach(_case IN ITEMS
+        "x86_64|-m64"
+        "aarch64|-mabi=lp64"
+        "arm|-mcpu=cortex-a7,-mfpu=neon-vfpv4,-mfloat-abi=hard")
+    string(REPLACE "|" ";" _parts "${_case}")
+    list(GET _parts 0 _cpu)
+    list(GET _parts 1 _expected_options)
+    string(REPLACE "," ";" _expected_options "${_expected_options}")
+    set(_triple "${_cpu}-aros")
+    set(_compiler_identity "${_plain_compiler_identity}")
+    _make_gnu_prefix(_elf_checked "${_cpu}-positive" positive)
+    _configure_gnu(_elf_result _elf_output "${_cpu}-positive" "${_elf_checked}"
+        "${_triple}" "${_elf_checked}/bin/gcc")
+    if(NOT _elf_result EQUAL 0)
+        message(FATAL_ERROR
+            "GNU ${_cpu} toolchain fixture failed (${_elf_result})\n${_elf_output}")
+    endif()
+    set(_compiler_identity "${_riscv_compiler_identity}")
+    _make_gnu_prefix(_foreign_contract "${_cpu}-riscv-contract" positive)
+    _expect_gnu_failure("${_cpu}-riscv-contract" "${_foreign_contract}" "${_triple}"
+        "${_foreign_contract}/bin/gcc" "manifest compiler has 4 fields; expected 3")
+endforeach()
+
+set(_cpu "riscv64")
+set(_triple "riscv64-aros")
+set(_expected_options "-march=rva22u64;-mabi=lp64d;-mcmodel=medany;-mstrict-align")
+set(_compiler_identity "${_plain_compiler_identity}")
+_make_gnu_prefix(_riscv_plain riscv-without-contract positive)
+_expect_gnu_failure(riscv-without-contract "${_riscv_plain}" "${_triple}"
+    "${_riscv_plain}/bin/gcc" "manifest compiler has 3 fields; expected 4")
 
 file(REMOVE_RECURSE "${_suite_root}")
 message(STATUS "GNU release-toolchain contract test passed")

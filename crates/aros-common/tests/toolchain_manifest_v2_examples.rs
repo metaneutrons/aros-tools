@@ -173,3 +173,26 @@ fn source_date_epoch_accepts_u64_max_and_rejects_overflow() {
         "source_date_epoch greater than u64::MAX must fail deserialization"
     );
 }
+
+#[test]
+fn gnu_without_target_contract_validates_only_elf_checked_triples() {
+    let without_target = |triple: &str| {
+        let mut candidate = fixture_manifest("gnu-rv64-rva22u64-lp64d");
+        candidate["compiler"]
+            .as_object_mut()
+            .expect("GNU fixture compiler must be an object")
+            .remove("target");
+        candidate["target_triple"] = json!(triple);
+        candidate
+    };
+    for triple in ["x86_64-aros", "aarch64-aros", "arm-aros"] {
+        let manifest: ArosToolchainManifest = serde_json::from_value(without_target(triple))
+            .unwrap_or_else(|error| panic!("{triple} did not deserialize: {error}"));
+        manifest
+            .validate()
+            .unwrap_or_else(|error| panic!("{triple} did not validate: {error}"));
+    }
+    for triple in ["riscv64-unknown-aros", "riscv-aros", "m68k-aros"] {
+        assert_manifest_rejected(without_target(triple), triple);
+    }
+}

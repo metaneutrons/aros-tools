@@ -849,7 +849,7 @@ fn write_gnu_tool_layout(
     let compiler = ArosCompilerIdentity::Gnu {
         gcc_version: lock.version().to_owned(),
         binutils_version: binutils.version().to_owned(),
-        target: profile.target().unwrap().clone(),
+        target: profile.target().cloned(),
     };
     let layout = json!({
         "schema": "aros-toolchain-tools-v1",

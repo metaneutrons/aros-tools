@@ -256,7 +256,7 @@ fn local_rv32_compiler_admission_is_byte_verified_and_not_release_qualified() {
     let compiler = ArosCompilerIdentity::Gnu {
         gcc_version: observed_gcc_version,
         binutils_version: observed_binutils_version,
-        target: target_contract.clone(),
+        target: Some(target_contract.clone()),
     };
     let tools = json!({
         "c": "riscv-aros-gcc",
