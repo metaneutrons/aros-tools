@@ -4,6 +4,13 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.22](https://github.com/metaneutrons/aros-tools/compare/v0.6.21...v0.6.22) (2026-12-12)
+
+
+### Features
+
+* **toolchain:** admit GNU compilers for x86_64, aarch64 and arm ([#605](https://github.com/metaneutrons/aros-tools/issues/605)) ([7295a61](https://github.com/metaneutrons/aros-tools/commit/7295a61df64456c491722018b61d7deb18703cbe))
+
 ## [0.6.21](https://github.com/metaneutrons/aros-tools/compare/v0.6.20...v0.6.21) (2026-12-12)
 
 
