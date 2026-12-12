@@ -27,10 +27,12 @@ use std::path::{Path, PathBuf};
 
 use aros_common::native_make_template::ResolvedGeneratedMakeTemplate;
 
+mod fragment_paths;
 mod path_rules;
 mod source_options;
 use path_rules::{
-    assert_bound_regular, bound_include_key, lexical_normalize, resolve_local_path, safe_bound_path,
+    assert_bound_regular, bound_include_key, is_local_candidate, lexical_normalize,
+    resolve_local_path, safe_bound_path,
 };
 pub(crate) use source_options::contains_options;
 pub(crate) use source_options::verify_absent as verify_absent_source_options;
@@ -531,6 +533,20 @@ fn expand_text(
         let line_no = index + 1;
 
         let mut resolved_options = None;
+        let fragment_relative_path = if inside_fragment && !is_local_candidate(include.path) {
+            fragment_paths::resolve(
+                include.path,
+                &output.text[..output.text.len() - chunk.len()],
+                &state.root.join(source),
+                &state.root,
+            )
+            .filter(|path| is_local_candidate(path))
+        } else {
+            None
+        };
+        if let Some(path) = &fragment_relative_path {
+            include.path = path;
+        }
         if state.native_context.is_some() && source_options::is_candidate(include.path) {
             state.option_directives += 1;
             let prefix = format!(
@@ -1897,37 +1913,6 @@ fn directive_tail<'a>(line: &'a str, directive: &str) -> Option<&'a str> {
 
 fn starts_directive(line: &str, directive: &str) -> bool {
     directive_tail(line, directive).is_some()
-}
-
-fn is_local_candidate(path: &str) -> bool {
-    let has_source = path.contains("$(SRCDIR)") || path.contains("${SRCDIR}");
-    let has_curdir = path.contains("$(CURDIR)") || path.contains("${CURDIR}");
-    // Local make.opts files already have a target-tagged collector which also
-    // propagates their flags and include directories. Treating them as source
-    // inventory would duplicate that ownership and manufacture skip noise.
-    let owned_make_opts = path.trim().ends_with("/make.opts");
-    if has_source && has_curdir && !owned_make_opts {
-        return true;
-    }
-
-    // Shared, literal configuration fragments such as Mesa's mesa.cfg are
-    // just as local and bounded as a CURDIR-relative inventory. Admit only a
-    // single source-root path with no remaining Make expansion. The global
-    // config/aros.cfg is deliberately left to DirVars and the existing
-    // collectors; attempting to inline it in every mmakefile would duplicate
-    // the build-wide configuration scope.
-    let trimmed = path.trim();
-    let relative = trimmed
-        .strip_prefix("$(SRCDIR)/")
-        .or_else(|| trimmed.strip_prefix("${SRCDIR}/"));
-    relative.is_some_and(|relative| {
-        Path::new(relative)
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("cfg"))
-            && !relative.starts_with("config/")
-            && !relative.contains('$')
-            && !relative.contains(char::is_whitespace)
-    })
 }
 
 fn unsafe_make_function(line: &str) -> Option<&'static str> {

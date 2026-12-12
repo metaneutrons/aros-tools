@@ -3690,11 +3690,38 @@ fn real_tree_module_output_metadata_has_expected_coverage() {
     }
 
     assert!(output_errors.is_empty(), "{output_errors:#?}");
-    assert_eq!(install_dirs.len(), 68);
+    assert_eq!(install_dirs.len(), 88);
     assert!(install_dirs.iter().any(|(mmake, directory)| {
         mmake == "workbench-devs-networks-bcmgenet" && directory == "Devs/Networks"
     }));
-    assert_eq!(suffixes.len(), 54);
+    assert_eq!(suffixes.len(), 74);
+    // The AROSTCP stack modules take their names, suffixes and install
+    // directory from bsdsocket/stack.cfg, which locates its group-*.cfg
+    // siblings through a self-computed directory variable.
+    for (module, suffix) in [
+        ("transport", "prot"),
+        ("inet", "prot"),
+        ("inet6", "prot"),
+        ("demo", "atcp"),
+        ("resolver", "atcp"),
+        ("admin", "atcp"),
+        ("packet", "atcp"),
+        ("netconfig", "atcp"),
+    ] {
+        let mmake = format!("workbench-network-stacks-arostcp-modules-{module}");
+        assert!(
+            install_dirs.iter().any(|(name, directory)| {
+                *name == mmake && directory == "System/Network/AROSTCP/Libs"
+            }),
+            "{mmake}"
+        );
+        assert!(
+            suffixes
+                .iter()
+                .any(|(name, actual)| *name == mmake && actual == suffix),
+            "{mmake}"
+        );
+    }
     for expected in [
         "kernel-bluetooth-classes-btserial",
         "kernel-bluetooth-classes-btpan",
@@ -3878,4 +3905,18 @@ fn programs_sharing_a_metamake_name_get_their_own_ids_and_stay_under_the_name() 
     assert!(program
         .make_meta_providers
         .contains(&"shared-prog".to_owned()));
+}
+
+#[test]
+fn zz_tmp_arostcp() {
+    let root = root();
+    let dirs = dirs();
+    let parsed = super::parse_mmakefile_with_dirs_and_context(
+        &root.join("workbench/network/stacks/AROSTCP/modules/demo/mmakefile.src"),
+        &root,
+        &dirs,
+        &target_context("x86_64", "pc", ""),
+    )
+    .unwrap();
+    eprintln!("{:#?}", parsed.skipped_programs);
 }
