@@ -425,7 +425,7 @@ jobs:
           rm -f "$handoff/pages.json" "$handoff/matches.json"
           printf 'kind=%s\nrelease_id=%s\n' "$kind" "$release_id" >> "$GITHUB_OUTPUT"
       - name: Seal verified recovery state
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: recovered-release-state
           path: ${{ runner.temp }}/recovered-release-state/
@@ -448,12 +448,12 @@ jobs:
         include:
           - name: linux-x86_64
             runner: ubuntu-24.04
-            container: rust:1.98.1-bookworm@sha256:9a73a5088750b4c95158ab26629c854c3d6fc4b173cb7bc8079ad252d8ed7bfa
+            container: rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
             target: x86_64-unknown-linux-gnu
             deb_arch: amd64
           - name: linux-aarch64
             runner: ubuntu-24.04-arm
-            container: rust:1.98.1-bookworm@sha256:9a73a5088750b4c95158ab26629c854c3d6fc4b173cb7bc8079ad252d8ed7bfa
+            container: rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
             target: aarch64-unknown-linux-gnu
             deb_arch: arm64
           - name: macos-aarch64
@@ -485,7 +485,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$RUNNER_OS" == macOS ]]; then
-            export MACOSX_DEPLOYMENT_TARGET=13.0
+            export MACOSX_DEPLOYMENT_TARGET=15.0
           fi
           cargo build --release --locked --workspace --all-features --target "$TARGET"
       - name: Audit native dynamic linkage
@@ -515,8 +515,8 @@ jobs:
                 mode == "build" && $1 == "minos" { print $2; exit }
                 mode == "legacy" && $1 == "version" { print $2; exit }
               ')
-              if [[ "$minimum" != 13.0 ]]; then
-                echo "::error::${binary} declares macOS ${minimum:-unknown}; expected 13.0"
+              if [[ "$minimum" != 15.0 ]]; then
+                echo "::error::${binary} declares macOS ${minimum:-unknown}; expected 15.0"
                 exit 1
               fi
             done
@@ -611,8 +611,8 @@ jobs:
                 mode == "build" && $1 == "minos" { print $2; exit }
                 mode == "legacy" && $1 == "version" { print $2; exit }
               ')
-              if [[ "$minimum" != 13.0 ]]; then
-                echo "::error::delivered $(basename "$binary") declares macOS ${minimum:-unknown}; expected 13.0"
+              if [[ "$minimum" != 15.0 ]]; then
+                echo "::error::delivered $(basename "$binary") declares macOS ${minimum:-unknown}; expected 15.0"
                 exit 1
               fi
             else
@@ -706,7 +706,7 @@ jobs:
               --source-date-epoch "$SOURCE_DATE_EPOCH" --syft "$SYFT"
           fi
       - name: Upload qualified native artifact set
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-${{ matrix.name }}
           path: dist/*
@@ -728,11 +728,11 @@ jobs:
         include:
           - name: linux-x86_64
             runner: ubuntu-24.04
-            container: rust:1.98.1-bookworm@sha256:9a73a5088750b4c95158ab26629c854c3d6fc4b173cb7bc8079ad252d8ed7bfa
+            container: rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
             target: x86_64-unknown-linux-gnu
           - name: linux-aarch64
             runner: ubuntu-24.04-arm
-            container: rust:1.98.1-bookworm@sha256:9a73a5088750b4c95158ab26629c854c3d6fc4b173cb7bc8079ad252d8ed7bfa
+            container: rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
             target: aarch64-unknown-linux-gnu
           - name: macos-aarch64
             runner: macos-15
@@ -762,7 +762,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$RUNNER_OS" == macOS ]]; then
-            export MACOSX_DEPLOYMENT_TARGET=13.0
+            export MACOSX_DEPLOYMENT_TARGET=15.0
           fi
           cargo build --release --locked --workspace --all-features --target "$TARGET"
           mkdir reproduced
@@ -771,7 +771,7 @@ jobs:
             --source-date-epoch "$SOURCE_DATE_EPOCH" --target "$TARGET" \
             --bin-dir "target/${TARGET}/release" --repository-root . \
             --output-dir reproduced
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-${{ matrix.name }}
           path: original
@@ -832,11 +832,11 @@ jobs:
             --tag-object "$TAG_OBJECT" \
             --source-commit "$SOURCE_COMMIT" \
             --tag-date-epoch "$TAG_DATE_EPOCH" >/dev/null
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-${{ matrix.name }}
           path: dist
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: recovered-release-state
           path: recovered
@@ -875,7 +875,7 @@ jobs:
         with:
           subject-path: dist/*
       - name: Upload signed native artifact set
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: signed-native-${{ matrix.name }}
           path: dist/*
@@ -906,13 +906,13 @@ jobs:
           toolchain=$(scripts/release/read-rust-toolchain.sh)
           rustup toolchain install "$toolchain" --profile minimal
       - if: needs.metadata.outputs.is_release != 'true'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: native-*
           path: release
           merge-multiple: true
       - if: needs.metadata.outputs.is_release == 'true'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: signed-native-*
           path: release
@@ -1036,14 +1036,14 @@ jobs:
           VERSION: ${{ needs.metadata.outputs.version }}
         run: scripts/release/verify-candidate-inventory.sh --directory release --version "$VERSION" --signed false
       - if: needs.metadata.outputs.is_release != 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: qualified-release-staging
           path: release/*
           if-no-files-found: error
           retention-days: 14
       - if: needs.metadata.outputs.is_release == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: aggregate-release-candidate
           path: release/*
@@ -1052,7 +1052,15 @@ jobs:
 
   sign-aggregate:
     name: Sign complete release inventory
-    if: needs.metadata.outputs.is_release == 'true'
+    # always(): without a status function the job also needs every ancestor to
+    # have succeeded, and native-ab is skipped whenever the release does not
+    # require independent A/B qualification. That skipped the signing and with
+    # it every publication job of such a release.
+    if: >-
+      always() &&
+      needs.metadata.outputs.is_release == 'true' &&
+      needs.release-recovery.result == 'success' &&
+      needs.aggregate.result == 'success'
     needs: [metadata, release-recovery, aggregate]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -1080,11 +1088,11 @@ jobs:
             --tag-object "$TAG_OBJECT" \
             --source-commit "$SOURCE_COMMIT" \
             --tag-date-epoch "$TAG_DATE_EPOCH" >/dev/null
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: aggregate-release-candidate
           path: release
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: recovered-release-state
           path: recovered
@@ -1167,7 +1175,7 @@ jobs:
         env:
           VERSION: ${{ needs.metadata.outputs.version }}
         run: scripts/release/verify-candidate-inventory.sh --directory release --version "$VERSION" --signed true
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: qualified-release-staging
           path: release/*
@@ -1196,12 +1204,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: qualified-release-staging
           path: candidate
       - name: Set up Homebrew
-        uses: Homebrew/actions/setup-homebrew@e99025eb970cfa124b8284a35463d87426917478
+        uses: Homebrew/actions/setup-homebrew@63a2d4d8d4193eab3e62b1b782ff3ab8408f5b29
         with:
           core: false
           cask: false
@@ -1244,6 +1252,13 @@ jobs:
             sleep 1
           done
           brew tap-new --no-git "$tap"
+          # Current Homebrew refuses to load formulae from a tap it has not
+          # been told to trust. The tap is created above, from the measured
+          # candidate formula only; older Homebrew has no `trust` command.
+          brew commands --quiet --include-aliases >"$RUNNER_TEMP/brew-commands.txt"
+          if grep -qx trust "$RUNNER_TEMP/brew-commands.txt"; then
+            brew trust "$tap"
+          fi
           tap_root=$(brew --repository "$tap")
           formula="$tap_root/Formula/aros-tools.rb"
           sed -E \
@@ -1300,7 +1315,7 @@ jobs:
           - arch: aarch64
             target: aarch64-unknown-linux-gnu
     steps:
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: qualified-release-staging
           path: candidate
@@ -1425,7 +1440,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: qualified-release-staging
           path: candidate
@@ -1446,6 +1461,7 @@ jobs:
   homebrew-credential-preflight:
     name: Verify the isolated Homebrew credential
     if: >-
+      always() &&
       needs.metadata.outputs.is_release == 'true' &&
       needs.metadata.outputs.is_stable == 'true' &&
       needs.channel-preflight.result == 'success' &&
@@ -1485,6 +1501,7 @@ jobs:
   archive-credential-preflight:
     name: Verify the isolated central archive dispatch identity
     if: >-
+      always() &&
       needs.metadata.outputs.is_release == 'true' &&
       needs.metadata.outputs.is_stable == 'true' &&
       needs.channel-preflight.result == 'success' &&
@@ -1499,7 +1516,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
         id: archive-token
         with:
           client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
@@ -1521,6 +1538,7 @@ jobs:
   aur-credential-preflight:
     name: Verify the isolated AUR SSH credential
     if: >-
+      always() &&
       needs.metadata.outputs.is_release == 'true' &&
       needs.metadata.outputs.is_stable == 'true' &&
       needs.channel-preflight.result == 'success' &&
@@ -1607,7 +1625,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: qualified-release-staging
           path: candidate
@@ -2036,8 +2054,10 @@ jobs:
   ecosystem:
     name: Roll forward and verify stable package channels
     if: >-
+      always() &&
       needs.metadata.outputs.is_release == 'true' &&
-      needs.metadata.outputs.is_stable == 'true'
+      needs.metadata.outputs.is_stable == 'true' &&
+      needs.publish.result == 'success'
     needs: [metadata, publish]
     # A reusable workflow cannot raise the calling job's GITHUB_TOKEN ceiling.
     # Its recovery job verifies attestations before any channel mutation.
@@ -2059,8 +2079,10 @@ jobs:
   final-audit:
     name: Reverify immutable stable release after channel convergence
     if: >-
+      always() &&
       needs.metadata.outputs.is_release == 'true' &&
-      needs.metadata.outputs.is_stable == 'true'
+      needs.metadata.outputs.is_stable == 'true' &&
+      needs.ecosystem.result == 'success'
     needs: [metadata, ecosystem]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -2071,7 +2093,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: qualified-release-staging
           path: candidate
@@ -2173,6 +2195,7 @@ jobs:
   finalize-release-please:
     name: Finalize the exact Release Please lifecycle
     if: >-
+      always() &&
       needs.metadata.outputs.is_release == 'true' &&
       needs.metadata.outputs.is_stable == 'true' &&
       needs.final-audit.result == 'success'

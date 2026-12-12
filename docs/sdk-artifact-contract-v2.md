@@ -23,6 +23,9 @@ including initialized submodule material. It is not a digest of an arbitrary
 checkout or of the generated SDK payload.
 
 The caller must select the identity document and its raw SHA-256 independently.
+For readback of an existing generation rather than package bytes alone, see
+the [SDK generation CLI boundary](sdk-generation-readback-cli-v1.md). Its
+byte-consistency result still requires separate authenticated job provenance.
 Packaging does not derive a version from the installed compiler or manufacture
 a released source identity from an uncommitted tree. `aros-tools` builds and
 manages SDKs; `aros-toolchains` distributes SDK and compiler artifacts together
@@ -144,6 +147,16 @@ or compile macros. Successful declarations and refusal diagnostics retain
 physical source locations even after local fragments are inserted. Incomplete
 native scopes do not fall back to legacy values; unsupported staging roots
 remain errors. This scope projection does not qualify a complete SDK graph.
+
+Standalone source `%rule_compile_multi` projection additionally binds the
+verified template/helper closure and `mkdep` script, a physical phony aggregate
+with the complete ordered object list, and one exact dependency include list.
+The namespace is not an aggregate owner. Compile and dependency arguments stay
+independent, including source `SAFETY_CFLAGS` and `mkdep` filtering semantics.
+Each source must match the first file in the template's ordered `vpath` search.
+Unproven adjacent macro/environment effects and multi-batch/multi-owner forms
+remain refused. The public `.d` and both private tracking contexts are not
+additional SDK archive members or SDK qualification evidence.
 
 Source boolean `compiler_red_zone`, `compiler_pic` and `compiler_pie` facts
 select the corresponding enabled or disabled driver switches for both SDK
@@ -324,10 +337,12 @@ four-link proof. Compatibility, SDK-link and LLVM binding digests must match
 the downloaded evidence. Package and compatibility bytes are observed again
 before returning measured results. The operation writes nothing.
 
-This is one byte-consistency join, not SDK generation execution or authenticated
-qualification. Other required compiler profiles/hosts, original owning-job
-origin, signatures and the final shared release inventory remain separate gates.
-The compiler-only qualification path still rejects SDK-selected releases.
+This is a byte-consistency join, not SDK generation execution. The current
+unreleased explicit family-v2 path requires the full input-derived generation
+matrix on the same compiler request; compiler-only evidence fails. Other
+compiler profiles/hosts and the final shared release inventory must also be
+covered. Owning-job and signature authentication and production qualification
+remain separate gates.
 
 ## Complete local package
 
@@ -443,17 +458,36 @@ construction and readback verify independently selected SDK packages, exact
 identity documents and deterministic SPDX. Final checksum/attestation stages
 include all selected SDK members; archive and manifest hashes/sizes must equal
 the indexed locks even if a checksum document is freshly regenerated.
-Qualification still rejects SDK-bearing releases until authenticated generation
-and owning-job evidence are joined. Compiler-only lanes cannot qualify a release
-which selects SDKs. A selected ABI descriptor or compiler profile is not proof
-of binary compatibility.
+The explicit family-v2 qualification path requires the complete input-derived
+generation matrix joined to the same complete compiler readback; compiler-only
+evidence fails. A selected ABI descriptor or compiler profile is not proof of
+binary compatibility.
 
 The release-evidence collector accepts an independent `sdk_packages` map with
 exact product-ID coverage and tree/archive digests plus archive sizes. It
 derives identities only from the selected release inputs and retains verified
 SDK locks/packages through its complete readback. Its JSON exposes those
-measurements without claiming generation, authenticity or publication
-readiness. See the [release evidence selection contract](compiler-family-release-evidence-v2.md).
+measurements without claiming authenticity or publication readiness.
+SDK-bearing inspections also require the exact `sdk_generations` tuple matrix
+and join its generation records and four-link evidence to these indexed packages.
+See the [release evidence selection contract](compiler-family-release-evidence-v2.md).
+
+On Unix, `sdk_generation_matrix::readback_sdk_generation_matrix` joins the
+complete indexed compiler A/B and compatibility closure to every SDK generation.
+Coverage comes from release inputs: each SDK/compiler-profile association on
+every active host, except that the `llvm` compiler group requires a generation
+on the two Linux hosts only (`sdk_generation_lanes::sdk_generation_required_on_host`).
+The LLVM SDK generation does not finish within the six hour limit of a
+GitHub-hosted macOS runner, and release evidence must come from GitHub-hosted
+runners. The macOS host still qualifies the LLVM compilers. SDK packages are
+host-independent, so no package is lost; the proof that the macOS-hosted LLVM
+compiler generates the same SDK bytes is the part that is given up. Each generation must reference its measured indexed compiler;
+all hosts must produce the same canonical indexed SDK package bytes. Records
+and compatibility receipts remain host-bound. Canonical, disjoint roots and
+repeated readbacks reject aliases and observed changes.
+
+The API reads existing bytes only; external owning-job authentication remains
+separate.
 
 `aros-sdk-lock-v2` selects an exact release tag, canonical credential-free
 HTTPS base URL, SDK identity, payload tree digest, archive SHA-256/size and

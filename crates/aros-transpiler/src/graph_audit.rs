@@ -327,6 +327,7 @@ mod tests {
             file: "unit/mmakefile.src".into(),
             line: 1,
             dependencies: vec![],
+            files: Vec::new(),
         });
         graph.icon_targets.insert(
             "icon-owner".into(),

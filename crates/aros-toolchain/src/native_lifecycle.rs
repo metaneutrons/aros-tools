@@ -1,8 +1,8 @@
 //! Controlled native lifecycle for one local AROS toolchain candidate.
 //!
 //! The Rust layer owns lifecycle state, input binding, environment selection,
-//! process supervision and receipts. `configure`, MetaMake and the
-//! `crosstools-release` target remain unmodified source-owned programs. This
+//! process supervision and receipts. `configure`, MetaMake and upstream's
+//! `crosstools` target remain unmodified source-owned programs. This
 //! module has no packaging, release-publication or release-attestation
 //! capability. It does durably publish a completed *local* candidate into its
 //! reserved output root; that operation cannot create, modify or promote a
@@ -28,14 +28,18 @@ use crate::cargo_vendor::{
     open_verified_vendor_generation, CargoVendorEnvironment, CargoVendorGeneration,
     CargoVendorGenerationLease, CargoVendorRequest,
 };
+use crate::cargo_working_directory::CargoWorkingDirectory;
 use crate::executor::{BuildRequest, BuildResult, Evidence, Output, ResumePhase, ToolObservation};
+use crate::gnu_release_layout::GnuReleaseLayout;
+use crate::gnu_zstd::ZstdBuild;
 use crate::metamake_fetch::SourceUseLedger;
 use crate::native_compiler_cache::{self, HostCompilerLaunchers};
 use crate::native_declaration::NativeExecutorDeclaration;
+use crate::phase_failure;
 use crate::plan::{self, Identity, PlanRequest};
 use crate::preflight::{self, HostPreflight};
 use crate::producer_environment::{ProducerEnvironment, ReproducibilityRoots};
-use crate::python_environment::{PythonEnvironment, PythonInterpreter};
+use crate::python_environment::PythonEnvironment;
 use crate::snapshot::{SourceRole, SourceSnapshot};
 use crate::source_cache;
 use crate::source_cache_request::SourceCacheRequest;
@@ -57,6 +61,9 @@ pub fn run(
     cancellation: &CancellationToken,
 ) -> Result<BuildResult, ContractError> {
     validate_request(request)?;
+    // Cargo also searches configuration above its private CARGO_HOME. A fixed
+    // root cwd and explicit root-config exclusion keep caller ancestors out.
+    let cargo_working_directory = CargoWorkingDirectory::prepare()?;
     let compiler_cache = aros_cache::resolve_managed_compiler_cache_for_build(
         request.compiler_cache,
         request.compiler_cache_dir.as_deref(),
@@ -114,13 +121,17 @@ pub fn run(
         None => RunDirectories::reserve(&plan_request, &owner, cancellation)?,
         Some(ResumePhase::Compiler) => RunDirectories::resume(&plan_request, &owner, cancellation)?,
     };
+    let execution_environment = NativeExecutionEnvironment {
+        compiler_cache: &compiler_cache,
+        cargo_working_directory: &cargo_working_directory,
+    };
     let result = match request.resume_from {
         None => run_owned(
             request,
             plan,
             &recipe,
             &run_dirs,
-            &compiler_cache,
+            &execution_environment,
             deadline,
             cancellation,
         ),
@@ -129,7 +140,7 @@ pub fn run(
             plan,
             &recipe,
             &run_dirs,
-            &compiler_cache,
+            &execution_environment,
             deadline,
             cancellation,
         ),
@@ -144,15 +155,22 @@ pub fn run(
     }
 }
 
+struct NativeExecutionEnvironment<'a> {
+    compiler_cache: &'a aros_cache::CompilerCacheBuildSelection,
+    cargo_working_directory: &'a CargoWorkingDirectory,
+}
+
 fn run_owned(
     request: &BuildRequest,
     mut plan: plan::Plan,
     recipe: &Recipe,
     run_dirs: &RunDirectories,
-    compiler_cache: &aros_cache::CompilerCacheBuildSelection,
+    execution_environment: &NativeExecutionEnvironment<'_>,
     deadline: Instant,
     cancellation: &CancellationToken,
 ) -> Result<BuildResult, ContractError> {
+    let compiler_cache = execution_environment.compiler_cache;
+    let cargo_working_directory = execution_environment.cargo_working_directory;
     run_dirs.revalidate(cancellation)?;
     let lifecycle = LifecyclePaths::create(run_dirs)?;
 
@@ -178,7 +196,6 @@ fn run_owned(
         cancellation,
     )?;
     run_dirs.revalidate(cancellation)?;
-    let snapshots = SnapshotDigests::measure(source.root(), producer.root(), tools.root())?;
 
     let declaration_bytes = read_regular(
         producer.root().join(CONTRACT_PATH),
@@ -197,6 +214,20 @@ fn run_owned(
     let profiles = inputs.profiles;
     let bound = declaration.bind(recipe, &contract, &lock_bytes, &profiles, &request.preset)?;
     let host = preflight::inspect(bound.selected_profile())?;
+    if let Some(overlay) = &inputs.source_overlay {
+        // Only the private snapshot changes. The snapshot digests below are
+        // measured afterwards, so every phase receipt, including a resumed
+        // one, binds the overlaid source.
+        crate::source_overlay::SourceOverlay::parse(overlay)?.apply(
+            recipe.source().0,
+            source.root(),
+            producer.root(),
+            &host_tool(&host, "git")?,
+            cancellation,
+        )?;
+    }
+    run_dirs.revalidate(cancellation)?;
+    let snapshots = SnapshotDigests::measure(source.root(), producer.root(), tools.root())?;
     let host_compilers =
         HostCompilerLaunchers::prepare(compiler_cache, &host, lifecycle.work_root(), false)?;
     let cache_request = SourceCacheRequest::from_source_lock(&lock_bytes)?;
@@ -246,7 +277,7 @@ fn run_owned(
         None,
     )?;
 
-    let interpreter = python_interpreter(&host)?;
+    let interpreter = host.python_interpreter()?;
     let python = PythonEnvironment::prepare_with_interpreter(
         bound.source_lock(),
         &request.cache_dir,
@@ -292,7 +323,12 @@ fn run_owned(
     let build = lifecycle.work_root().join("build");
     fs::create_dir(&build)
         .map_err(|_| ContractError::state("cannot create fresh native configure root"))?;
+    let gnu =
+        GnuReleaseLayout::select(bound.source_lock().family(), lifecycle.work_root(), &prefix)?;
 
+    let run = |phase: &'static str, command: &mut Command| {
+        run_phase(phase, command, &lifecycle, deadline, cancellation)
+    };
     let mut configure = Command::new(source.root().join("configure"));
     configure
         .current_dir(&build)
@@ -311,9 +347,12 @@ fn run_owned(
         ))
         .arg(format!(
             "--with-aros-toolchain-install={}",
-            prefix.display()
+            GnuReleaseLayout::install_dir_or(gnu.as_ref(), &prefix).display()
         ));
     apply_child_environment(&mut configure, &environment, &python, &lifecycle);
+    if let Some(layout) = &gnu {
+        layout.apply_to_configure(&mut configure, environment.prefix_maps());
+    }
     native_compiler_cache::apply_environment(compiler_cache, &mut configure);
     if let Some(launchers) = &host_compilers {
         launchers.apply_compilers(&mut configure);
@@ -322,13 +361,7 @@ fn run_owned(
             .env("CC", host_tool(&host, "cc")?)
             .env("CXX", host_tool(&host, "c++")?);
     }
-    run_phase(
-        "configure",
-        &mut configure,
-        &lifecycle,
-        deadline,
-        cancellation,
-    )?;
+    run("configure", &mut configure)?;
     let configure_outputs = measured_files(&lifecycle.work_root().join("build"), "build")?;
     let configure_input = phase_input("configure", &execution_context, Some(&environment_receipt))?;
     let configure_receipt = persist_receipt(
@@ -345,22 +378,26 @@ fn run_owned(
     let bridge = fetch_bridge(request)?;
     let make = host_tool(&host, "gmake").or_else(|_| host_tool(&host, "make"))?;
     let fetch = shell_fetch_command(&bridge)?;
+    if let Some(layout) = &gnu {
+        let cc = host_tool(&host, "cc")?;
+        let build = ZstdBuild::new(&make, &cc, request.jobs, &environment);
+        let lock = bound.source_lock();
+        let mut zstd = layout.prepare_zstd(lock, &request.cache_dir, &usage, build)?;
+        run("zstd", &mut zstd)?;
+    }
     let mut compiler = Command::new(make);
     compiler
         .arg("-C")
         .arg(&build)
         .arg("-j")
         .arg(request.jobs.to_string())
-        .arg("crosstools-release")
+        .arg("crosstools")
         .arg("AROS_TOOLCHAIN_DEFAULT_SYSROOT=")
         .arg(format!("FETCH={fetch}"));
     apply_child_environment(&mut compiler, &environment, &python, &lifecycle);
     native_compiler_cache::apply_environment(compiler_cache, &mut compiler);
-    if bound.source_lock().family() == crate::source_lock::CompilerFamily::Gnu {
-        // Configure has already bound the host prefix maps in HOST_*FLAGS.
-        // Importing CFLAGS/CXXFLAGS into make retains their export attribute:
-        // source-owned target assignments then leak ISA flags into host tools.
-        compiler.env_remove("CFLAGS").env_remove("CXXFLAGS");
+    if let Some(layout) = &gnu {
+        layout.apply_to_compiler(&mut compiler, &build, environment.prefix_maps())?;
     }
     compiler
         .env(
@@ -373,14 +410,14 @@ fn run_owned(
             "AROS_TOOLCHAIN_FETCH_UPSTREAM",
             source.root().join("scripts/fetch.sh"),
         );
-    run_phase(
-        "compiler",
-        &mut compiler,
-        &lifecycle,
-        deadline,
-        cancellation,
-    )?;
+    run("compiler", &mut compiler)?;
     usage.verify_complete(bound.source_lock())?;
+    let strip = gnu
+        .as_ref()
+        .map(|layout| layout.finalize(&build, &environment));
+    if let Some(mut strip) = strip.transpose()?.flatten() {
+        run("compiler-strip", &mut strip)?;
+    }
     let compiler_outputs = measured_files(&prefix, "toolchain")?;
     let compiler_input = phase_input("compiler", &execution_context, Some(&configure_receipt))?;
     let compiler_receipt = persist_receipt(
@@ -396,6 +433,7 @@ fn run_owned(
     let cargo_program = host_tool(&host, "cargo")?;
     let mut collector = Command::new(cargo_program);
     collector
+        .current_dir(cargo_working_directory.path())
         .arg("--config")
         .arg("net.offline=true")
         .arg("--config")
@@ -430,13 +468,9 @@ fn run_owned(
     if let Some(channel) = selected_rust_channel(producer.root())? {
         collector.env("RUSTUP_TOOLCHAIN", channel);
     }
-    run_phase(
-        "collector",
-        &mut collector,
-        &lifecycle,
-        deadline,
-        cancellation,
-    )?;
+    cargo_working_directory.revalidate()?;
+    run("collector", &mut collector)?;
+    cargo_working_directory.revalidate()?;
     install_family_collector(&lifecycle.rust_target, &prefix, &bound)?;
     let collector_outputs = measure_collectors(&prefix, bound.selected_profile())?;
     let collector_input = phase_input("collector", &execution_context, Some(&compiler_receipt))?;
@@ -526,10 +560,12 @@ fn resume_after_compiler(
     mut plan: plan::Plan,
     recipe: &Recipe,
     run_dirs: &RunDirectories,
-    compiler_cache: &aros_cache::CompilerCacheBuildSelection,
+    execution_environment: &NativeExecutionEnvironment<'_>,
     deadline: Instant,
     cancellation: &CancellationToken,
 ) -> Result<BuildResult, ContractError> {
+    let compiler_cache = execution_environment.compiler_cache;
+    let cargo_working_directory = execution_environment.cargo_working_directory;
     run_dirs.revalidate(cancellation)?;
     let lifecycle = LifecyclePaths::open(run_dirs)?;
     let work = run_dirs
@@ -673,6 +709,7 @@ fn resume_after_compiler(
     let rust_target = lifecycle.fresh_resume_rust_target()?;
     let mut collector = Command::new(cargo_program);
     collector
+        .current_dir(cargo_working_directory.path())
         .arg("--config")
         .arg("net.offline=true")
         .arg("--config")
@@ -705,6 +742,7 @@ fn resume_after_compiler(
         collector.env("RUSTUP_TOOLCHAIN", channel);
     }
     let log_name = lifecycle.next_resume_log_name("collector")?;
+    cargo_working_directory.revalidate()?;
     run_phase_with_log(
         "collector",
         &log_name,
@@ -713,6 +751,7 @@ fn resume_after_compiler(
         deadline,
         cancellation,
     )?;
+    cargo_working_directory.revalidate()?;
     install_family_collector(&rust_target, &prefix, &bound)?;
     let collector_outputs = measure_collectors(&prefix, bound.selected_profile())?;
     let collector_input = phase_input("collector", &execution_context, Some(&compiler_receipt))?;
@@ -1075,24 +1114,6 @@ fn read_regular(path: PathBuf, label: &str) -> Result<Vec<u8>, ContractError> {
     fs::read(path).map_err(|_| ContractError::identity(format!("cannot read {label}")))
 }
 
-fn python_interpreter(host: &HostPreflight) -> Result<PythonInterpreter, ContractError> {
-    let tool = host
-        .tools
-        .iter()
-        .find(|candidate| candidate.name == "python3")
-        .ok_or_else(|| ContractError::prerequisite("native preflight omitted python3"))?;
-    let version = tool.version.clone();
-    if !version.starts_with("Python 3.") {
-        return Err(ContractError::environment(
-            "native host python3 observation is not Python 3",
-        ));
-    }
-    Ok(PythonInterpreter {
-        path: tool.path.clone(),
-        version,
-    })
-}
-
 fn host_tool(host: &HostPreflight, name: &str) -> Result<PathBuf, ContractError> {
     host.tools
         .iter()
@@ -1187,7 +1208,7 @@ fn run_phase_with_log(
             format!("cannot start or supervise native phase: {error}"),
         )
     })?;
-    persist_process_output(&lifecycle.logs, log_name, &output)?;
+    phase_failure::persist_process_output(&lifecycle.logs, log_name, &output)?;
     if output.cancelled || cancellation.is_cancelled() {
         return Err(ContractError::state(format!(
             "native {phase} phase cancelled; owned material and logs are retained"
@@ -1196,7 +1217,19 @@ fn run_phase_with_log(
     if output.timed_out {
         return Err(phase_error(
             phase,
-            format!("native {phase} phase exceeded the explicit build deadline"),
+            format!(
+                "native {phase} phase exceeded the explicit build deadline; {}",
+                phase_failure::evidence(
+                    &lifecycle.logs,
+                    log_name,
+                    &[
+                        ("work", &lifecycle.root),
+                        ("output", &lifecycle.output),
+                        ("tmp", &lifecycle.tmp),
+                    ],
+                    &output,
+                )
+            ),
         )
         .context(DiagnosticContext {
             tool: Some(phase.into()),
@@ -1208,8 +1241,18 @@ fn run_phase_with_log(
         return Err(phase_error(
             phase,
             format!(
-                "native {phase} phase exited unsuccessfully (exit code {:?}); inspect retained phase logs",
-                output.status.code()
+                "native {phase} phase exited unsuccessfully (exit code {:?}); inspect retained phase logs; {}",
+                output.status.code(),
+                phase_failure::evidence(
+                    &lifecycle.logs,
+                    log_name,
+                    &[
+                        ("work", &lifecycle.root),
+                        ("output", &lifecycle.output),
+                        ("tmp", &lifecycle.tmp),
+                    ],
+                    &output,
+                )
             ),
         )
         .context(DiagnosticContext {
@@ -1229,36 +1272,6 @@ fn phase_error(phase: &str, message: String) -> ContractError {
         "collector" => ContractError::collector(message),
         _ => ContractError::state(message),
     }
-}
-
-fn persist_process_output(
-    logs: &Path,
-    log_name: &str,
-    output: &aros_common::ProcessOutput,
-) -> Result<(Sha256Digest, Sha256Digest), ContractError> {
-    let stdout_path = logs.join(format!("{log_name}.stdout.log"));
-    let stderr_path = logs.join(format!("{log_name}.stderr.log"));
-    let stdout = create_log(&stdout_path, &output.stdout)?;
-    let stderr = create_log(&stderr_path, &output.stderr)?;
-    Ok((stdout, stderr))
-}
-
-fn create_log(
-    path: &Path,
-    stream: &aros_common::CapturedStream,
-) -> Result<Sha256Digest, ContractError> {
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|_| ContractError::state("cannot create native phase log"))?;
-    stream
-        .write_rendered(&mut file)
-        .and_then(|()| file.sync_all())
-        .map_err(|_| ContractError::state("cannot durably persist native phase log"))?;
-    sha256_file(path)
-        .map(|measured| measured.digest)
-        .map_err(|_| ContractError::state("cannot hash native phase log"))
 }
 
 fn selected_rust_channel(producer: &Path) -> Result<Option<String>, ContractError> {

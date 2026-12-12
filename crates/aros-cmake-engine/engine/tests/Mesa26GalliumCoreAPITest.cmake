@@ -59,6 +59,32 @@ endif()
 # The ABI hash input is the consumer's own target, ISA flags and defines, in
 # declared order. It has to be stable for equal input and move with any of it.
 include("${CMAKE_CURRENT_LIST_DIR}/../Mesa26GalliumCoreAPI.cmake")
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../Mesa26GalliumCoreAPI.cmake" _gca_module)
+foreach(_required IN ITEMS
+    "mesa-26.2.5-aros.diff"
+    "bbfb69aad61d3b134459e2e510fc58c43cef0abbe95d32ddaacd10cecc9c6581"
+    "3dfe0d28d5b60437e84dd93643d73444f39f8fe23af895d04c3e58d5f0197f98"
+    "14e53322da6dcd184474a1b7377a8c1f6a5aecd1bcce3386594c2c2c1558fc05"
+    "gen/workbench/libs/mesa/26.2.5/galliumcoreapi"
+    "gen/lib/mesa26.2.5"
+    "--mesa-version 26.2.5")
+    if(NOT _gca_module MATCHES "${_required}")
+        message(FATAL_ERROR "Mesa 26 GCA module lacks current 26.2.5 contract: ${_required}")
+    endif()
+endforeach()
+foreach(_retired IN ITEMS
+    "3fdbd183fd103162bba084ff5d17c7a7931016f485d6285dc742d085593db16e"
+    "02ff4dcc8c3395fa3e7ab3a2f005ef0b2e6c3b777b316bb7d0a8bff5a0a26e19")
+    if(_gca_module MATCHES "${_retired}")
+        message(FATAL_ERROR "Mesa 26 GCA module still admits an AROS-NX input: ${_retired}")
+    endif()
+endforeach()
+if(_gca_module MATCHES "mesa-26\\.0\\.0-aros\\.diff")
+    message(FATAL_ERROR "Mesa 26 GCA module still names the retired 26.0.0 patch")
+endif()
+if(_gca_module MATCHES "67734c63c3f9ddcfade036eb14dbf981c0db0f158855f6f0b3b1ab3332c705c8")
+    message(FATAL_ERROR "Mesa 26 GCA module still accepts the pre-LLVM-header import map")
+endif()
 set(_defines GALLIUM_VC4 HAVE_STRUCT_TIMESPEC GCA_CONSUMER_MODULE AROS_MESA_MAJOR=26)
 _aros_mesa26_gca_abi_flags(_aarch64 "aarch64-unknown-aros" "" "${_defines}")
 if(NOT _aarch64 STREQUAL "--target=aarch64-unknown-aros -DGALLIUM_VC4 -DHAVE_STRUCT_TIMESPEC -DGCA_CONSUMER_MODULE -DAROS_MESA_MAJOR=26")

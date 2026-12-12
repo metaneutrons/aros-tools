@@ -4,6 +4,462 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.21](https://github.com/metaneutrons/aros-tools/compare/v0.6.20...v0.6.21) (2026-12-12)
+
+
+### Bug Fixes
+
+* **toolchain:** seed neutral GCC checksum options for reproducible cc1 ([#603](https://github.com/metaneutrons/aros-tools/issues/603)) ([651dfcc](https://github.com/metaneutrons/aros-tools/commit/651dfcc3a6e00e32a483e423edf179f1f9119f02))
+
+## [0.6.20](https://github.com/metaneutrons/aros-tools/compare/v0.6.19...v0.6.20) (2026-12-11)
+
+
+### Bug Fixes
+
+* **collect:** follow upstream collect-aros in library resupply, sets and queries ([#601](https://github.com/metaneutrons/aros-tools/issues/601)) ([b68b1ea](https://github.com/metaneutrons/aros-tools/commit/b68b1ea49360ccced66dfe7cf7c8d911befeec71))
+
+## [0.6.19](https://github.com/metaneutrons/aros-tools/compare/v0.6.18...v0.6.19) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** update serde to 1.0.230, as 1.0.229 was yanked ([#597](https://github.com/metaneutrons/aros-tools/issues/597)) ([9974ff3](https://github.com/metaneutrons/aros-tools/commit/9974ff368fc93630935188370f2e4aa1c95e9801))
+* **toolchain:** stage GNU candidates in a neutral relocatable layout ([#599](https://github.com/metaneutrons/aros-tools/issues/599)) ([db0417c](https://github.com/metaneutrons/aros-tools/commit/db0417c465236907f085045c0f82cd1e169e6029))
+* **transpiler:** stage %copy_files_q data files into the system image ([dd4b1b8](https://github.com/metaneutrons/aros-tools/commit/dd4b1b85b786742ace9e134a8c0874b6c14fe21e))
+
+## [0.6.18](https://github.com/metaneutrons/aros-tools/compare/v0.6.17...v0.6.18) (2026-12-08)
+
+
+### Features
+
+* **toolchain:** accept compiler lanes without SDK generation in release evidence ([#573](https://github.com/metaneutrons/aros-tools/issues/573)) ([d0024d3](https://github.com/metaneutrons/aros-tools/commit/d0024d3f1c179deb4958db5a0d6b87d48cc3cd1e))
+* **toolchain:** apply and generate source overlays from upstream PR branches ([#591](https://github.com/metaneutrons/aros-tools/issues/591)) ([ec0f005](https://github.com/metaneutrons/aros-tools/commit/ec0f00588595bf34d112ed47478829eb03468b91))
+* **toolchain:** record the compiler run in split qualification evidence ([#574](https://github.com/metaneutrons/aros-tools/issues/574)) ([b743f8f](https://github.com/metaneutrons/aros-tools/commit/b743f8f6187c749b704823c212e784f3363686ae))
+
+
+### Bug Fixes
+
+* **docs:** update wrangler to 4.171.1 for the ws advisory ([#583](https://github.com/metaneutrons/aros-tools/issues/583)) ([3205ec0](https://github.com/metaneutrons/aros-tools/commit/3205ec0764a31f7e32af91a28328abb248c73f0e))
+* **fetch:** apply a patch in the destination when its subdirectory is missing ([#592](https://github.com/metaneutrons/aros-tools/issues/592)) ([a5ce857](https://github.com/metaneutrons/aros-tools/commit/a5ce857e17eceeb58b358f3ee9bf07f76815e2e3))
+* **fetch:** keep an intact published source tree that a build extended ([#590](https://github.com/metaneutrons/aros-tools/issues/590)) ([e9fb48b](https://github.com/metaneutrons/aros-tools/commit/e9fb48b9a82ca8e70c2bb6194f6c07151dbf21e2))
+* **toolchain:** build upstream's crosstools target ([#593](https://github.com/metaneutrons/aros-tools/issues/593)) ([c9493d1](https://github.com/metaneutrons/aros-tools/commit/c9493d163c937a080f5d76afd094102c847b48a9))
+* **toolchain:** give recipe construction the source audit budget ([#589](https://github.com/metaneutrons/aros-tools/issues/589)) ([73d3b7f](https://github.com/metaneutrons/aros-tools/commit/73d3b7f15de260aaa4d7d881900c8d9c068510a3))
+
+## [0.6.17](https://github.com/metaneutrons/aros-tools/compare/v0.6.16...v0.6.17) (2026-11-19)
+
+
+### Bug Fixes
+
+* **cmake-engine:** archive source archives in deterministic mode ([#560](https://github.com/metaneutrons/aros-tools/issues/560)) ([b9acfa7](https://github.com/metaneutrons/aros-tools/commit/b9acfa76b893d580b1b36fd5a303f7cb4c478743))
+* **cmake-engine:** name port source proxies independently of the work directory ([#558](https://github.com/metaneutrons/aros-tools/issues/558)) ([093f1f9](https://github.com/metaneutrons/aros-tools/commit/093f1f9d9d3362dcb6a2e549924af227d9305fb2))
+* **deps:** update minimatch for GHSA-g3hv-75wg-m249 ([#563](https://github.com/metaneutrons/aros-tools/issues/563)) ([1e7fdc9](https://github.com/metaneutrons/aros-tools/commit/1e7fdc91b5c0491b0a85458493029bc6a2515f8a))
+* **docs:** approve a bounded exception for the unfixable picomatch advisory ([#561](https://github.com/metaneutrons/aros-tools/issues/561)) ([ec8e185](https://github.com/metaneutrons/aros-tools/commit/ec8e185a6a90e4ca1feafa8b520d3971b35aad36))
+* **toolchain:** name why the Cargo vendor processes could not start ([#564](https://github.com/metaneutrons/aros-tools/issues/564)) ([ce7865c](https://github.com/metaneutrons/aros-tools/commit/ce7865c1d1df9836e4643e4ebe580a9c85f64e20))
+
+## [0.6.16](https://github.com/metaneutrons/aros-tools/compare/v0.6.15...v0.6.16) (2026-11-14)
+
+
+### Bug Fixes
+
+* **cmake-engine:** build static archives in deterministic mode ([#551](https://github.com/metaneutrons/aros-tools/issues/551)) ([171b2d8](https://github.com/metaneutrons/aros-tools/commit/171b2d884e5a758c7ae7d777c0f639e879185a5e))
+* **cmake-engine:** stage SDK header trees by content, not by timestamp ([#552](https://github.com/metaneutrons/aros-tools/issues/552)) ([a360863](https://github.com/metaneutrons/aros-tools/commit/a3608632d727e5759565d58497dbc6e3dd85571f))
+* **deps:** update quinn for RUSTSEC-2026-0523, -0524 and -0538 ([#553](https://github.com/metaneutrons/aros-tools/issues/553)) ([12db3e9](https://github.com/metaneutrons/aros-tools/commit/12db3e9b97ae59d44c2719bd5741b2526d535bf9))
+* **genmodule:** honour options noincludes when publishing SDK headers ([#545](https://github.com/metaneutrons/aros-tools/issues/545)) ([b359812](https://github.com/metaneutrons/aros-tools/commit/b3598127ac651e61db1f89bcfdf56e4bd0374148))
+
+## [0.6.15](https://github.com/metaneutrons/aros-tools/compare/v0.6.14...v0.6.15) (2026-11-11)
+
+
+### Features
+
+* **toolchain:** do not require LLVM SDK generations on macOS ([#543](https://github.com/metaneutrons/aros-tools/issues/543)) ([e1dee28](https://github.com/metaneutrons/aros-tools/commit/e1dee286c11016da79211bc7a857a97af3e2baf6))
+
+## [0.6.14](https://github.com/metaneutrons/aros-tools/compare/v0.6.13...v0.6.14) (2026-11-09)
+
+
+### Features
+
+* **cli:** expose the dispatcher claim command through the aros runtime ([#541](https://github.com/metaneutrons/aros-tools/issues/541)) ([22ce51b](https://github.com/metaneutrons/aros-tools/commit/22ce51b0bc4e3d90c72c4a41467ba558d6bcf8eb))
+* **cli:** expose the protected dispatcher commands through the aros runtime ([#539](https://github.com/metaneutrons/aros-tools/issues/539)) ([58e9956](https://github.com/metaneutrons/aros-tools/commit/58e99568d6c944bdaa078221584b47649cc3ac2c))
+* **release:** add dispatcher controller commands for the protected V2 start ([#532](https://github.com/metaneutrons/aros-tools/issues/532)) ([c55c9ec](https://github.com/metaneutrons/aros-tools/commit/c55c9ec259886c32548fc305408354a0e784943d))
+* **release:** consume the start with an exclusive marker and add the claim upload ([#540](https://github.com/metaneutrons/aros-tools/issues/540)) ([6859d64](https://github.com/metaneutrons/aros-tools/commit/6859d640dd7203befe4f6ff250e05905dd739d63))
+* **release:** re-derive the runtime closure in the dispatcher verify-claim ([#534](https://github.com/metaneutrons/aros-tools/issues/534)) ([94f16bf](https://github.com/metaneutrons/aros-tools/commit/94f16bfab9a28df20aa4b80f0cc514d8bcaa8b80))
+* **release:** send the single native dispatch and emit the binding subject ([#535](https://github.com/metaneutrons/aros-tools/issues/535)) ([2a3636f](https://github.com/metaneutrons/aros-tools/commit/2a3636f30c8d7d748137587861e4fe4f45a5d810))
+
+## [0.6.13](https://github.com/metaneutrons/aros-tools/compare/v0.6.12...v0.6.13) (2026-11-08)
+
+
+### Bug Fixes
+
+* **toolchain:** accept clang's resource-dir spelling in LLVM SDK link traces ([#529](https://github.com/metaneutrons/aros-tools/issues/529)) ([e4be889](https://github.com/metaneutrons/aros-tools/commit/e4be8894ff43badda3e750172034a3b390d764bf))
+
+## [0.6.12](https://github.com/metaneutrons/aros-tools/compare/v0.6.11...v0.6.12) (2026-11-05)
+
+
+### Features
+
+* **toolchain:** report log location, free space and stderr tail for failed phases ([#524](https://github.com/metaneutrons/aros-tools/issues/524)) ([6846172](https://github.com/metaneutrons/aros-tools/commit/684617258f32334aaf65475498afa782bb7c60c7))
+
+
+### Bug Fixes
+
+* **genmodule:** do not publish private libdefs shared by several declarations ([#523](https://github.com/metaneutrons/aros-tools/issues/523)) ([4d2ae86](https://github.com/metaneutrons/aros-tools/commit/4d2ae86f1fc4de5f47d4cb5d96c64ed85a6c4480))
+
+## [0.6.11](https://github.com/metaneutrons/aros-tools/compare/v0.6.10...v0.6.11) (2026-10-31)
+
+
+### Bug Fixes
+
+* **engine:** reseal Mesa 26 GalliumCoreAPI map ([#518](https://github.com/metaneutrons/aros-tools/issues/518)) ([e65a5af](https://github.com/metaneutrons/aros-tools/commit/e65a5afc3d9aff3cda549eeb75acabb617e60282))
+
+## [0.6.10](https://github.com/metaneutrons/aros-tools/compare/v0.6.9...v0.6.10) (2026-10-31)
+
+
+### Bug Fixes
+
+* **transpiler:** bind Mesa to selected LLVM headers ([#516](https://github.com/metaneutrons/aros-tools/issues/516)) ([cb49a82](https://github.com/metaneutrons/aros-tools/commit/cb49a8298ada51fc031fca55a2aa92aca48cdbde))
+
+## [0.6.9](https://github.com/metaneutrons/aros-tools/compare/v0.6.8...v0.6.9) (2026-10-30)
+
+
+### Features
+
+* **transpiler:** support LLVM 23 target libraries ([db3b4e9](https://github.com/metaneutrons/aros-tools/commit/db3b4e952efb0ca04d16c64aaa3fec73abcd5101))
+
+## [0.6.8](https://github.com/metaneutrons/aros-tools/compare/v0.6.7...v0.6.8) (2026-10-29)
+
+
+### Features
+
+* **toolchain:** let one source-lock archive declare several patches ([#510](https://github.com/metaneutrons/aros-tools/issues/510)) ([75ddbd3](https://github.com/metaneutrons/aros-tools/commit/75ddbd3bda1e2681b72cc22ceac89431edd76338))
+* **transpiler:** support Mesa 26.2.5 capabilities ([#512](https://github.com/metaneutrons/aros-tools/issues/512)) ([93b54b1](https://github.com/metaneutrons/aros-tools/commit/93b54b1e62faf3245e025824170afae255d2ddec))
+
+## [0.6.7](https://github.com/metaneutrons/aros-tools/compare/v0.6.5...v0.6.7) (2026-10-27)
+
+
+### Bug Fixes
+
+* **release:** trust the local qualification tap for current Homebrew ([#508](https://github.com/metaneutrons/aros-tools/issues/508)) ([e86a362](https://github.com/metaneutrons/aros-tools/commit/e86a362cd72bacb34d36973723986e1c42f47dfd))
+* **transpiler:** accept the AHI configure environment with a pinned SFDC ([#506](https://github.com/metaneutrons/aros-tools/issues/506)) ([190cf75](https://github.com/metaneutrons/aros-tools/commit/190cf7517374eb1e387b6d82a7a6f918bb75115a))
+
+## [0.6.6](https://github.com/metaneutrons/aros-tools/compare/v0.6.5...v0.6.6) (2026-10-27)
+
+
+### Bug Fixes
+
+* **transpiler:** accept the AHI configure environment with a pinned SFDC ([#506](https://github.com/metaneutrons/aros-tools/issues/506)) ([190cf75](https://github.com/metaneutrons/aros-tools/commit/190cf7517374eb1e387b6d82a7a6f918bb75115a))
+
+## [0.6.5](https://github.com/metaneutrons/aros-tools/compare/v0.6.4...v0.6.5) (2026-10-25)
+
+
+### Bug Fixes
+
+* **transpiler:** follow the Chromium zlib revision 2b1b62f in the Mesa util capability ([#502](https://github.com/metaneutrons/aros-tools/issues/502)) ([166f448](https://github.com/metaneutrons/aros-tools/commit/166f448fe0c82714c6fbb48633e39a3b7e6721ef))
+
+## [0.6.4](https://github.com/metaneutrons/aros-tools/compare/v0.6.2...v0.6.4) (2026-10-25)
+
+
+### Bug Fixes
+
+* **release:** keep signing and publication when A/B qualification is skipped ([#500](https://github.com/metaneutrons/aros-tools/issues/500)) ([5b1e6cb](https://github.com/metaneutrons/aros-tools/commit/5b1e6cbd766378eef71a101711039837287d49af))
+* **transpiler:** keep the flags before an append to a frozen flag string ([#497](https://github.com/metaneutrons/aros-tools/issues/497)) ([8a2c4f2](https://github.com/metaneutrons/aros-tools/commit/8a2c4f228c26ec55bc459cd2c480bc378d7296c6))
+* **transpiler:** leave the Mesa 26 V3D driver out of non-aarch64 profiles ([#498](https://github.com/metaneutrons/aros-tools/issues/498)) ([c79c777](https://github.com/metaneutrons/aros-tools/commit/c79c777cfec4ea5ce35fdb722a446db8635339aa))
+
+## [0.6.3](https://github.com/metaneutrons/aros-tools/compare/v0.6.2...v0.6.3) (2026-10-24)
+
+
+### Bug Fixes
+
+* **transpiler:** keep the flags before an append to a frozen flag string ([#497](https://github.com/metaneutrons/aros-tools/issues/497)) ([8a2c4f2](https://github.com/metaneutrons/aros-tools/commit/8a2c4f228c26ec55bc459cd2c480bc378d7296c6))
+* **transpiler:** leave the Mesa 26 V3D driver out of non-aarch64 profiles ([#498](https://github.com/metaneutrons/aros-tools/issues/498)) ([c79c777](https://github.com/metaneutrons/aros-tools/commit/c79c777cfec4ea5ce35fdb722a446db8635339aa))
+
+## [0.6.2](https://github.com/metaneutrons/aros-tools/compare/v0.6.0...v0.6.2) (2026-10-24)
+
+
+### Features
+
+* **transpiler:** let several makefiles provide one MetaMake program target ([#493](https://github.com/metaneutrons/aros-tools/issues/493)) ([8041826](https://github.com/metaneutrons/aros-tools/commit/80418266a1d4e0b2e838a910b9cef54a032a789e))
+
+
+### Bug Fixes
+
+* **release:** admit tagged callers in channel recovery ([037fa70](https://github.com/metaneutrons/aros-tools/commit/037fa706ac79e17bd0bc022da79086f19de8775e))
+* **release:** wait resiliently for AUR index convergence ([d11f267](https://github.com/metaneutrons/aros-tools/commit/d11f267b70818feab0aa7fbfaafbad0ffea59941))
+* **toolchain:** expose GNU make to Darwin SDK subprocesses ([f701fc0](https://github.com/metaneutrons/aros-tools/commit/f701fc0d428de4752bcca41659f443f6f178639c))
+* **transpiler:** admit the reviewed LLVM, gallivm and vc4 recipe revisions ([#495](https://github.com/metaneutrons/aros-tools/issues/495)) ([43bcb2c](https://github.com/metaneutrons/aros-tools/commit/43bcb2c5dd3ea75b5a847dae4359de512dd6a0a7))
+* **transpiler:** provide LLVM components for ARM targets ([feb0d84](https://github.com/metaneutrons/aros-tools/commit/feb0d84183ed26d7adf5288b2ec571ab15cccd5f))
+* update docs and Rust dependencies for the new advisories ([#494](https://github.com/metaneutrons/aros-tools/issues/494)) ([9ab7ec1](https://github.com/metaneutrons/aros-tools/commit/9ab7ec1357654a804361b255dfe3f7f710a18700))
+
+## [0.6.1](https://github.com/metaneutrons/aros-tools/compare/v0.6.0...v0.6.1) (2026-10-18)
+
+
+### Bug Fixes
+
+* **release:** admit tagged callers in channel recovery ([037fa70](https://github.com/metaneutrons/aros-tools/commit/037fa706ac79e17bd0bc022da79086f19de8775e))
+* **release:** wait resiliently for AUR index convergence ([d11f267](https://github.com/metaneutrons/aros-tools/commit/d11f267b70818feab0aa7fbfaafbad0ffea59941))
+* **toolchain:** expose GNU make to Darwin SDK subprocesses ([f701fc0](https://github.com/metaneutrons/aros-tools/commit/f701fc0d428de4752bcca41659f443f6f178639c))
+* **transpiler:** provide LLVM components for ARM targets ([feb0d84](https://github.com/metaneutrons/aros-tools/commit/feb0d84183ed26d7adf5288b2ec571ab15cccd5f))
+
+## [0.6.0](https://github.com/metaneutrons/aros-tools/compare/v0.3.19...v0.6.0) (2026-10-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **release:** Native Apple Silicon aros-tools binaries now require macOS 15 or newer instead of macOS 13. Existing published archives are unchanged.
+
+### Features
+
+* add reviewed portable board registry contracts ([#326](https://github.com/metaneutrons/aros-tools/issues/326)) ([8a58f21](https://github.com/metaneutrons/aros-tools/commit/8a58f2198872a0c00c44d2e306c5607fa07ec83a))
+* **sdk:** add bounded SDK release lock metadata ([#375](https://github.com/metaneutrons/aros-tools/issues/375)) ([677e478](https://github.com/metaneutrons/aros-tools/commit/677e47820be6798e2156e9c29dc9e1985ba716bd))
+* **sdk:** add explicit verified acquisition and managed CLI ([466fb0e](https://github.com/metaneutrons/aros-tools/commit/466fb0e01ab6dfd8c2c868207592af59687f7924))
+* **sdk:** add source-bound local artifact lifecycle ([#374](https://github.com/metaneutrons/aros-tools/issues/374)) ([910b7f4](https://github.com/metaneutrons/aros-tools/commit/910b7f4f6ce7bd899a82ad93467a749af40fb5c6))
+* **sdk:** add verified content-addressed installation and inventory ([#376](https://github.com/metaneutrons/aros-tools/issues/376)) ([6086768](https://github.com/metaneutrons/aros-tools/commit/608676850d22f934b5f7f8636fbabab23153c01d))
+* **sdk:** bind product identities to committed source projections ([#414](https://github.com/metaneutrons/aros-tools/issues/414)) ([8121690](https://github.com/metaneutrons/aros-tools/commit/8121690aadbdabde4fe73023640b2dee87ddec25))
+* **sdk:** execute sealed target-generic consumer graphs ([#417](https://github.com/metaneutrons/aros-tools/issues/417)) ([2324afb](https://github.com/metaneutrons/aros-tools/commit/2324afb9fe64e83f726bba246a44254ffe3289e0))
+* **sdk:** generate native SDKs and stage measured release metadata ([#416](https://github.com/metaneutrons/aros-tools/issues/416)) ([93e9ca0](https://github.com/metaneutrons/aros-tools/commit/93e9ca067acfb766c1633a77b6f88e5edc815cef))
+* **sdk:** integrate qualified compiler and SDK runtime ([#457](https://github.com/metaneutrons/aros-tools/issues/457)) ([992d30f](https://github.com/metaneutrons/aros-tools/commit/992d30f49f97d1c44ed5b948550de3b7478977f7))
+* **sdk:** restore project SDKs from explicit locks ([c5a660b](https://github.com/metaneutrons/aros-tools/commit/c5a660b8972b8a150f3a34e98f1c83d28f705612))
+* **sdk:** select verified SDKs for application projects ([#379](https://github.com/metaneutrons/aros-tools/issues/379)) ([45bf532](https://github.com/metaneutrons/aros-tools/commit/45bf5322c765a0ac36ed6a7dd9cd7ba129ab3df4))
+* source-bound native build and AROS-NX/ESP32-P4 native profile admission ([#344](https://github.com/metaneutrons/aros-tools/issues/344)) ([e472bea](https://github.com/metaneutrons/aros-tools/commit/e472bea0d17ec323d9080062ab1da73c841a7785))
+* **toolchain:** add bounded RISC-V compiler and artifact contracts ([0b70bf8](https://github.com/metaneutrons/aros-tools/commit/0b70bf8c0332b1966d3c4b6e0f42ce8727ba3f16)), closes [#321](https://github.com/metaneutrons/aros-tools/issues/321)
+* **toolchain:** declare native GNU symbol and image utilities ([#331](https://github.com/metaneutrons/aros-tools/issues/331)) ([7387364](https://github.com/metaneutrons/aros-tools/commit/7387364bef28ad4551e823a59b5843c39349dad7))
+* **toolchain:** execute source-bound native GNU candidates ([#338](https://github.com/metaneutrons/aros-tools/issues/338)) ([719beb9](https://github.com/metaneutrons/aros-tools/commit/719beb99f55bf7cec75ce8d67a5f96472e9cd32e))
+* **toolchain:** expose complete compiler-family release evidence ([6846abc](https://github.com/metaneutrons/aros-tools/commit/6846abcee8e0ca17ba08cc67c01c281fb0e52967))
+* **toolchain:** expose native host prerequisite checks ([8fe5dfc](https://github.com/metaneutrons/aros-tools/commit/8fe5dfc9e5689d7165f71c2b55a17abd0e2f04a0))
+* **toolchain:** require ordinary native SDK application evidence ([#365](https://github.com/metaneutrons/aros-tools/issues/365)) ([a0f03aa](https://github.com/metaneutrons/aros-tools/commit/a0f03aa407876a86b15ddefc964357051adbe483))
+* **toolchain:** resolve GNU executable roles from verified payloads ([f47f176](https://github.com/metaneutrons/aros-tools/commit/f47f176475cf78a550f5df7dedb30c185d80e783))
+* **toolchain:** restore compiler-family integration and native SDK boundaries ([#363](https://github.com/metaneutrons/aros-tools/issues/363)) ([985b03c](https://github.com/metaneutrons/aros-tools/commit/985b03c4fa46933800ec4b17fbde56f1d04680c0))
+
+
+### Bug Fixes
+
+* **archives:** bound payload metadata and preserve safe Unicode paths ([#373](https://github.com/metaneutrons/aros-tools/issues/373)) ([19612ec](https://github.com/metaneutrons/aros-tools/commit/19612ec86774d9efce24547871adc62ede364cf7))
+* **ci:** bound docs audit and serialize executable fixtures ([#332](https://github.com/metaneutrons/aros-tools/issues/332)) ([6cf4d58](https://github.com/metaneutrons/aros-tools/commit/6cf4d587d3d9dbe8f40eefa9c9661c49c09d835d))
+* **ci:** qualify GNU compiler fixtures against verified packages ([1e45c84](https://github.com/metaneutrons/aros-tools/commit/1e45c84d41f259d5cf14ace6e2e01b77c6771138))
+* **cmake:** generate SDK comments from source-relative config paths ([42dabc7](https://github.com/metaneutrons/aros-tools/commit/42dabc7b263ae84fb58bf8c96e6d58fb27ea7bf9))
+* **collect:** allow library-free links before SDK installation ([#366](https://github.com/metaneutrons/aros-tools/issues/366)) ([d32821f](https://github.com/metaneutrons/aros-tools/commit/d32821f04739dab1361189a7d78b6fb6cea6e043))
+* **collect:** preserve GNU driver default output semantics ([#334](https://github.com/metaneutrons/aros-tools/issues/334)) ([dbb106b](https://github.com/metaneutrons/aros-tools/commit/dbb106b1f6b701718f8a7cc6ac446354b1c9351a))
+* **deps:** update rustls for current security advisories ([#469](https://github.com/metaneutrons/aros-tools/issues/469)) ([6900cd4](https://github.com/metaneutrons/aros-tools/commit/6900cd4972e011f0fd76af7cdb5d35ac638d4c88))
+* **docs:** override miniflare's sharp with the patched release ([#346](https://github.com/metaneutrons/aros-tools/issues/346)) ([7b2d17b](https://github.com/metaneutrons/aros-tools/commit/7b2d17b8d3c424eccfd3a2aa93d9c9d8249bf232))
+* **docs:** render complete CLI contract tables ([674d293](https://github.com/metaneutrons/aros-tools/commit/674d293119e5f81b5979c90a20eeee755301ba5f))
+* **docs:** update documentation tooling past the high advisories ([#340](https://github.com/metaneutrons/aros-tools/issues/340)) ([84d9e78](https://github.com/metaneutrons/aros-tools/commit/84d9e78a3a786fd22e17bf08dec58885f3195132))
+* **engine:** hash the Mesa 26 GalliumCoreAPI consumer's ABI flags ([#356](https://github.com/metaneutrons/aros-tools/issues/356)) ([d15feec](https://github.com/metaneutrons/aros-tools/commit/d15feecd90a8bb768168f780cf2c0970540e8189))
+* **fetch:** try the next declared source when one serves the wrong bytes ([#357](https://github.com/metaneutrons/aros-tools/issues/357)) ([6633aae](https://github.com/metaneutrons/aros-tools/commit/6633aaef90cf41f44e99e3678286159cee8f254e))
+* **grub:** select a validated installed Python fallback ([7517f90](https://github.com/metaneutrons/aros-tools/commit/7517f907e130215e8e45f193c489f8a2e82b07fe))
+* let pc-x86_64, rpi-aarch64 and arm-raspi configure again after [#344](https://github.com/metaneutrons/aros-tools/issues/344) ([#354](https://github.com/metaneutrons/aros-tools/issues/354)) ([91ac5cb](https://github.com/metaneutrons/aros-tools/commit/91ac5cb4096d658e54b58c98278f11899af00f33))
+* **native:** build the ESP32-P4 profiles with the local compiler ([#351](https://github.com/metaneutrons/aros-tools/issues/351)) ([8ab9c8d](https://github.com/metaneutrons/aros-tools/commit/8ab9c8db04d2115458daf4ccdbe5cadb962f1fab))
+* **process:** observe pipe EOF before the cleanup deadline ([#335](https://github.com/metaneutrons/aros-tools/issues/335)) ([f4800d4](https://github.com/metaneutrons/aros-tools/commit/f4800d40d0736869ee9da2bc466e380908610891))
+* **release:** align native Rust containers with the pinned toolchain ([#476](https://github.com/metaneutrons/aros-tools/issues/476)) ([2fd9fd7](https://github.com/metaneutrons/aros-tools/commit/2fd9fd7898cc1e2a529048482bd576d144efba7b))
+* **release:** authenticate tag governance with the job token ([#466](https://github.com/metaneutrons/aros-tools/issues/466)) ([cdecfbe](https://github.com/metaneutrons/aros-tools/commit/cdecfbef8aae6b1fdf05142e32a1ad0e9f4a6501))
+* **release:** automate qualified promotion and close native SDK build gaps ([#358](https://github.com/metaneutrons/aros-tools/issues/358)) ([5e2d1da](https://github.com/metaneutrons/aros-tools/commit/5e2d1da228e56fd9fe156de5f8b469287fd554ea))
+* **release:** bind draft normalization to admitted identity ([7580ed7](https://github.com/metaneutrons/aros-tools/commit/7580ed70fe70e842ccd23eb57ebdb9795639e36a))
+* **release:** prepare versions from published history ([#464](https://github.com/metaneutrons/aros-tools/issues/464)) ([42a2cea](https://github.com/metaneutrons/aros-tools/commit/42a2cea14d2599be66a53bc446c352e2ff4a5f1e))
+* **release:** preserve the merged PR API contract ([#462](https://github.com/metaneutrons/aros-tools/issues/462)) ([9a3f74e](https://github.com/metaneutrons/aros-tools/commit/9a3f74e4d6d0958ca817c53806e6c5da5de15b7c))
+* **release:** require macOS 15 for native tools ([90d10c4](https://github.com/metaneutrons/aros-tools/commit/90d10c4240070decd3c05be12e60bb5f64c0bdc6))
+* **release:** respect Release Please label transition ([8225097](https://github.com/metaneutrons/aros-tools/commit/82250976177e14c4be74ba02b6eec69313480ce6))
+* **sdk:** bind native generation to an explicit source epoch ([2eebd15](https://github.com/metaneutrons/aros-tools/commit/2eebd1581312054af23e160d6e386e94210262be))
+* tolerate release PR API head convergence ([#271](https://github.com/metaneutrons/aros-tools/issues/271)) ([8b4a7e1](https://github.com/metaneutrons/aros-tools/commit/8b4a7e1cf4b50148694857517afd2beff4912297))
+* **toolchain:** accept source-supported C++ collector forms ([d22fd0d](https://github.com/metaneutrons/aros-tools/commit/d22fd0d9d13603a3200dd90f4986d9e2e0a8029c))
+* **toolchain:** admit locked YAML for LLVM host builds ([07562db](https://github.com/metaneutrons/aros-tools/commit/07562dbbb59523fccfa61308f0054d0b75cfb074))
+* **toolchain:** close offline compatibility archive validation ([b838866](https://github.com/metaneutrons/aros-tools/commit/b8388668878db17c3c9dc0b22082a56d6a75ed4a))
+* **toolchain:** isolate Cargo and correct SDK input traces ([64f325c](https://github.com/metaneutrons/aros-tools/commit/64f325c117ae5183c0953eb3e3f082bd5405cc11))
+* **toolchain:** reject producer Rust pins below the tools MSRV ([d88d921](https://github.com/metaneutrons/aros-tools/commit/d88d9216b4c5bf3cb95c86d182e3e57654f7b70f))
+* **toolchain:** seal offline MetaMake source consumption ([#336](https://github.com/metaneutrons/aros-tools/issues/336)) ([42596fb](https://github.com/metaneutrons/aros-tools/commit/42596fb9645894aa5bf391bb7fa0bb98419e1bba))
+* **transpiler:** carry the defines of an architecture include declaration to its consumers ([#352](https://github.com/metaneutrons/aros-tools/issues/352)) ([eb76fe6](https://github.com/metaneutrons/aros-tools/commit/eb76fe6929d2f56777d89d057a14966d29b1046e)), closes [#350](https://github.com/metaneutrons/aros-tools/issues/350)
+* **transpiler:** compose source-verified architecture object lanes ([#458](https://github.com/metaneutrons/aros-tools/issues/458)) ([38b2b4c](https://github.com/metaneutrons/aros-tools/commit/38b2b4cb38a0796b907b0f6fb956a35d396329f2))
+* **transpiler:** reduce a module reached only through its headers to a headers-only module ([#349](https://github.com/metaneutrons/aros-tools/issues/349)) ([21fffe9](https://github.com/metaneutrons/aros-tools/commit/21fffe9fd4d972dcd7cc9641ecdaa7c70d57fa77))
+* **transpiler:** resolve $(AROS_TOOLCHAIN) in MetaMake target names ([#355](https://github.com/metaneutrons/aros-tools/issues/355)) ([3362cd7](https://github.com/metaneutrons/aros-tools/commit/3362cd79773f35085cc1c03a6b0339622da0c61a))
+
+## [0.5.0](https://github.com/metaneutrons/aros-tools/compare/v0.3.19...v0.5.0) (2026-10-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **release:** Native Apple Silicon aros-tools binaries now require macOS 15 or newer instead of macOS 13. Existing published archives are unchanged.
+
+### Features
+
+* add reviewed portable board registry contracts ([#326](https://github.com/metaneutrons/aros-tools/issues/326)) ([8a58f21](https://github.com/metaneutrons/aros-tools/commit/8a58f2198872a0c00c44d2e306c5607fa07ec83a))
+* **sdk:** add bounded SDK release lock metadata ([#375](https://github.com/metaneutrons/aros-tools/issues/375)) ([677e478](https://github.com/metaneutrons/aros-tools/commit/677e47820be6798e2156e9c29dc9e1985ba716bd))
+* **sdk:** add explicit verified acquisition and managed CLI ([466fb0e](https://github.com/metaneutrons/aros-tools/commit/466fb0e01ab6dfd8c2c868207592af59687f7924))
+* **sdk:** add source-bound local artifact lifecycle ([#374](https://github.com/metaneutrons/aros-tools/issues/374)) ([910b7f4](https://github.com/metaneutrons/aros-tools/commit/910b7f4f6ce7bd899a82ad93467a749af40fb5c6))
+* **sdk:** add verified content-addressed installation and inventory ([#376](https://github.com/metaneutrons/aros-tools/issues/376)) ([6086768](https://github.com/metaneutrons/aros-tools/commit/608676850d22f934b5f7f8636fbabab23153c01d))
+* **sdk:** bind product identities to committed source projections ([#414](https://github.com/metaneutrons/aros-tools/issues/414)) ([8121690](https://github.com/metaneutrons/aros-tools/commit/8121690aadbdabde4fe73023640b2dee87ddec25))
+* **sdk:** execute sealed target-generic consumer graphs ([#417](https://github.com/metaneutrons/aros-tools/issues/417)) ([2324afb](https://github.com/metaneutrons/aros-tools/commit/2324afb9fe64e83f726bba246a44254ffe3289e0))
+* **sdk:** generate native SDKs and stage measured release metadata ([#416](https://github.com/metaneutrons/aros-tools/issues/416)) ([93e9ca0](https://github.com/metaneutrons/aros-tools/commit/93e9ca067acfb766c1633a77b6f88e5edc815cef))
+* **sdk:** integrate qualified compiler and SDK runtime ([#457](https://github.com/metaneutrons/aros-tools/issues/457)) ([992d30f](https://github.com/metaneutrons/aros-tools/commit/992d30f49f97d1c44ed5b948550de3b7478977f7))
+* **sdk:** restore project SDKs from explicit locks ([c5a660b](https://github.com/metaneutrons/aros-tools/commit/c5a660b8972b8a150f3a34e98f1c83d28f705612))
+* **sdk:** select verified SDKs for application projects ([#379](https://github.com/metaneutrons/aros-tools/issues/379)) ([45bf532](https://github.com/metaneutrons/aros-tools/commit/45bf5322c765a0ac36ed6a7dd9cd7ba129ab3df4))
+* source-bound native build and AROS-NX/ESP32-P4 native profile admission ([#344](https://github.com/metaneutrons/aros-tools/issues/344)) ([e472bea](https://github.com/metaneutrons/aros-tools/commit/e472bea0d17ec323d9080062ab1da73c841a7785))
+* **toolchain:** add bounded RISC-V compiler and artifact contracts ([0b70bf8](https://github.com/metaneutrons/aros-tools/commit/0b70bf8c0332b1966d3c4b6e0f42ce8727ba3f16)), closes [#321](https://github.com/metaneutrons/aros-tools/issues/321)
+* **toolchain:** declare native GNU symbol and image utilities ([#331](https://github.com/metaneutrons/aros-tools/issues/331)) ([7387364](https://github.com/metaneutrons/aros-tools/commit/7387364bef28ad4551e823a59b5843c39349dad7))
+* **toolchain:** execute source-bound native GNU candidates ([#338](https://github.com/metaneutrons/aros-tools/issues/338)) ([719beb9](https://github.com/metaneutrons/aros-tools/commit/719beb99f55bf7cec75ce8d67a5f96472e9cd32e))
+* **toolchain:** expose complete compiler-family release evidence ([6846abc](https://github.com/metaneutrons/aros-tools/commit/6846abcee8e0ca17ba08cc67c01c281fb0e52967))
+* **toolchain:** expose native host prerequisite checks ([8fe5dfc](https://github.com/metaneutrons/aros-tools/commit/8fe5dfc9e5689d7165f71c2b55a17abd0e2f04a0))
+* **toolchain:** require ordinary native SDK application evidence ([#365](https://github.com/metaneutrons/aros-tools/issues/365)) ([a0f03aa](https://github.com/metaneutrons/aros-tools/commit/a0f03aa407876a86b15ddefc964357051adbe483))
+* **toolchain:** resolve GNU executable roles from verified payloads ([f47f176](https://github.com/metaneutrons/aros-tools/commit/f47f176475cf78a550f5df7dedb30c185d80e783))
+* **toolchain:** restore compiler-family integration and native SDK boundaries ([#363](https://github.com/metaneutrons/aros-tools/issues/363)) ([985b03c](https://github.com/metaneutrons/aros-tools/commit/985b03c4fa46933800ec4b17fbde56f1d04680c0))
+
+
+### Bug Fixes
+
+* **archives:** bound payload metadata and preserve safe Unicode paths ([#373](https://github.com/metaneutrons/aros-tools/issues/373)) ([19612ec](https://github.com/metaneutrons/aros-tools/commit/19612ec86774d9efce24547871adc62ede364cf7))
+* **ci:** bound docs audit and serialize executable fixtures ([#332](https://github.com/metaneutrons/aros-tools/issues/332)) ([6cf4d58](https://github.com/metaneutrons/aros-tools/commit/6cf4d587d3d9dbe8f40eefa9c9661c49c09d835d))
+* **ci:** qualify GNU compiler fixtures against verified packages ([1e45c84](https://github.com/metaneutrons/aros-tools/commit/1e45c84d41f259d5cf14ace6e2e01b77c6771138))
+* **cmake:** generate SDK comments from source-relative config paths ([42dabc7](https://github.com/metaneutrons/aros-tools/commit/42dabc7b263ae84fb58bf8c96e6d58fb27ea7bf9))
+* **collect:** allow library-free links before SDK installation ([#366](https://github.com/metaneutrons/aros-tools/issues/366)) ([d32821f](https://github.com/metaneutrons/aros-tools/commit/d32821f04739dab1361189a7d78b6fb6cea6e043))
+* **collect:** preserve GNU driver default output semantics ([#334](https://github.com/metaneutrons/aros-tools/issues/334)) ([dbb106b](https://github.com/metaneutrons/aros-tools/commit/dbb106b1f6b701718f8a7cc6ac446354b1c9351a))
+* **deps:** update rustls for current security advisories ([#469](https://github.com/metaneutrons/aros-tools/issues/469)) ([6900cd4](https://github.com/metaneutrons/aros-tools/commit/6900cd4972e011f0fd76af7cdb5d35ac638d4c88))
+* **docs:** override miniflare's sharp with the patched release ([#346](https://github.com/metaneutrons/aros-tools/issues/346)) ([7b2d17b](https://github.com/metaneutrons/aros-tools/commit/7b2d17b8d3c424eccfd3a2aa93d9c9d8249bf232))
+* **docs:** render complete CLI contract tables ([674d293](https://github.com/metaneutrons/aros-tools/commit/674d293119e5f81b5979c90a20eeee755301ba5f))
+* **docs:** update documentation tooling past the high advisories ([#340](https://github.com/metaneutrons/aros-tools/issues/340)) ([84d9e78](https://github.com/metaneutrons/aros-tools/commit/84d9e78a3a786fd22e17bf08dec58885f3195132))
+* **engine:** hash the Mesa 26 GalliumCoreAPI consumer's ABI flags ([#356](https://github.com/metaneutrons/aros-tools/issues/356)) ([d15feec](https://github.com/metaneutrons/aros-tools/commit/d15feecd90a8bb768168f780cf2c0970540e8189))
+* **fetch:** try the next declared source when one serves the wrong bytes ([#357](https://github.com/metaneutrons/aros-tools/issues/357)) ([6633aae](https://github.com/metaneutrons/aros-tools/commit/6633aaef90cf41f44e99e3678286159cee8f254e))
+* **grub:** select a validated installed Python fallback ([7517f90](https://github.com/metaneutrons/aros-tools/commit/7517f907e130215e8e45f193c489f8a2e82b07fe))
+* let pc-x86_64, rpi-aarch64 and arm-raspi configure again after [#344](https://github.com/metaneutrons/aros-tools/issues/344) ([#354](https://github.com/metaneutrons/aros-tools/issues/354)) ([91ac5cb](https://github.com/metaneutrons/aros-tools/commit/91ac5cb4096d658e54b58c98278f11899af00f33))
+* **native:** build the ESP32-P4 profiles with the local compiler ([#351](https://github.com/metaneutrons/aros-tools/issues/351)) ([8ab9c8d](https://github.com/metaneutrons/aros-tools/commit/8ab9c8db04d2115458daf4ccdbe5cadb962f1fab))
+* **process:** observe pipe EOF before the cleanup deadline ([#335](https://github.com/metaneutrons/aros-tools/issues/335)) ([f4800d4](https://github.com/metaneutrons/aros-tools/commit/f4800d40d0736869ee9da2bc466e380908610891))
+* **release:** align native Rust containers with the pinned toolchain ([#476](https://github.com/metaneutrons/aros-tools/issues/476)) ([2fd9fd7](https://github.com/metaneutrons/aros-tools/commit/2fd9fd7898cc1e2a529048482bd576d144efba7b))
+* **release:** authenticate tag governance with the job token ([#466](https://github.com/metaneutrons/aros-tools/issues/466)) ([cdecfbe](https://github.com/metaneutrons/aros-tools/commit/cdecfbef8aae6b1fdf05142e32a1ad0e9f4a6501))
+* **release:** automate qualified promotion and close native SDK build gaps ([#358](https://github.com/metaneutrons/aros-tools/issues/358)) ([5e2d1da](https://github.com/metaneutrons/aros-tools/commit/5e2d1da228e56fd9fe156de5f8b469287fd554ea))
+* **release:** prepare versions from published history ([#464](https://github.com/metaneutrons/aros-tools/issues/464)) ([42a2cea](https://github.com/metaneutrons/aros-tools/commit/42a2cea14d2599be66a53bc446c352e2ff4a5f1e))
+* **release:** preserve the merged PR API contract ([#462](https://github.com/metaneutrons/aros-tools/issues/462)) ([9a3f74e](https://github.com/metaneutrons/aros-tools/commit/9a3f74e4d6d0958ca817c53806e6c5da5de15b7c))
+* **release:** require macOS 15 for native tools ([90d10c4](https://github.com/metaneutrons/aros-tools/commit/90d10c4240070decd3c05be12e60bb5f64c0bdc6))
+* **release:** respect Release Please label transition ([8225097](https://github.com/metaneutrons/aros-tools/commit/82250976177e14c4be74ba02b6eec69313480ce6))
+* **sdk:** bind native generation to an explicit source epoch ([2eebd15](https://github.com/metaneutrons/aros-tools/commit/2eebd1581312054af23e160d6e386e94210262be))
+* tolerate release PR API head convergence ([#271](https://github.com/metaneutrons/aros-tools/issues/271)) ([8b4a7e1](https://github.com/metaneutrons/aros-tools/commit/8b4a7e1cf4b50148694857517afd2beff4912297))
+* **toolchain:** accept source-supported C++ collector forms ([d22fd0d](https://github.com/metaneutrons/aros-tools/commit/d22fd0d9d13603a3200dd90f4986d9e2e0a8029c))
+* **toolchain:** admit locked YAML for LLVM host builds ([07562db](https://github.com/metaneutrons/aros-tools/commit/07562dbbb59523fccfa61308f0054d0b75cfb074))
+* **toolchain:** close offline compatibility archive validation ([b838866](https://github.com/metaneutrons/aros-tools/commit/b8388668878db17c3c9dc0b22082a56d6a75ed4a))
+* **toolchain:** isolate Cargo and correct SDK input traces ([64f325c](https://github.com/metaneutrons/aros-tools/commit/64f325c117ae5183c0953eb3e3f082bd5405cc11))
+* **toolchain:** reject producer Rust pins below the tools MSRV ([d88d921](https://github.com/metaneutrons/aros-tools/commit/d88d9216b4c5bf3cb95c86d182e3e57654f7b70f))
+* **toolchain:** seal offline MetaMake source consumption ([#336](https://github.com/metaneutrons/aros-tools/issues/336)) ([42596fb](https://github.com/metaneutrons/aros-tools/commit/42596fb9645894aa5bf391bb7fa0bb98419e1bba))
+* **transpiler:** carry the defines of an architecture include declaration to its consumers ([#352](https://github.com/metaneutrons/aros-tools/issues/352)) ([eb76fe6](https://github.com/metaneutrons/aros-tools/commit/eb76fe6929d2f56777d89d057a14966d29b1046e)), closes [#350](https://github.com/metaneutrons/aros-tools/issues/350)
+* **transpiler:** compose source-verified architecture object lanes ([#458](https://github.com/metaneutrons/aros-tools/issues/458)) ([38b2b4c](https://github.com/metaneutrons/aros-tools/commit/38b2b4cb38a0796b907b0f6fb956a35d396329f2))
+* **transpiler:** reduce a module reached only through its headers to a headers-only module ([#349](https://github.com/metaneutrons/aros-tools/issues/349)) ([21fffe9](https://github.com/metaneutrons/aros-tools/commit/21fffe9fd4d972dcd7cc9641ecdaa7c70d57fa77))
+* **transpiler:** resolve $(AROS_TOOLCHAIN) in MetaMake target names ([#355](https://github.com/metaneutrons/aros-tools/issues/355)) ([3362cd7](https://github.com/metaneutrons/aros-tools/commit/3362cd79773f35085cc1c03a6b0339622da0c61a))
+
+## [0.4.0](https://github.com/metaneutrons/aros-tools/compare/v0.3.19...v0.4.0) (2026-10-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **release:** Native Apple Silicon aros-tools binaries now require macOS 15 or newer instead of macOS 13. Existing published archives are unchanged.
+
+### Features
+
+* add reviewed portable board registry contracts ([#326](https://github.com/metaneutrons/aros-tools/issues/326)) ([8a58f21](https://github.com/metaneutrons/aros-tools/commit/8a58f2198872a0c00c44d2e306c5607fa07ec83a))
+* **sdk:** add bounded SDK release lock metadata ([#375](https://github.com/metaneutrons/aros-tools/issues/375)) ([677e478](https://github.com/metaneutrons/aros-tools/commit/677e47820be6798e2156e9c29dc9e1985ba716bd))
+* **sdk:** add explicit verified acquisition and managed CLI ([466fb0e](https://github.com/metaneutrons/aros-tools/commit/466fb0e01ab6dfd8c2c868207592af59687f7924))
+* **sdk:** add source-bound local artifact lifecycle ([#374](https://github.com/metaneutrons/aros-tools/issues/374)) ([910b7f4](https://github.com/metaneutrons/aros-tools/commit/910b7f4f6ce7bd899a82ad93467a749af40fb5c6))
+* **sdk:** add verified content-addressed installation and inventory ([#376](https://github.com/metaneutrons/aros-tools/issues/376)) ([6086768](https://github.com/metaneutrons/aros-tools/commit/608676850d22f934b5f7f8636fbabab23153c01d))
+* **sdk:** bind product identities to committed source projections ([#414](https://github.com/metaneutrons/aros-tools/issues/414)) ([8121690](https://github.com/metaneutrons/aros-tools/commit/8121690aadbdabde4fe73023640b2dee87ddec25))
+* **sdk:** execute sealed target-generic consumer graphs ([#417](https://github.com/metaneutrons/aros-tools/issues/417)) ([2324afb](https://github.com/metaneutrons/aros-tools/commit/2324afb9fe64e83f726bba246a44254ffe3289e0))
+* **sdk:** generate native SDKs and stage measured release metadata ([#416](https://github.com/metaneutrons/aros-tools/issues/416)) ([93e9ca0](https://github.com/metaneutrons/aros-tools/commit/93e9ca067acfb766c1633a77b6f88e5edc815cef))
+* **sdk:** integrate qualified compiler and SDK runtime ([#457](https://github.com/metaneutrons/aros-tools/issues/457)) ([992d30f](https://github.com/metaneutrons/aros-tools/commit/992d30f49f97d1c44ed5b948550de3b7478977f7))
+* **sdk:** restore project SDKs from explicit locks ([c5a660b](https://github.com/metaneutrons/aros-tools/commit/c5a660b8972b8a150f3a34e98f1c83d28f705612))
+* **sdk:** select verified SDKs for application projects ([#379](https://github.com/metaneutrons/aros-tools/issues/379)) ([45bf532](https://github.com/metaneutrons/aros-tools/commit/45bf5322c765a0ac36ed6a7dd9cd7ba129ab3df4))
+* source-bound native build and AROS-NX/ESP32-P4 native profile admission ([#344](https://github.com/metaneutrons/aros-tools/issues/344)) ([e472bea](https://github.com/metaneutrons/aros-tools/commit/e472bea0d17ec323d9080062ab1da73c841a7785))
+* **toolchain:** add bounded RISC-V compiler and artifact contracts ([0b70bf8](https://github.com/metaneutrons/aros-tools/commit/0b70bf8c0332b1966d3c4b6e0f42ce8727ba3f16)), closes [#321](https://github.com/metaneutrons/aros-tools/issues/321)
+* **toolchain:** declare native GNU symbol and image utilities ([#331](https://github.com/metaneutrons/aros-tools/issues/331)) ([7387364](https://github.com/metaneutrons/aros-tools/commit/7387364bef28ad4551e823a59b5843c39349dad7))
+* **toolchain:** execute source-bound native GNU candidates ([#338](https://github.com/metaneutrons/aros-tools/issues/338)) ([719beb9](https://github.com/metaneutrons/aros-tools/commit/719beb99f55bf7cec75ce8d67a5f96472e9cd32e))
+* **toolchain:** expose complete compiler-family release evidence ([6846abc](https://github.com/metaneutrons/aros-tools/commit/6846abcee8e0ca17ba08cc67c01c281fb0e52967))
+* **toolchain:** expose native host prerequisite checks ([8fe5dfc](https://github.com/metaneutrons/aros-tools/commit/8fe5dfc9e5689d7165f71c2b55a17abd0e2f04a0))
+* **toolchain:** require ordinary native SDK application evidence ([#365](https://github.com/metaneutrons/aros-tools/issues/365)) ([a0f03aa](https://github.com/metaneutrons/aros-tools/commit/a0f03aa407876a86b15ddefc964357051adbe483))
+* **toolchain:** resolve GNU executable roles from verified payloads ([f47f176](https://github.com/metaneutrons/aros-tools/commit/f47f176475cf78a550f5df7dedb30c185d80e783))
+* **toolchain:** restore compiler-family integration and native SDK boundaries ([#363](https://github.com/metaneutrons/aros-tools/issues/363)) ([985b03c](https://github.com/metaneutrons/aros-tools/commit/985b03c4fa46933800ec4b17fbde56f1d04680c0))
+
+
+### Bug Fixes
+
+* **archives:** bound payload metadata and preserve safe Unicode paths ([#373](https://github.com/metaneutrons/aros-tools/issues/373)) ([19612ec](https://github.com/metaneutrons/aros-tools/commit/19612ec86774d9efce24547871adc62ede364cf7))
+* **ci:** bound docs audit and serialize executable fixtures ([#332](https://github.com/metaneutrons/aros-tools/issues/332)) ([6cf4d58](https://github.com/metaneutrons/aros-tools/commit/6cf4d587d3d9dbe8f40eefa9c9661c49c09d835d))
+* **ci:** qualify GNU compiler fixtures against verified packages ([1e45c84](https://github.com/metaneutrons/aros-tools/commit/1e45c84d41f259d5cf14ace6e2e01b77c6771138))
+* **cmake:** generate SDK comments from source-relative config paths ([42dabc7](https://github.com/metaneutrons/aros-tools/commit/42dabc7b263ae84fb58bf8c96e6d58fb27ea7bf9))
+* **collect:** allow library-free links before SDK installation ([#366](https://github.com/metaneutrons/aros-tools/issues/366)) ([d32821f](https://github.com/metaneutrons/aros-tools/commit/d32821f04739dab1361189a7d78b6fb6cea6e043))
+* **collect:** preserve GNU driver default output semantics ([#334](https://github.com/metaneutrons/aros-tools/issues/334)) ([dbb106b](https://github.com/metaneutrons/aros-tools/commit/dbb106b1f6b701718f8a7cc6ac446354b1c9351a))
+* **deps:** update rustls for current security advisories ([#469](https://github.com/metaneutrons/aros-tools/issues/469)) ([6900cd4](https://github.com/metaneutrons/aros-tools/commit/6900cd4972e011f0fd76af7cdb5d35ac638d4c88))
+* **docs:** override miniflare's sharp with the patched release ([#346](https://github.com/metaneutrons/aros-tools/issues/346)) ([7b2d17b](https://github.com/metaneutrons/aros-tools/commit/7b2d17b8d3c424eccfd3a2aa93d9c9d8249bf232))
+* **docs:** render complete CLI contract tables ([674d293](https://github.com/metaneutrons/aros-tools/commit/674d293119e5f81b5979c90a20eeee755301ba5f))
+* **docs:** update documentation tooling past the high advisories ([#340](https://github.com/metaneutrons/aros-tools/issues/340)) ([84d9e78](https://github.com/metaneutrons/aros-tools/commit/84d9e78a3a786fd22e17bf08dec58885f3195132))
+* **engine:** hash the Mesa 26 GalliumCoreAPI consumer's ABI flags ([#356](https://github.com/metaneutrons/aros-tools/issues/356)) ([d15feec](https://github.com/metaneutrons/aros-tools/commit/d15feecd90a8bb768168f780cf2c0970540e8189))
+* **fetch:** try the next declared source when one serves the wrong bytes ([#357](https://github.com/metaneutrons/aros-tools/issues/357)) ([6633aae](https://github.com/metaneutrons/aros-tools/commit/6633aaef90cf41f44e99e3678286159cee8f254e))
+* **grub:** select a validated installed Python fallback ([7517f90](https://github.com/metaneutrons/aros-tools/commit/7517f907e130215e8e45f193c489f8a2e82b07fe))
+* let pc-x86_64, rpi-aarch64 and arm-raspi configure again after [#344](https://github.com/metaneutrons/aros-tools/issues/344) ([#354](https://github.com/metaneutrons/aros-tools/issues/354)) ([91ac5cb](https://github.com/metaneutrons/aros-tools/commit/91ac5cb4096d658e54b58c98278f11899af00f33))
+* **native:** build the ESP32-P4 profiles with the local compiler ([#351](https://github.com/metaneutrons/aros-tools/issues/351)) ([8ab9c8d](https://github.com/metaneutrons/aros-tools/commit/8ab9c8db04d2115458daf4ccdbe5cadb962f1fab))
+* **process:** observe pipe EOF before the cleanup deadline ([#335](https://github.com/metaneutrons/aros-tools/issues/335)) ([f4800d4](https://github.com/metaneutrons/aros-tools/commit/f4800d40d0736869ee9da2bc466e380908610891))
+* **release:** align native Rust containers with the pinned toolchain ([#476](https://github.com/metaneutrons/aros-tools/issues/476)) ([2fd9fd7](https://github.com/metaneutrons/aros-tools/commit/2fd9fd7898cc1e2a529048482bd576d144efba7b))
+* **release:** authenticate tag governance with the job token ([#466](https://github.com/metaneutrons/aros-tools/issues/466)) ([cdecfbe](https://github.com/metaneutrons/aros-tools/commit/cdecfbef8aae6b1fdf05142e32a1ad0e9f4a6501))
+* **release:** automate qualified promotion and close native SDK build gaps ([#358](https://github.com/metaneutrons/aros-tools/issues/358)) ([5e2d1da](https://github.com/metaneutrons/aros-tools/commit/5e2d1da228e56fd9fe156de5f8b469287fd554ea))
+* **release:** prepare versions from published history ([#464](https://github.com/metaneutrons/aros-tools/issues/464)) ([42a2cea](https://github.com/metaneutrons/aros-tools/commit/42a2cea14d2599be66a53bc446c352e2ff4a5f1e))
+* **release:** preserve the merged PR API contract ([#462](https://github.com/metaneutrons/aros-tools/issues/462)) ([9a3f74e](https://github.com/metaneutrons/aros-tools/commit/9a3f74e4d6d0958ca817c53806e6c5da5de15b7c))
+* **release:** require macOS 15 for native tools ([90d10c4](https://github.com/metaneutrons/aros-tools/commit/90d10c4240070decd3c05be12e60bb5f64c0bdc6))
+* **sdk:** bind native generation to an explicit source epoch ([2eebd15](https://github.com/metaneutrons/aros-tools/commit/2eebd1581312054af23e160d6e386e94210262be))
+* tolerate release PR API head convergence ([#271](https://github.com/metaneutrons/aros-tools/issues/271)) ([8b4a7e1](https://github.com/metaneutrons/aros-tools/commit/8b4a7e1cf4b50148694857517afd2beff4912297))
+* **toolchain:** accept source-supported C++ collector forms ([d22fd0d](https://github.com/metaneutrons/aros-tools/commit/d22fd0d9d13603a3200dd90f4986d9e2e0a8029c))
+* **toolchain:** admit locked YAML for LLVM host builds ([07562db](https://github.com/metaneutrons/aros-tools/commit/07562dbbb59523fccfa61308f0054d0b75cfb074))
+* **toolchain:** close offline compatibility archive validation ([b838866](https://github.com/metaneutrons/aros-tools/commit/b8388668878db17c3c9dc0b22082a56d6a75ed4a))
+* **toolchain:** isolate Cargo and correct SDK input traces ([64f325c](https://github.com/metaneutrons/aros-tools/commit/64f325c117ae5183c0953eb3e3f082bd5405cc11))
+* **toolchain:** reject producer Rust pins below the tools MSRV ([d88d921](https://github.com/metaneutrons/aros-tools/commit/d88d9216b4c5bf3cb95c86d182e3e57654f7b70f))
+* **toolchain:** seal offline MetaMake source consumption ([#336](https://github.com/metaneutrons/aros-tools/issues/336)) ([42596fb](https://github.com/metaneutrons/aros-tools/commit/42596fb9645894aa5bf391bb7fa0bb98419e1bba))
+* **transpiler:** carry the defines of an architecture include declaration to its consumers ([#352](https://github.com/metaneutrons/aros-tools/issues/352)) ([eb76fe6](https://github.com/metaneutrons/aros-tools/commit/eb76fe6929d2f56777d89d057a14966d29b1046e)), closes [#350](https://github.com/metaneutrons/aros-tools/issues/350)
+* **transpiler:** compose source-verified architecture object lanes ([#458](https://github.com/metaneutrons/aros-tools/issues/458)) ([38b2b4c](https://github.com/metaneutrons/aros-tools/commit/38b2b4cb38a0796b907b0f6fb956a35d396329f2))
+* **transpiler:** reduce a module reached only through its headers to a headers-only module ([#349](https://github.com/metaneutrons/aros-tools/issues/349)) ([21fffe9](https://github.com/metaneutrons/aros-tools/commit/21fffe9fd4d972dcd7cc9641ecdaa7c70d57fa77))
+* **transpiler:** resolve $(AROS_TOOLCHAIN) in MetaMake target names ([#355](https://github.com/metaneutrons/aros-tools/issues/355)) ([3362cd7](https://github.com/metaneutrons/aros-tools/commit/3362cd79773f35085cc1c03a6b0339622da0c61a))
+
+## [0.3.20](https://github.com/metaneutrons/aros-tools/compare/v0.3.19...v0.3.20) (2026-10-13)
+
+
+### Features
+
+* add reviewed portable board registry contracts ([#326](https://github.com/metaneutrons/aros-tools/issues/326)) ([8a58f21](https://github.com/metaneutrons/aros-tools/commit/8a58f2198872a0c00c44d2e306c5607fa07ec83a))
+* **sdk:** add bounded SDK release lock metadata ([#375](https://github.com/metaneutrons/aros-tools/issues/375)) ([677e478](https://github.com/metaneutrons/aros-tools/commit/677e47820be6798e2156e9c29dc9e1985ba716bd))
+* **sdk:** add explicit verified acquisition and managed CLI ([466fb0e](https://github.com/metaneutrons/aros-tools/commit/466fb0e01ab6dfd8c2c868207592af59687f7924))
+* **sdk:** add source-bound local artifact lifecycle ([#374](https://github.com/metaneutrons/aros-tools/issues/374)) ([910b7f4](https://github.com/metaneutrons/aros-tools/commit/910b7f4f6ce7bd899a82ad93467a749af40fb5c6))
+* **sdk:** add verified content-addressed installation and inventory ([#376](https://github.com/metaneutrons/aros-tools/issues/376)) ([6086768](https://github.com/metaneutrons/aros-tools/commit/608676850d22f934b5f7f8636fbabab23153c01d))
+* **sdk:** bind product identities to committed source projections ([#414](https://github.com/metaneutrons/aros-tools/issues/414)) ([8121690](https://github.com/metaneutrons/aros-tools/commit/8121690aadbdabde4fe73023640b2dee87ddec25))
+* **sdk:** execute sealed target-generic consumer graphs ([#417](https://github.com/metaneutrons/aros-tools/issues/417)) ([2324afb](https://github.com/metaneutrons/aros-tools/commit/2324afb9fe64e83f726bba246a44254ffe3289e0))
+* **sdk:** generate native SDKs and stage measured release metadata ([#416](https://github.com/metaneutrons/aros-tools/issues/416)) ([93e9ca0](https://github.com/metaneutrons/aros-tools/commit/93e9ca067acfb766c1633a77b6f88e5edc815cef))
+* **sdk:** integrate qualified compiler and SDK runtime ([#457](https://github.com/metaneutrons/aros-tools/issues/457)) ([992d30f](https://github.com/metaneutrons/aros-tools/commit/992d30f49f97d1c44ed5b948550de3b7478977f7))
+* **sdk:** restore project SDKs from explicit locks ([c5a660b](https://github.com/metaneutrons/aros-tools/commit/c5a660b8972b8a150f3a34e98f1c83d28f705612))
+* **sdk:** select verified SDKs for application projects ([#379](https://github.com/metaneutrons/aros-tools/issues/379)) ([45bf532](https://github.com/metaneutrons/aros-tools/commit/45bf5322c765a0ac36ed6a7dd9cd7ba129ab3df4))
+* source-bound native build and AROS-NX/ESP32-P4 native profile admission ([#344](https://github.com/metaneutrons/aros-tools/issues/344)) ([e472bea](https://github.com/metaneutrons/aros-tools/commit/e472bea0d17ec323d9080062ab1da73c841a7785))
+* **toolchain:** add bounded RISC-V compiler and artifact contracts ([0b70bf8](https://github.com/metaneutrons/aros-tools/commit/0b70bf8c0332b1966d3c4b6e0f42ce8727ba3f16)), closes [#321](https://github.com/metaneutrons/aros-tools/issues/321)
+* **toolchain:** declare native GNU symbol and image utilities ([#331](https://github.com/metaneutrons/aros-tools/issues/331)) ([7387364](https://github.com/metaneutrons/aros-tools/commit/7387364bef28ad4551e823a59b5843c39349dad7))
+* **toolchain:** execute source-bound native GNU candidates ([#338](https://github.com/metaneutrons/aros-tools/issues/338)) ([719beb9](https://github.com/metaneutrons/aros-tools/commit/719beb99f55bf7cec75ce8d67a5f96472e9cd32e))
+* **toolchain:** expose complete compiler-family release evidence ([6846abc](https://github.com/metaneutrons/aros-tools/commit/6846abcee8e0ca17ba08cc67c01c281fb0e52967))
+* **toolchain:** require ordinary native SDK application evidence ([#365](https://github.com/metaneutrons/aros-tools/issues/365)) ([a0f03aa](https://github.com/metaneutrons/aros-tools/commit/a0f03aa407876a86b15ddefc964357051adbe483))
+* **toolchain:** resolve GNU executable roles from verified payloads ([f47f176](https://github.com/metaneutrons/aros-tools/commit/f47f176475cf78a550f5df7dedb30c185d80e783))
+* **toolchain:** restore compiler-family integration and native SDK boundaries ([#363](https://github.com/metaneutrons/aros-tools/issues/363)) ([985b03c](https://github.com/metaneutrons/aros-tools/commit/985b03c4fa46933800ec4b17fbde56f1d04680c0))
+
+
+### Bug Fixes
+
+* **archives:** bound payload metadata and preserve safe Unicode paths ([#373](https://github.com/metaneutrons/aros-tools/issues/373)) ([19612ec](https://github.com/metaneutrons/aros-tools/commit/19612ec86774d9efce24547871adc62ede364cf7))
+* **ci:** bound docs audit and serialize executable fixtures ([#332](https://github.com/metaneutrons/aros-tools/issues/332)) ([6cf4d58](https://github.com/metaneutrons/aros-tools/commit/6cf4d587d3d9dbe8f40eefa9c9661c49c09d835d))
+* **ci:** qualify GNU compiler fixtures against verified packages ([1e45c84](https://github.com/metaneutrons/aros-tools/commit/1e45c84d41f259d5cf14ace6e2e01b77c6771138))
+* **cmake:** generate SDK comments from source-relative config paths ([42dabc7](https://github.com/metaneutrons/aros-tools/commit/42dabc7b263ae84fb58bf8c96e6d58fb27ea7bf9))
+* **collect:** allow library-free links before SDK installation ([#366](https://github.com/metaneutrons/aros-tools/issues/366)) ([d32821f](https://github.com/metaneutrons/aros-tools/commit/d32821f04739dab1361189a7d78b6fb6cea6e043))
+* **collect:** preserve GNU driver default output semantics ([#334](https://github.com/metaneutrons/aros-tools/issues/334)) ([dbb106b](https://github.com/metaneutrons/aros-tools/commit/dbb106b1f6b701718f8a7cc6ac446354b1c9351a))
+* **docs:** override miniflare's sharp with the patched release ([#346](https://github.com/metaneutrons/aros-tools/issues/346)) ([7b2d17b](https://github.com/metaneutrons/aros-tools/commit/7b2d17b8d3c424eccfd3a2aa93d9c9d8249bf232))
+* **docs:** render complete CLI contract tables ([674d293](https://github.com/metaneutrons/aros-tools/commit/674d293119e5f81b5979c90a20eeee755301ba5f))
+* **docs:** update documentation tooling past the high advisories ([#340](https://github.com/metaneutrons/aros-tools/issues/340)) ([84d9e78](https://github.com/metaneutrons/aros-tools/commit/84d9e78a3a786fd22e17bf08dec58885f3195132))
+* **engine:** hash the Mesa 26 GalliumCoreAPI consumer's ABI flags ([#356](https://github.com/metaneutrons/aros-tools/issues/356)) ([d15feec](https://github.com/metaneutrons/aros-tools/commit/d15feecd90a8bb768168f780cf2c0970540e8189))
+* **fetch:** try the next declared source when one serves the wrong bytes ([#357](https://github.com/metaneutrons/aros-tools/issues/357)) ([6633aae](https://github.com/metaneutrons/aros-tools/commit/6633aaef90cf41f44e99e3678286159cee8f254e))
+* let pc-x86_64, rpi-aarch64 and arm-raspi configure again after [#344](https://github.com/metaneutrons/aros-tools/issues/344) ([#354](https://github.com/metaneutrons/aros-tools/issues/354)) ([91ac5cb](https://github.com/metaneutrons/aros-tools/commit/91ac5cb4096d658e54b58c98278f11899af00f33))
+* **native:** build the ESP32-P4 profiles with the local compiler ([#351](https://github.com/metaneutrons/aros-tools/issues/351)) ([8ab9c8d](https://github.com/metaneutrons/aros-tools/commit/8ab9c8db04d2115458daf4ccdbe5cadb962f1fab))
+* **process:** observe pipe EOF before the cleanup deadline ([#335](https://github.com/metaneutrons/aros-tools/issues/335)) ([f4800d4](https://github.com/metaneutrons/aros-tools/commit/f4800d40d0736869ee9da2bc466e380908610891))
+* **release:** automate qualified promotion and close native SDK build gaps ([#358](https://github.com/metaneutrons/aros-tools/issues/358)) ([5e2d1da](https://github.com/metaneutrons/aros-tools/commit/5e2d1da228e56fd9fe156de5f8b469287fd554ea))
+* **sdk:** bind native generation to an explicit source epoch ([2eebd15](https://github.com/metaneutrons/aros-tools/commit/2eebd1581312054af23e160d6e386e94210262be))
+* tolerate release PR API head convergence ([#271](https://github.com/metaneutrons/aros-tools/issues/271)) ([8b4a7e1](https://github.com/metaneutrons/aros-tools/commit/8b4a7e1cf4b50148694857517afd2beff4912297))
+* **toolchain:** accept source-supported C++ collector forms ([d22fd0d](https://github.com/metaneutrons/aros-tools/commit/d22fd0d9d13603a3200dd90f4986d9e2e0a8029c))
+* **toolchain:** close offline compatibility archive validation ([b838866](https://github.com/metaneutrons/aros-tools/commit/b8388668878db17c3c9dc0b22082a56d6a75ed4a))
+* **toolchain:** reject producer Rust pins below the tools MSRV ([d88d921](https://github.com/metaneutrons/aros-tools/commit/d88d9216b4c5bf3cb95c86d182e3e57654f7b70f))
+* **toolchain:** seal offline MetaMake source consumption ([#336](https://github.com/metaneutrons/aros-tools/issues/336)) ([42596fb](https://github.com/metaneutrons/aros-tools/commit/42596fb9645894aa5bf391bb7fa0bb98419e1bba))
+* **transpiler:** carry the defines of an architecture include declaration to its consumers ([#352](https://github.com/metaneutrons/aros-tools/issues/352)) ([eb76fe6](https://github.com/metaneutrons/aros-tools/commit/eb76fe6929d2f56777d89d057a14966d29b1046e)), closes [#350](https://github.com/metaneutrons/aros-tools/issues/350)
+* **transpiler:** compose source-verified architecture object lanes ([#458](https://github.com/metaneutrons/aros-tools/issues/458)) ([38b2b4c](https://github.com/metaneutrons/aros-tools/commit/38b2b4cb38a0796b907b0f6fb956a35d396329f2))
+* **transpiler:** reduce a module reached only through its headers to a headers-only module ([#349](https://github.com/metaneutrons/aros-tools/issues/349)) ([21fffe9](https://github.com/metaneutrons/aros-tools/commit/21fffe9fd4d972dcd7cc9641ecdaa7c70d57fa77))
+* **transpiler:** resolve $(AROS_TOOLCHAIN) in MetaMake target names ([#355](https://github.com/metaneutrons/aros-tools/issues/355)) ([3362cd7](https://github.com/metaneutrons/aros-tools/commit/3362cd79773f35085cc1c03a6b0339622da0c61a))
+
 ## [0.3.19](https://github.com/metaneutrons/aros-tools/compare/v0.3.18...v0.3.19) (2026-10-02)
 
 

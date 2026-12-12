@@ -32,6 +32,7 @@ use crate::cargo_vendor::{
     CARGO_VENDOR_MAX_ENTRIES, CARGO_VENDOR_MAX_TOTAL_BYTES, MAX_TEMPLATE_BYTES, VENDOR_DIRECTORY,
     VENDOR_PLACEHOLDER, VENDOR_TEMPLATE,
 };
+use crate::cargo_working_directory::CargoWorkingDirectory;
 use crate::filesystem::{open_directory, DIRECTORY};
 use crate::ContractError;
 
@@ -484,10 +485,11 @@ pub fn verify_vendor_generation(
 /// Populate one immutable Cargo vendor generation through the selected Cargo
 /// executable, or reuse its fully verified existing instance.
 ///
-/// The Cargo process runs with a fresh private `CARGO_HOME`, `HOME`, temporary
-/// directory and working directory; it cannot consume a user Cargo config or
-/// credentials. Cargo's resolver remains authoritative: this function passes
-/// `--locked` and never edits the selected lockfile.
+/// The Cargo process runs with a fresh private `CARGO_HOME`, `HOME` and
+/// temporary directory, plus a fixed filesystem-root cwd. Root Cargo
+/// configuration is rejected, and no caller/cache ancestor can contribute
+/// Cargo configuration or credentials. Cargo's resolver remains authoritative:
+/// this function passes `--locked` and never edits the selected lockfile.
 ///
 /// When `offline` is set, population is forbidden and this is equivalent to
 /// strict verification of the selected existing generation.
@@ -525,14 +527,17 @@ pub fn fetch_vendor_generation(
     if generation.exists() {
         return verify_vendor_generation_at(&generation, &selection, "cargo.fetch");
     }
+    let cargo_working_directory = CargoWorkingDirectory::prepare()?;
     let staging = create_unique_directory_nofollow(&generation_parent, ".cargo-vendor-stage")
         .map_err(|_| ContractError::state("cannot reserve Cargo vendor staging directory"))?;
-    let result = populate_vendor_generation(&staging, &selection, cancellation);
+    let result =
+        populate_vendor_generation(&staging, &selection, &cargo_working_directory, cancellation);
     match result {
         Ok(_) => {
             lifecycle_lease
                 .revalidate()
                 .map_err(|error| lifecycle_contract_error(&error))?;
+            cargo_working_directory.revalidate()?;
             publish_prepared_tree_noclobber(&staging, &generation).map_err(|_| {
                 ContractError::state("cannot atomically publish verified Cargo vendor generation")
             })?;
@@ -607,6 +612,7 @@ fn acquire_vendor_write_lease(
 fn populate_vendor_generation(
     staging: &Path,
     selection: &CargoVendorSelection,
+    cargo_working_directory: &CargoWorkingDirectory,
     cancellation: &CancellationToken,
 ) -> Result<CargoVendorGeneration, ContractError> {
     let vendor = staging.join(VENDOR_DIRECTORY);
@@ -627,7 +633,7 @@ fn populate_vendor_generation(
     let mut command = Command::new(&selection.cargo_invocation_path);
     command
         .env_clear()
-        .current_dir(staging)
+        .current_dir(cargo_working_directory.path())
         .arg("vendor")
         .arg("--locked")
         .arg("--versioned-dirs")
@@ -641,13 +647,19 @@ fn populate_vendor_generation(
         .env("CARGO_INCREMENTAL", "0")
         .env("RUSTUP_TOOLCHAIN", &selection.rust_channel);
     preserve_rustup_home(&mut command)?;
+    cargo_working_directory.revalidate()?;
     let output = run_output_with_control(
         &mut command,
         CARGO_VENDOR_CAPTURE_LIMIT,
         CARGO_VENDOR_TIMEOUT,
         cancellation,
     )
-    .map_err(|_| ContractError::state("cannot execute selected Cargo vendor command"))?;
+    .map_err(|error| {
+        ContractError::state(format!(
+            "cannot execute selected Cargo vendor command ({})",
+            process_failure_cause(&error)
+        ))
+    })?;
     if output.cancelled {
         return Err(ContractError::state("Cargo vendor generation cancelled"));
     }
@@ -916,7 +928,12 @@ fn git_output(directory: &Path, arguments: &[&str]) -> Result<String, ContractEr
         Duration::from_secs(10),
         &cancellation,
     )
-    .map_err(|_| ContractError::environment("cannot execute Git for selected tools checkout"))?;
+    .map_err(|error| {
+        ContractError::environment(format!(
+            "cannot execute Git for selected tools checkout ({})",
+            process_failure_cause(&error)
+        ))
+    })?;
     if output.timed_out || output.cancelled || !output.status.success() {
         return Err(ContractError::environment(format!(
             "selected tools checkout cannot provide a clean committed Git tree: {}",
@@ -1087,7 +1104,12 @@ fn probe_cargo_version(invocation: &Path, rust_channel: &str) -> Result<String, 
         Duration::from_secs(10),
         &cancellation,
     )
-    .map_err(|_| ContractError::environment("cannot execute selected Cargo executable"))?;
+    .map_err(|error| {
+        ContractError::environment(format!(
+            "cannot execute selected Cargo executable ({})",
+            process_failure_cause(&error)
+        ))
+    })?;
     if output.timed_out || output.cancelled || !output.status.success() {
         return Err(ContractError::environment(
             "selected Cargo executable cannot report its pinned toolchain version",
@@ -1238,5 +1260,36 @@ fn bounded_process_summary(output: &aros_common::ProcessOutput) -> String {
         "no diagnostic output".to_owned()
     } else {
         summary
+    }
+}
+
+/// Name why a child process could not be run without echoing host paths.
+///
+/// The process helper's error text may carry the program path; diagnostics
+/// keep only the error kind and the operating system's error number, which is
+/// enough to tell e.g. a busy executable (ETXTBSY) from a missing one.
+fn process_failure_cause(error: &std::io::Error) -> String {
+    error.raw_os_error().map_or_else(
+        || format!("{:?}", error.kind()),
+        |code| format!("{:?}, os error {code}", error.kind()),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::process_failure_cause;
+    use std::io;
+
+    #[test]
+    fn process_failure_cause_names_kind_and_errno_but_no_text() {
+        let busy = io::Error::from_raw_os_error(26);
+        assert_eq!(
+            process_failure_cause(&busy),
+            "ExecutableFileBusy, os error 26"
+        );
+        let missing = io::Error::from_raw_os_error(2);
+        assert_eq!(process_failure_cause(&missing), "NotFound, os error 2");
+        let wrapped = io::Error::other("/private/host/path/cargo: busy");
+        assert_eq!(process_failure_cause(&wrapped), "Other");
     }
 }

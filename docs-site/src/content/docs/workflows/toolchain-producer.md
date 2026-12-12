@@ -27,11 +27,14 @@ The examples below retain the existing PC/LLVM selection.
 The unreleased V2 release-input collection can explicitly select a
 host-independent SDK identity and its required compiler profiles. Its source,
 target/ABI and product version stay separate from compiler and host identities.
-The shared index can verify selected SDK package bytes. Qualification still
-rejects SDK-bearing releases until generation and authenticated owning-job
-evidence are joined. See the
+The shared index can verify selected SDK package bytes. See the
 [SDK commands](/aros-tools/reference/cli-contract/sdk/)
 for current local generation and management options.
+
+The unreleased explicit family-v2 path supports the full compiler/SDK
+generation matrix. Compiler-only evidence remains insufficient. Byte checks
+remain separate from original-job and signature authentication and production
+release gates.
 
 SDK source profiles can declare a target-generic `sdk_consumer_contract`.
 The transpiler uses it for strict inventory and graph export; CMake checks the
@@ -81,7 +84,8 @@ cache subdirectories are stamp namespaces, not alternative source locations.
 Both compiler families give the Rust fetcher a private verified source copy and
 enforce offline checksum validation. The bridge translates the source's
 MetaMake fetch arguments without executing its `fetch.sh`; patch paths must
-remain inside the measured source snapshot. LLVM keeps its two-package Python closure.
+remain inside the measured source snapshot. Both families use their declared,
+lock-owned Python closure.
 Empty source-template checksum placeholders are filled from the exact lock.
 Nonempty declarations must match it; repeated checksum options fail. Direct
 downloads in source recipes are not covered by this bridge and must be replaced
@@ -142,6 +146,11 @@ validated directory placeholder, checks every vendor checksum and publishes
 only a complete generation under `$CACHE/cargo/v1/…`. It never copies a user
 Cargo configuration or credential into the cache.
 
+Cold vendor population and normal or resumed collector Cargo builds also
+exclude caller/work/cache ancestor configuration through the
+[checked filesystem-root working directory](../cache/#cargo-process-configuration-boundary).
+They do not rewrite global Cargo configuration.
+
 The tools workspace's declared minimum Rust version must not exceed the
 producer's pinned channel. An incompatible pin fails with `AX0401` before
 Cargo is invoked or a vendor generation is created, and before the native
@@ -170,6 +179,25 @@ lifecycle then accepts only that exact generation, copies it into a private
 runtime directory and invokes its collector with `--locked --offline`. Never
 repair a missing generation during an offline build; use `cache cargo fetch
 --offline` only to require a previously verified one.
+
+## Check native prerequisites before compiler fan-out
+
+The unreleased `aros toolchain producer host-preflight` command checks one
+selected profile's native tools and imports its lock-owned Python modules from
+an already prepared cache. Pass explicit `--source-lock`, `--profiles`,
+`--preset`, `--host`, `--cache-dir` and an absent `--python-env-dir` outside
+those inputs. Its parent must already exist without symlink components.
+The command writes only the private Python environment and prints a JSON
+observation; it does not fetch packages, install dependencies or start a build.
+If extraction or an import probe fails, its private directory remains for
+diagnosis. Inspect that directory and choose a fresh destination for a retry;
+the command never overwrites or automatically deletes it.
+
+This reuses the native lifecycle's tool and Python checks. It does not run
+`configure`, infer undeclared Python requirements, verify Cargo generations,
+authenticate a producer checkout or qualify a compiler/SDK. The workflow must
+select and verify input and runtime bytes separately. Every actual build still
+repeats its own checks; an earlier preflight is not transferable build evidence.
 
 ## Construct the recipe and inspect readiness
 
@@ -241,6 +269,19 @@ six phase receipts, finished record and four package measurements. Preserve its
 bytes unchanged; these receipts belong in protected evidence artifacts, not
 public package metadata. This transport does not authenticate execution.
 
+For portable readback, use `producer verify-package` with the existing independent
+recipe, source-lock, profile, host, release and build-environment selectors.
+Add all four `--package-measurement FILE`, `--package-measurement-sha256 SHA`,
+`--executor-contract-sha256 SHA` and `--executor-binary-sha256 SHA` selectors
+with explicit `--package-format family-v2`. The measurement digest binds its
+exact exported bytes; executor digests identify the original build, not the
+collector binary. Obtain them from independently authenticated owning-job
+evidence. The native verifier joins the complete retained phase chain and
+original build result to the downloaded package without reopening original
+runner paths. JSON adds `finished_candidate` with
+`assurance: portable-byte-readback-only`. This remains a byte-consistency check,
+not job authentication, new compiler execution or release admission.
+
 `producer verify-release-evidence` joins the complete indexed A/B export set to
 measured packages, comparisons, compatibility reports/logs/ELFs, final checksums
 and unchanged pre-attestation subjects. It requires external lane selections
@@ -249,10 +290,9 @@ tree/archive digests and archive sizes. Identities come from release inputs.
 The result retains measured SDK packages, not generation or origin proof.
 It does not qualify a release or authenticate jobs.
 
-The unreleased library also checks downloaded SDK generation records against
-selected inputs, measured packages and complete compatibility/link evidence,
-without opening old runner roots. Original job authentication and the complete
-compiler/SDK qualification matrix are still required before publication.
+The unreleased library checks downloaded SDK generation records against
+selected inputs, measured packages and complete compatibility/link evidence
+without opening original runner roots.
 
 A local file hash is not authenticated execution provenance. Hashing an
 untrusted result does not make it trusted; a release workflow must separately

@@ -1,0 +1,177 @@
+# Upstream AROS as the only source
+
+Status: planned on 2026-12-07; U5 in progress since 2026-12-08.
+
+## Outcome
+
+`aros-tools` and `aros-toolchains` build, qualify and publish deterministic
+cross-compilers and Developer SDKs from a pristine checkout of
+[upstream AROS](https://github.com/aros-development-team/AROS). AROS-NX is no
+longer a source, a pin, a CI dependency or a documented workflow. The
+checkout is never modified; everything the tools need beyond it is owned by
+`aros-tools` (engine and recipe data) or `aros-toolchains` (producer pins and
+policy).
+
+The release goal does not change. A toolchain release remains admitted only
+by the V2 path, and independent builds must be byte-identical. Determinism is
+not relaxed to reach a first upstream release.
+
+## Measured baseline
+
+Upstream `master` at `f3d8ad15e5` (2026-12-07) with `aros` 0.6.17 on macOS
+ARM64, fresh recursive checkout, `--offline`:
+
+1. `aros build -p pc-x86_64` stops before configuring because the checkout has
+   no `aros-toolchains.lock.toml` (AR0602).
+2. With an explicit v0.1.4 toolchain (`--toolchain-dir`), CMake configures the
+   SDK header bootstrap and then stops at `host-sfdc: audited input manifest
+   is unavailable`, because `tools/sfdc/sfdc-host.inputs` exists only in
+   AROS-NX.
+3. `aros-transpiler` with the full target profile refuses every GNU profile
+   with 21 to 22 AT0004 capability errors (Mesa, GRUB, AHI, WirelessManager,
+   AOM), because those closed capabilities only admit LLVM profiles. The LLVM
+   pc-x86_64 profile stops earlier at AT0003: upstream changed the
+   `workbench/libs/llvm` recipe.
+4. `aros info` offers the embedded presets `pc-x86_64`, `rpi-aarch64`,
+   `arm-raspi` and `opensbi-riscv64`. Upstream has `arch/riscv64-sbi` and the
+   `esp32p4-riscv` configure target. The `rv32-esp32p4` profile exists only in
+   AROS-NX's `aros-targets.toml`.
+
+The aros-toolchains V2 path is source-agnostic except for its inputs. SDK run
+[46124448302](https://github.com/metaneutrons/aros-toolchains/actions/runs/46124448302)
+built all nine SDK generations from the signed compiler run and stopped only
+in evidence selection, which epic #569 addresses.
+
+The qualified AROS-NX pin `777552199e` is based on upstream `a5f7f1739b`
+(2026-10-07); upstream is 1,512 commits ahead of it.
+
+## What AROS-NX supplies today
+
+Every item has a new owner. Nothing is copied into the user's checkout.
+
+| Class | AROS-NX files | New owner |
+| --- | --- | --- |
+| Engine input manifests | `tools/sfdc/sfdc-host.inputs`, `tools/ADFlib/adflib-configure.inputs`, `workbench/devs/AHI/ahi-build.inputs`, `workbench/network/WirelessManager/wirelessmanager-configure.inputs`, the Mesa, nouveau, softpipe, i915, vc4 and v3d `*.sources` inventories | `aros-tools` engine data, keyed by the exact upstream input digests and failing closed on drift |
+| Engine support files | `config/kobj-romtag.ld`, `config/make-root-tools.mk`, `config/cmake/AROSImportedHostTargets.cmake`, vendored `compiler/boost` headers | `aros-tools` engine data, or replaced where upstream already provides an equivalent |
+| Target and lock metadata | `aros-targets.toml`, `aros-toolchains.lock.toml` | embedded target defaults in `aros-tools` (adding `rv32-esp32p4` and following upstream's riscv64 rename); the toolchain lock is supplied explicitly by the consumer or selected with `aros toolchain select`, outside the source tree |
+| SDK export contracts | `compiler/sdk/**`, `arch/riscv-esp32p4/native-sdk/**` (consumer and MetaMake contracts, `export.py`, probes) | `aros-tools` SDK generation; probes and consumer contracts become producer-owned data in `aros-toolchains` |
+| Crosstools recipe changes | `tools/crosstools/{gnu,llvm}` release layout, checksum and srcdir scripts, mmakefile and patch changes for reproducible builds | upstream AROS pull requests where generic; until merged, a versioned, digest-bound recipe overlay applied by `aros toolchain build` to a private copy |
+| Product CI scripts | `scripts/ci/install-build-prerequisites.sh`, `locked_product_sources.py`, `product-sources.plan.json`, preflight tests | `aros-toolchains` (host prerequisites, locked third-party sources, source preflight) |
+| Source semantics | `configure.in`, `config/*.tmpl`, `tools/genmodule` changes | upstream pull requests; the engine must accept upstream's current semantics |
+
+## Milestones
+
+### U1: Inventory against upstream master
+
+Run every `aros` stage the producer uses against upstream `master` for the
+release matrix (hosts linux-x86_64, linux-aarch64, macos-aarch64; profiles
+pc-x86_64, rpi-aarch64, arm-raspi, rv32-esp32p4) with GCC 16.2.0 and
+binutils 2.47. Record each stop with its diagnostic, the missing input
+and its class from the table above. Configure and transpile first; compiler
+and SDK builds follow once their third-party source archives are approved.
+
+Acceptance: a complete gap list per stage and profile, each entry with a
+class and owner; no guessed entries.
+
+### U2: Source-independent engine data
+
+Move the engine input manifests and support files into `aros-tools`, bound to
+the digests of the upstream files they describe. Add the upstream recipe
+capabilities that 1,512 commits introduced (for example new source layouts),
+following the versioned-capability rule of the September migration. Remove
+the requirement for a source-side toolchain lock.
+
+Acceptance: `aros build` configures and transpiles upstream `master` for all
+four profiles; altered-input counterprobes fail closed.
+
+### U3: Toolchain recipes
+
+Build each compiler from upstream's crosstools recipes through
+`aros toolchain build`. Offer the generic reproducibility fixes upstream and
+carry them meanwhile as a digest-bound overlay. Prove A/B byte identity
+locally (m6, picard) before any hosted run.
+
+Acceptance: A/B-identical compiler packages for every lane in the matrix on
+local runners; overlay entries each map to an upstream pull request.
+
+### U4: SDK generation
+
+Generate the SDKs without source-side export scripts. Consumer contracts and
+probes move to `aros-toolchains`; the export logic moves to `aros-tools`.
+
+Acceptance: identical SDK digests on two hosts for each profile, and the
+probes compile and link against each SDK.
+
+### U5: Producer switch
+
+Point every `aros-toolchains` workflow, pin and contract at upstream AROS:
+`AROS_SOURCE_REPOSITORY`, the source commit pins, `upstream_commit` and
+`source_commit` fields, host prerequisites, locked third-party sources and
+the source preflight. Retire the separate `upstream-aros` checkout, which
+becomes the only checkout.
+
+Acceptance: a `qualify-v2` run on upstream passes; a `qualify-v2-full` run
+and an rc follow only with explicit approval.
+
+Progress on 2026-12-08: aros-tools 0.6.18 is the locked runtime
+(aros-toolchains#183), the V1 produce path is gone (aros-toolchains#184), and
+a compiler-only selection no longer loads the compatibility ports lock, whose
+`zlib.tar.gz` collided with the upstream source closure (aros-toolchains#185).
+The first gnu-rv32 compiler run on upstream (aros-toolchains run 48120705029)
+built GCC 16.2.0 on all six lanes, then failed the package gate (AX0601):
+`libgcc.a`, `libstdc++.a`, `gmp.h`, `mkheaders.conf`, the fixed headers and
+`libdep.so` still contain build prefixes. Upstream's `tools/crosstools/gnu`
+does not pass the prefix maps to target libraries and build dependencies,
+and it has no neutral-prefix staging. AROS-NX solved this in its relocatable
+GNU release recipes (AROS-NX commits fc63183b38 and 2ea71a8656). Those changes,
+or an equivalent owned by aros-tools, are the next step before any compiler
+group can pass.
+
+### U7: LLVM as an additional family (after the first GNU release)
+
+Add LLVM groups for pc-x86_64, rpi-aarch64 and arm-raspi beside the GNU
+groups, built from upstream's `--with-toolchain=llvm` recipes. U2 to U5 keep
+the compiler family a matrix dimension (target defaults, SDK contracts,
+producer groups), so this milestone adds data and qualification rather than
+restructuring. Starting points: the engine's existing LLVM capabilities, the
+LLVM 23 determinism fixes proven in V2, and upstream's changed
+`workbench/libs/llvm` recipe (AT0003 in the baseline).
+
+Acceptance: A/B-identical LLVM compiler packages and SDKs for the three
+profiles, released alongside the GNU groups.
+
+### U6: Retire AROS-NX
+
+Remove the AROS-NX workflow page, CLI wording and the "AROS-NX" names in the
+engine's messages; close AROS-NX#120 and epic #526; archive AROS-NX with a
+pointer to upstream.
+
+Acceptance: no remaining reference to AROS-NX in either repository, except
+dated historical evidence.
+
+## Decisions
+
+- Upstream `master`, pinned to an exact commit per producer release.
+- One compiler family and version for every target: GCC 16.2.0 with
+  binutils 2.47, selected through upstream's `--with-gcc-version` and
+  `--with-binutils-version`. Upstream's literal defaults (GCC 6.5.0 for arm
+  and aarch64, 10.5.0 for x86_64) are not used; GCC 16.2.0 is the version
+  upstream maintains for riscv and aarch64. The LLVM groups of the V2 matrix
+  are replaced by GNU groups, so engine capabilities that exist only for LLVM
+  profiles (Mesa, GRUB, AHI, WirelessManager, AOM) need GNU variants in U2.
+- The compiler family stays a matrix dimension everywhere. LLVM returns as an
+  additional family in U7, after the first GNU release.
+- Determinism stays a release gate. Local runners are a second witness.
+- The checkout stays pristine. Overlays live in private copies and are bound
+  to the upstream file digests they replace.
+- Epic #569 (split qualification evidence) continues; it is independent of
+  the source.
+
+## Risks
+
+- Upstream moves quickly. Pins are exact; drift is detected by digests, not
+  by tolerating changes.
+- Upstream may decline a recipe fix. The overlay then stays and is documented
+  as a permanent producer patch.
+- The rv32-esp32p4 SDK depends on upstream's ESP32-P4 port state, which open
+  pull requests still change.

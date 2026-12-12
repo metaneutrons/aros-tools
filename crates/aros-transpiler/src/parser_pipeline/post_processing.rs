@@ -87,7 +87,7 @@ pub(super) fn collect_python_outputs(
         }
         _ => None,
     };
-    let mesa26 = target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.0.0");
+    let mesa26 = target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5");
     let remaining = if mesa26 {
         match rel_dir.to_str() {
             Some("workbench/libs/mesa/libcompiler") => {
@@ -128,6 +128,9 @@ pub(super) fn collect_python_outputs(
                 rel_dir.display()
             ));
         }
+    }
+    if mesa26 && mesa26::v3d_lane_is_absent(rel_dir, target).unwrap_or(false) {
+        targets.retain(|candidate| candidate.dir_path != rel_dir);
     }
     let v3d = if mesa26 {
         mesa26::parse_v3d(root, rel_dir, target, targets, ownership_fetches)
@@ -223,6 +226,41 @@ pub(super) fn collect_meta_rules_and_apply_llvm(
         }
     }
 
+    // A program whose `mmake=` name other makefiles declare as well was given
+    // its own target id by the declaration parser. MetaMake lets several
+    // makefiles provide one target, so the shared name keeps building every
+    // such program, and the program inherits the rules written for the name.
+    if let Some(context) = target {
+        for original in &context.shared_program_mmake_names {
+            let derived = crate::parser::shared_program_id(original, rel_dir);
+            if &derived == original
+                || !targets
+                    .iter()
+                    .any(|declaration| declaration.mmake_name == derived)
+            {
+                continue;
+            }
+            let inherited: Vec<_> = meta_rules
+                .iter()
+                .filter(|rule| &rule.name == original)
+                .map(|rule| rule.dependencies.clone())
+                .collect();
+            for dependencies in inherited {
+                meta_rules.push(MetaTargetRule {
+                    name: derived.clone(),
+                    dependencies,
+                });
+            }
+            meta_rules.push(MetaTargetRule {
+                name: original.clone(),
+                dependencies: vec![derived.clone()],
+            });
+            if make_meta_providers.contains(original) {
+                make_meta_providers.push(derived);
+            }
+        }
+    }
+
     // A bare #MM marker names the ordinary Make target on the next line.
     // MetaMake treats that provider as nonvirtual even when its prerequisites
     // are empty. Record its existence without inventing an executable recipe.
@@ -250,7 +288,7 @@ pub(super) fn collect_meta_rules_and_apply_llvm(
 
     // LLVM is a structured multi-archive provider, not a configure-time SDK
     // wildcard. Its consumers acquire both the real build edge and includes.
-    if target.is_some_and(|context| context.mesa_version.as_deref() == Some("26.0.0")) {
+    if target.is_some_and(|context| context.mesa_version.as_deref() == Some("26.2.5")) {
         for declaration in targets {
             if matches!(
                 declaration.mmake_name.as_str(),
@@ -284,7 +322,7 @@ pub(super) fn collect_meta_rules_and_apply_llvm(
                 // helper archive. Preserve that semantics without importing
                 // its unresolved SDK LLVM wildcard or Make shell expansion.
                 declaration.link_options = [
-                    "-L${AROS_BUILD_DIR}/gen/lib/mesa26.0.0",
+                    "-L${AROS_BUILD_DIR}/gen/lib/mesa26.2.5",
                     "--whole-archive",
                     "-lgalliumvm",
                     "--no-whole-archive",

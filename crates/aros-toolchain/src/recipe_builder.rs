@@ -21,7 +21,11 @@ use crate::source_audit::{self, Budget};
 use crate::source_lock::SourceLock;
 use crate::{canonical, ContractError};
 
-const RECIPE_BUILD_TIMEOUT: Duration = Duration::from_secs(60);
+/// Recipe construction audits the complete source, producer and tools
+/// checkouts. A full upstream AROS checkout with its submodules needs more
+/// than a minute on a developer host, so construction gets the same finite
+/// inspection budget as the native build path.
+const RECIPE_BUILD_TIMEOUT: Duration = Duration::from_mins(15);
 
 /// Explicit inputs to one non-overwriting native recipe construction.
 #[derive(Debug, Clone)]

@@ -25,7 +25,7 @@ rather than relying on a particular runner image.
 Source-value parity fixtures require GNU sed as an independent test oracle;
 install Homebrew's `gnu-sed` on macOS (`gsed`). Native extraction itself does
 not execute sed or depend on it.
-Source-contract tests need the immutable AROS-NX revision named in
+Source-contract tests need the immutable upstream AROS revision named in
 `contracts/aros-source-v1.toml`; do not substitute a moving branch or infer a
 neighboring checkout.
 
@@ -58,15 +58,18 @@ The previous full default remains available only through explicit `all`.
 | Ordinary local iteration / before pushing | `scripts/check-workspace.sh` | Quality + portable Rust; no source checkout or product build. |
 | Source/transpiler behavior changes and PR source lane | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_MESA20_SOURCE_ROOT=... AROS_TEST_MESA26_SOURCE_ROOT=... scripts/check-workspace.sh source-test` | Full locked Rust suite; the current source and historical Mesa 20 regression trees are validated separately. No CMake fixtures. |
 | Documentation changes | `scripts/check-workspace.sh docs` | Locked npm/Astro build, generated links and deployment dry-run. |
-| Integrated `main` or explicit integration run | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_MESA20_SOURCE_ROOT=... AROS_TEST_MESA26_SOURCE_ROOT=... scripts/check-workspace.sh test` | Full Rust suite + every host-compatible CMake fixture. |
+| Integrated `main` or explicit integration run | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_MESA20_SOURCE_ROOT=... AROS_TEST_MESA26_SOURCE_ROOT=... scripts/check-workspace.sh test` | Full Rust suite + every host-compatible self-contained root CMake fixture. Package-qualified fixtures are reported separately. |
+| GNU compiler-package fixture after extraction | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_GNU_SOURCE_PRESET=... AROS_TEST_GNU_TOOLCHAIN_ROOT=... AROS_TEST_AROS=... scripts/check-workspace.sh gnu-package-test` | Runs only the GNU RV32 compiler-role fixture against the already extracted schema-v2 package. It does not run Cargo or install/extract the package. |
 | Feature/milestone acceptance or release candidate | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_MESA20_SOURCE_ROOT=... AROS_TEST_MESA26_SOURCE_ROOT=... scripts/check-workspace.sh all` | Quality + docs + integration; requires the host coverage below. |
 
 Every pull request retains commit hygiene, the stable Linux x86-64 check,
-quality gate and documentation build. A deliberately narrow documentation-only
-change set
-(`README.md`, `CONTRIBUTING.md`, `docs/**` or `docs-site/**`) uses that Linux
-lane's source-independent `portable-test`. Every other change — including an
-unknown path, a workflow, contract, dependency, script or Rust change — uses
+quality gate and documentation build. Documentation (`README.md`,
+`CONTRIBUTING.md`, `docs/**`, `docs-site/**`) and workflow/release policy
+(`.github/workflows/**`, `scripts/release/**`, `scripts/release-please/**`,
+and the two host-planner Python files) use that Linux lane's source-independent
+`portable-test`. The Linux quality gate still executes the policy regressions,
+workflow lint and release contracts. Every other change — including an
+unknown path, contract, dependency, other script or Rust change — uses
 the active three native hosts. Linux x86-64 runs the source-coupled Rust suite;
 Linux ARM64 and macOS ARM64 run `portable-test`. The planner is fail-closed: an
 empty, malformed or unclassified change list selects all three active hosts.
@@ -76,8 +79,9 @@ fixtures. **Workspace CI → Run workflow** defaults to the active Linux
 x86-64/Linux ARM64/macOS ARM64 matrix and makes the cheaper Linux-only scope an
 explicit operator choice. A weekly three-host sweep detects runner and
 toolchain drift. macOS Intel is not an `aros-tools` native release target.
-Thus repeated documentation edits do not consume macOS capacity, while
-executable changes retain native coverage. The separate tools
+Thus repeated documentation and workflow-policy edits do not consume macOS
+capacity or queue time, while native executable changes retain coverage.
+Mixed changes receive the most conservative applicable scope. The separate tools
 release/package qualification runs only for immutable tags or an explicit
 Release qualification dispatch; ordinary PRs validate the
 release policy in the Linux quality gate without rebuilding distributable
@@ -99,16 +103,19 @@ it rather than accepting a green partial stage.
 The real GRUB fixture builds PC, EFI64 and EFI32 host tools **only on
 Darwin/arm64**; Linux explicitly reports that host-qualified omission. A green
 Linux CI run alone is therefore not the complete macOS/GRUB evidence. The
-explicit `test`/`all` gate discovers every `*Test.cmake`, so newly added fixtures
-cannot silently fall out of the integration inventory. `clang`, `cmake` and
+builder's preferred and controlled fallback Python selection is documented in
+[GRUB host Python selection](docs/grub-host-python.md); a fallback warning is
+not a substitute for real product or release qualification. The
+explicit `test`/`all` gate discovers every root-level self-contained
+`*Test.cmake`. It reports package-qualified fixtures separately; they run only
+through their documented package-specific gate. `clang`, `cmake` and
 `ninja` are required; the native-core fixture also needs `ld.lld`, and the
 module source-group fixture needs a host compiler that builds Objective-C
 (`gobjc` on Debian and Ubuntu). The local invocation is:
 
 ```sh
-AROS_TEST_SOURCE_ROOT=/absolute/path/to/current/AROS-NX \
-AROS_TEST_MESA20_SOURCE_ROOT=/absolute/path/to/AROS-NX-at-cb6974f \
-AROS_TEST_MESA26_SOURCE_ROOT=/absolute/path/to/current/AROS-NX \
+AROS_TEST_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
+AROS_TEST_MESA26_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
   scripts/check-workspace.sh all
 ```
 
@@ -128,19 +135,52 @@ Workspace tests normally find all six required real
 build-tool executables in the Cargo target directory; set
 `AROS_TEST_TOOLS_DIR` explicitly when testing prebuilt binaries from another
 directory.
+
+The package-qualified GNU engine fixture is invoked with
+`scripts/check-workspace.sh gnu-package-test` after its compiler package has
+already been extracted. Set `AROS_TEST_SOURCE_ROOT` to the canonical Git root,
+`AROS_TEST_GNU_SOURCE_PRESET` to the selected source preset,
+`AROS_TEST_GNU_TOOLCHAIN_ROOT` to that package root, and `AROS_TEST_AROS` to the
+canonical executable CLI path. The gate runs `aros toolchain verify --preset
+<preset> --local <package-root>` from the selected source root before and after
+the fixture. That CLI verifies the schema-v2 manifest, full tree inventory and
+GNU executable layout; the fixture selector also requires the GNU RV32
+`rv32imafc` baseline and `ilp32f` ABI, resolves C/C++/archive/ranlib from the
+verified `toolchain-tools.json`, and selects the target-triple `readelf` only
+when its regular executable bytes match the measured manifest inventory. The
+fixture checks CMake compiler-role behavior for this extracted package; it
+does not qualify SDK generation or the complete source SDK.
+Nested readelf/configure/build/counter output is captured to separate scratch
+files and size-checked at 1 MiB per stream before CMake reads it; the fixture
+process tree also inherits an 8 MiB per-file limit.
+The producer caller is responsible for supplying its privately owned,
+already-extracted `execution/first` package root; this mode neither extracts
+nor copies the package. Its pre/post verification detects persistent package
+drift, not privileged concurrent mutation. Publisher/source authenticity and
+immutable-asset verification remain separate authorities and are not proven by
+this compiler-role fixture.
+
+```sh
+AROS_TEST_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
+AROS_TEST_GNU_SOURCE_PRESET=source-preset \
+AROS_TEST_GNU_TOOLCHAIN_ROOT=/absolute/path/to/extracted/gnu-package \
+AROS_TEST_AROS=/absolute/path/to/aros \
+  scripts/check-workspace.sh gnu-package-test
+```
+
 The current source must match `[integration]` in `contracts/aros-source-v1.toml`
 (or `[source]` in an older contract without that table). The `[source]` and
 `[producer]` pins remain the paired identities of the qualified toolchain
 producer; advancing development integration does not retarget that release.
 `AROS_TEST_MESA26_SOURCE_ROOT` selects that same current tree for Mesa 26
-capability probes. The separate `AROS_TEST_MESA20_SOURCE_ROOT` must be the
-clean, recursively initialized AROS-NX checkout at
-`cb6974f1c3de43c6f1168d69039af7c32e56153c`. The source-coupled Rust
-suite uses the current source by default. Only the Mesa 20 patch/inventory and
-Mesa 20 Nouveau Gallium regression tests explicitly use the historical oracle;
-whole-tree inventories, CLI source workflows and Mesa 26 probes use the current
-source. CI checks out and validates both trees. The current source's complete
-product graph is qualified separately by the AROS-NX product matrix.
+capability probes. The gate no longer pins a Mesa 20 tree; tests that read
+`AROS_TEST_MESA20_SOURCE_ROOT` take it from the caller's environment.
+
+The source-coupled Rust tests and the source-dependent CMake engine fixtures
+were qualified against the retired AROS-NX tree. Against upstream AROS they do
+not pass yet; re-qualifying them is milestone U2 of the
+[upstream-only plan](docs/upstream-only-plan.md). Until then CI compiles them
+and runs `scripts/check-workspace.sh portable-test` on every lane.
 
 Build the documentation with the checked-in JavaScript lockfile:
 
@@ -153,15 +193,18 @@ npm run build
 
 The documentation audit still rejects high and critical vulnerabilities. The
 only temporary exception is the public advisory
-[GHSA-ch52-4w7c-c8xp](https://github.com/advisories/GHSA-ch52-4w7c-c8xp),
-approved by the maintainer for the pinned, static documentation build through
-10 October 2026 (22:00 UTC). Its exact dependency chain, lockfile identities,
-configuration hashes and expiry are recorded in
-`contracts/docs-audit-exception-v1.json`. The gate runs a fresh npm audit and
-rejects additional advisories, changed dependencies or configuration, malformed
-reports and use after expiry. This is not an exemption for SSR, an application
-runtime or another repository. Replace the affected dependency when a verified
-fix is available, then remove the exception; do not extend it implicitly.
+[GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)
+(`picomatch`, ReDoS, affected `<=4.0.7`), approved by the maintainer on
+17 November 2026 for the pinned, static documentation build through
+1 December 2026 (22:00 UTC). No fixed `picomatch` release exists, and the
+vulnerability propagates to every package that depends on it. Its exact
+dependency chain, lockfile identities, configuration hashes and expiry are
+recorded in `contracts/docs-audit-exception-v1.json`. The gate runs a fresh npm
+audit and rejects additional advisories, changed dependencies or configuration,
+malformed reports and use after expiry. This is not an exemption for SSR, an
+application runtime or another repository. Replace the affected dependency when
+a verified fix is available, then remove the exception; do not extend it
+implicitly.
 
 ## Design rules
 
@@ -234,9 +277,9 @@ than a public issue.
 
 ## Updating the AROS source contract
 
-Change `contracts/aros-source-v1.toml` only after the referenced AROS-NX commit
-and the pinned `aros-toolchains` producer commit select the same immutable
-source revision. `scripts/validate-source-contract.py` and CI verify that
+Change `contracts/aros-source-v1.toml` only after the referenced upstream AROS
+commit and the pinned `aros-toolchains` producer commit select the same
+immutable source revision. `scripts/validate-source-contract.py` and CI verify that
 relationship. Include the producer qualification evidence in the pull request.
 
 ## Release changes

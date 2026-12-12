@@ -30,11 +30,13 @@ The external selection is bounded to 16 MiB and uses the closed JSON schema
 | `lanes` | Map keyed by every exact index archive basename |
 | `lanes[asset].build_environment` | Independently retained host-environment object, not copied from a package manifest |
 | `lanes[asset].required_paths` | Reviewed required paths; must equal the indexed lane's paths |
+| `lanes[asset].llvm_sdk_id` | Optional explicit SDK product for LLVM SDK-style compiler compatibility; identity comes only from bound release inputs and must reference this exact group/profile |
 | `lanes[asset].builds` | Exactly two records in A/B order |
 | `builds[n].package_dir` | Canonical directory containing exactly the four downloaded package members |
 | `builds[n].measurement` | `{ "path": ABSOLUTE_FILE, "sha256": RAW_DIGEST }` for the complete owning-host build export |
 | `builds[n].executor` | Independently selected `contract_sha256` and `binary_sha256` |
 | `lanes[asset].comparison` | Selected-file record for the exact retained comparison bytes |
+| `lanes[asset].compatibility` | Present for every lane except those whose SDK generation is not required on their host; absent exactly there (see below) |
 | `lanes[asset].compatibility.directory` | Canonical closed `evidence/` directory from the owning-host export |
 | `lanes[asset].compatibility.inputs` | Selected-file record for the separate pre-execution `inputs.json` |
 | `lanes[asset].compatibility.manifest_sha256` | Independently retained raw compatibility manifest digest |
@@ -43,8 +45,32 @@ The external selection is bounded to 16 MiB and uses the closed JSON schema
 | `sdk_packages[id].tree_sha256` | Independently retained normalized SDK payload-tree digest |
 | `sdk_packages[id].archive_sha256` | Independently retained raw SDK archive digest |
 | `sdk_packages[id].archive_size` | Positive raw SDK archive byte count |
+| `sdk_generations` | Exact input-derived SDK/group/profile/host tuple set; omission is valid only for compiler-only inputs |
+| `sdk_generations[n].sdk_id`, `group_id`, `target_profile`, `host` | Explicit tuple selectors, checked against release inputs |
+| `sdk_generations[n].package_dir` | Separate canonical directory containing that host's SDK package |
+| `sdk_generations[n].record` | Selected-file record for the original closed generation record |
+| `sdk_generations[n].compatibility` | Same closed selector as compiler lanes; explicit `native_sdk_required` is true for GNU and false for LLVM, whose SDK identity is bound separately from release inputs |
 
-The selection cannot supply an SDK identity or choose additional SDK products.
+Whether a lane carries `compatibility` is derived from the digest-bound release
+inputs and cannot be selected. In a release with SDK products, a lane whose SDK
+generation is not required on its host (`sdk_generation_required_on_host`;
+today the `llvm` group on `macos-aarch64`, because the LLVM SDK phase does not
+fit the time limit of a hosted macOS runner) has no compatibility evidence: its
+compatibility proof is produced together with the SDK generation. Such a lane is
+qualified by its two builds, their byte comparison, package and index identity
+and attestation only. A missing `compatibility` anywhere else, one present on
+such a lane, an `llvm_sdk_id` on it, and any omission in a compiler-only release
+are rejected. The release compatibility read-back acquires closures for the
+required lanes only and still reads back every build. `verify-release-evidence`
+reports `assurance` per lane: `compatibility`, or `build-comparison-only` for a
+lane without compatibility fields. A qualification record omits
+`compatibility_report_sha256` for exactly these lanes, so records of
+all-compatibility candidates keep their exact bytes and digest.
+
+LLVM SDK-style compiler compatibility requires the explicit `llvm_sdk_id`.
+An absent, unrelated or GNU-lane selection cannot admit that proof. Omission
+preserves ordinary LLVM compiler-only compatibility; no SDK identity is inferred
+from a receipt. The selection cannot supply an SDK identity or choose additional SDK products.
 Identity, source/ABI, product version and required compiler-profile references
 come from the digest-bound release inputs. The SDK map must cover that exact
 set, independent of compiler host lanes. Archive/manifest/sidecar bytes and
@@ -52,6 +78,12 @@ deterministic SPDX are verified against the indexed SDK locks. SDK package
 measurements remain available through both attestation subject verification
 and the complete release-build readback; they are not discarded after checking
 the inventory. Final checksums and repeated package observations still apply.
+
+SDK-bearing inputs additionally require every selected host's generation record
+and six-phase/four-link evidence. Each generation is joined to its indexed
+compiler; its SDK package must equal the canonical indexed SDK package in full.
+Missing or extra host/profile/product tuples fail. Generation records and input
+observations remain outside all selected package and compatibility roots.
 
 Unknown or duplicate object keys are rejected at every nesting depth, including
 environment objects. Selected paths must be absolute and free of parent
@@ -83,10 +115,14 @@ self-digests are labeled separately from raw file digests.
 
 For SDK-bearing selections, JSON also returns `sdk_count` and an ID-sorted
 `sdks` array with source-owned identity and measured tree, archive and manifest
-digests/sizes. Compiler-only selections omit these fields. These are package
-byte measurements, not SDK generation or owning-job evidence. Qualification,
-recording and recovery still reject SDK-bearing releases until that separate
-authenticated generation join is implemented.
+digests/sizes. Compiler-only selections omit these fields.
+`sdk_generation_count` and `sdk_generations` report the complete generation-
+record and compatibility/link receipt byte join. In the current unreleased
+source, explicit family-v2 recording, qualification-readback and recovery
+require the full input-derived generation matrix on the same compiler request,
+with claims matched to measured bytes; compiler-only evidence fails.
+Owning-job and signature authentication and production release qualification
+remain separate gates.
 
 Every lane is returned together or the operation fails. A rehashed report is
 not enough to admit changed package, log or ELF bytes. A valid selection still
@@ -125,6 +161,25 @@ self-digest cannot replace any of these raw file hashes. Final checksum,
 pre-attestation subject-list and provenance-bundle claims must equal measured
 bytes. `source_run.run_attempt` is mandatory and positive; it is still a claim
 until the external verifier binds it to provider/certificate observations.
+
+A split qualification (a compiler run, then an SDK run that assembles, attests
+and records the candidate) names both runs. `source_run` stays the run that
+assembles, attests and records, and recovery compares only against it. The
+optional `compiler_run` (repository, workflow, run ID, run attempt, producer
+commit, source tag and the raw digest of the signed compiler manifest) must name
+the same repository, producer commit and tag as `source_run`, a different
+workflow and a different run, and its manifest digest must equal the digest in
+the verifier policy (`compiler_manifest_sha256`), which is the manifest the
+assembling run verified. A record with a `compiler_run` is rejected under a
+policy without that digest and the reverse. The manifest binds the compiler run's
+index, so no separate index digest is carried. A rerun attempt of either run is a
+different execution and is not substituted. Single-run documents omit both the
+`compiler_run` member and the policy digest and keep their exact bytes.
+`producer record-qualification` takes the split through `--compiler-run-id`
+together with `--compiler-repository`, `--compiler-workflow`,
+`--compiler-run-attempt`, `--compiler-producer-commit`, `--compiler-source-tag`
+and `--compiler-manifest-sha256`; as with the rest of the record these are claims
+until the external verifier binds them to provider observations.
 
 The command writes nothing. JSON remains `assurance: byte-consistency-only`
 and adds the selected qualification/policy document digests. It does not call

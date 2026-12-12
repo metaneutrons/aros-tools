@@ -53,6 +53,30 @@ pub(super) fn run(args: &ReleasePlanArgs) -> miette::Result<()> {
             })
         })
         .collect::<Vec<_>>();
+    let sdks = inputs
+        .sdks()
+        .iter()
+        .map(|sdk| {
+            serde_json::json!({
+                "id": sdk.id(),
+                "identity": {
+                    "file": sdk.identity_reference().file(),
+                    "sha256": sdk.identity_reference().sha256(),
+                },
+                "source_preset": sdk.source_preset(),
+                "compiler_profiles": sdk
+                    .compiler_profiles()
+                    .iter()
+                    .map(|profile| {
+                        serde_json::json!({
+                            "group_id": profile.group_id(),
+                            "profile": profile.profile(),
+                        })
+                    })
+                    .collect::<Vec<_>>(),
+            })
+        })
+        .collect::<Vec<_>>();
     let lanes = inputs
         .expected_lanes()
         .iter()
@@ -61,6 +85,18 @@ pub(super) fn run(args: &ReleasePlanArgs) -> miette::Result<()> {
                 "group_id": lane.group_id(),
                 "host": lane.host(),
                 "target_profile": lane.profile(),
+            })
+        })
+        .collect::<Vec<_>>();
+    let sdk_generation_lanes = inputs
+        .expected_sdk_generation_lanes()
+        .iter()
+        .map(|lane| {
+            serde_json::json!({
+                "sdk_id": lane.sdk_id(),
+                "group_id": lane.group_id(),
+                "profile": lane.profile(),
+                "host": lane.host(),
             })
         })
         .collect::<Vec<_>>();
@@ -74,8 +110,12 @@ pub(super) fn run(args: &ReleasePlanArgs) -> miette::Result<()> {
         "tools_commit": inputs.tools_commit(),
         "hosts": inputs.hosts(),
         "groups": groups,
+        "sdk_count": sdks.len(),
+        "sdks": sdks,
         "lane_count": lanes.len(),
         "lanes": lanes,
+        "sdk_generation_count": sdk_generation_lanes.len(),
+        "sdk_generation_lanes": sdk_generation_lanes,
     });
     // Reacquire the closed document set before exposing any matrix. This is
     // not a lock or an atomic snapshot against concurrent owner writes.

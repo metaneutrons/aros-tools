@@ -143,10 +143,17 @@ validated SDK ABI options separately from those source arguments. A conflicting
 target, ABI or Developer sysroot is rejected; arbitrary `CMAKE_<LANG>_FLAGS`
 are not imported.
 
-The engine can generate a separate source-declared `.d` file with its own
-ordered arguments. It names the associated object and does not replace that
-object's private Ninja depfile. This primitive alone does not admit a
-`%rule_compile_multi` owner; its complete source contract must still be proved.
+Standalone C `%rule_compile_multi` calls require verified GenMF templates and
+`mkdep`, bound compiler roles, one physical phony owner with the complete object
+list, and its exact `%include_deps` list. The `mmake` argument is a variable
+namespace, not an owner. Source lookup follows the template's ordered `vpath`
+search; shadowing sources, Make exports and unproven adjacent macros are rejected.
+Multi-batch and multi-owner forms remain unsupported, as do host/kernel compiler
+selection and custom source-tree layouts.
+
+The source `.d` file retains its separate dependency flags and names its object.
+A private Ninja tracker regenerates it when its headers change; the object's
+private depfile combines both contexts. This does not qualify a complete SDK.
 
 Archive, HIDD-compile and layered-header projections may appear in the graph
 audit before their full producer contracts are implemented. These partial
@@ -278,6 +285,20 @@ Bootstrap headers, source-declared header producers and target include paths
 use that same root. Unsafe or unresolved paths, incompatible layouts and native
 Make overrides of the SDK root variables fail validation. Nonconsumer builds
 retain the internal `SDK/include` layout.
+
+LLVM SDK contracts may declare an explicit companion compiler role for a
+separate Developer library, such as x86-64's i386 `lib32`. `cpu32` alone does
+not authorize it. The source descriptor must bind the triple, ELF ABI,
+compiler options and required runtime. Companion objects use that context,
+not the primary target's inherited flags; staging checks their ELF identity
+and unchanged bytes on incremental builds too.
+
+Architecture client-linklib sources remain separate from runtime module
+sources. They replace matching generic client sources in both normal and
+relative archives. A source-owned linklib leaf builds its architecture
+objects, not the whole archive. Compile-multi neighbors require verified
+template effects, disjoint outputs and a physical owner; AVX flags are retained.
+These graph capabilities do not prove a complete SDK build or release.
 
 The engine passes the build directory to `aros-genmodule --output-root`, keeping
 the Developer includes, generated sources and symbol audit in one publication

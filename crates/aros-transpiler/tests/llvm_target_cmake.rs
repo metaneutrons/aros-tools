@@ -13,7 +13,8 @@ fn context() -> TargetContext {
         cpu32: Some("i386".to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.0.0".to_owned()),
+        mesa_version: Some("26.2.5".to_owned()),
+        target_llvm_ver: Some("23.1.0".to_owned()),
         ..TargetContext::default()
     }
 }
@@ -36,26 +37,41 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
     let [declaration] = parsed.external_cmake.as_slice() else {
         panic!("missing real Target LLVM: {:#?}", parsed.skipped_programs);
     };
-    assert_eq!(declaration.library_products.len(), 44);
-    assert_eq!(declaration.build_targets.len(), 44);
+    assert_eq!(declaration.library_products.len(), 65);
+    assert_eq!(declaration.build_targets.len(), 65);
     assert_eq!(declaration.header_products.len(), 8);
     assert!(!declaration
         .header_products
         .iter()
         .any(|path| path.ends_with("/Config/config.h")));
     assert_eq!(declaration.install_components, ["llvm-headers"]);
-    assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen@11.0.0"]);
+    assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen@23.1.0"]);
     assert!(declaration.library_group);
     assert!(declaration
         .options
         .contains(&"-DLLVM_ENABLE_RTTI=ON".to_owned()));
+    assert!(declaration
+        .options
+        .contains(&"-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON".to_owned()));
+    assert_eq!(
+        &declaration.options[3..6],
+        [
+            "-DLLVM_TARGETS_TO_BUILD=X86",
+            "-DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-unknown-aros",
+            "-DLLVM_HOST_TRIPLE=x86_64-unknown-aros",
+        ]
+    );
     let [fetch] = parsed.fetches.as_slice() else {
-        panic!("must own only the selected LLVM11 source");
+        panic!("must own only the selected LLVM 23 source");
     };
-    assert_eq!(fetch.archive, "llvm-11.0.0.src");
+    assert_eq!(fetch.archive, "llvm-project-23.1.0.src");
     assert!(fetch
         .checksums
-        .contains("913f68c898dfb4a03b397c5e11c6a2f39d0f22ed7665c9cefa87a34423a72469"));
+        .contains("ab1f0e3ec52448c33e8782eaf0422504b87c7b016b22514653ee0d8fcee479ff"));
+    assert_eq!(
+        fetch.patches,
+        "llvm-23.1.0.src-aros.diff:llvm-project-23.1.0.src/llvm:-p2"
+    );
     assert!(!fetch.patches.contains("wildcard"));
     let mut graph = DependencyGraph::new();
     graph.add_external_cmake(declaration.clone());
@@ -87,7 +103,36 @@ fn target_llvm_rejects_an_explicit_unqualified_version_selector() {
         &target,
     )
     .unwrap_err();
-    assert!(error.to_string().contains("requires 11.0.0, not 21.1.0"));
+    assert!(error
+        .to_string()
+        .contains("supports 11.0.0 and 23.1.0, not 21.1.0"));
+}
+
+#[test]
+fn target_llvm_retains_the_explicit_llvm11_legacy_provider() {
+    let root = common::source_root();
+    let mut target = context();
+    target.target_llvm_ver = Some("11.0.0".to_owned());
+    let parsed = parse_mmakefile_with_dirs_and_context(
+        &root.join("workbench/libs/llvm/mmakefile.src"),
+        &root,
+        &DirVars::load(&root),
+        &target,
+    )
+    .unwrap();
+    let [declaration] = parsed.external_cmake.as_slice() else {
+        panic!("missing explicit LLVM 11 legacy provider");
+    };
+    assert_eq!(declaration.build_targets.len(), 44);
+    assert_eq!(
+        declaration.install_prefix,
+        "${AROS_BUILD_DIR}/gen/external-install/llvm11"
+    );
+    assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen@11.0.0"]);
+    let [fetch] = parsed.fetches.as_slice() else {
+        panic!("missing explicit LLVM 11 source");
+    };
+    assert_eq!(fetch.archive, "llvm-11.0.0.src");
 }
 
 #[test]
@@ -116,4 +161,136 @@ fn target_llvm_rejects_changed_recipe_instead_of_emitting_empty_meta_success() {
             .contains("unsupported upstream recipe drift"),
         "{error}"
     );
+}
+
+fn raspi_context(cpu: &str, float_abi: &str) -> TargetContext {
+    TargetContext {
+        cpu: Some(cpu.to_owned()),
+        platform: Some("raspi".to_owned()),
+        toolchain: Some("llvm".to_owned()),
+        cpu32: Some(String::new()),
+        use_mmu: Some("1".to_owned()),
+        float_abi: Some(float_abi.to_owned()),
+        target_llvm_ver: Some("23.1.0".to_owned()),
+        ..TargetContext::default()
+    }
+}
+
+#[test]
+fn raspi_target_llvm_owns_architecture_specific_complete_products() {
+    let root = common::source_root();
+    for (cpu, float_abi, backend, triple) in [
+        ("arm", "hard", "ARM", "arm-unknown-aros"),
+        ("aarch64", "", "AArch64", "aarch64-unknown-aros"),
+    ] {
+        let parsed = parse_mmakefile_with_dirs_and_context(
+            &root.join("workbench/libs/llvm/mmakefile.src"),
+            &root,
+            &DirVars::load(&root),
+            &raspi_context(cpu, float_abi),
+        )
+        .unwrap();
+        assert!(
+            parsed.capability_errors.is_empty(),
+            "{:#?}",
+            parsed.capability_errors
+        );
+        let [declaration] = parsed.external_cmake.as_slice() else {
+            panic!("missing {backend} target LLVM provider");
+        };
+        let expected_count = if cpu == "arm" { 63 } else { 66 };
+        assert_eq!(declaration.build_targets.len(), expected_count);
+        assert_eq!(declaration.library_products.len(), expected_count);
+        assert_eq!(declaration.header_products.len(), 8);
+        let manifest = if cpu == "arm" {
+            include_str!("../llvm23-arm-static.components")
+        } else {
+            include_str!("../llvm23-aarch64-static.components")
+        };
+        let expected = manifest
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        assert_eq!(declaration.build_targets, expected);
+        assert_eq!(
+            declaration.library_products,
+            expected
+                .iter()
+                .map(|name| {
+                    format!("${{AROS_BUILD_DIR}}/gen/external-install/llvm23/lib/lib{name}.a")
+                })
+                .collect::<Vec<_>>()
+        );
+        for suffix in [
+            "AsmParser",
+            "CodeGen",
+            "Desc",
+            "Disassembler",
+            "Info",
+            "Utils",
+        ] {
+            let library = format!("LLVM{backend}{suffix}");
+            assert!(
+                declaration.build_targets.contains(&library),
+                "missing {library}"
+            );
+            assert!(declaration
+                .library_products
+                .iter()
+                .any(|path| path.ends_with(&format!("/lib{library}.a"))));
+        }
+        assert!(!declaration
+            .build_targets
+            .iter()
+            .any(|name| name.starts_with("LLVMX86")));
+        for option in [
+            format!("-DLLVM_TARGETS_TO_BUILD={backend}"),
+            format!("-DLLVM_DEFAULT_TARGET_TRIPLE={triple}"),
+            format!("-DLLVM_HOST_TRIPLE={triple}"),
+            "-DLLVM_ENABLE_RTTI=ON".to_owned(),
+        ] {
+            assert!(declaration.options.contains(&option), "missing {option}");
+        }
+        for header in ["llvm-c/Core.h", "llvm/Config/llvm-config.h"] {
+            assert!(declaration
+                .header_products
+                .iter()
+                .any(|path| path.ends_with(header)));
+        }
+        assert_eq!(declaration.install_components, ["llvm-headers"]);
+        assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen@23.1.0"]);
+        assert!(declaration.library_group);
+    }
+}
+
+#[test]
+fn raspi_target_llvm_rejects_unqualified_version_and_selector_substitutions() {
+    let root = common::source_root();
+    let recipe = root.join("workbench/libs/llvm/mmakefile.src");
+    for (cpu, float_abi) in [("arm", "hard"), ("aarch64", "")] {
+        let mut target = raspi_context(cpu, float_abi);
+        target.target_llvm_ver = Some("21.1.0".to_owned());
+        let error =
+            parse_mmakefile_with_dirs_and_context(&recipe, &root, &DirVars::load(&root), &target)
+                .unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("supports 11.0.0 and 23.1.0, not 21.1.0"));
+    }
+    for mut target in [
+        raspi_context("arm", "soft"),
+        raspi_context("aarch64", "hard"),
+        raspi_context("riscv", ""),
+    ] {
+        // An unqualified tuple must not inherit either closed provider.
+        target.target_llvm_ver = Some("23.1.0".to_owned());
+        let parsed =
+            parse_mmakefile_with_dirs_and_context(&recipe, &root, &DirVars::load(&root), &target)
+                .unwrap();
+        assert!(!parsed
+            .external_cmake
+            .iter()
+            .any(|item| item.provided_library == "LLVM"));
+    }
 }

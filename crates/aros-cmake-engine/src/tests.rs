@@ -31,6 +31,16 @@ use std::fs;
 use std::process::Command;
 
 #[test]
+fn grub_python_selection_preserves_closed_policy_and_rejects_changed_interpreters() {
+    run_embedded_kobj_contract_test("GrubPythonTest.cmake");
+}
+
+#[test]
+fn literal_objects_bind_independent_source_dependencies_and_incremental_headers() {
+    run_embedded_kobj_contract_test("LiteralDependencyBindingsTest.cmake");
+}
+
+#[test]
 fn mesa26_runtime_publication_respects_verified_sdk_consumer_authority() {
     let directory = tempfile::tempdir().expect("Mesa26 runtime authority fixture");
     let engine = directory.path().join("engine");
@@ -833,6 +843,11 @@ fn source_declared_sdk_objects_compile_stage_and_refuse_unsafe_outputs() {
 }
 
 #[test]
+fn explicit_sdk_companion_objects_preserve_abi_and_refuse_primary_fallback() {
+    run_embedded_kobj_contract_test("SdkCompanionObjectsTest.cmake");
+}
+
+#[test]
 fn runtime_header_namespace_precedence_is_verified_by_real_compiles() {
     let directory = tempfile::tempdir().expect("runtime header namespace fixture");
     let engine = directory.path().join("engine");
@@ -1333,15 +1348,21 @@ fn native_kobj_rejects_changed_inputs_and_failed_publication() {
 /// `PATH` with the workspace's built executables first.
 ///
 /// An engine configure that finds `ld.lld` also requires `aros-collect`. The
-/// test executable sits in `target/<profile>/deps`; the tools the workspace
-/// test run built sit one level up. Without this, such a host fails these
-/// fixtures only because the suite is not installed.
+/// workspace test run builds it into `target/<profile>`, but the test
+/// executable's own location depends on Cargo's layout: `target/<profile>/deps`
+/// up to Cargo 1.99, `target/<profile>/build/<package>/<hash>/out` from 1.100.
+/// The nearest ancestor that holds the tool is the profile directory in both.
+/// Without this, such a host fails these fixtures only because the suite is not
+/// installed.
 fn path_with_workspace_tools() -> std::ffi::OsString {
+    let tool = format!("aros-collect{}", std::env::consts::EXE_SUFFIX);
     let mut directories = Vec::new();
-    if let Some(tools) = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent()?.parent().map(std::path::Path::to_path_buf))
-    {
+    if let Some(tools) = std::env::current_exe().ok().and_then(|exe| {
+        exe.ancestors()
+            .skip(1)
+            .find(|directory| directory.join(&tool).is_file())
+            .map(std::path::Path::to_path_buf)
+    }) {
         directories.push(tools);
     }
     directories.extend(std::env::split_paths(

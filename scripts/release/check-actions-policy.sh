@@ -34,6 +34,7 @@ trusted_actions = {
     'github/codeql-action/analyze',
     'github/codeql-action/init',
     'googleapis/release-please-action',
+    'pnpm/action-setup',
     'sigstore/cosign-installer',
 }
 local_actions = root.parent / 'actions'
@@ -410,7 +411,7 @@ for workflow_name in ('publish-ecosystem.yml',):
             # The pinned token action revokes its short-lived installation token
             # in its post step. There is no plaintext key file or shell cleanup.
             if (step_domains == {'apt-archive-publication'} and
-                'actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1' in step and
+                'actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510' in step and
                 'repositories: apt-archive' in step and
                 'permission-actions: write' in step and
                 'permission-contents: read' in step and
@@ -488,14 +489,16 @@ if rp_path.exists():
     rp_job = rp_jobs.get('release-pr', '')
     required_rp = (
         "if: github.ref == 'refs/heads/main' && github.event_name != 'workflow_run'",
-        'actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1',
+        'actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510',
         'client-id: ${{ vars.RELEASE_PLEASE_CLIENT_ID }}',
         'private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}',
-        'token: ${{ steps.app-token.outputs.token }}',
         'GH_TOKEN: ${{ steps.app-token.outputs.token }}',
         'installation/repositories?per_page=100',
         '--paginate --slurp',
-        'skip-github-release: true',
+        'node scripts/release-please/published-baseline.mjs',
+        'pnpm --dir scripts/release-please install --frozen-lockfile --ignore-scripts',
+        'pnpm --dir scripts/release-please test',
+        'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115',
         'scripts/validate-version-contract.py',
     )
     for marker in required_rp:
@@ -511,7 +514,8 @@ if rp_path.exists():
     ]:
         errors.append(f'{rp_path}: Release Please App must request only Contents and Pull requests write')
     for forbidden in ('github.token', 'secrets.GITHUB_TOKEN', 'skip-token-revoke',
-                      'gh workflow run', 'actions: write', 'issues: write'):
+                      'gh workflow run', 'actions: write', 'issues: write',
+                      'googleapis/release-please-action@'):
         if forbidden in rp_job:
             errors.append(f'{rp_path}: forbidden Release Please credential or duplicate dispatch: {forbidden}')
     if set(re.findall(r'secrets\.([A-Z_]+)', rp_job)) != {'RELEASE_PLEASE_APP_PRIVATE_KEY'}:
@@ -527,7 +531,6 @@ if rp_path.exists():
         'ref: main',
         'persist-credentials: false',
         'GH_TOKEN: ${{ github.token }}',
-        'GOVERNANCE_TOKEN: ${{ secrets.RELEASE_ADMIN_READ_TOKEN }}',
         'trap cleanup EXIT',
         "trap 'exit 130' HUP INT TERM",
         'python3 scripts/release/release-automation.py admit',
@@ -546,8 +549,8 @@ if rp_path.exists():
         errors.append(
             f'{rp_path}: release-admission must request exactly Contents, Pull requests and Actions read'
         )
-    if set(re.findall(r'secrets\.([A-Z_]+)', release_admission)) != {'RELEASE_ADMIN_READ_TOKEN'}:
-        errors.append(f'{rp_path}: release-admission must use only the release governance read token')
+    if 'secrets.' in release_admission or 'GOVERNANCE_TOKEN' in release_admission:
+        errors.append(f'{rp_path}: release-admission must use only its read-only job token, without secrets')
     for forbidden in ('actions/create-github-app-token@', 'googleapis/release-please-action@',
                       'gh workflow run', 'git push ', 'issues: write', 'contents: write',
                       'pull-requests: write', 'actions: write'):
@@ -635,7 +638,7 @@ if homebrew_users:
     factory = homebrew_action.read_text() if homebrew_action.is_file() else ''
     required_factory = (
         'using: composite',
-        'uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1',
+        'uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510',
         'client-id: ${{ inputs.client-id }}', 'private-key: ${{ inputs.private-key }}',
         'owner: metaneutrons', 'repositories: homebrew-tap',
         'permission-contents: write', 'permission-pull-requests: write',

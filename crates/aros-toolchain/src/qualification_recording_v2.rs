@@ -9,15 +9,17 @@
 use aros_common::sha256_bytes;
 
 use crate::native_candidate::{
-    readback_release_compatibility_v2, ReleaseCompatibilityReadbackRequestV2,
-    ReleaseCompatibilityReadbackV2,
+    ReleaseCompatibilityReadbackRequestV2, ReleaseCompatibilityReadbackV2,
 };
 use crate::qualification_evidence::{EvidenceCoverage, EvidencePolicy};
 use crate::qualification_evidence_v2::{
-    AttestationClaimV2, QualificationEvidenceV2, QualificationLaneV2, ReleaseEvidenceV2,
-    SourceRunIdentityV2, QUALIFICATION_EVIDENCE_V2_SCHEMA,
+    AttestationClaimV2, CompilerRunIdentityV2, QualificationEvidenceV2, QualificationLaneV2,
+    ReleaseEvidenceV2, SourceRunIdentityV2, QUALIFICATION_EVIDENCE_V2_SCHEMA,
 };
 use crate::release_index_v2::NativeReleaseIndexV2;
+use crate::sdk_generation_matrix::{
+    IndexedSdkGenerationReadback, SdkGenerationMatrixReadbackRequest,
+};
 use crate::ContractError;
 
 /// External run and verifier selections plus the complete release read-back
@@ -31,8 +33,15 @@ pub struct QualificationRecordingRequestV2<'a, 'e> {
     pub index_bytes: &'a [u8],
     /// Complete input-derived A/B, comparison and compatibility selections.
     pub complete: &'a ReleaseCompatibilityReadbackRequestV2<'e>,
+    /// Complete SDK selections when the input collection contains SDK products.
+    /// The factory acquires these bytes itself; no caller-created proof is used.
+    pub sdk: Option<&'a SdkGenerationMatrixReadbackRequest<'a, 'e>>,
     /// Externally selected source-run identity, not authenticated here.
     pub source_run: SourceRunIdentityV2,
+    /// Split qualification: the compiler run whose signed manifest bound the
+    /// compilers, carried into the record unchanged. Its manifest digest must
+    /// equal `policy.compiler_manifest_sha256`. `None` records a single run.
+    pub compiler_run: Option<CompilerRunIdentityV2>,
     /// Explicit verifier-policy claims, not signature verification.
     pub policy: EvidencePolicy,
     /// Claim creation epoch in Unix seconds.
@@ -50,6 +59,7 @@ pub struct QualificationRecordingRequestV2<'a, 'e> {
 pub struct RecordedQualificationV2 {
     evidence: QualificationEvidenceV2,
     complete: ReleaseCompatibilityReadbackV2,
+    sdk_generations: Vec<IndexedSdkGenerationReadback>,
 }
 
 impl RecordedQualificationV2 {
@@ -65,10 +75,22 @@ impl RecordedQualificationV2 {
         &self.complete
     }
 
-    /// Consume the result and return its claims and complete byte read-back.
+    /// Complete measured SDK tuples; empty for compiler-only inputs.
     #[must_use]
-    pub fn into_parts(self) -> (QualificationEvidenceV2, ReleaseCompatibilityReadbackV2) {
-        (self.evidence, self.complete)
+    pub fn sdk_generations(&self) -> &[IndexedSdkGenerationReadback] {
+        &self.sdk_generations
+    }
+
+    /// Retain the complete compiler and SDK byte joins with their claims.
+    #[must_use]
+    pub fn into_parts(
+        self,
+    ) -> (
+        QualificationEvidenceV2,
+        ReleaseCompatibilityReadbackV2,
+        Vec<IndexedSdkGenerationReadback>,
+    ) {
+        (self.evidence, self.complete, self.sdk_generations)
     }
 }
 
@@ -121,18 +143,25 @@ pub fn record_qualification_bytes_v2(
         ));
     }
 
-    let complete = readback_release_compatibility_v2(request.complete)?;
+    let (complete, sdk_generations) =
+        crate::qualification_complete_v2::acquire_complete(request.complete, request.sdk)?;
     let builds = complete.builds();
     let artifacts = index.artifacts();
-    if builds.lanes().len() != artifacts.len() || complete.lanes().len() != artifacts.len() {
+    let required = artifacts
+        .iter()
+        .filter(|artifact| {
+            packages
+                .inputs
+                .lane_requires_compatibility(artifact.group_id(), artifact.host())
+        })
+        .count();
+    if builds.lanes().len() != artifacts.len() || complete.lanes().len() != required {
         return Err(error(
             "qualification recording requires the complete measured lane set",
         ));
     }
-    for ((artifact, build), compatibility) in
-        artifacts.iter().zip(builds.lanes()).zip(complete.lanes())
-    {
-        if build.asset() != artifact.asset() || compatibility.asset() != artifact.asset() {
+    for (artifact, build) in artifacts.iter().zip(builds.lanes()) {
+        if build.asset() != artifact.asset() {
             return Err(error(
                 "qualification recording measured lanes differ from canonical index order",
             ));
@@ -142,8 +171,17 @@ pub fn record_qualification_bytes_v2(
     let lanes = artifacts
         .iter()
         .zip(builds.lanes())
-        .zip(complete.lanes())
-        .map(|((artifact, build), compatibility)| {
+        .map(|(artifact, build)| {
+            let compatibility = complete.compatibility_lane(artifact.asset());
+            if compatibility.is_some()
+                != packages
+                    .inputs
+                    .lane_requires_compatibility(artifact.group_id(), artifact.host())
+            {
+                return Err(error(
+                    "qualification recording compatibility lanes differ from the input-derived requirement",
+                ));
+            }
             let group = packages
                 .inputs
                 .groups()
@@ -169,9 +207,7 @@ pub fn record_qualification_bytes_v2(
                 build_b_report_sha256: measurements[1].clone(),
                 comparison_report_sha256: build.comparison_sha256().clone(),
                 compatibility_report_sha256: compatibility
-                    .compatibility()
-                    .manifest_sha256()
-                    .clone(),
+                    .map(|lane| lane.compatibility().manifest_sha256().clone()),
             })
         })
         .collect::<Result<Vec<_>, ContractError>>()?;
@@ -182,6 +218,7 @@ pub fn record_qualification_bytes_v2(
         created_at: request.created_at,
         expires_at: request.expires_at,
         source_run: request.source_run.clone(),
+        compiler_run: request.compiler_run.clone(),
         release: ReleaseEvidenceV2 {
             release_id: index.release_id().to_owned(),
             base_url: index.base_url().to_owned(),
@@ -200,11 +237,19 @@ pub fn record_qualification_bytes_v2(
             subject_manifest_sha256,
         },
         lanes,
+        sdk_generations: sdk_generations
+            .iter()
+            .map(crate::qualification_sdk_v2::from_readback)
+            .collect(),
         coverage: EvidenceCoverage::ReleaseCandidate,
     };
     evidence.validate_against_index(request.index_bytes, &packages.inputs, &request.policy)?;
 
-    Ok(RecordedQualificationV2 { evidence, complete })
+    Ok(RecordedQualificationV2 {
+        evidence,
+        complete,
+        sdk_generations,
+    })
 }
 
 fn error(message: &str) -> ContractError {

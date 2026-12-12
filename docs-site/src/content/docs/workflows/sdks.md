@@ -28,6 +28,10 @@ for published artifacts and the
 [SDK artifact contract](https://github.com/metaneutrons/aros-tools/blob/main/docs/sdk-artifact-contract-v2.md)
 for the identity and release boundary.
 
+Before publication, each SDK must be generated with every selected compiler
+profile on all three build hosts. Its package bytes must match across hosts;
+the pipeline must also verify the original CI job for each generation.
+
 ## Acquire and install an explicitly selected SDK
 
 External release-lock operations require an independently selected SHA-256 of
@@ -118,6 +122,20 @@ the [SDK CLI reference](/aros-tools/reference/cli/#developer-sdk-artifacts-and-m
 for all selectors and the [producer workflow](/aros-tools/workflows/toolchain-producer/)
 for preparation. `--evidence-dir` retains the portable local checks alongside
 the generation record; neither output authorizes publication.
+
+`aros sdk verify-generation` reads an existing generation record, compiler
+package, SDK package and complete portable compatibility evidence. The release
+input collection selects the product and compiler; a separate digest-bound
+selection supplies the expected bytes and local paths. This command never
+rebuilds the SDK or reopens paths recorded on the original build host. It checks
+byte consistency, not the identity of the CI job that produced the files.
+An authenticated release pipeline must establish that origin separately.
+
+For a complete release, `aros toolchain producer verify-release-evidence`
+requires every SDK/group/profile/host tuple in its external `sdk_generations`
+selection. It joins generation records and link evidence to indexed compilers
+and requires identical SDK package bytes across hosts. This is byte verification;
+original-job authentication remains a release gate.
 
 The source-owned CMake contract selects the generated SDK path and link
 probes. `AROS_SDK_INCLUDE_DIR` is a source-build output, not an installed-SDK

@@ -41,9 +41,21 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/validate-version-contract.py
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.11.2
+          package_json_file: scripts/release-please/package.json
+      - name: Install and test the pinned PR preparation adapter
+        run: |
+          set -euo pipefail
+          pnpm --dir scripts/release-please install --frozen-lockfile --ignore-scripts
+          pnpm --dir scripts/release-please test
       - name: Issue the repository-only Release Please App token
         id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
         with:
           client-id: ${{ vars.RELEASE_PLEASE_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
@@ -69,13 +81,9 @@ jobs:
               }
       - name: Open or update the manifest release PR
         id: release
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-          target-branch: main
-          skip-github-release: true
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: node scripts/release-please/published-baseline.mjs
       - name: Verify the exact App-authored release PR
         if: steps.release.outputs.prs_created == 'true'
         shell: bash
@@ -135,6 +143,7 @@ jobs:
               r'(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$'
           )
           checks = {
+              'Release Please App author': pull.get('user', {}).get('login') == 'metaneutrons-release-please[bot]',
               'open state': pull.get('state') == 'open',
               'main base': pull.get('base', {}).get('ref') == 'main',
               'same-repository head': pull.get('head', {}).get('repo', {}).get('full_name') == expected_repository,
@@ -211,10 +220,9 @@ jobs:
         id: admission
         env:
           GH_TOKEN: ${{ github.token }}
-          GOVERNANCE_TOKEN: ${{ secrets.RELEASE_ADMIN_READ_TOKEN }}
         run: |
           set -euo pipefail
-          cleanup() { unset GOVERNANCE_TOKEN GH_TOKEN; }
+          cleanup() { unset GH_TOKEN; }
           trap cleanup EXIT
           trap 'exit 130' HUP INT TERM
           python3 scripts/release/release-automation.py admit \

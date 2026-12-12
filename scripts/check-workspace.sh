@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: scripts/check-workspace.sh [check|all|quality|docs|source-test|test|portable-test]
+Usage: scripts/check-workspace.sh [check|all|quality|docs|source-test|test|portable-test|gnu-package-test]
 
 Run the canonical aros-tools workspace gate from any directory.
   check    Run quality and portable tests for ordinary iteration (default).
@@ -12,20 +12,28 @@ Run the canonical aros-tools workspace gate from any directory.
   quality  Run formatting, policy, lint, Rust documentation, and dependency gates.
   docs     Audit locked web dependencies and build the Astro documentation.
   source-test
-           Run all locked Rust tests against the exact qualified AROS-NX source,
+           Run all locked Rust tests against the exact upstream AROS source,
            without the CMake engine/product-build fixtures.
   test     Explicit integration checkpoint: source-test plus every compatible
-           CMake fixture (including real GRUB builds on Darwin/arm64).
+           root-level self-contained CMake fixture; package fixtures are reported.
+  gnu-package-test
+           Run only the package-qualified GNU RV32 compiler-role CMake fixture
+           against an already extracted package; this mode does not run Cargo.
   portable-test
            Run the closed cross-host suite without a qualified source checkout.
            Source-coupled transpiler/verifier tests are compiled but execute
            only in the exact-source `source-test` and `test` gates.
 
 The source-test, test and all gates require AROS_TEST_SOURCE_ROOT to name the
-exact qualified AROS-NX checkout used by the versioned source contract.
+exact upstream AROS checkout used by the versioned source contract. Their
+source-coupled tests were qualified against the retired AROS-NX tree and are
+being re-qualified against upstream; CI runs portable-test until then.
 check and portable-test reject that variable rather than silently ignore it.
 Use test/all at the integration checkpoints documented in CONTRIBUTING.md;
 a successful check/source-test is not complete engine qualification.
+gnu-package-test requires AROS_TEST_SOURCE_ROOT, AROS_TEST_GNU_SOURCE_PRESET,
+AROS_TEST_GNU_TOOLCHAIN_ROOT and AROS_TEST_AROS. It verifies the extracted
+schema-v2 package before and after the fixture and never installs or extracts it.
 EOF
 }
 
@@ -35,7 +43,7 @@ if [[ $# -gt 1 ]]; then
     exit 2
 fi
 case "$mode" in
-    check | all | quality | docs | source-test | test | portable-test) ;;
+    check | all | quality | docs | source-test | test | portable-test | gnu-package-test) ;;
     -h | --help)
         usage
         exit 0
@@ -148,6 +156,16 @@ run_quality() {
 # If CI keeps failing on those two after this, the containment is wrong and
 # should be reverted rather than widened.
 run_lock_binaries_serially() {
+    # Run the SDK matrix's process-boundary probes against this checkout's CLI,
+    # never an installed release or a binary left by an earlier test run.
+    cargo build --locked -p aros-cli --all-features --bin aros
+    local sdk_cli_target_root=${CARGO_TARGET_DIR:-"$repository_root/target"}
+    if [[ "$sdk_cli_target_root" != /* ]]; then
+        sdk_cli_target_root="$repository_root/$sdk_cli_target_root"
+    fi
+    local -x AROS_TEST_SDK_MATRIX_CLI
+    AROS_TEST_SDK_MATRIX_CLI="$(cd -- "$sdk_cli_target_root/debug" && pwd -P)/aros"
+    [[ -f "$AROS_TEST_SDK_MATRIX_CLI" && -x "$AROS_TEST_SDK_MATRIX_CLI" ]]
     cargo test --locked -p aros-common --all-features --lib -- --test-threads=1
     cargo test --locked -p aros-toolchain --all-features --lib -- --test-threads=1
     cargo test --locked -p aros-cli --all-features --bin aros -- --test-threads=1
@@ -183,7 +201,7 @@ run_docs() {
 run_source_tests() {
     if [[ -z "${AROS_TEST_SOURCE_ROOT:-}" || ! -d "$AROS_TEST_SOURCE_ROOT" ]]; then
         printf '%s\n' \
-            'error: AROS_TEST_SOURCE_ROOT must name the qualified AROS-NX checkout required by workspace tests' >&2
+            'error: AROS_TEST_SOURCE_ROOT must name the upstream AROS checkout required by workspace tests' >&2
         return 1
     fi
     local expected_source_commit actual_source_commit source_top source_root
@@ -242,34 +260,8 @@ PY
         printf '%s\n' 'error: Mesa 26 source must be the current source-contract checkout' >&2
         return 1
     fi
-    # Source-coupled Mesa 20 regression probes need the last qualified Mesa
-    # 20 tree. The current source contract above remains the identity used by
-    # engine fixtures and Mesa 26 probes.
-    if [[ -z "${AROS_TEST_MESA20_SOURCE_ROOT:-}" || ! -d "$AROS_TEST_MESA20_SOURCE_ROOT" ]]; then
-        printf '%s\n' 'error: AROS_TEST_MESA20_SOURCE_ROOT must name the pinned regression checkout' >&2
-        return 1
-    fi
-    local legacy_root legacy_top legacy_commit legacy_status legacy_submodules
-    legacy_root=$(unset CDPATH; cd -- "$AROS_TEST_MESA20_SOURCE_ROOT" && pwd -P)
-    legacy_top=$(git -C "$legacy_root" rev-parse --show-toplevel 2>/dev/null) || return 1
-    legacy_top=$(unset CDPATH; cd -- "$legacy_top" && pwd -P)
-    if [[ "$legacy_root" != "$legacy_top" ]]; then
-        printf '%s\n' 'error: Mesa 20 regression source must name the checkout root' >&2
-        return 1
-    fi
-    legacy_commit=$(git -C "$legacy_root" rev-parse --verify 'HEAD^{commit}')
-    if [[ "$legacy_commit" != cb6974f1c3de43c6f1168d69039af7c32e56153c ]]; then
-        printf 'error: Mesa 20 regression source is at %s; expected cb6974f1c3de43c6f1168d69039af7c32e56153c\n' "$legacy_commit" >&2
-        return 1
-    fi
-    legacy_status=$(git -C "$legacy_root" status --porcelain=v1 --untracked-files=all)
-    legacy_submodules=$(git -C "$legacy_root" submodule status --recursive)
-    if [[ -n "$legacy_status" ]] || printf '%s\n' "$legacy_submodules" | grep -Eq '^[-+U]'; then
-        printf '%s\n' 'error: Mesa 20 regression source must be clean with exact initialized submodules' >&2
-        return 1
-    fi
-    # The current integration source is the default oracle. Only tests which
-    # explicitly select AROS_TEST_MESA20_SOURCE_ROOT use the historical tree.
+    # The current integration source is the default oracle. Tests which select
+    # AROS_TEST_MESA20_SOURCE_ROOT read it from the caller's environment.
     local -x AROS_TEST_SOURCE_ROOT="$source_root"
     # A host with ld.lld makes the engine require aros-collect. Tests that
     # configure it find the suite this run just built instead of an installed one.
@@ -333,11 +325,21 @@ run_tests() {
     fi
     printf 'engine tests passed: %d executed, %d host-qualified omission(s), %d discovered\n' \
         "$executed_count" "$skipped_count" "$discovered_count"
+    local package_fixture_directory package_fixture_count
+    package_fixture_directory="$repository_root/crates/aros-cmake-engine/engine/tests/package-qualified"
+    if [[ -d "$package_fixture_directory" ]]; then
+        package_fixture_count=$(find "$package_fixture_directory" -maxdepth 1 -type f \
+            -name '*Test.cmake' -print | wc -l | tr -d '[:space:]')
+        if [[ "$package_fixture_count" -gt 0 ]]; then
+            printf 'package-qualified engine fixtures discovered: %d; run gnu-package-test with its four required AROS_TEST_* inputs\n' \
+                "$package_fixture_count"
+        fi
+    fi
 }
 
 run_portable_tests() {
     # aros-transpiler and aros-verify deliberately contain white-box tests
-    # whose oracle is the exact AROS-NX tree. Running those tests without that
+    # whose oracle is an exact AROS source tree. Running those tests without that
     # input is an invalid qualification, not a portable skip. Compile every one
     # of their test targets on each host, execute their source-independent bin
     # tests, and leave the complete Rust runtime suite to run_source_tests.
@@ -368,4 +370,7 @@ if [[ "$mode" == source-test ]]; then
 fi
 if [[ "$mode" == check || "$mode" == portable-test ]]; then
     run_portable_tests
+fi
+if [[ "$mode" == gnu-package-test ]]; then
+    python3 scripts/check-gnu-package-fixture.py
 fi

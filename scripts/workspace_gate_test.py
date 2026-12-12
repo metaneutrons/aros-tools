@@ -24,35 +24,28 @@ class WorkspaceGateTests(unittest.TestCase):
         self.log = self.root / "calls.jsonl"
         self.source = self.root / "source"
         self.source.mkdir()
+        # The fake build writes a CLI fixture. Never inherit a real Cargo tree.
         self.env = {key: value for key, value in os.environ.items()
-                    if not key.startswith(("AROS_", "GIT_"))}
+                    if not key.startswith(("AROS_", "GIT_")) and key != "CARGO_TARGET_DIR"}
         self.env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull})
         self.git("init", "--quiet")
         self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                  "-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-qm", "fixture")
         self.commit = self.git("rev-parse", "HEAD").stdout.strip()
-        self.legacy_source = self.root / "mesa20-source"
-        subprocess.run(["git", "clone", "--quiet", str(self.source), str(self.legacy_source)],
-                       env=self.env, check=True, capture_output=True, timeout=30)
-        subprocess.run(["git", "-C", str(self.legacy_source), "-c", "user.name=Fixture",
-                        "-c", "user.email=fixture@example.invalid", "-c", "core.hooksPath=/dev/null",
-                        "commit", "--allow-empty", "-qm", "historical Mesa 20 fixture"],
-                       env=self.env, check=True, capture_output=True, timeout=30)
-        self.legacy_commit = subprocess.run(
-            ["git", "-C", str(self.legacy_source), "rev-parse", "HEAD"], env=self.env,
-            check=True, capture_output=True, text=True, timeout=30).stdout.strip()
         self.write("contracts/aros-source-v1.toml", f'[source]\ncommit = "{self.commit}"\n')
-        # The inert source fixture has a fresh commit, so substitute that
-        # identity only in this copied gate. Production retains the fixed
-        # historical Mesa 20 pin and validates it before running Cargo.
-        fixture_gate = (ROOT / "scripts/check-workspace.sh").read_text().replace(
-            "cb6974f1c3de43c6f1168d69039af7c32e56153c", self.legacy_commit
+        self.gate = self.write(
+            "scripts/check-workspace.sh",
+            (ROOT / "scripts/check-workspace.sh").read_text(),
         )
-        self.gate = self.write("scripts/check-workspace.sh", fixture_gate)
         self.fixtures = self.repo / "crates/aros-cmake-engine/engine/tests"
         self.fixtures.mkdir(parents=True)
         for name in ("AhiBuildTest.cmake", "GrubBuildTest.cmake", "NewTest.cmake"):
             (self.fixtures / name).write_text("# inert routing fixture\n")
+        self.package_fixtures = self.fixtures / "package-qualified"
+        self.package_fixtures.mkdir()
+        (self.package_fixtures / "LiteralGnuCompilerRoleTest.cmake").write_text(
+            "# inert package-qualified routing fixture\n"
+        )
         # Quality policy is independently tested by its actual fixtures. These
         # inert commands prove mode routing without invoking compilers/network.
         for name in ("check-development-runtimes.py", "check-environment-contract.py"):
@@ -77,6 +70,17 @@ class WorkspaceGateTests(unittest.TestCase):
             "if (root / 'fail-docs-audit').exists():\n"
             "    sys.exit(31)\n",
         )
+        self.write(
+            "scripts/check-gnu-package-fixture.py",
+            "import json, os, pathlib\n"
+            f"root = pathlib.Path({str(self.root)!r})\n"
+            "with (root / 'calls.jsonl').open('a') as stream:\n"
+            "    stream.write(json.dumps(['check-gnu-package-fixture', "
+            "os.environ.get('AROS_TEST_SOURCE_ROOT'), "
+            "os.environ.get('AROS_TEST_GNU_SOURCE_PRESET'), "
+            "os.environ.get('AROS_TEST_GNU_TOOLCHAIN_ROOT'), "
+            "os.environ.get('AROS_TEST_AROS')]) + '\\n')\n",
+        )
         program = f'''#!{sys.executable}
 import json
 import os
@@ -89,12 +93,26 @@ with (root / "calls.jsonl").open("a") as stream:
 if name in ("cargo", "cmake"):
     with (root / "sources.jsonl").open("a") as stream:
         stream.write(json.dumps({{"tool": name,
+            "args": sys.argv[1:],
             "current": os.environ.get("AROS_TEST_SOURCE_ROOT"),
             "mesa20": os.environ.get("AROS_TEST_MESA20_SOURCE_ROOT"),
-            "mesa26": os.environ.get("AROS_TEST_MESA26_SOURCE_ROOT")}}) + "\\n")
+            "mesa26": os.environ.get("AROS_TEST_MESA26_SOURCE_ROOT"),
+            "sdk_cli": os.environ.get("AROS_TEST_SDK_MATRIX_CLI")}}) + "\\n")
 if name == "uname":
     linux = (root / "linux").exists()
     print(("Linux" if linux else "Darwin") if sys.argv[1:] == ["-s"] else ("x86_64" if linux else "arm64"))
+if (name == "cargo" and sys.argv[1:2] == ["build"]
+        and "-p" in sys.argv and sys.argv[sys.argv.index("-p") + 1] == "aros-cli"
+        and "--bin" in sys.argv and sys.argv[sys.argv.index("--bin") + 1] == "aros"):
+    if (root / "fail-rust-build").exists():
+        sys.exit(23)
+    target_root = Path(os.environ.get("CARGO_TARGET_DIR", "target"))
+    if not target_root.is_absolute():
+        target_root = Path.cwd() / target_root
+    cli = target_root / "debug" / "aros"
+    cli.parent.mkdir(parents=True, exist_ok=True)
+    cli.write_text("#!/bin/sh\\nexit 0\\n")
+    cli.chmod(0o755)
 if name == "cargo" and sys.argv[1:2] == ["test"] and (root / "fail-rust").exists():
     sys.exit(23)
 if name == "cmake" and (root / "fail-engine").exists():
@@ -123,13 +141,13 @@ if name == "cmake" and (root / "fail-engine").exists():
         return subprocess.run(["git", "-C", str(self.source), *args],
                               env=self.env, check=True, capture_output=True, text=True, timeout=30)
 
-    def run_gate(self, *args, source=False):
+    def run_gate(self, *args, source=False, extra_env=None):
         self.log.unlink(missing_ok=True)
         (self.root / "sources.jsonl").unlink(missing_ok=True)
         env = {**self.env}
+        env.update(extra_env or {})
         if source:
             env["AROS_TEST_SOURCE_ROOT"] = str(self.source)
-            env["AROS_TEST_MESA20_SOURCE_ROOT"] = str(self.legacy_source)
             env["AROS_TEST_MESA26_SOURCE_ROOT"] = str(self.source)
         return subprocess.run(["bash", str(self.gate), *args], cwd=self.root,
                               env=env, capture_output=True, text=True, timeout=30)
@@ -164,6 +182,9 @@ if name == "cmake" and (root / "fail-engine").exists():
         "test", "--locked", "-p", "aros-common", "-p", "aros-toolchain", "-p", "aros-cli",
         "--all-features", "--test", "*",
     ]
+    SDK_CLI_BUILD_CALL = [
+        "build", "--locked", "-p", "aros-cli", "--all-features", "--bin", "aros",
+    ]
 
     def test_source_stage_keeps_exact_rust_suite_without_cmake(self):
         result = self.run_gate("source-test", source=True)
@@ -179,6 +200,7 @@ if name == "cmake" and (root / "fail-engine").exists():
                 ["test", "--workspace", "--all-features", "--locked",
                  "--exclude", "aros-common", "--exclude", "aros-toolchain",
                  "--exclude", "aros-cli"],
+                self.SDK_CLI_BUILD_CALL,
                 *self.SERIAL_UNIT_CALLS,
                 self.INTEGRATION_CALL,
             ],
@@ -190,6 +212,7 @@ if name == "cmake" and (root / "fail-engine").exists():
         result = self.run_gate("portable-test")
         self.assert_ok(result)
         calls = self.calls("cargo")
+        self.assertIn(self.SDK_CLI_BUILD_CALL, calls)
         for expected in self.SERIAL_UNIT_CALLS:
             self.assertIn(expected, calls)
         self.assertIn(self.INTEGRATION_CALL, calls)
@@ -200,39 +223,97 @@ if name == "cmake" and (root / "fail-engine").exists():
             for package in self.SERIAL_PACKAGES:
                 self.assertIn(package, args)
 
+    def test_sdk_matrix_cli_uses_target_dir_and_reaches_toolchain_tests(self):
+        self.assertNotIn("CARGO_TARGET_DIR", self.env)
+        target_dirs = (
+            (None, self.repo / "target"),
+            ("relative-target", self.repo / "relative-target"),
+            (str(self.root / "absolute-target"), self.root / "absolute-target"),
+        )
+        for configured_target, target_root in target_dirs:
+            with self.subTest(target_dir=configured_target):
+                extra_env = ({} if configured_target is None
+                             else {"CARGO_TARGET_DIR": configured_target})
+                result = self.run_gate("portable-test", extra_env=extra_env)
+                self.assert_ok(result)
+                expected_cli = target_root / "debug" / "aros"
+                self.assertTrue(expected_cli.is_file())
+                self.assertTrue(os.access(expected_cli, os.X_OK))
+                records = [json.loads(line) for line in
+                           (self.root / "sources.jsonl").read_text().splitlines()]
+                toolchain_tests = [
+                    record for record in records
+                    if record["tool"] == "cargo"
+                    and record["args"] == self.SERIAL_UNIT_CALLS[1]
+                ]
+                self.assertEqual(len(toolchain_tests), 1)
+                self.assertEqual(toolchain_tests[0]["sdk_cli"], str(expected_cli.resolve()))
+
+    def test_failed_sdk_cli_build_does_not_create_binary_or_run_tests(self):
+        (self.root / "fail-rust-build").touch()
+        result = self.run_gate("portable-test")
+        self.assertEqual(result.returncode, 23, result.stdout + result.stderr)
+        self.assertEqual(
+            self.calls("cargo"),
+            [
+                ["test", "--workspace", "--all-features", "--locked",
+                 "--exclude", "aros-transpiler", "--exclude", "aros-verify",
+                 "--exclude", "aros-common", "--exclude", "aros-toolchain",
+                 "--exclude", "aros-cli"],
+                self.SDK_CLI_BUILD_CALL,
+            ],
+        )
+        self.assertFalse((self.repo / "target/debug/aros").exists())
+
     def test_explicit_integration_discovers_all_fixtures_including_grub(self):
         result = self.run_gate("test", source=True)
         self.assert_ok(result)
         self.assertEqual(len(self.calls("cmake")), 3)
         self.assertIn("GrubBuildTest.cmake", json.dumps(self.calls("cmake")))
         self.assertIn("3 executed, 0 host-qualified omission(s), 3 discovered", result.stdout)
+        self.assertIn("package-qualified engine fixtures discovered: 1", result.stdout)
+        self.assertNotIn("LiteralGnuCompilerRoleTest.cmake", json.dumps(self.calls("cmake")))
         self.assertFalse(self.calls("npm"))
 
-    def test_current_and_historical_sources_remain_distinct_in_every_stage(self):
-        self.assertNotEqual(self.commit, self.legacy_commit)
+    def test_explicit_gnu_package_mode_routes_only_to_its_bounded_helper(self):
+        inputs = {
+            "AROS_TEST_SOURCE_ROOT": str(self.source),
+            "AROS_TEST_GNU_SOURCE_PRESET": "fixture-rv32",
+            "AROS_TEST_GNU_TOOLCHAIN_ROOT": str(self.root / "extracted-package"),
+            "AROS_TEST_AROS": str(self.root / "target/debug/aros"),
+        }
+        result = self.run_gate("gnu-package-test", extra_env=inputs)
+        self.assert_ok(result)
+        self.assertEqual(
+            self.calls("check-gnu-package-fixture"),
+            [[inputs["AROS_TEST_SOURCE_ROOT"], inputs["AROS_TEST_GNU_SOURCE_PRESET"],
+              inputs["AROS_TEST_GNU_TOOLCHAIN_ROOT"], inputs["AROS_TEST_AROS"]]],
+        )
+        self.assertFalse(self.calls("cargo"))
+        self.assertFalse(self.calls("cmake"))
+        self.assertFalse(self.calls("npm"))
+
+    def test_every_stage_uses_the_contract_source(self):
         self.assert_ok(self.run_gate("test", source=True))
         records = [json.loads(line) for line in (self.root / "sources.jsonl").read_text().splitlines()]
         self.assertTrue(records)
         for record in records:
             self.assertEqual(Path(record["current"]).resolve(), self.source.resolve(), record)
-            self.assertEqual(Path(record["mesa20"]).resolve(), self.legacy_source.resolve(), record)
+            self.assertIsNone(record["mesa20"], record)
             self.assertEqual(Path(record["mesa26"]).resolve(), self.source.resolve(), record)
+        self.assertNotIn("cb6974f1c3de43c6f1168d69039af7c32e56153c",
+                         (ROOT / "scripts/check-workspace.sh").read_text())
 
     def test_integration_identity_does_not_retarget_the_producer_source(self):
         self.write("contracts/aros-source-v1.toml",
-                   f'[source]\ncommit = "{self.legacy_commit}"\n'
+                   f'[source]\ncommit = "{"1" * 40}"\n'
                    f'[integration]\ncommit = "{self.commit}"\n')
         self.assert_ok(self.run_gate("source-test", source=True))
         self.write("contracts/aros-source-v1.toml",
-                   f'[source]\ncommit = "{self.legacy_commit}"\n'
+                   f'[source]\ncommit = "{"1" * 40}"\n'
                    f'[integration]\ncommit = "{"0" * 40}"\n')
         result = self.run_gate("source-test", source=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(self.calls("cargo"))
-
-    def test_dirty_historical_source_fails_before_test_tools(self):
-        (self.legacy_source / "untracked").write_text("not qualified\n")
-        self.assertNotEqual(self.run_gate("source-test", source=True).returncode, 0)
         self.assertFalse(self.calls("cargo"))
 
     def test_explicit_all_keeps_quality_docs_and_complete_integration(self):
@@ -266,7 +347,8 @@ if name == "cmake" and (root / "fail-engine").exists():
 
     def test_empty_engine_inventory_cannot_pass_integration(self):
         for fixture in self.fixtures.iterdir():
-            fixture.unlink()
+            if fixture.is_file():
+                fixture.unlink()
         result = self.run_gate("test", source=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("no CMake engine contract tests", result.stderr)
@@ -299,7 +381,7 @@ if name == "cmake" and (root / "fail-engine").exists():
         self.assertEqual(result.returncode, 29)
         self.assertNotIn("engine tests passed", result.stdout)
 
-    def test_ci_uses_a_fail_closed_host_planner_and_routes_only_the_source_lane(self):
+    def test_ci_uses_a_fail_closed_host_planner_and_runs_portable_tests_on_every_lane(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
         planner = (ROOT / "scripts/plan_ci_platform_matrix.py").read_text()
         self.assertIn("name: Tests (${{ matrix.name }})", workflow)
@@ -318,19 +400,16 @@ if name == "cmake" and (root / "fail-engine").exists():
         self.assertIn('git diff --name-only --no-renames "$BEFORE_SHA" "$PUSH_SHA"', workflow)
         self.assertIn("documentation-only pull request", planner)
         self.assertIn("pull request changes executable or unclassified inputs", planner)
-        for event, gate in (("==", "source-test"), ("!=", "test")):
-            condition = f"if: matrix.source_qualification && github.event_name {event} 'pull_request'"
-            block = workflow.split(condition, 1)[1].split("      - name:", 1)[0]
-            self.assertIn("run: scripts/check-workspace.sh " + gate + "\n", block)
-            self.assertIn("AROS_TEST_SOURCE_ROOT: ${{ github.workspace }}/aros-source", block)
-            self.assertIn(
-                "AROS_TEST_MESA20_SOURCE_ROOT: ${{ github.workspace }}/aros-mesa20-source",
-                block,
-            )
-            self.assertIn(
-                "AROS_TEST_MESA26_SOURCE_ROOT: ${{ github.workspace }}/aros-source",
-                block,
-            )
+        # No lane runs source-coupled tests against a source checkout until
+        # they are re-qualified against upstream AROS.
+        portable = workflow.split("      - name: Run portable workspace tests\n", 1)[1]
+        portable = portable.split("      - name:", 1)[0]
+        self.assertNotIn("if:", portable)
+        for retired in ("scripts/check-workspace.sh source-test",
+                        "scripts/check-workspace.sh test\n",
+                        "AROS_TEST_SOURCE_ROOT", "AROS_TEST_MESA20_SOURCE_ROOT",
+                        "metaneutrons/AROS-NX"):
+            self.assertNotIn(retired, workflow)
         self.assertNotIn("continue-on-error", workflow)
 
     def test_release_qualification_is_explicit_or_tag_addressed(self):
@@ -364,7 +443,9 @@ if name == "cmake" and (root / "fail-engine").exists():
         )
         self.assertIn("ready: ${{ steps.admission.outputs.ready }}", admission)
         self.assertIn("candidate: ${{ steps.admission.outputs.candidate }}", admission)
-        self.assertIn("GOVERNANCE_TOKEN: ${{ secrets.RELEASE_ADMIN_READ_TOKEN }}", admission)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", admission)
+        self.assertNotIn("secrets.", admission)
+        self.assertNotIn("GOVERNANCE_TOKEN", admission)
         self.assertIn("GH_TOKEN: ${{ github.token }}", admission)
         self.assertIn("ref: main\n          persist-credentials: false", admission)
         self.assertIn("trap cleanup EXIT", admission)
@@ -429,6 +510,169 @@ if name == "cmake" and (root / "fail-engine").exists():
         self.assertIn("gh attestation verify", ecosystem)
         self.assertIn("name: qualified-release-staging", ecosystem)
         self.assertIn("needs: recovery", ecosystem)
+
+    def test_channel_guard_admits_only_the_release_and_main_recovery_callers(self):
+        workflow = (ROOT / ".github/workflows/publish-ecosystem.yml").read_text()
+        recovery_step = workflow.split(
+            "      - name: Reconstruct only the exact immutable final release\n", 1
+        )[1].split("      - if:", 1)[0]
+        self.assertIn(
+            "CALLER_WORKFLOW_REF: ${{ github.workflow_ref }}", recovery_step
+        )
+        run_body = recovery_step.split("        run: |\n", 1)[1]
+        guard = textwrap.dedent(run_body.split('          [[ "$TAG" =~', 1)[0])
+        self.assertIn('"$CALLER_WORKFLOW_REF"', guard)
+        repository_guard = '[[ "$GITHUB_REPOSITORY" == metaneutrons/aros-tools ]]'
+        self.assertIn(repository_guard, guard)
+        self.assertLess(run_body.index(repository_guard),
+                        run_body.index('if [[ "$CALLER_WORKFLOW_REF"'))
+        guard_start = run_body.index('if [[ "$CALLER_WORKFLOW_REF"')
+        self.assertLess(guard_start, run_body.index("git fetch"))
+        self.assertLess(guard_start, run_body.index('release=$(gh api'))
+
+        repository = "metaneutrons/aros-tools"
+        tag = "v0.6.0"
+        release_caller = (
+            f"{repository}/.github/workflows/release.yml@refs/tags/{tag}"
+        )
+        recovery_caller = (
+            f"{repository}/.github/workflows/publish-ecosystem.yml@refs/heads/main"
+        )
+        release_context = {
+            "CALLER_WORKFLOW_REF": release_caller,
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REF": f"refs/tags/{tag}",
+            "GITHUB_REPOSITORY": repository,
+            "TAG": tag,
+        }
+        cases = (
+            ("tagged release caller", {}, True, None),
+            ("main recovery caller", {
+                "CALLER_WORKFLOW_REF": recovery_caller,
+                "GITHUB_REF": "refs/heads/main",
+            }, True, None),
+            (
+                "wrong workflow",
+                {"CALLER_WORKFLOW_REF":
+                    f"{repository}/.github/workflows/other.yml@refs/tags/{tag}"},
+                False,
+                "channel publication caller is not admitted",
+            ),
+            (
+                "cross-repository caller",
+                {"CALLER_WORKFLOW_REF":
+                    f"attacker/aros-tools/.github/workflows/release.yml@refs/tags/{tag}"},
+                False,
+                "channel publication caller is not admitted",
+            ),
+            (
+                "external repository and matching caller",
+                {
+                    "GITHUB_REPOSITORY": "attacker/aros-tools",
+                    "CALLER_WORKFLOW_REF": (
+                        f"attacker/aros-tools/.github/workflows/release.yml@refs/tags/{tag}"
+                    ),
+                },
+                False,
+                "channel publication repository is not admitted",
+            ),
+            (
+                "release workflow on a branch",
+                {"CALLER_WORKFLOW_REF":
+                    f"{repository}/.github/workflows/release.yml@refs/heads/main",
+                 "GITHUB_REF": "refs/heads/main"},
+                False,
+                "channel publication caller is not admitted",
+            ),
+            (
+                "caller tag differs from input tag",
+                {
+                    "CALLER_WORKFLOW_REF":
+                        f"{repository}/.github/workflows/release.yml@refs/tags/v0.5.0",
+                    "GITHUB_REF": "refs/tags/v0.5.0",
+                },
+                False,
+                "channel publication caller is not admitted",
+            ),
+            (
+                "release ref differs from caller tag",
+                {"GITHUB_REF": "refs/heads/main"},
+                False,
+                "automatic channel publication must match the release tag",
+            ),
+            (
+                "recovery caller with tag ref",
+                {
+                    "CALLER_WORKFLOW_REF": recovery_caller,
+                    "GITHUB_REF": f"refs/tags/{tag}",
+                },
+                False,
+                "manual channel recovery must run from protected main",
+            ),
+            (
+                "recovery caller with wrong event",
+                {
+                    "CALLER_WORKFLOW_REF": recovery_caller,
+                    "GITHUB_REF": "refs/heads/main",
+                    "GITHUB_EVENT_NAME": "push",
+                },
+                False,
+                "manual channel recovery must run from protected main",
+            ),
+            (
+                "wrong event",
+                {"GITHUB_EVENT_NAME": "push"},
+                False,
+                "automatic channel publication must match the release tag",
+            ),
+            (
+                "missing caller ref",
+                {"CALLER_WORKFLOW_REF": ""},
+                False,
+                "channel publication caller is not admitted",
+            ),
+        )
+        followup = self.root / "channel-followup.sh"
+        script = guard + '\n: > "$CHANNEL_GUARD_FOLLOWUP"\n'
+        for name, overrides, admitted, reason in cases:
+            with self.subTest(case=name):
+                followup.unlink(missing_ok=True)
+                result = subprocess.run(
+                    ["bash", "-c", script],
+                    env={**self.env, **release_context, **overrides,
+                         "CHANNEL_GUARD_FOLLOWUP": str(followup)},
+                    capture_output=True, text=True, timeout=30,
+                )
+                if admitted:
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertTrue(followup.exists())
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("::error::AP7200", result.stdout + result.stderr)
+                    self.assertIn(reason, result.stdout + result.stderr)
+                    self.assertFalse(followup.exists())
+
+        # The former guard treated every workflow_dispatch tag ref as an
+        # invalid manual recovery. Keep a counterprobe for the real release
+        # caller shape that exposed that regression.
+        old_guard = textwrap.dedent("""\
+            set -euo pipefail
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && \
+                  "$GITHUB_REF" != refs/heads/main ]]; then
+              echo '::error::AP7200 manual channel recovery must run from protected main'
+              exit 1
+            fi
+        """)
+        old_result = subprocess.run(
+            ["bash", "-c", old_guard],
+            env={**self.env, **release_context},
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertNotEqual(old_result.returncode, 0)
+        self.assertIn(
+            "manual channel recovery must run from protected main",
+            old_result.stdout + old_result.stderr,
+        )
 
     def test_public_apt_install_keeps_system_dependencies_without_host_state_mutation(self):
         ecosystem = (ROOT / ".github/workflows/publish-ecosystem.yml").read_text()

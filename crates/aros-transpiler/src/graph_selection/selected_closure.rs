@@ -1,8 +1,9 @@
 //! Selected dependency closure and retained native selection.
 
 use super::{
-    add, endpoint, failure, ArosError, BTreeMap, BTreeSet, DependencyGraph, Diagnostic,
-    DiagnosticSet, Edges, ModuleType, Result, SelectionEdges, TargetContext,
+    add, endpoint, failure, supports_genmodule_client_archives, ArosError, BTreeMap, BTreeSet,
+    DependencyGraph, Diagnostic, DiagnosticSet, Edges, ModuleType, Result, SelectionEdges,
+    TargetContext,
 };
 
 impl DependencyGraph {
@@ -542,21 +543,22 @@ impl DependencyGraph {
             .filter(|group| selected.contains(&group.owner))
         {
             for object in &group.objects {
-                let key = object.output.to_ascii_lowercase();
-                if sdk_object_outputs.contains_key(&key) {
-                    return Err(failure(format!(
-                        "selected literal and SDK objects share output {}",
-                        object.output
-                    )));
-                }
-                if let Some((prior_owner, prior)) =
-                    literal_outputs.insert(key, (&group.owner, object))
-                {
-                    if prior != object {
+                for output in object.produced_outputs() {
+                    let key = output.to_ascii_lowercase();
+                    if sdk_object_outputs.contains_key(&key) {
                         return Err(failure(format!(
-                            "selected literal object groups {prior_owner} and {} conflict at {}",
-                            group.owner, object.output
+                            "selected literal and SDK objects share output {output}"
                         )));
+                    }
+                    if let Some((prior_owner, prior)) = literal_outputs.get(&key).copied() {
+                        if prior != object {
+                            return Err(failure(format!(
+                                "selected literal object groups {prior_owner} and {} conflict at {output}",
+                                group.owner
+                            )));
+                        }
+                    } else {
+                        literal_outputs.insert(key, (&group.owner, object));
                     }
                 }
             }
@@ -599,6 +601,28 @@ impl DependencyGraph {
             .arch_endpoint_effects
             .iter()
             .filter(|effect| effect.applies_to(context) && is_selected(&effect.endpoint))
+            .filter_map(|effect| {
+                match &effect.data {
+                    crate::arch_endpoint_effects::ArchEndpointEffectData::ArchModuleObjects {
+                        mainmmake,
+                        ..
+                    }
+                    | crate::arch_endpoint_effects::ArchEndpointEffectData::ArchClientLinklibSources {
+                        mainmmake,
+                        ..
+                    } => Some(mainmmake.clone()),
+                    _ => None,
+                }
+            })
+            .collect();
+        // A source-owned architecture object endpoint selects the runtime
+        // module; a source-owned architecture client archive endpoint does
+        // not. Keep these capabilities separate even though both retain the
+        // module declaration and its architecture source metadata.
+        let architecture_runtime_owners: BTreeSet<_> = self
+            .arch_endpoint_effects
+            .iter()
+            .filter(|effect| effect.applies_to(context) && is_selected(&effect.endpoint))
             .filter_map(|effect| match &effect.data {
                 crate::arch_endpoint_effects::ArchEndpointEffectData::ArchModuleObjects {
                     mainmmake,
@@ -607,12 +631,109 @@ impl DependencyGraph {
                 _ => None,
             })
             .collect();
+        let mut runtime_modules: BTreeSet<_> = architecture_runtime_owners.clone();
+        runtime_modules.extend(self.targets.iter().filter_map(|(name, target)| {
+            let has_runtime = !matches!(
+                target.module_type,
+                ModuleType::Abi
+                    | ModuleType::ModuleHeaders
+                    | ModuleType::LinkLib
+                    | ModuleType::Package
+                    | ModuleType::Custom
+            );
+            (has_runtime
+                && (is_selected(name)
+                    || is_selected(&format!("{name}-kobj"))
+                    || is_selected(&format!("{name}-kobj-quick"))
+                    || architecture_runtime_owners.contains(name)))
+            .then(|| name.clone())
+        }));
+
+        // Select the ordinary client archive builders independently from
+        // runtime owners. Architecture client source leaves name the concrete
+        // source endpoint, but the builder remains the module's ordinary
+        // linklib (and, when declared, relative linklib) target.
+        let mut selected_clients = BTreeSet::new();
+        for target in self.targets.values() {
+            for suffix in ["-linklib", "-linklib-rel"] {
+                let raw = format!("{}{suffix}", target.mmake_name);
+                if selected.contains(&endpoint(&raw, context)?) {
+                    selected_clients.insert(raw);
+                }
+            }
+        }
+        for effect in self
+            .arch_endpoint_effects
+            .iter()
+            .filter(|effect| effect.applies_to(context) && is_selected(&effect.endpoint))
+        {
+            let crate::arch_endpoint_effects::ArchEndpointEffectData::ArchClientLinklibSources {
+                mainmmake,
+                tag,
+                linklib_sources,
+                directory,
+                compiler,
+                ..
+            } = &effect.data
+            else {
+                continue;
+            };
+            if compiler != "target" {
+                continue;
+            }
+            let Some(target) = self.targets.get(mainmmake) else {
+                continue;
+            };
+            if !supports_genmodule_client_archives(&target.module_type) {
+                continue;
+            }
+            let Some(linklibs) = target
+                .genmodule_linklibs
+                .as_ref()
+                .filter(|linklibs| linklibs.enabled)
+            else {
+                continue;
+            };
+            let source_pair = self.arch_sources.get(mainmmake).is_some_and(|sources| {
+                sources.iter().any(|source| {
+                    &source.tag == tag
+                        && &source.dir == directory
+                        && &source.linklib_files == linklib_sources
+                        && !source.files.is_empty()
+                })
+            });
+            if !source_pair {
+                continue;
+            }
+            selected_clients.insert(format!("{mainmmake}-linklib"));
+            if linklibs.has_relative {
+                selected_clients.insert(format!("{mainmmake}-linklib-rel"));
+            }
+        }
+        let client_archive_owners: BTreeSet<_> = selected_clients
+            .iter()
+            .filter_map(|name| {
+                name.strip_suffix("-linklib")
+                    .or_else(|| name.strip_suffix("-linklib-rel"))
+                    .map(str::to_owned)
+            })
+            .collect();
+        self.native_selected_runtime_modules = Some(runtime_modules.clone());
+        self.native_selected_client_archives = Some(selected_clients);
+
         let declaration_needed = |name: &str| {
             is_selected(name)
                 || architecture_owners.contains(name)
-                || ["-linklib", "-linklib-rel", "-includes", "-fd", "-kobj"]
-                    .iter()
-                    .any(|suffix| is_selected(&format!("{name}{suffix}")))
+                || [
+                    "-linklib",
+                    "-linklib-rel",
+                    "-includes",
+                    "-fd",
+                    "-kobj",
+                    "-kobj-quick",
+                ]
+                .iter()
+                .any(|suffix| is_selected(&format!("{name}{suffix}")))
         };
         self.targets.retain(|name, target| {
             declaration_needed(name)
@@ -626,18 +747,9 @@ impl DependencyGraph {
                         .filter_map(|source| std::path::Path::new(source).file_stem())
                         .any(|stem| is_selected(&format!("{name}-{}", stem.to_string_lossy())))
         });
-        // A module reached only through its generated includes or FD aliases
-        // is retained as a declaration, but it is not built: its runtime,
-        // client archive and KOBJ were not selected. Keep what the reach needs
-        // and drop what it does not, so the module's own link requests are not
-        // validated against providers nobody selected.
-        let runtime_selected = |name: &str| {
-            is_selected(name)
-                || architecture_owners.contains(name)
-                || ["-linklib", "-linklib-rel", "-kobj"]
-                    .iter()
-                    .any(|suffix| is_selected(&format!("{name}{suffix}")))
-        };
+        // A module reached only through generated includes/FD aliases is
+        // headers-only. A selected client archive retains the full declaration
+        // and its source metadata, but does not select the runtime owner.
         for (name, target) in &mut self.targets {
             if target.genmodule_abi
                 && matches!(
@@ -650,7 +762,8 @@ impl DependencyGraph {
                         | ModuleType::Gadget
                         | ModuleType::Mcc
                 )
-                && !runtime_selected(name)
+                && !runtime_modules.contains(name)
+                && !client_archive_owners.contains(name)
                 && ["-includes", "-fd"]
                     .iter()
                     .any(|suffix| is_selected(&format!("{name}{suffix}")))
@@ -825,16 +938,6 @@ impl DependencyGraph {
         });
         self.arch_sources.retain(|name, _| declaration_needed(name));
         self.pending_script_outputs.clear();
-        let mut selected_clients = BTreeSet::new();
-        for target in self.targets.values() {
-            for suffix in ["-linklib", "-linklib-rel"] {
-                let raw = format!("{}{suffix}", target.mmake_name);
-                if selected.contains(&endpoint(&raw, context)?) {
-                    selected_clients.insert(raw);
-                }
-            }
-        }
-        self.native_selected_client_archives = Some(selected_clients);
         // A selected source-owned %build_linklib with the default target
         // compiler/libdir installs its declared libname in the Developer SDK.
         // Publication cannot depend on a discovered in-tree -l consumer: an

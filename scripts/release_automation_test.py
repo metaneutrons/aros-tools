@@ -19,9 +19,11 @@ SPEC = importlib.util.spec_from_file_location("release_automation", ROOT / "scri
 AUTOMATION = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(AUTOMATION)
 REAL_API = AUTOMATION.api
+REAL_GRAPHQL = AUTOMATION.ruleset_bypass_connection
 REPO = "metaneutrons/aros-tools"
 HEAD = "a" * 40
 TAG = "v0.3.20"
+RULESET_NODE_ID = "RRS_lACqUmVwb3NpdG9yeXJ1bGVzZXQ="
 
 
 class GitHub:
@@ -36,9 +38,13 @@ class GitHub:
         self.pulls = [[self.pull]]
         self.pending = [[{"number": 328, "merged_at": "2026-10-09T10:00:00Z",
                           "labels": [{"name": "autorelease: pending"}]}]]
-        self.ruleset = {"id": 42, "target": "tag", "enforcement": "active", "bypass_actors": [],
+        self.ruleset = {"id": 42, "node_id": RULESET_NODE_ID, "target": "tag", "enforcement": "active",
                         "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
                         "rules": [{"type": "update"}, {"type": "deletion"}]}
+        self.graphql_node = {
+            "id": RULESET_NODE_ID, "databaseId": 42, "__typename": "RepositoryRuleset",
+            "bypassActors": {"totalCount": 0, "nodes": [], "pageInfo": {"hasNextPage": False}},
+        }
         self.files = [[{"filename": p, "status": "modified"} for p in AUTOMATION.FILES]]
         self.runs = {}
         self.jobs = {}
@@ -58,14 +64,16 @@ class GitHub:
         self.bad_object = False
         self.bad_ref = False
         self.dispatch_failure = False
-        self.hide_public_bypass = False
-        self.credential_calls = []
+        # Ordinary REST reads can hide bypass_actors even when configured.
+        self.hide_public_bypass = True
+        self.graphql_calls = []
 
-    def __call__(self, path, *, method="GET", payload=None, pages=False, absent=False, governance=False):
+    def __call__(self, path, *, method="GET", payload=None, pages=False, absent=False):
         self.calls.append((method, path, payload))
-        self.credential_calls.append((method, path, governance))
         if method == "PATCH":
             self.release.update(payload)
+            if "tag_name" not in payload:
+                self.release["tag_name"] = "untagged-synthetic"
             if self.bad_normalization:
                 self.release["body"] = "not the canonical notes"
             self.release.update(self.normalization_drift)
@@ -85,10 +93,10 @@ class GitHub:
         if path.endswith("/branches/main"):
             return copy.deepcopy(self.branch)
         if "/rulesets?" in path:
-            return [[{"id": 42}]]
+            return [[{"id": 42, "node_id": RULESET_NODE_ID}]]
         if path.endswith("/rulesets/42"):
             result = copy.deepcopy(self.ruleset)
-            if self.hide_public_bypass and not governance:
+            if self.hide_public_bypass:
                 result.pop("bypass_actors", None)
             return result
         if f"/commits/{HEAD}/pulls?" in path:
@@ -112,6 +120,10 @@ class GitHub:
             return copy.deepcopy(self.release)
         raise AssertionError(path)
 
+    def ruleset_bypass_connection(self, node_id):
+        self.graphql_calls.append(node_id)
+        return copy.deepcopy(self.graphql_node)
+
 
 class ReleaseAutomation(unittest.TestCase):
     def setUp(self):
@@ -128,54 +140,170 @@ class ReleaseAutomation(unittest.TestCase):
         self.gh = GitHub()
         for context in (patch.object(AUTOMATION, "ROOT", self.root),
                         patch.object(AUTOMATION, "api", self.gh),
+                        patch.object(AUTOMATION, "ruleset_bypass_connection", self.gh.ruleset_bypass_connection),
                         patch.object(AUTOMATION.subprocess, "check_output", return_value=HEAD + "\n"),
                         patch.dict(os.environ, {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": "refs/heads/main",
                                                 "GITHUB_EVENT_NAME": "workflow_dispatch",
-                                                "GH_TOKEN": "synthetic-secret",
-                                                "GOVERNANCE_TOKEN": "synthetic-governance-secret"})):
+                                                "GH_TOKEN": "synthetic-secret"})):
             context.start()
             self.addCleanup(context.stop)
 
     def mutations(self):
         return [call for call in self.gh.calls if call[0] != "GET"]
 
+    def set_candidate_labels(self, *labels):
+        label_objects = [{"name": label} for label in labels]
+        self.gh.pull["labels"] = copy.deepcopy(label_objects)
+        self.gh.pending = [[{"number": self.gh.pull["number"],
+                             "merged_at": self.gh.pull["merged_at"],
+                             "labels": copy.deepcopy(label_objects)}]]
+
     def prepare(self):
         candidate = AUTOMATION.admission()
         self.assertIsNotNone(candidate)
         admission = self.root / "admission.json"
         admission.write_text(json.dumps(candidate))
+        self.set_candidate_labels("autorelease: tagged")
         self.gh.release = {"id": 123, "tag_name": TAG, "target_commitish": HEAD,
                            "draft": True, "prerelease": False, "immutable": False, "assets": []}
         os.environ.update(RP_CREATED="true", RP_TAG=TAG, RP_SHA=HEAD, RP_ID="123", RP_VERSION="0.3.20")
         return admission
 
+    def assert_normalization_response_drift_rejected(self, field, value):
+        path = self.prepare()
+        self.gh.normalization_drift = {field: value}
+        with self.assertRaisesRegex(SystemExit, "private draft normalization did not preserve identity"):
+            AUTOMATION.start(path)
+        writes = self.mutations()
+        self.assertEqual(len(writes), 1)
+        self.assertTrue(writes[0][1].endswith("/releases/123"))
+        for suffix in ("/git/tags", "/git/refs", "/dispatches"):
+            self.assertFalse(any(endpoint.endswith(suffix) for _, endpoint, _ in writes))
+
     def test_exact_green_merge_is_admitted_without_writes(self):
         self.assertEqual(AUTOMATION.admission()["commit"], HEAD)
         self.assertEqual(self.mutations(), [])
 
-    def test_admission_requires_explicit_governance_credential(self):
-        with patch.dict(os.environ, {"GOVERNANCE_TOKEN": ""}), self.assertRaises(SystemExit):
+    def test_versioned_transport_preserves_the_merged_release_commit_contract(self):
+        self.assertEqual(AUTOMATION.REST_API_VERSION, "2022-11-28")
+        fixture_api = self.gh
+        path = f"repos/{REPO}/commits/{HEAD}/pulls?per_page=100"
+
+        def versioned_transport(arguments, **kwargs):
+            self.assertEqual(kwargs["env"]["GH_TOKEN"], "synthetic-secret")
+            self.assertNotIn("GOVERNANCE_TOKEN", kwargs["env"])
+            self.assertEqual(arguments[arguments.index("--method") + 1], "GET")
+            selected = arguments[arguments.index("-H") + 1]
+            response = copy.deepcopy(self.gh.pulls)
+            if selected == "X-GitHub-Api-Version: 2026-03-10":
+                response[0][0].pop("merge_commit_sha")
+            else:
+                self.assertEqual(selected, "X-GitHub-Api-Version: 2022-11-28")
+            return subprocess.CompletedProcess(arguments, 0, json.dumps(response), "")
+
+        def routed_api(endpoint, **kwargs):
+            if endpoint == path:
+                return REAL_API(endpoint, **kwargs)
+            return fixture_api(endpoint, **kwargs)
+
+        with patch.object(AUTOMATION, "api", side_effect=routed_api), \
+                patch.object(AUTOMATION.subprocess, "run", side_effect=versioned_transport):
+            self.assertEqual(AUTOMATION.admission()["commit"], HEAD)
+            with patch.object(AUTOMATION, "REST_API_VERSION", "2026-03-10"), \
+                    self.assertRaisesRegex(SystemExit, "pinned REST API contract"):
+                AUTOMATION.admission()
+        self.assertEqual(self.mutations(), [])
+
+    def test_missing_or_malformed_merge_sha_is_not_silently_a_nonrelease(self):
+        for value in (None, True, "", "not-an-oid"):
+            with self.subTest(value=value):
+                self.gh.pulls = [[dict(self.gh.pull, merge_commit_sha=value)]]
+                with self.assertRaisesRegex(SystemExit, "pinned REST API contract"):
+                    AUTOMATION.admission()
+        candidate = copy.deepcopy(self.gh.pull)
+        candidate.pop("merge_commit_sha")
+        self.gh.pulls = [[candidate]]
+        with self.assertRaisesRegex(SystemExit, "pinned REST API contract"):
             AUTOMATION.admission()
         self.assertEqual(self.mutations(), [])
 
-    def test_nonrelease_main_probes_governance_before_a_release_is_merged(self):
+    def test_admission_uses_the_job_token_without_a_governance_fallback(self):
+        with patch.dict(os.environ, {"GOVERNANCE_TOKEN": "synthetic-governance-secret"}):
+            self.assertIsNotNone(AUTOMATION.admission())
+        with patch.dict(os.environ, {"GH_TOKEN": "", "GOVERNANCE_TOKEN": "synthetic-governance-secret"}), \
+                self.assertRaises(SystemExit):
+            AUTOMATION.admission()
+        self.assertEqual(self.mutations(), [])
+
+    def test_nonrelease_main_probes_live_graphql_governance_before_a_release_is_merged(self):
         self.gh.pulls = [[]]
         self.assertIsNone(AUTOMATION.admission())
-        self.assertTrue(any(privileged for _, _, privileged in self.gh.credential_calls))
-        self.gh.ruleset.pop("bypass_actors")
-        with self.assertRaisesRegex(SystemExit, "explicit empty bypass list"):
+        self.assertEqual(self.gh.graphql_calls, [RULESET_NODE_ID])
+        self.gh.graphql_node["bypassActors"] = {
+            "totalCount": 1, "nodes": [{"__typename": "Team"}], "pageInfo": {"hasNextPage": False}}
+        with self.assertRaisesRegex(SystemExit, "configured or incompletely reported"):
             AUTOMATION.admission()
+        self.assertEqual(self.mutations(), [])
+
+    def test_hidden_rest_bypass_field_is_accepted_only_when_graphql_proves_zero(self):
+        candidate = AUTOMATION.admission()
+        self.assertIsNotNone(candidate)
+        self.assertNotIn("bypass_actors", self.gh.ruleset)
+        self.assertEqual(candidate["governance"]["ruleset_id"], 42)
+        self.assertEqual(self.gh.graphql_calls, [RULESET_NODE_ID])
+
+    def test_bypass_hidden_by_rest_is_rejected_when_graphql_reports_known_actor(self):
+        self.gh.graphql_node["bypassActors"] = {
+            "totalCount": 1, "nodes": [{"__typename": "Team"}], "pageInfo": {"hasNextPage": False}}
+        with self.assertRaisesRegex(SystemExit, "configured or incompletely reported"):
+            AUTOMATION.admission()
+        self.assertNotIn("bypass_actors", self.gh.ruleset)
+        self.assertEqual(self.mutations(), [])
+
+    def test_explicit_rest_bypass_data_cannot_contradict_graphql_zero(self):
+        self.gh.hide_public_bypass = False
+        self.gh.ruleset["bypass_actors"] = [{"actor_id": 7}]
+        with self.assertRaisesRegex(SystemExit, "REST tag ruleset reports"):
+            AUTOMATION.admission()
+        self.assertEqual(self.gh.graphql_calls, [RULESET_NODE_ID])
+        self.assertEqual(self.mutations(), [])
+
+    def test_graphql_bypass_connection_must_be_complete_and_well_typed(self):
+        base = copy.deepcopy(self.gh.graphql_node)
+        malformed = [
+            None,
+            dict(base, id="RRS_another"),
+            dict(base, __typename="Repository"),
+            dict(base, databaseId="42"),
+            dict(base, databaseId=True),
+            dict(base, databaseId=43),
+            dict(base, bypassActors=None),
+            dict(base, bypassActors={"totalCount": False, "nodes": [],
+                                     "pageInfo": {"hasNextPage": False}}),
+            dict(base, bypassActors={"totalCount": 1, "nodes": [],
+                                     "pageInfo": {"hasNextPage": False}}),
+            dict(base, bypassActors={"totalCount": 0, "nodes": [{"__typename": "Team"}],
+                                     "pageInfo": {"hasNextPage": False}}),
+            dict(base, bypassActors={"totalCount": 0, "nodes": [], "pageInfo": None}),
+            dict(base, bypassActors={"totalCount": 0, "nodes": [],
+                                     "pageInfo": {"hasNextPage": True}}),
+            dict(base, bypassActors={"totalCount": 0, "nodes": []}),
+        ]
+        for node in malformed:
+            with self.subTest(node=node), \
+                    patch.object(AUTOMATION, "ruleset_bypass_connection", return_value=node), \
+                    self.assertRaises(SystemExit):
+                AUTOMATION.admission()
         self.assertEqual(self.mutations(), [])
 
     def test_writer_rechecks_receipt_without_governance_credential(self):
         candidate = AUTOMATION.admission()
-        self.gh.hide_public_bypass = True
-        self.gh.credential_calls.clear()
+        self.gh.graphql_calls.clear()
         output = self.root / "restored.json"
-        with patch.dict(os.environ, {"GOVERNANCE_TOKEN": "", "ADMISSION_JSON": json.dumps(candidate)}):
+        with patch.dict(os.environ, {"ADMISSION_JSON": json.dumps(candidate)}):
             AUTOMATION.recheck(output)
         self.assertEqual(json.loads(output.read_text()), candidate)
-        self.assertFalse(any(privileged for _, _, privileged in self.gh.credential_calls))
+        self.assertEqual(self.gh.graphql_calls, [RULESET_NODE_ID])
         self.assertEqual(self.mutations(), [])
 
     def test_stale_malformed_or_changed_governance_receipt_rejected(self):
@@ -188,7 +316,7 @@ class ReleaseAutomation(unittest.TestCase):
                    dict(receipt, policy_sha256="0" * 64), None]
         for changed in invalid:
             with self.subTest(receipt=changed), patch.dict(os.environ, {
-                    "GOVERNANCE_TOKEN": "", "ADMISSION_JSON": json.dumps(dict(candidate, governance=changed))
+                    "ADMISSION_JSON": json.dumps(dict(candidate, governance=changed))
             }), self.assertRaises(SystemExit):
                 AUTOMATION.recheck(self.root / "restored.json")
         for malformed in ("", "not json", "[]", "{}", "null"):
@@ -198,19 +326,21 @@ class ReleaseAutomation(unittest.TestCase):
 
     def test_public_policy_change_blocks_writer_before_draft(self):
         candidate = AUTOMATION.admission()
-        self.gh.hide_public_bypass = True
         self.gh.ruleset["rules"].append({"type": "non_fast_forward"})
-        with patch.dict(os.environ, {"GOVERNANCE_TOKEN": "", "ADMISSION_JSON": json.dumps(candidate)}), \
+        with patch.dict(os.environ, {"ADMISSION_JSON": json.dumps(candidate)}), \
                 self.assertRaises(SystemExit):
             AUTOMATION.recheck(self.root / "restored.json")
         self.assertEqual(self.mutations(), [])
 
-    def test_admission_governance_credential_is_used_only_for_ruleset_reads(self):
-        AUTOMATION.admission()
-        self.assertNotIn("GOVERNANCE_TOKEN", AUTOMATION.subprocess.check_output.call_args.kwargs["env"])
-        privileged = [(method, path) for method, path, governance in self.gh.credential_calls if governance]
-        self.assertEqual(len(privileged), 2)
-        self.assertTrue(all(method == "GET" and "/rulesets" in path for method, path in privileged))
+    def test_writer_rechecks_live_bypass_before_tag_mutation(self):
+        path = self.prepare()
+        self.gh.graphql_calls.clear()
+        self.gh.graphql_node["bypassActors"] = {
+            "totalCount": 1, "nodes": [{"__typename": "Team"}], "pageInfo": {"hasNextPage": False}}
+        with self.assertRaisesRegex(SystemExit, "configured or incompletely reported"):
+            AUTOMATION.start(path)
+        self.assertEqual(self.gh.graphql_calls, [RULESET_NODE_ID])
+        self.assertEqual(self.mutations(), [])
 
     def test_context_requires_own_protected_main(self):
         for key, value in (("GITHUB_REPOSITORY", "foreign/tools"), ("GITHUB_REF", "refs/heads/feature"),
@@ -268,10 +398,15 @@ class ReleaseAutomation(unittest.TestCase):
             AUTOMATION.admission()
         self.assertEqual(self.mutations(), [])
 
-    def test_retired_candidate_existing_tag_or_draft_never_restarts(self):
-        self.gh.pull["labels"] = []
+    def test_tagged_candidate_is_not_admitted_before_draft_creation(self):
+        self.set_candidate_labels("autorelease: tagged")
         self.assertIsNone(AUTOMATION.admission())
-        self.gh.pull["labels"] = [{"name": "autorelease: pending"}]
+        self.assertEqual(self.mutations(), [])
+
+    def test_retired_candidate_existing_tag_or_draft_never_restarts(self):
+        self.set_candidate_labels()
+        self.assertIsNone(AUTOMATION.admission())
+        self.set_candidate_labels("autorelease: pending")
         self.gh.ref = {"object": {"type": "tag", "sha": "b" * 40}}
         self.assertIsNone(AUTOMATION.admission())
         self.gh.ref = None
@@ -298,10 +433,9 @@ class ReleaseAutomation(unittest.TestCase):
         with self.assertRaises(SystemExit):
             AUTOMATION.admission()
 
-    def test_tag_policy_must_be_active_closed_and_without_bypass_before_any_write(self):
+    def test_tag_policy_must_be_active_and_closed_before_any_write(self):
         original = copy.deepcopy(self.gh.ruleset)
         for key, value in (("enforcement", "evaluate"), ("target", "branch"),
-                           ("bypass_actors", [{"actor_id": 1}]), ("bypass_actors", None),
                            ("rules", [{"type": "update"}]),
                            ("conditions", {"ref_name": {"include": ["refs/tags/v*"], "exclude": [TAG]}}),
                            ("conditions", {"ref_name": {"include": ["refs/tags/v0.3.20"], "exclude": []}})):
@@ -309,7 +443,8 @@ class ReleaseAutomation(unittest.TestCase):
             with self.subTest(key=key, value=value), self.assertRaises(SystemExit):
                 AUTOMATION.admission()
         self.gh.ruleset = dict(original)
-        del self.gh.ruleset["bypass_actors"]
+        self.gh.graphql_node["bypassActors"] = {
+            "totalCount": 1, "nodes": [{"__typename": "Team"}], "pageInfo": {"hasNextPage": False}}
         with self.assertRaises(SystemExit):
             AUTOMATION.admission()
         self.assertEqual(self.mutations(), [])
@@ -321,15 +456,21 @@ class ReleaseAutomation(unittest.TestCase):
             AUTOMATION.start(path)
         self.assertEqual(self.mutations(), [])
 
-    def test_exact_candidate_creates_annotated_ref_and_one_tag_dispatch(self):
+    def test_exact_tagged_transition_is_accepted_once(self):
         admission = self.prepare()
-        self.gh.hide_public_bypass = True
-        self.gh.credential_calls.clear()
-        with patch.dict(os.environ, {"GOVERNANCE_TOKEN": ""}), redirect_stdout(io.StringIO()) as output:
+        self.assertEqual(self.gh.pull["labels"], [{"name": "autorelease: tagged"}])
+        self.assertEqual(self.gh.pending[0][0]["labels"], [{"name": "autorelease: tagged"}])
+        self.assertEqual([item["number"] for page in self.gh.pending for item in page
+                          if "autorelease: pending" in {label["name"] for label in item["labels"]}], [])
+        self.gh.graphql_calls.clear()
+        with patch.dict(os.environ, {"GOVERNANCE_TOKEN": "synthetic-governance-secret"}), \
+                redirect_stdout(io.StringIO()) as output:
             AUTOMATION.start(admission)
         writes = self.mutations()
         self.assertEqual([p.split(f"repos/{REPO}/")[1] for _, p, _ in writes],
                          ["releases/123", "git/tags", "git/refs", "actions/workflows/release.yml/dispatches"])
+        self.assertEqual({key: writes[0][2][key] for key in ("tag_name", "target_commitish")},
+                         {"tag_name": TAG, "target_commitish": HEAD})
         self.assertEqual(writes[1][2]["object"], HEAD)
         self.assertEqual(writes[1][2]["type"], "commit")
         self.assertEqual(writes[2][2], {"ref": f"refs/tags/{TAG}", "sha": "b" * 40})
@@ -337,8 +478,40 @@ class ReleaseAutomation(unittest.TestCase):
         self.assertEqual(self.gh.release["body"], "## 0.3.20\n\nA reviewed fix.\n")
         self.assertNotIn("synthetic-secret", output.getvalue())
         self.assertNotIn("synthetic-governance-secret", output.getvalue())
-        self.assertFalse(any(privileged for _, _, privileged in self.gh.credential_calls))
+        self.assertEqual(self.gh.graphql_calls, [RULESET_NODE_ID])
         self.assertIsNone(AUTOMATION.admission())
+        with self.assertRaisesRegex(SystemExit, "admission changed after draft creation"):
+            AUTOMATION.start(admission)
+        self.assertEqual(self.mutations(), writes)
+
+    def test_postcreation_pending_label_is_rejected_before_writes(self):
+        path = self.prepare()
+        self.set_candidate_labels("autorelease: pending")
+        with self.assertRaisesRegex(SystemExit, "admission changed after draft creation"):
+            AUTOMATION.start(path)
+        self.assertEqual(self.mutations(), [])
+
+    def test_postcreation_missing_label_is_rejected_before_writes(self):
+        path = self.prepare()
+        self.set_candidate_labels()
+        with self.assertRaisesRegex(SystemExit, "admission changed after draft creation"):
+            AUTOMATION.start(path)
+        self.assertEqual(self.mutations(), [])
+
+    def test_postcreation_conflicting_labels_are_rejected_before_writes(self):
+        path = self.prepare()
+        self.set_candidate_labels("autorelease: pending", "autorelease: tagged")
+        with self.assertRaisesRegex(SystemExit, "admission changed after draft creation"):
+            AUTOMATION.start(path)
+        self.assertEqual(self.mutations(), [])
+
+    def test_competing_pending_candidate_blocks_postcreation_transition(self):
+        path = self.prepare()
+        self.gh.pending[0].append({"number": 100, "merged_at": "2026-10-08T10:00:00Z",
+                                  "labels": [{"name": "autorelease: pending"}]})
+        with self.assertRaisesRegex(SystemExit, "other pending candidates; no release transition"):
+            AUTOMATION.start(path)
+        self.assertEqual(self.mutations(), [])
 
     def test_release_please_output_mismatch_never_writes(self):
         path = self.prepare()
@@ -383,8 +556,11 @@ class ReleaseAutomation(unittest.TestCase):
     def test_bad_notes_or_annotation_cannot_create_a_ref(self):
         path = self.prepare()
         self.gh.bad_normalization = True
-        with self.assertRaises(SystemExit):
+        with self.assertRaisesRegex(SystemExit, "private draft normalization did not preserve identity"):
             AUTOMATION.start(path)
+        self.assertEqual([endpoint.split(f"repos/{REPO}/")[1]
+                          for _, endpoint, _ in self.mutations()], ["releases/123"])
+        self.gh.calls.clear()
         self.assertFalse(any(p.endswith("/git/refs") for _, p, _ in self.mutations()))
         self.gh.bad_normalization = False
         self.gh.bad_object = True
@@ -402,11 +578,16 @@ class ReleaseAutomation(unittest.TestCase):
         self.assertEqual(sum(p.endswith("/dispatches") for _, p, _ in self.mutations()), 1)
 
     def test_draft_channel_drift_during_normalization_cannot_create_a_tag(self):
-        path = self.prepare()
-        self.gh.normalization_drift = {"prerelease": True}
-        with self.assertRaises(SystemExit):
-            AUTOMATION.start(path)
-        self.assertFalse(any(p.endswith("/git/tags") for _, p, _ in self.mutations()))
+        self.assert_normalization_response_drift_rejected("prerelease", True)
+
+    def test_tag_identity_drift_during_normalization_cannot_create_a_tag(self):
+        self.assert_normalization_response_drift_rejected("tag_name", "v0.5.1")
+
+    def test_source_identity_drift_during_normalization_cannot_create_a_tag(self):
+        self.assert_normalization_response_drift_rejected("target_commitish", "main")
+
+    def test_assets_drift_during_normalization_cannot_create_a_tag(self):
+        self.assert_normalization_response_drift_rejected("assets", [{"id": 9}])
 
     def test_ref_response_must_remain_annotated_before_dispatch(self):
         path = self.prepare()
@@ -429,27 +610,50 @@ class ReleaseAutomation(unittest.TestCase):
                         with self.assertRaises(SystemExit):
                             AUTOMATION.api("repos/example/releases/tags/v1", absent=True)
 
-    def test_real_transport_isolates_governance_token_from_other_calls(self):
+    def test_real_graphql_transport_uses_static_query_and_the_job_token(self):
+        result = {"data": {"node": copy.deepcopy(self.gh.graphql_node)}}
+        response = subprocess.CompletedProcess([], 0, json.dumps(result), "")
+        with patch.dict(os.environ, {"GOVERNANCE_TOKEN": "synthetic-governance-secret"}), \
+                patch.object(AUTOMATION.subprocess, "run", return_value=response) as run:
+            node = REAL_GRAPHQL(RULESET_NODE_ID)
+        self.assertEqual(node, self.gh.graphql_node)
+        arguments = run.call_args.args[0]
+        self.assertEqual(arguments[:3], ["gh", "api", "graphql"])
+        self.assertIn("query=" + AUTOMATION.RULESET_BYPASS_QUERY, arguments)
+        self.assertIn("nodeID=" + RULESET_NODE_ID, arguments)
+        self.assertEqual(run.call_args.kwargs["env"]["GH_TOKEN"], "synthetic-secret")
+        self.assertNotIn("GOVERNANCE_TOKEN", run.call_args.kwargs["env"])
+
+    def test_rest_transport_never_inherits_the_retired_governance_token(self):
         response = subprocess.CompletedProcess([], 0, "{}", "")
-        with patch.object(AUTOMATION.subprocess, "run", return_value=response) as run:
-            REAL_API(f"repos/{REPO}/rulesets/42", governance=True)
-            environment = run.call_args.kwargs["env"]
-            self.assertEqual(environment["GH_TOKEN"], "synthetic-governance-secret")
-            self.assertNotIn("GOVERNANCE_TOKEN", environment)
-            for method, path in (("GET", f"repos/{REPO}/branches/main"),
-                                 ("POST", f"repos/{REPO}/git/tags")):
-                REAL_API(path, method=method)
+        with patch.dict(os.environ, {"GOVERNANCE_TOKEN": "synthetic-governance-secret"}), \
+                patch.object(AUTOMATION.subprocess, "run", return_value=response) as run:
+            for method, endpoint in (("GET", f"repos/{REPO}/rulesets/42"),
+                                     ("GET", f"repos/{REPO}/branches/main"),
+                                     ("POST", f"repos/{REPO}/git/tags")):
+                REAL_API(endpoint, method=method)
                 environment = run.call_args.kwargs["env"]
                 self.assertEqual(environment["GH_TOKEN"], "synthetic-secret")
                 self.assertNotIn("GOVERNANCE_TOKEN", environment)
-            for method, path in (("POST", f"repos/{REPO}/rulesets"),
-                                 ("GET", f"repos/{REPO}/branches/main"),
-                                 ("GET", "repos/foreign/project/rulesets/42"),
-                                 ("GET", f"repos/{REPO}/rulesets/42/foreign-endpoint")):
-                run.reset_mock()
-                with self.assertRaises(SystemExit):
-                    REAL_API(path, method=method, governance=True)
-                run.assert_not_called()
+
+    def test_real_graphql_transport_rejects_http_200_errors_null_and_malformed_json(self):
+        successful_data = {"data": {"node": copy.deepcopy(self.gh.graphql_node)}}
+        responses = (
+            json.dumps({"data": successful_data["data"], "errors": [{"message": "private detail"}]}),
+            json.dumps({"data": {"node": None}}),
+            "not json",
+        )
+        for output in responses:
+            response = subprocess.CompletedProcess([], 0, output, "")
+            with self.subTest(output=output), \
+                    patch.object(AUTOMATION.subprocess, "run", return_value=response), \
+                    self.assertRaises(SystemExit) as raised:
+                REAL_GRAPHQL(RULESET_NODE_ID)
+            self.assertNotIn("private detail", str(raised.exception))
+        with patch.object(AUTOMATION.subprocess, "run", return_value=
+                          subprocess.CompletedProcess([], 1, "", "forbidden (HTTP 403)")), \
+                self.assertRaisesRegex(SystemExit, r"GraphQL failed \(HTTP 403\)"):
+            REAL_GRAPHQL(RULESET_NODE_ID)
 
 
 if __name__ == "__main__":

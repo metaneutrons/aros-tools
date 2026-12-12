@@ -549,13 +549,15 @@ pub(super) fn parse_mmakefile_impl(
         ));
     }
     let (directory_setups, directory_setup_rejections) =
-        crate::directory_setup::collect_directory_setups_with_context(
+        crate::directory_setup::collect_native_directory_setups(
+            &content,
             &joined,
             &rel_dir,
             &scope,
             dirs,
             root,
             copy_directory_line_states,
+            target,
         );
     for rejection in directory_setup_rejections {
         native_graph_errors.push(capability_diagnostic_with_owner(
@@ -833,7 +835,7 @@ pub(super) fn parse_mmakefile_impl(
             copy_scan.decls.push(declaration);
         }
     }
-    let (literal_object_groups, literal_object_rejections) =
+    let (mut literal_object_groups, literal_object_rejections) =
         crate::literal_objects::collect_from_snapshot(
             &literal_scope,
             dirs,
@@ -842,6 +844,22 @@ pub(super) fn parse_mmakefile_impl(
             Some(&literal_states),
             &literal_joined,
         );
+    let (macro_objects, macro_object_rejections) =
+        crate::compile_multi::collect(&content, &relative_path, root, dirs, target);
+    literal_object_groups.extend(macro_objects);
+    for rejection in macro_object_rejections {
+        // This collector retains physical source lines, not positions in the
+        // expanded native configuration; do not remap its source anchors.
+        native_graph_errors.push(capability_diagnostic_with_owner(
+            &relative_path,
+            Some(rejection.line),
+            (rejection.owner != "<unknown>").then_some(rejection.owner.as_str()),
+            format!(
+                "compile-multi producer is outside its closed capability: {}",
+                rejection.reason
+            ),
+        ));
+    }
     let literal_object_anchors = literal_object_source_anchors(
         root,
         &relative_path,
@@ -1120,6 +1138,7 @@ pub(super) fn parse_mmakefile_impl(
         root,
         &rel_dir,
         copy_directory_line_states,
+        &joined,
     );
     let mut external_cmake = Vec::new();
     if let Some((_, declaration)) = &llvm_capability {
@@ -1429,7 +1448,7 @@ pub(super) fn parse_mmakefile_impl(
     }
 
     let sse41_result =
-        if target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.0.0") {
+        if target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5") {
             mesa26::validate_empty_sse41(root, &rel_dir, target, &targets, &ownership_fetches)
         } else {
             sse41::validate(
@@ -1647,37 +1666,32 @@ pub(super) fn parse_mmakefile_impl(
         &python_outputs,
     );
 
-    let sdk_program_outputs = dirs
-        .expand("$(AROS_DEVELOPER)/bin")
-        .map(|bin| {
-            let mut outputs = Vec::new();
-            for target in &targets {
-                if target.module_type == ModuleType::Program
-                    && target.target_dir.as_ref() == Some(&bin)
-                {
-                    outputs.push(crate::graph::SdkProgramOutput {
-                        owner: target.mmake_name.clone(),
-                        output: format!("${{AROS_DEVELOPER_BIN_DIR}}/{}", target.target_name),
-                        directory: target.dir_path.clone(),
-                    });
-                }
+    let sdk_program_outputs = dirs.expand("$(AROS_DEVELOPER)/bin").map_or_default(|bin| {
+        let mut outputs = Vec::new();
+        for target in &targets {
+            if target.module_type == ModuleType::Program && target.target_dir.as_ref() == Some(&bin)
+            {
+                outputs.push(crate::graph::SdkProgramOutput {
+                    owner: target.mmake_name.clone(),
+                    output: format!("${{AROS_DEVELOPER_BIN_DIR}}/{}", target.target_name),
+                    directory: target.dir_path.clone(),
+                });
             }
-            for target in &source_inventory_targets {
-                if target.module_type == ModuleType::Program
-                    && target.target_dir.as_ref() == Some(&bin)
-                {
-                    outputs.push(crate::graph::SdkProgramOutput {
-                        owner: target.mmake_name.clone(),
-                        output: format!("${{AROS_DEVELOPER_BIN_DIR}}/{}", target.target_name),
-                        directory: target.dir_path.clone(),
-                    });
-                }
+        }
+        for target in &source_inventory_targets {
+            if target.module_type == ModuleType::Program && target.target_dir.as_ref() == Some(&bin)
+            {
+                outputs.push(crate::graph::SdkProgramOutput {
+                    owner: target.mmake_name.clone(),
+                    output: format!("${{AROS_DEVELOPER_BIN_DIR}}/{}", target.target_name),
+                    directory: target.dir_path.clone(),
+                });
             }
-            outputs.sort_by(|a, b| (&a.owner, &a.output).cmp(&(&b.owner, &b.output)));
-            outputs.dedup();
-            outputs
-        })
-        .unwrap_or_default();
+        }
+        outputs.sort_by(|a, b| (&a.owner, &a.output).cmp(&(&b.owner, &b.output)));
+        outputs.dedup();
+        outputs
+    });
     // The scope joins logical values but retains physical source line ids.
     // Neither inlined input positions nor ambient values qualify an effect.
     let effect_scan = crate::arch_endpoint_effects::collect_source_arch_endpoint_effects(
@@ -1695,10 +1709,9 @@ pub(super) fn parse_mmakefile_impl(
             !context.make_include_bindings.is_empty()
                 || !context.generated_make_templates.is_empty()
         })
-        .map(|context| {
+        .map_or_default(|context| {
             crate::assembly_headers::collect_from_snapshot(&content, context, dirs, root, &rel_dir)
-        })
-        .unwrap_or_default();
+        });
     let mut parsed = ParsedMmakefile {
         assembly_headers,
         assembly_header_rejections,

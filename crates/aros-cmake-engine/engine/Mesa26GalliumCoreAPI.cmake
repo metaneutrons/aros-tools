@@ -61,20 +61,22 @@ function(aros_build_mesa26_gallium_core_api)
     set(_source_script
         "${AROS_SOURCE_DIR}/workbench/libs/mesa/galliumglue.py")
     set(_source_patch
-        "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.0.0-aros.diff")
+        "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.2.5-aros.diff")
     foreach(_source IN ITEMS "${_source_script}" "${_source_patch}")
         if(NOT EXISTS "${_source}" OR IS_DIRECTORY "${_source}")
             message(FATAL_ERROR "Mesa 26 GalliumCoreAPI input is missing: ${_source}")
         endif()
     endforeach()
+    # Both digests are the upstream AROS revision 994fc8c9df80, the last
+    # upstream tree that ships the Mesa 26.2.5 patch.
     file(SHA256 "${_source_script}" _script_sha)
     if(NOT _script_sha STREQUAL
-       "02ff4dcc8c3395fa3e7ab3a2f005ef0b2e6c3b777b316bb7d0a8bff5a0a26e19")
+       "3dfe0d28d5b60437e84dd93643d73444f39f8fe23af895d04c3e58d5f0197f98")
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI generator changed without review")
     endif()
     file(SHA256 "${_source_patch}" _patch_sha)
     if(NOT _patch_sha STREQUAL
-       "463c7b7930e02b9b44ba0edf893357eec50184f6634cef0f389f503780b64ff2")
+       "bbfb69aad61d3b134459e2e510fc58c43cef0abbe95d32ddaacd10cecc9c6581")
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI ABI patch changed without review")
     endif()
 
@@ -131,9 +133,9 @@ function(aros_build_mesa26_gallium_core_api)
         list(APPEND _consumer_paths "$<TARGET_FILE:${_target}>")
     endforeach()
 
-    set(_generated "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.0.0/galliumcoreapi")
+    set(_generated "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/galliumcoreapi")
     set(_generation_stamp "${_generated}/generation.stamp")
-    set(_libdir "${AROS_BUILD_DIR}/gen/lib/mesa26.0.0")
+    set(_libdir "${AROS_BUILD_DIR}/gen/lib/mesa26.2.5")
     set(_outputs
         "${_generated}/gallium_core_api.h"
         "${_generated}/gca_table.c"
@@ -153,7 +155,7 @@ function(aros_build_mesa26_gallium_core_api)
                 _util_cpu_caps_state glsl_type_builtin_int
                 glsl_type_builtin_uint glsl_type_builtin_vec4
                 util_dynarray_is_data_stack_allocated
-            --mesa-version 26.0.0 --arch "${AROS_TARGET_CPU}"
+            --mesa-version 26.2.5 --arch "${AROS_TARGET_CPU}"
             "--abi-flags=${_abi_flags}"
             --abi-files "${_source_patch}" --outdir "${_generated}"
         COMMAND "${CMAKE_COMMAND}" -E touch "${_generation_stamp}"
@@ -205,7 +207,7 @@ function(aros_build_mesa26_gallium_core_api)
         list(APPEND _archive_outputs "${_v3d_output}")
         set(_v3d_archive "$<TARGET_FILE:linklibs-gallium_v3d>")
         set(_expected_map_sha
-            "67734c63c3f9ddcfade036eb14dbf981c0db0f158855f6f0b3b1ab3332c705c8")
+            "14e53322da6dcd184474a1b7377a8c1f6a5aecd1bcce3386594c2c2c1558fc05")
     else()
         # The ARM32 VC4-only import set is a separate target-ABI contract.
         set(_expected_map_sha

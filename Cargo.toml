@@ -19,9 +19,9 @@ members = [
 ]
 
 [workspace.package]
-version = "0.3.19"
+version = "0.6.21"
 edition = "2021"
-rust-version = "1.99"
+rust-version = "1.100"
 authors = ["AROS Development Team <core@aros.org>", "Fabian Schmieder <@metaneutrons>"]
 license = "GPL-3.0-or-later"
 homepage = "https://aros.metaneutrons.cc/aros-tools/"
@@ -99,7 +99,7 @@ xz2 = { version = "0.1", features = ["static"] }
 futures-util = "0.3"
 flate2 = "1.0"
 bzip2 = "0.6"
-zip = { version = "8.6", default-features = false, features = ["deflate-flate2", "bzip2", "deflate64"] }
+zip = { version = "9.0.3", default-features = false, features = ["deflate-flate2", "bzip2", "deflate64"] }
 
 # Filesystem & Utilities
 walkdir = "2.5"

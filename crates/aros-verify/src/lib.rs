@@ -375,7 +375,7 @@ struct Declaration {
 
 const LLVM_PROVISIONING_FILE: &str = "tools/crosstools/llvm/mmakefile.src";
 const GCC_PROVISIONING_FILE: &str = "tools/crosstools/gnu/mmakefile.src";
-const GCC_LIBATOMIC_ARGUMENTS: &str = "mmake=tools-crosstools-gcc-libatomic srcdir=\"$(LIBATOMIC_SRCDIR)\" basedir= gendir=\"$(LIBATOMIC_OBJDIR)\" extraoptions=\"$(LIBATOMIC_OPTS)\" install_env=\"$(LIBATOMIC_ENV)\"";
+const GCC_LIBATOMIC_ARGUMENTS: &str = "mmake=tools-crosstools-gcc-libatomic srcdir=\"$(LIBATOMIC_SRCDIR)\" targetincludes=\"sdk-includes-$(AROS_TOOLCHAIN_RELEASE)\" targetlinklibs=\"gnu-libatomic-linklibs-$(AROS_TOOLCHAIN_RELEASE)\" basedir= gendir=\"$(LIBATOMIC_OBJDIR)\" extraoptions=\"$(LIBATOMIC_OPTS)\" install_env=\"$(LIBATOMIC_ENV)\"";
 const LEGACY_GRUB_FILE: &str = "arch/all-pc/boot/grub/mmakefile.src";
 const LEGACY_GRUB_ARGUMENTS: &str = "mmake=grub compiler=kernel install_target= srcdir=$(ARCHSRCDIR) extraoptions=\"$(GRUBOPTS)\" extracflags=\"$(GRUBCFLAGS)\"";
 
@@ -408,7 +408,7 @@ const LLVM_PROVISIONING_DECLARATIONS: &[(&str, &str)] = &[
     ),
     (
         "crosstools-compiler-rt-release",
-        "mmake=crosstools-compiler-rt-release package=compiler-rt-release srcdir=$(COMPILER_RT_BUILDBASE) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
+        "mmake=crosstools-compiler-rt-release package=compiler-rt-release srcdir=$(COMPILER_RT_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
     ),
     (
         "crosstools-compiler-rt32",
@@ -416,7 +416,7 @@ const LLVM_PROVISIONING_DECLARATIONS: &[(&str, &str)] = &[
     ),
     (
         "crosstools-compiler-rt32-release",
-        "mmake=crosstools-compiler-rt32-release package=compiler-rt32-release srcdir=$(COMPILER_RT_BUILDBASE) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT32_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
+        "mmake=crosstools-compiler-rt32-release package=compiler-rt32-release srcdir=$(COMPILER_RT_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT32_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
     ),
     (
         "crosstools-llvm-toolchain",
@@ -568,7 +568,7 @@ fn detect_toolchain_provisioning_context(
         ) && lines.contains(
             "LIBATOMIC_SRCDIR := $(HOSTDIR)/Ports/host/gcc/gcc-$(GCC_VERSION)/libatomic",
         ) && lines.contains(
-            "#MM tools-crosstools-gcc-libatomic : crosstools-gcc--fetch tools-crosstools-autolibs linklibs-$(AROS_TARGET_CPU)",
+            "#MM tools-crosstools-gcc-libatomic : crosstools-gcc--fetch tools-crosstools-autolibs gnu-libatomic-cpu-linklibs-$(AROS_TOOLCHAIN_RELEASE)",
         )
     });
     Ok(ToolchainProvisioningContext {
@@ -675,7 +675,6 @@ struct RefShape {
 }
 
 /// Parse, execute, log, and render one verifier invocation.
-#[must_use]
 pub fn entry(arguments: Vec<OsString>) -> ExitCode {
     if arguments
         .get(1)

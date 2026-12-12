@@ -23,38 +23,19 @@ use support::{Fixture, BASE_URL, RELEASE_ID};
 const RECOVERED_RELEASE_ID: &str = "release-evidence-v2-recovered";
 
 #[test]
-fn process_measures_selected_shared_sdk_packages_without_qualifying_their_origin() {
+fn process_refuses_sdk_packages_without_complete_generation_and_qualification() {
     let fixture = Fixture::with_sdk_products(&["core-sdk", "secondary-sdk"]);
     let _ = fixture.write_selection("sdk-positive", &fixture.selection);
-    let before = support::snapshot_tree(&fixture.release_directory);
-    let success = command(&fixture, &fixture.selection, "sdk-positive");
-    assert!(
-        success.status.success(),
-        "{}",
-        String::from_utf8_lossy(&success.stderr)
+    // Correct shared package bytes cannot replace the complete host-bound
+    // generation matrix. Actual GNU/LLVM matrix positives use executed fixture
+    // generations in the library's CLI-process probes.
+    assert_unchanged_after_failure(
+        &fixture,
+        &fixture.selection,
+        "sdk-incomplete-generation",
+        "SDK generation selection must exactly cover",
+        &[],
     );
-    let result: Value = serde_json::from_slice(&success.stdout).unwrap();
-    assert_eq!(result["assurance"], "byte-consistency-only");
-    assert_eq!(result["sdk_count"], 2);
-    let sdks = result["sdks"].as_array().unwrap();
-    assert_eq!(sdks[0]["sdk_id"], "core-sdk");
-    assert_eq!(sdks[1]["sdk_id"], "secondary-sdk");
-    for sdk in sdks {
-        let id = sdk["sdk_id"].as_str().unwrap();
-        let asset = format!("aros-sdk-{id}-0.1.0.tar.xz");
-        let archive = fs::read(fixture.release_directory.join(&asset)).unwrap();
-        let manifest = fs::read(
-            fixture
-                .release_directory
-                .join(format!("{asset}.manifest.json")),
-        )
-        .unwrap();
-        assert_eq!(sdk["archive_sha256"], sha256_bytes(&archive).as_str());
-        assert_eq!(sdk["archive_size"], archive.len() as u64);
-        assert_eq!(sdk["manifest_sha256"], sha256_bytes(&manifest).as_str());
-        assert_eq!(sdk["manifest_size"], manifest.len() as u64);
-    }
-    assert_eq!(support::snapshot_tree(&fixture.release_directory), before);
 
     let mut missing = fixture.selection.clone();
     missing.as_object_mut().unwrap().remove("sdk_packages");
@@ -74,26 +55,6 @@ fn process_measures_selected_shared_sdk_packages_without_qualifying_their_origin
         "SDK package selection must exactly cover",
         &[],
     );
-    let mut swapped = fixture.selection.clone();
-    let first = swapped["sdk_packages"]["core-sdk"].clone();
-    swapped["sdk_packages"]["core-sdk"] = swapped["sdk_packages"]["secondary-sdk"].clone();
-    swapped["sdk_packages"]["secondary-sdk"] = first;
-    assert_unchanged_after_failure(&fixture, &swapped, "sdk-swapped", "SDK", &[]);
-    for field in ["tree_sha256", "archive_sha256", "archive_size"] {
-        let mut changed = fixture.selection.clone();
-        changed["sdk_packages"]["core-sdk"][field] = if field == "archive_size" {
-            json!(changed["sdk_packages"]["core-sdk"][field].as_u64().unwrap() + 1)
-        } else {
-            json!("c".repeat(64))
-        };
-        assert_unchanged_after_failure(
-            &fixture,
-            &changed,
-            &format!("sdk-changed-{field}"),
-            "SDK",
-            &[],
-        );
-    }
 
     // Successful shared package measurements must not bypass the still-missing
     // SDK generation/original-job qualification join or create a claim file.
@@ -115,7 +76,10 @@ fn process_measures_selected_shared_sdk_packages_without_qualifying_their_origin
     assert!(rejected.stdout.is_empty());
     let diagnostic: Value = serde_json::from_slice(&rejected.stderr).unwrap();
     assert_eq!(diagnostic["diagnostics"][0]["code"], "AX0901");
-    assert_eq!(diagnostic["diagnostics"][0]["message"], "SDK-selected release requires complete authenticated SDK qualification, not compiler-only lanes");
+    assert_eq!(
+        diagnostic["diagnostics"][0]["message"],
+        "SDK generation selection must exactly cover the independently selected release lanes"
+    );
     assert!(!claim_path.exists());
     assert_eq!(
         support::snapshot_tree(&fixture.release_directory),
@@ -771,6 +735,8 @@ fn process_collects_complete_synthetic_v2_closure_and_rejects_mutations_read_onl
             selected["builds"][1]["measurement"]["sha256"]
         );
         assert_eq!(lane["comparison_sha256"], selected["comparison"]["sha256"]);
+        // Compiler-only inputs: every lane carries compatibility evidence.
+        assert_eq!(lane["assurance"], "compatibility");
         assert_eq!(
             lane["compatibility_manifest_sha256"],
             selected["compatibility"]["manifest_sha256"]
@@ -2639,4 +2605,136 @@ fn process_repackage_revalidates_stale_measurement_and_compatibility_bytes_from_
         Some("AX0703"),
     );
     fs::write(&compatibility_log, original_compatibility_log).unwrap();
+}
+
+fn with_compiler_run_arguments(command: &Command, workflow: &str) -> Command {
+    let mut arguments = command_arguments(command);
+    let producer_commit = arguments[argument_position(&arguments, "--source-tag-commit") + 1]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let manifest = "7".repeat(64);
+    for (name, value) in [
+        ("--compiler-run-id", "43"),
+        ("--compiler-run-attempt", "1"),
+        (
+            "--compiler-repository",
+            "https://github.com/example/aros-toolchains",
+        ),
+        ("--compiler-workflow", workflow),
+        ("--compiler-producer-commit", producer_commit.as_str()),
+        ("--compiler-source-tag", "release-2026.10"),
+        ("--compiler-manifest-sha256", manifest.as_str()),
+    ] {
+        arguments.push(name.into());
+        arguments.push(value.into());
+    }
+    command_from_arguments(arguments)
+}
+
+#[test]
+fn process_records_and_verifies_a_split_qualification_with_its_compiler_run() {
+    let fixture = Fixture::new();
+    let output_root = tempfile::tempdir().unwrap();
+    let output_directory = output_root.path().canonicalize().unwrap();
+    let manifest = "7".repeat(64);
+
+    // Counterprobe: a compiler run on the source workflow is not bound.
+    let rejected_path = output_directory.join("same-workflow.json");
+    let same_workflow = with_compiler_run_arguments(
+        &record_qualification_command(
+            &fixture,
+            &fixture.selection,
+            "same-workflow",
+            &rejected_path,
+        ),
+        ".github/workflows/qualification.yml",
+    )
+    .output()
+    .unwrap();
+    assert!(!same_workflow.status.success());
+    assert!(String::from_utf8_lossy(&same_workflow.stderr)
+        .contains("compiler run is not bound to the assembling run"));
+    assert!(!rejected_path.exists());
+
+    // Counterprobe: the compiler run options are all or none.
+    let partial_path = output_directory.join("partial.json");
+    let mut partial = command_arguments(&record_qualification_command(
+        &fixture,
+        &fixture.selection,
+        "partial",
+        &partial_path,
+    ));
+    partial.extend(["--compiler-run-id".into(), "43".into()]);
+    let partial = command_from_arguments(partial).output().unwrap();
+    assert!(!partial.status.success());
+    assert!(!partial_path.exists());
+
+    // SQE-M2-A2: recording carries the compiler run; the verifier accepts it
+    // under a policy that names the verified manifest digest.
+    let recorded_path = output_directory.join("split.json");
+    let recorded = with_compiler_run_arguments(
+        &record_qualification_command(&fixture, &fixture.selection, "split", &recorded_path),
+        ".github/workflows/compiler-qualification.yml",
+    )
+    .output()
+    .unwrap();
+    assert!(
+        recorded.status.success(),
+        "split record-qualification failed:\n{}",
+        String::from_utf8_lossy(&recorded.stderr)
+    );
+    let recorded_bytes = fs::read(&recorded_path).unwrap();
+    let evidence: Value = serde_json::from_slice(&recorded_bytes).unwrap();
+    assert_eq!(evidence["source_run"]["run_id"], 42);
+    assert_eq!(evidence["compiler_run"]["run_id"], 43);
+    assert_eq!(
+        evidence["compiler_run"]["compiler_manifest_sha256"],
+        manifest
+    );
+    assert!(evidence["compiler_run"].get("index_sha256").is_none());
+    let recorded_sha256 = sha256_bytes(&recorded_bytes).to_string();
+
+    let verify = |policy_digest: Option<&str>, name: &str| {
+        let prepared = qualification_command(
+            &fixture,
+            &fixture.selection,
+            name,
+            &evidence,
+            Some(&recorded_sha256),
+        );
+        let mut arguments = command_arguments(&prepared);
+        let mut policy = json!({
+            "source_repository": "https://github.com/example/aros-toolchains",
+            "source_workflow": ".github/workflows/qualification.yml",
+            "signer_repository": "https://github.com/example/aros-toolchains",
+            "signer_workflow": ".github/workflows/qualification.yml",
+            "signer": "github-actions",
+            "now": 150
+        });
+        if let Some(digest) = policy_digest {
+            policy["compiler_manifest_sha256"] = json!(digest);
+        }
+        let (policy_path, policy_sha256) =
+            write_json_input(&fixture, &format!("{name}-split-policy.json"), &policy);
+        let policy_position = argument_position(&arguments, "--policy");
+        arguments[policy_position + 1] = policy_path.into_os_string();
+        let digest_position = argument_position(&arguments, "--policy-sha256");
+        arguments[digest_position + 1] = policy_sha256.into();
+        let evidence_position = argument_position(&arguments, "--qualification-evidence");
+        arguments[evidence_position + 1] = recorded_path.clone().into_os_string();
+        command_from_arguments(arguments).output().unwrap()
+    };
+    let accepted = verify(Some(manifest.as_str()), "split-verified");
+    assert!(
+        accepted.status.success(),
+        "split qualification failed its verifier join:\n{}",
+        String::from_utf8_lossy(&accepted.stderr)
+    );
+    // Counterprobes: another manifest digest, and no verified digest at all.
+    let other_digest = "8".repeat(64);
+    assert!(!verify(Some(other_digest.as_str()), "split-other-manifest")
+        .status
+        .success());
+    assert!(!verify(None, "split-no-manifest").status.success());
 }

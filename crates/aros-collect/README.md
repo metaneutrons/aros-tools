@@ -27,6 +27,20 @@ Explicit user libraries remain for the selected linker to resolve; missing
 collector-added inputs report `AC0502`, while a missing user library is a
 linker failure.
 
+The driver alias follows the reference collect-aros in three more points:
+
+- When the first pass leaves undefined symbols, the libraries of the command
+  line go back into the link, the compiler support libraries (`-lgcc`) included.
+  Before the set lists are read, the collector-added files and these libraries
+  are linked into the relocatable object (up to three passes), so an
+  `.aros.set.*` section of a member that only they bring in, such as the
+  pthread init and exit functions, reaches its list.
+- A final link passes `-d`, so common symbols end up in `.bss`; the AROS ELF
+  loader and elf2hunk cannot allocate them. `-Ur` output keeps them common.
+- A command line with `--version` or `--help` goes to the linker once and
+  unchanged, so `cc -Wl,--version` reports the linker's banner. Given alone,
+  the two options describe the collector itself.
+
 Both paths stage beside the requested output. A failed first or second link
 therefore leaves an existing good output untouched. Temporary files are
 removed unless `COLLECT_AROS_DEBUG` is set; an explicitly requested retained

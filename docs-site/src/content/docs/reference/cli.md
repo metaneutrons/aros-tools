@@ -114,6 +114,7 @@ update. The hidden `__metamake-fetch` lifecycle bridge is deliberately excluded.
 | `aros sdk build` | Verify source, generate and link its SDK, package that generation and optionally export complete local execution evidence |
 | `aros sdk package` | Package a source-produced Developer tree against an explicit source/ABI identity and inventory digest; local only |
 | `aros sdk verify-package` | Read back all local package members and payload bytes against independent archive, tree and identity selections |
+| `aros sdk verify-generation` | Read back the selected compiler, SDK package, generation record and complete portable link evidence without executing builds; not job authentication or release admission |
 | `aros sdk sbom` | Verify one local SDK package and write deterministic SPDX metadata to an absent file outside that package; no release admission |
 | `aros sdk extract` | Verify then extract into one absent directory and recheck the payload; not managed installation |
 | `aros sdk download` | Acquire the exact lock-selected archive and manifest, then verify the complete payload without installation |
@@ -203,9 +204,11 @@ the safe entry stages and explains the required checkout/cache separation.
 
 | Command | Effect and boundary |
 | --- | --- |
+| `aros toolchain producer overlay` | Generate, or with `--check` verify, the source overlay from the branches named in `toolchains/source-overlays/overlays.toml` |
 | `aros toolchain producer recipe` | Construct one non-overwriting recipe from committed source, producer and tools inputs |
 | `aros toolchain producer environment` | Write a deterministic build-environment receipt |
 | `aros toolchain producer profile` | Read one recipe-bound profile; paired source selectors additionally inspect the committed SDK policy |
+| `aros toolchain producer host-preflight` | Probe one profile's native tools and isolated lock-owned Python imports from a prepared cache; no configure, compiler build or release qualification |
 | `aros toolchain producer release-plan` | Derive every family-v2 group and host/profile lane from the digest-selected input collection; read-only, no build or qualification |
 | `aros toolchain producer materialize-engine-free-source` | Materialize an audited compatibility snapshot without the source-tree engine |
 | `aros toolchain producer package` | Create one deterministic local package set from a completed candidate |
@@ -221,6 +224,11 @@ the safe entry stages and explains the required checkout/cache separation.
 | `aros toolchain producer verify-release-evidence` | Read back every family-v2 A/B package and compatibility lane against independent selections; byte consistency only, not authenticated execution |
 | `aros toolchain producer verify-qualification` | Bind complete family-v2 qualification claims to all measured release evidence; byte consistency only, not signature or execution authentication |
 | `aros toolchain producer verify-recovery` | Reacquire complete family-v2 qualification and check recovery observations; read-only, no authentication or recovery execution |
+| `aros toolchain producer dispatcher-select` | Select the sealed start transport for the protected dispatcher from independently observed provider state; read-only, no authority |
+| `aros toolchain producer dispatcher-claim` | Authenticate the signed start, then upload the canonical claim once as the sole asset of the exact empty private draft; one attempt, never retried or replaced |
+| `aros toolchain producer dispatcher-verify-claim` | Verify the signed start while exactly one selected claim asset exists on the private draft; read-only, not native or dispatch authority |
+| `aros toolchain producer dispatcher-dispatch` | Send the one native dispatch at the immutable tag ref and write its binding subject; never retried, one attempt only |
+| `aros toolchain producer dispatcher-verify-binding` | Authenticate the dispatcher's signature of a native-run binding; read-only, not consumption or qualification |
 
 For an SDK-selected `family-v2` index, `--lane-inputs` must also provide a
 complete `sdks` map with each product's independent tree/archive SHA-256 and
@@ -243,6 +251,14 @@ The command checks the complete retained phase chain and candidate, not just
 the collectors. Guarded JSON output includes the joined result/receipt/raw-tree
 and package-tree digests. These options do not authenticate a build or qualify
 a release; ordinary packaging remains available without them.
+
+To read back that export on another host, `verify-package` accepts
+`--package-measurement FILE`, `--package-measurement-sha256 SHA`,
+`--executor-contract-sha256 SHA` and `--executor-binary-sha256 SHA` together,
+with explicit `--package-format family-v2`. Select these digests from the
+authenticated original owner, not from the export being checked. The result
+joins retained build receipts to measured package bytes without opening old
+runner paths. It does not authenticate jobs, signatures or release admission.
 
 `producer index` independently selects `--release-format legacy-v1|family-v2`.
 The default V1 path requires `--source-lock-filename`. V2 requires independent
@@ -271,11 +287,20 @@ inventory, an external closed lane selection and independently retained raw
 digests for the selection, input collection, index and subject manifest. It
 checks every selected A/B package and compatibility report/log/ELF closure,
 without executing builds or modifying files. Its result is not release admission.
+SDK-bearing inputs also require the exact `sdk_generations` host/profile matrix,
+with generation records, four-link evidence and cross-host SDK package equality.
+LLVM SDK-style compiler compatibility selects `lanes[asset].llvm_sdk_id` explicitly;
+the product must reference that compiler group/profile in the bound release inputs.
+The reader never infers this identity from a report.
+Recording, qualification verification and recovery require that same matrix;
+none accepts a compiler-only selection for an SDK-bearing release.
 
 `producer verify-qualification` adds `--qualification-evidence`,
 `--qualification-sha256`, `--policy` and `--policy-sha256` to those arguments.
 It requires complete V2 coverage and joins report claims to raw measured files,
-including the final checksum, subject-list and provenance bytes. A positive
+including the final checksum, subject-list and provenance bytes.
+SDK generation claims bind each product/compiler-profile/host tuple and its
+generation, compatibility and link-receipt digests to reacquired bytes. A positive
 run attempt is required but not authenticated here. The command is read-only;
 signatures, job/artifact origin and publication authorization remain separate.
 
@@ -288,6 +313,15 @@ compatibility-harness failure, not an actual compatibility failure; compiler
 and comparison failures are ineligible. The protected workflow must authenticate
 these observations. The command executes no recovery; historical
 `prepare-recovery` and `validate-recovery` remain V1-only.
+
+The five `producer dispatcher-*` commands belong to the protected release
+dispatcher of the V2 chain and run against the live GitHub provider with the job
+token. `dispatcher-select`, `dispatcher-verify-claim` and
+`dispatcher-verify-binding` only read. `dispatcher-claim` uploads the claim once.
+`dispatcher-dispatch` first creates the exclusive consumption marker and then
+makes the single native `workflow_dispatch`; each is attempted once; an unconfirmed or unknown
+answer stops without a retry. Each command writes only to an exclusive file
+below a mode-0700 directory and states what it does not authenticate.
 
 `producer repackage --release-format family-v2` executes local packaging-only
 recovery for one exact indexed `--asset`. It uses the complete `verify-recovery`
@@ -584,7 +618,7 @@ aros toolchain build --preset pc-x86_64 \
 reserves fresh non-overlapping work/output leaves. It snapshots committed source,
 producer and tools material, prepares private locked Python/Cargo environments,
 then runs unchanged AROS `configure` and source-owned
-`crosstools-release`. A hidden Rust MetaMake bridge supplies only declared cache
+`crosstools`. A hidden Rust MetaMake bridge supplies only declared cache
 payloads and records exact source use before calling the upstream helper. The
 same lifecycle builds the vendored `aros-collect`, installs the collector aliases
 and writes a canonical receipt after each completed phase. The child environment

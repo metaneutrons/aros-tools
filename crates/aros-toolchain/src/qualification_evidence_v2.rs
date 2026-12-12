@@ -17,6 +17,7 @@ use crate::qualification_evidence::{
     canonical_https_url, canonical_repository, safe_segment, safe_signer, safe_workflow_path,
     validate_policy, EvidenceCoverage, EvidencePolicy,
 };
+use crate::qualification_sdk_v2::QualificationSdkGenerationV2;
 use crate::recipe::GitObjectId;
 use crate::release_index_v2::NativeReleaseIndexV2;
 use crate::release_inputs::ReleaseInputs;
@@ -40,12 +41,21 @@ pub struct QualificationEvidenceV2 {
     pub expires_at: u64,
     /// Immutable producer run and annotated tag claims.
     pub source_run: SourceRunIdentityV2,
+    /// Split qualification only: the separate compiler run whose signed manifest
+    /// bound the compilers that `source_run` assembled and attested. Omitted for
+    /// single-run documents, which keeps their exact encoding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compiler_run: Option<CompilerRunIdentityV2>,
     /// Exact release/input/index/checksum identities.
     pub release: ReleaseEvidenceV2,
     /// Claims supplied by a separate cryptographic verifier.
     pub attestation: AttestationClaimV2,
     /// Canonical asset-sorted report claims for input-derived lanes.
     pub lanes: Vec<QualificationLaneV2>,
+    /// Input-derived SDK generation claims, measured separately for every host.
+    /// Omitted for compiler-only V2 documents to preserve their exact encoding.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sdk_generations: Vec<QualificationSdkGenerationV2>,
     /// Diagnostic subsets never qualify a complete release candidate.
     pub coverage: EvidenceCoverage,
 }
@@ -68,6 +78,32 @@ pub struct SourceRunIdentityV2 {
     pub source_tag: String,
     /// Annotated tag object, not its peeled revision.
     pub tag_object: GitObjectId,
+}
+
+/// Compiler run of a split qualification, bound to the assembling `source_run`.
+///
+/// Claims only: parsing authenticates neither the run nor its manifest. The
+/// bindings are validated by [`QualificationEvidenceV2`]: same repository, a
+/// different workflow and run, the same producer commit and tag, and the
+/// compiler manifest digest that the assembling run verified. The manifest
+/// binds the compiler run's index, so no separate index digest is carried.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompilerRunIdentityV2 {
+    /// Canonical credential-free HTTPS repository identity.
+    pub repository: String,
+    /// Repository-relative compiler workflow file.
+    pub workflow: String,
+    /// Nonzero provider run identifier of the compiler run.
+    pub run_id: u64,
+    /// Exact nonzero provider attempt; a rerun is a different execution.
+    pub run_attempt: u64,
+    /// Exact producer revision selected by the compiler run.
+    pub producer_commit: GitObjectId,
+    /// Immutable tag name the compiler run was started for.
+    pub source_tag: String,
+    /// Raw digest of the signed compiler manifest of that run.
+    pub compiler_manifest_sha256: Sha256Digest,
 }
 
 /// Release claims shared across the compiler-family input groups.
@@ -157,7 +193,17 @@ pub struct QualificationLaneV2 {
     pub comparison_report_sha256: Sha256Digest,
     /// Raw portable compatibility manifest digest, covering the exact receipt,
     /// all phase reports/logs and standalone ELFs, not a receipt self-digest.
-    pub compatibility_report_sha256: Sha256Digest,
+    ///
+    /// Omitted exactly for a lane whose SDK generation is not required on its
+    /// host (`ReleaseInputs::lane_requires_compatibility`): that lane is
+    /// qualified by its two builds and their comparison only. Presence is
+    /// derived from the bound inputs, never selected by the document.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_present_digest"
+    )]
+    pub compatibility_report_sha256: Option<Sha256Digest>,
 }
 
 impl QualificationEvidenceV2 {
@@ -190,9 +236,7 @@ impl QualificationEvidenceV2 {
         inputs: &ReleaseInputs,
         policy: &EvidencePolicy,
     ) -> Result<(), ContractError> {
-        crate::release_index_v2::require_compiler_only_inputs(inputs).map_err(|_| {
-            error("SDK-selected release requires complete authenticated SDK qualification, not compiler-only lanes")
-        })?;
+        crate::qualification_sdk_v2::validate_against_inputs(&self.sdk_generations, inputs)?;
         self.validate_structure()?;
         validate_policy(policy)?;
         if self.created_at > policy.now || self.expires_at <= policy.now {
@@ -208,6 +252,16 @@ impl QualificationEvidenceV2 {
         {
             return Err(error(
                 "qualification evidence v2 differs from verifier policy",
+            ));
+        }
+        if self
+            .compiler_run
+            .as_ref()
+            .map(|run| &run.compiler_manifest_sha256)
+            != policy.compiler_manifest_sha256.as_ref()
+        {
+            return Err(error(
+                "qualification evidence v2 compiler run differs from the verified compiler manifest",
             ));
         }
         if self.release.inputs_sha256 != *inputs.collection_sha256()
@@ -269,11 +323,19 @@ impl QualificationEvidenceV2 {
                     "qualification evidence v2 lane differs from bound inputs or package",
                 ));
             }
+            if lane.compatibility_report_sha256.is_some()
+                != inputs.lane_requires_compatibility(&lane.group_id, &lane.host)
+            {
+                return Err(error(
+                    "qualification evidence v2 lane compatibility claim differs from the input-derived requirement",
+                ));
+            }
         }
         Ok(())
     }
 
     fn validate_structure(&self) -> Result<(), ContractError> {
+        crate::qualification_sdk_v2::validate_structure(&self.sdk_generations)?;
         if self.schema != QUALIFICATION_EVIDENCE_V2_SCHEMA
             || self.created_at == 0
             || self.expires_at <= self.created_at
@@ -297,6 +359,9 @@ impl QualificationEvidenceV2 {
                 "qualification evidence v2 has unsafe or inconsistent identities",
             ));
         }
+        if let Some(run) = &self.compiler_run {
+            self.validate_compiler_run(run)?;
+        }
         let mut previous: Option<&str> = None;
         let mut selectors = BTreeSet::new();
         let mut reports = BTreeSet::new();
@@ -311,12 +376,13 @@ impl QualificationEvidenceV2 {
                 || previous.is_some_and(|asset| asset >= lane.asset.as_str())
                 || !selectors.insert((&lane.group_id, &lane.host, &lane.target_profile))
                 || [
-                    &lane.build_a_report_sha256,
-                    &lane.build_b_report_sha256,
-                    &lane.comparison_report_sha256,
-                    &lane.compatibility_report_sha256,
+                    Some(&lane.build_a_report_sha256),
+                    Some(&lane.build_b_report_sha256),
+                    Some(&lane.comparison_report_sha256),
+                    lane.compatibility_report_sha256.as_ref(),
                 ]
                 .into_iter()
+                .flatten()
                 .any(|digest| !reports.insert(digest))
             {
                 return Err(error(
@@ -327,6 +393,44 @@ impl QualificationEvidenceV2 {
         }
         Ok(())
     }
+}
+
+impl QualificationEvidenceV2 {
+    /// Bind the compiler run to the assembling run (epic D4). A rerun attempt
+    /// of either run is a different execution and is never substituted.
+    fn validate_compiler_run(&self, run: &CompilerRunIdentityV2) -> Result<(), ContractError> {
+        let source = &self.source_run;
+        if run.run_id == 0
+            || run.run_attempt == 0
+            || !safe_workflow_path(&run.workflow)
+            || !safe_segment(&run.source_tag)
+            || canonical_repository(&run.repository)? != run.repository
+        {
+            return Err(error(
+                "qualification evidence v2 compiler run has unsafe identities",
+            ));
+        }
+        if run.repository != source.repository
+            || run.workflow == source.workflow
+            || run.run_id == source.run_id
+            || run.producer_commit != source.producer_commit
+            || run.source_tag != source.source_tag
+        {
+            return Err(error(
+                "qualification evidence v2 compiler run is not bound to the assembling run",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Accept a digest or an absent field, never an explicit `null`: the omitted
+/// form is the only encoding of a lane without compatibility evidence.
+fn deserialize_present_digest<'de, D>(deserializer: D) -> Result<Option<Sha256Digest>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Sha256Digest::deserialize(deserializer).map(Some)
 }
 
 fn error(message: &str) -> ContractError {

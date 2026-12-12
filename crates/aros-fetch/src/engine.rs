@@ -35,12 +35,15 @@ pub mod source_receipt;
 mod tar_links;
 mod zip_links;
 use diagnostics::{
-    cache_failure, context, contract_failure, extraction_failure, integrity_failure,
+    cache_failure, context, contract_failure, error_chain, extraction_failure, integrity_failure,
     network_failure, patch_failure, publication_failure, publication_failure_with_state,
     FailureHint,
 };
+mod patch_directory;
 mod payload;
+mod receipt_reuse;
 use payload::PreparedPayload;
+use receipt_reuse::{published_payload_still_present, source_receipt_matches, ReceiptMatch};
 mod locking;
 use locking::FetchLock;
 
@@ -1095,15 +1098,42 @@ fn publish_source_transaction_inner(
         .join(RECEIPT_NAMESPACE)
         .join("receipts")
         .join(format!("{contract_id}.json"));
-    if !request.force
-        && source_receipt_matches(
+    if !request.force {
+        match source_receipt_matches(
             &receipt_path,
             &declaration,
             &destination_before,
             archive_name,
-        )?
-    {
-        return Ok(false);
+        )? {
+            ReceiptMatch::Unchanged => return Ok(false),
+            ReceiptMatch::ChangedSincePublication
+                if published_payload_still_present(
+                    archive,
+                    extracts_archive,
+                    patches,
+                    &destination,
+                    &destination_before,
+                ) =>
+            {
+                // The same archive and patches were published here, every
+                // published entry is still unchanged, and the tree only
+                // gained files. Builds generate headers into port trees and
+                // MetaMake re-runs a fetch target for each metatarget that
+                // depends on it; upstream fetch.sh skips once its marker
+                // exists. Keep the tree instead of refusing to replace it.
+                let _ = logger.event(
+                    LogLevel::Info,
+                    "archive.reused",
+                    "published archive is intact; files added after publication are kept",
+                    &DiagnosticContext {
+                        output: Some(archive_name.to_owned()),
+                        ..DiagnosticContext::default()
+                    },
+                );
+                return Ok(false);
+            }
+            ReceiptMatch::ChangedSincePublication | ReceiptMatch::Absent => {}
+        }
     }
     let parent = destination.parent().ok_or_else(|| {
         publication_failure(archive_name, "archive destination has no parent directory")
@@ -1271,45 +1301,6 @@ fn source_contract_id(declaration: &SourceReceiptDeclaration) -> FetchResult<Str
         cache_failure(format!("cannot encode source receipt declaration: {error}"))
     })?;
     Ok(sha256_bytes(&bytes).to_string())
-}
-
-fn source_receipt_matches(
-    receipt_path: &Path,
-    declaration: &SourceReceiptDeclaration,
-    current_tree: &aros_common::TreeContentCas,
-    archive_name: &str,
-) -> FetchResult<bool> {
-    let measured = match measure_regular_file(receipt_path) {
-        Ok(measured) => measured,
-        Err(error) => {
-            return Err(publication_failure(
-                archive_name,
-                format!("cannot inspect internal source receipt: {error}"),
-            )
-            .with_hint("remove any symlink or special object from the reserved .aros-fetch receipt path and retry"))
-        }
-    };
-    let Some((_identity, bytes)) = measured else {
-        return Ok(false);
-    };
-    let receipt: SourceReceipt = serde_json::from_slice(&bytes).map_err(|error| {
-        publication_failure(
-            archive_name,
-            format!("internal source receipt is malformed: {error}"),
-        )
-        .with_hint("remove the malformed receipt and retry; legacy markers cannot authorize a skip")
-    })?;
-    if &receipt.declaration != declaration {
-        return Err(publication_failure(
-            archive_name,
-            "internal source receipt does not match its declaration-bound path",
-        )
-        .with_hint("remove the conflicting receipt and retry; do not reuse receipts across destinations or declarations"));
-    }
-    Ok(receipt.payload_tree_sha256
-        == current_tree
-            .payload_digest_excluding(Some(RECEIPT_NAMESPACE))
-            .to_string())
 }
 
 fn create_real_directory_chain(root: &Path, target: &Path, name: &str) -> FetchResult<()> {
@@ -1640,7 +1631,11 @@ fn unpack_tar(reader: impl Read, name: &str, staging: &Path) -> FetchResult<()> 
         if !entry.unpack_in(staging).map_err(|error| {
             extraction_failure(
                 name,
-                format!("cannot extract '{}': {error}", path.display()),
+                format!(
+                    "cannot extract '{}': {}",
+                    path.display(),
+                    error_chain(&error)
+                ),
             )
         })? {
             return Err(extraction_failure(
@@ -1675,10 +1670,13 @@ fn unpack_zip(file: File, name: &str, staging: &Path) -> FetchResult<()> {
         let mut entry = archive
             .by_index(index)
             .map_err(|error| extraction_failure(name, format!("cannot read ZIP entry: {error}")))?;
+        let entry_name = entry.name().map_err(|error| {
+            extraction_failure(name, format!("cannot decode ZIP entry name: {error}"))
+        })?;
         let enclosed = entry.enclosed_name().ok_or_else(|| {
             extraction_failure(
                 name,
-                format!("ZIP entry '{}' escapes the extraction root", entry.name()),
+                format!("ZIP entry '{entry_name}' escapes the extraction root"),
             )
         })?;
         validate_archive_path(&enclosed, name)?;
@@ -1749,7 +1747,11 @@ fn unpack_zip(file: File, name: &str, staging: &Path) -> FetchResult<()> {
             let copied = io::copy(&mut limited, &mut target).map_err(|error| {
                 extraction_failure(
                     name,
-                    format!("cannot extract '{}': {error}", output.display()),
+                    format!(
+                        "cannot extract '{}': {}",
+                        output.display(),
+                        error_chain(&error)
+                    ),
                 )
             })?;
             if copied != declared {
@@ -1837,10 +1839,7 @@ fn apply_patch_to(patch: &PatchSpec, input_path: &Path, destination: &Path) -> F
     let input = File::open(input_path).map_err(|error| {
         patch_failure(&patch.name, format!("cannot open patch payload: {error}"))
     })?;
-    let directory = patch
-        .subdirectory
-        .as_deref()
-        .map_or_else(|| destination.to_path_buf(), |path| destination.join(path));
+    let directory = patch_directory::resolve(patch, destination);
     let metadata = fs::symlink_metadata(&directory).map_err(|error| {
         patch_failure(
             &patch.name,

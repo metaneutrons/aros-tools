@@ -62,6 +62,7 @@ fn port_directory_copy_binds_its_unique_fetch_owner() {
             file: "compiler/boost/mmakefile.src".to_owned(),
             line: 27,
             dependencies: Vec::new(),
+            files: Vec::new(),
         }])
         .is_empty());
 
@@ -1199,12 +1200,22 @@ fn consumer_rellib_links_only_the_relative_provider() {
         graph.targets["png-consumer"].config_relative_libraries,
         ["png"]
     );
-    assert!(graph.targets["png-consumer"].genmodule_linklibs.is_none());
+    let client = graph.targets["png-consumer"]
+        .genmodule_linklibs
+        .as_ref()
+        .unwrap();
+    assert!(client.enabled && client.inputs_exact);
+    assert!(!client.has_relative);
     assert_eq!(
         graph.targets["png-consumer"].link_libs,
         ["workbench-libs-png-linklib-rel"]
     );
-    assert!(graph.targets["plain-consumer"].genmodule_linklibs.is_none());
+    let client = graph.targets["plain-consumer"]
+        .genmodule_linklibs
+        .as_ref()
+        .unwrap();
+    assert!(client.enabled && client.inputs_exact);
+    assert!(!client.has_relative);
     assert!(graph.targets["plain-consumer"].link_libs.is_empty());
 
     let cmake = crate::generate_cmake(&graph);
@@ -1325,6 +1336,7 @@ fn cyclic_directory_copy_graph() -> DependencyGraph {
             file: "public/mmakefile.src".into(),
             line: 9,
             dependencies: vec!["source-fetch".into()],
+            files: Vec::new(),
         }])
         .is_empty());
     graph
@@ -1815,17 +1827,22 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
         .iter()
         .filter(|package| package.is_kickstart)
         .collect();
-    // Two source declarations are not closed: Efika spells PKG_HIDDS as
-    // PKD_HIDDS, and i386 leaves LEGACY_RSRCS undefined. Previously partial
-    // packages hid these defects; require explicit refusal rather than infer
-    // absent members. The valid x86-64 deferred path must still be retained.
-    assert_eq!(skipped_packages.len(), 2, "{skipped_packages:#?}");
+    // Three source declarations are not closed: Efika spells PKG_HIDDS as
+    // PKD_HIDDS, i386 leaves LEGACY_RSRCS undefined, and ESP32P4 assigns
+    // PKG_DEVS only inside a condition the parser cannot safely evaluate.
+    // Previously partial packages hid these defects; require explicit refusal
+    // rather than infer absent members. The valid x86-64 deferred path must
+    // still be retained.
+    assert_eq!(skipped_packages.len(), 3, "{skipped_packages:#?}");
     assert!(skipped_packages
         .iter()
         .any(|reason| reason.contains("kernel-package-efika-arm") && reason.contains("PKD_HIDDS")));
     assert!(skipped_packages
         .iter()
         .any(|reason| reason.contains("kernel-legacy-pc-i386") && reason.contains("LEGACY_RSRCS")));
+    assert!(skipped_packages.iter().any(
+        |reason| reason.contains("kernel-package-esp32p4-riscv") && reason.contains("PKG_DEVS")
+    ));
     assert_eq!(packages.len(), 15);
     assert_eq!(kickstarts.len(), 4);
     assert_eq!(

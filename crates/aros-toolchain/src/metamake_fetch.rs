@@ -551,6 +551,30 @@ impl SourceUseLedger {
     /// Returns AX0302 when the ledger cannot be locked, changes or is
     /// malformed.
     pub fn record(&self, payload: &ResolvedMetaMakeSource) -> Result<(), ContractError> {
+        self.append(payload.filename())
+    }
+
+    /// Record a source-lock archive that the engine consumed itself, outside
+    /// MetaMake (the private GNU zstd build).
+    ///
+    /// # Errors
+    ///
+    /// Returns AX0302 when `filename` is not a source of `lock` or the ledger
+    /// cannot be updated.
+    pub fn record_engine_source(
+        &self,
+        lock: &SourceLock,
+        filename: &str,
+    ) -> Result<(), ContractError> {
+        if !lock.sources().any(|payload| payload.filename() == filename) {
+            return Err(ContractError::source_use(
+                "engine-consumed source is not part of the selected source lock",
+            ));
+        }
+        self.append(filename)
+    }
+
+    fn append(&self, filename: &str) -> Result<(), ContractError> {
         let mut file = File::from(
             rfs::open(
                 &self.path,
@@ -560,7 +584,7 @@ impl SourceUseLedger {
             .map_err(|_| ContractError::source_use("cannot safely open source-use ledger"))?,
         );
         lock_ledger(&file)?;
-        let result = record_locked(&mut file, payload.filename());
+        let result = record_locked(&mut file, filename);
         let unlock = FileExt::unlock(&file);
         match (result, unlock) {
             (Ok(()), Ok(())) => Ok(()),
@@ -790,6 +814,28 @@ mod tests {
             fs::read_to_string(ledger.path()).unwrap(),
             "llvm-11.0.0.src.tar.xz\n"
         );
+    }
+
+    #[test]
+    fn engine_sources_are_recorded_only_when_locked() {
+        let temporary = tempfile::tempdir().unwrap();
+        let bytes = b"locked source\n";
+        let ledger = SourceUseLedger::create(&temporary.path().join("use.log")).unwrap();
+        let error = ledger
+            .record_engine_source(&lock(bytes), "zstd-1.5.7.tar.gz")
+            .unwrap_err();
+        assert_eq!(
+            error.diagnostics().diagnostics[0].code,
+            DiagnosticCode::ProducerSourceUse
+        );
+        assert_eq!(fs::read_to_string(ledger.path()).unwrap(), "");
+        ledger
+            .record_engine_source(&lock(bytes), "llvm-11.0.0.src.tar.xz")
+            .unwrap();
+        ledger
+            .record_engine_source(&lock(bytes), "llvm-11.0.0.src.tar.xz")
+            .unwrap();
+        ledger.verify_complete(&lock(bytes)).unwrap();
     }
 
     #[test]

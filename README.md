@@ -26,10 +26,10 @@ Documentation: [start here](https://aros.metaneutrons.cc/aros-tools/) ·
 [command reference](https://aros.metaneutrons.cc/aros-tools/reference/cli/) ·
 [release status](https://aros.metaneutrons.cc/aros-tools/reference/release-status/)
 
-> **Project status:** the workspace and its release engineering are under
-> active qualification. Build from source is the supported installation path.
-> Package-manager commands and download URLs are published only after their
-> artifacts have passed the documented clean-room and supply-chain gates.
+> **Availability:** see [release status](https://aros.metaneutrons.cc/aros-tools/reference/release-status/)
+> for published native archives and package channels. Current-source compiler
+> and SDK features can exceed the published runtime; the initial SDK set is
+> not published yet.
 
 ## Why this exists
 
@@ -56,7 +56,9 @@ experience.
 
 ### Prerequisites
 
-- Rust 1.98.0 and Cargo (selected by `rust-toolchain.toml`)
+- Rust 1.100.0 and Cargo (selected by `rust-toolchain.toml`)
+- A supported native host: Linux x86-64 or ARM64 with glibc 2.36+, or macOS 15+
+  on Apple silicon. Intel macOS is not a supported native release host.
 - Git, CMake and Ninja
 - Python 3.11 or newer, curl, a POSIX `patch`, and platform CA certificates used by public
   source-fetch, verification, and build workflows
@@ -106,6 +108,8 @@ staged and never reuses an existing destination.
 | Area | Commands / crates | Responsibility |
 | --- | --- | --- |
 | Frontend | `aros`, `aros-cli` | repository discovery, orchestration, host compilers, released toolchains and board presentation |
+| Cross-compilers | `aros toolchain` | lock-selected download, installation, verification and management; [toolchain guide](https://aros.metaneutrons.cc/aros-tools/workflows/toolchains/) |
+| Developer SDKs | `aros sdk` | source-bound generation, package verification, explicit lock-selected installation and project selection; [SDK guide](https://aros.metaneutrons.cc/aros-tools/workflows/sdks/) |
 | Translation and verification | `aros-transpiler`, `aros-verify` | transactional MetaMake-to-CMake publication and an independent historic-semantics oracle |
 | Linking and SDK generation | `aros-collect`, `aros-genmodule`, `aros-romtool` | two-pass AROS linking, ABI checks, module sources and kickstart PKG containers |
 | Inputs and external contracts | `aros-fetch`, `aros-ahi-runner` | verified source transport, safe extraction, patches and validated AHI builds |
@@ -125,6 +129,26 @@ separate from ordinary toolchain installation: a local candidate is not a
 release, has no provenance claim, and never publishes. The complete, offline
 workflow and its prerequisites are documented in the
 [local native-producer guide](https://aros.metaneutrons.cc/aros-tools/workflows/toolchain-producer/).
+
+Before compiler fan-out, `aros toolchain producer host-preflight` can check the
+selected native tools and locked Python imports without compiling or fetching.
+It creates a private Python environment; its observation does not authenticate
+or qualify a compiler or SDK. See the native-producer guide for explicit inputs
+and retained-failure behavior.
+
+A compiler is a host executable; an SDK supplies target headers and libraries
+for a selected ABI. Installing one does not install or select the other. SDK
+products have independent versions: the initial PC x86-64, Raspberry Pi ARM32,
+Raspberry Pi ARM64 and ESP32-P4 RV32 SDKs each start at `0.1.0` and are intended
+to ship together with compilers through `aros-toolchains`. Local generation
+does not qualify or publish that release.
+
+Current-source translation and producer contracts support LLVM 23.1.0 target
+libraries for PC x86-64, Raspberry Pi ARM32 and Raspberry Pi ARM64, including
+the Mesa 26.2.5 Gallivm boundary. LLVM 11 remains an explicit legacy path rather
+than an implicit fallback. This capability does not publish a compiler: actual
+availability is still determined by the selected checkout's immutable
+`aros-toolchains` lock and the release-status page.
 
 ## Trust, reproducibility, and failure behavior
 
@@ -183,11 +207,19 @@ explicit `test`/`all` integration checkpoints and the integrated `main` CI lane,
 not every PR iteration. `all` also includes quality and documentation.
 The real GRUB fixture runs only on Darwin/arm64; Linux reports that omission
 rather than claiming full host coverage. PRs always receive the stable Linux
-gate; only a narrow, tested documentation-only path avoids the additional three
-native hosts. Executable, workflow, contract and unclassified changes use the
+gate; a tested documentation/workflow-policy allowlist avoids the additional
+native hosts. Linux still executes all policy regressions and workflow lint.
+Rust, dependency, contract, mixed native and unclassified changes use the
 active three-host matrix. macOS Intel is not an `aros-tools` native release
 target. Main release-version merges also run all three hosts before admission;
 ordinary main checkpoints remain Linux-only.
+
+The Darwin/ARM64 GRUB host builder prefers the explicit Homebrew Python 3.14
+interpreter. If it is absent, it checks a closed list of installed `python3`
+paths and warns when selecting a validated Python 3.11+ fallback. An existing
+but unusable candidate fails instead of being skipped. See
+[GRUB host Python selection](docs/grub-host-python.md) for the paths, checks and
+interpreter-identity boundary; this does not change the general Python floor.
 See the [test stages and acceptance policy](CONTRIBUTING.md#test-stages-and-integration-checkpoints)
 for when full Linux and macOS evidence is mandatory.
 
@@ -195,9 +227,14 @@ The qualified source is never inferred from a neighbouring directory or a
 moving branch. Full integration is explicit:
 
 ```sh
-AROS_TEST_SOURCE_ROOT=/absolute/path/to/qualified/AROS-NX \
+AROS_TEST_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
+AROS_TEST_MESA26_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
   scripts/check-workspace.sh all
 ```
+
+The source checkout must be clean and at the contract commit, with initialized
+submodules. Its source-coupled tests are still being re-qualified against
+upstream AROS; see CONTRIBUTING for the current state.
 
 The architecture gate protects the long-term shape of the workspace: it
 enforces one-way crate dependencies, keeps production modules bounded, requires
@@ -217,9 +254,10 @@ Please PR, successful Workspace CI and CodeQL runs, and the immutable tag policy
 It emits a short-lived candidate receipt. A separate write job runs only when
 admission is ready; it rechecks that receipt and source before Release Please
 creates the private draft, then rechecks the exact Release Please outputs before
-creating one annotated tag and dispatching qualification once. Admission uses
-the governance credential only for read-only ruleset requests; the writer has
-no repository-secret access. The qualification workflow has no tag-push
+creating one annotated tag and dispatching qualification once. Admission reads
+tag governance with its repository-scoped workflow token; no separate
+governance secret is required. The writer has no repository-secret access.
+The qualification workflow has no tag-push
 trigger, and independently verifies the tag object and exact source SHA.
 
 The first stable tag required every supported native archive and downstream

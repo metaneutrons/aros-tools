@@ -92,9 +92,68 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 | `aros toolchain producer compatibility` | evidence_dir | `--evidence-dir` | — | optional | 1 |  |  | — |  |
 | `aros toolchain producer compatibility` | format | `--format` | — | optional | 1 | human | human, json | — |  |
 | `aros toolchain producer compatibility-host-tools` | host | `--host` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | record | `--record` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | bundle | `--bundle` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | source_context | `--source-context` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | dispatcher_context | `--dispatcher-context` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | dispatcher_job | `--dispatcher-job` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | expected_record_sha256 | `--expected-record-sha256` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | expected_bundle_sha256 | `--expected-bundle-sha256` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | runtime_lock | `--runtime-lock` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | runtime_directory | `--runtime-directory` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | runtime_interface | `--runtime-interface` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | runtime_host | `--runtime-host` | — | required | 1 |  | linux-x86_64 | — |  |
+| `aros toolchain producer dispatcher-claim` | claim_output | `--claim-output` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-claim` | asset_output | `--asset-output` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-dispatch` | record | `--record` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-dispatch` | bundle | `--bundle` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-dispatch` | claim | `--claim` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-dispatch` | claim_asset | `--claim-asset` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-dispatch` | claim_bundle_sha256 | `--claim-bundle-sha256` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-dispatch` | source_context | `--source-context` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-dispatch` | dispatcher_context | `--dispatcher-context` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-dispatch` | dispatcher_job | `--dispatcher-job` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-dispatch` | output | `--output` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-select` | output_dir | `--output-dir` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | binding | `--binding` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | signature | `--signature` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | expected_binding_sha256 | `--expected-binding-sha256` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | expected_signature_sha256 | `--expected-signature-sha256` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | record | `--record` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | bundle | `--bundle` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | claim | `--claim` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | claim_asset | `--claim-asset` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | claim_bundle_sha256 | `--claim-bundle-sha256` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | source_context | `--source-context` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | dispatcher_context | `--dispatcher-context` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | dispatcher_job | `--dispatcher-job` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | native_context | `--native-context` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | native_event | `--native-event` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-binding` | output | `--output` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | record | `--record` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | bundle | `--bundle` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | claim | `--claim` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | claim_asset_id | `--claim-asset-id` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | source_context | `--source-context` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | dispatcher_context | `--dispatcher-context` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | dispatcher_job | `--dispatcher-job` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | expected_record_sha256 | `--expected-record-sha256` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | expected_bundle_sha256 | `--expected-bundle-sha256` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | expected_claim_sha256 | `--expected-claim-sha256` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | runtime_lock | `--runtime-lock` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | runtime_directory | `--runtime-directory` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | runtime_interface | `--runtime-interface` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | runtime_host | `--runtime-host` | — | required | 1 |  | linux-x86_64 | — |  |
+| `aros toolchain producer dispatcher-verify-claim` | output | `--output` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer environment` | host | `--host` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer environment` | output | `--output` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer environment` | format | `--format` | — | optional | 1 | human | human, json | — |  |
+| `aros toolchain producer host-preflight` | source_lock | `--source-lock` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer host-preflight` | profiles | `--profiles` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer host-preflight` | preset | `--preset` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer host-preflight` | host | `--host` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer host-preflight` | cache_dir | `--cache-dir` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer host-preflight` | python_env_dir | `--python-env-dir` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer index` | directory | `--directory` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer index` | release_id | `--release-id` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer index` | base_url | `--base-url` | — | required | 1 |  |  | — |  |
@@ -112,6 +171,11 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 | `aros toolchain producer materialize-engine-free-source` | source_tree | `--source-tree` | — | optional | 1 |  |  | — |  |
 | `aros toolchain producer materialize-engine-free-source` | output_dir | `--output-dir` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer materialize-engine-free-source` | format | `--format` | — | optional | 1 | human | human, json | — |  |
+| `aros toolchain producer overlay` | producer_dir | `--producer-dir` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer overlay` | repository | `--repository` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer overlay` | check | `--check` | — | optional | 0 | false |  | — |  |
+| `aros toolchain producer overlay` | check_heads | `--check-heads` | — | optional | 0 | false |  | — |  |
+| `aros toolchain producer overlay` | format | `--format` | — | optional | 1 | human | human, json | — |  |
 | `aros toolchain producer package` | recipe | `--recipe` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer package` | source_lock | `--source-lock` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer package` | profiles | `--profiles` | — | required | 1 |  |  | — |  |
@@ -180,6 +244,13 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 | `aros toolchain producer record-qualification` | attestation_signer | `--attestation-signer` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer record-qualification` | created_at | `--created-at` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer record-qualification` | expires_at | `--expires-at` | — | required | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_run_id | `--compiler-run-id` | — | optional | 1 |  |  | — | source_lock_filename |
+| `aros toolchain producer record-qualification` | compiler_repository | `--compiler-repository` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_workflow | `--compiler-workflow` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_run_attempt | `--compiler-run-attempt` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_producer_commit | `--compiler-producer-commit` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_source_tag | `--compiler-source-tag` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer record-qualification` | compiler_manifest_sha256 | `--compiler-manifest-sha256` | — | optional | 1 |  |  | — |  |
 | `aros toolchain producer record-qualification` | output | `--output` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer record-qualification` | format | `--format` | — | optional | 1 | human | human, json | — |  |
 | `aros toolchain producer release-plan` | directory | `--directory` | — | required | 1 |  |  | — |  |
@@ -230,6 +301,10 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 | `aros toolchain producer verify-package` | forbidden_prefixes | `--forbidden-prefix` | — | optional | 1 |  |  | — |  |
 | `aros toolchain producer verify-package` | input_dir | `--input-dir` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer verify-package` | package_format | `--package-format` | — | optional | 1 |  | legacy-v1, family-v2 | — |  |
+| `aros toolchain producer verify-package` | package_measurement | `--package-measurement` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer verify-package` | package_measurement_sha256 | `--package-measurement-sha256` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer verify-package` | executor_contract_sha256 | `--executor-contract-sha256` | — | optional | 1 |  |  | — |  |
+| `aros toolchain producer verify-package` | executor_binary_sha256 | `--executor-binary-sha256` | — | optional | 1 |  |  | — |  |
 | `aros toolchain producer verify-package` | format | `--format` | — | optional | 1 | human | human, json | — |  |
 | `aros toolchain producer verify-qualification` | directory | `--directory` | — | required | 1 |  |  | — |  |
 | `aros toolchain producer verify-qualification` | release_id | `--release-id` | — | required | 1 |  |  | — |  |
@@ -298,3 +373,7 @@ Source identity: select --recipe OR both --source-commit and --source-tree. Neit
 ### `aros toolchain producer repackage`
 
 Format selection: omitted or --release-format legacy-v1 requires --source-package-dir, --recipe, --source-lock, --profiles, --preset, --host and --build-environment. Explicit family-v2 requires the complete release/evidence selection and all independently retained digests, plus one exact --asset; it derives package context from that selected input group. Do not mix V1 and V2 selectors. All five output/extraction/comparison destinations must be absent, nonoverlapping and outside selected evidence, with existing nonsymlink parents. This command executes two local packaging operations, not compiler A/B builds, signing or publication.
+
+### `aros toolchain producer verify-package`
+
+Portable original-build readback: pass all four --package-measurement, --package-measurement-sha256, --executor-contract-sha256 and --executor-binary-sha256 selectors with explicit --package-format family-v2. Digests must be selected outside the export; this read-only byte join does not authenticate original jobs, signatures or publication. Without these selectors, ordinary package verification is unchanged.

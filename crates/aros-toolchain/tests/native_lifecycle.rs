@@ -42,7 +42,7 @@ test "${CFLAGS+set}" = set
 test "${CXXFLAGS+set}" = set
 printf '%s\n' "$@" > configure.args
 printf '%s\n' "$CMAKE_BUILD_PARALLEL_LEVEL" > configure-cmake-jobs
-printf 'crosstools-release:\n\t@test "$${CFLAGS+set}" = set\n\t@test "$${CXXFLAGS+set}" = set\n\t@$(FETCH) -a llvm-11.0.0.src -s tar.xz -l %s\n\t@printf "%%s\\n" "$${CMAKE_BUILD_PARALLEL_LEVEL}" > native-cmake-jobs\n\t@mkdir -p %s/bin %s/lib/cmake/llvm\n\t@printf compiler > %s/bin/clang\n\t@chmod 755 %s/bin/clang\n\t@printf producer-only > %s/bin/llvm-config\n' "$cache" "$prefix" "$prefix" "$prefix" "$prefix" "$prefix" > Makefile
+printf 'crosstools:\n\t@test "$${CFLAGS+set}" = set\n\t@test "$${CXXFLAGS+set}" = set\n\t@$(FETCH) -a llvm-11.0.0.src -s tar.xz -l %s\n\t@printf "%%s\\n" "$${CMAKE_BUILD_PARALLEL_LEVEL}" > native-cmake-jobs\n\t@mkdir -p %s/bin %s/lib/cmake/llvm\n\t@printf compiler > %s/bin/clang\n\t@chmod 755 %s/bin/clang\n\t@printf producer-only > %s/bin/llvm-config\n' "$cache" "$prefix" "$prefix" "$prefix" "$prefix" "$prefix" > Makefile
 "#;
 
 const GNU_FIXTURE_CONFIGURE: &str = r#"#!/bin/sh
@@ -79,7 +79,9 @@ printf '%s\n' "$@" > configure.args
 printf '%s\n' "$CMAKE_BUILD_PARALLEL_LEVEL" > configure-cmake-jobs
 printf '%s\n' "$CC" > configure-cc
 printf '%s\n' "$CXX" > configure-cxx
-printf 'PREFIX := %s\nCACHE := %s\nCFLAGS := -march=rva22u64\nCXXFLAGS := -mabi=lp64d\ncrosstools-release:\n\t@test "$${CFLAGS+set}" != set\n\t@test "$${CXXFLAGS+set}" != set\n\t@$(FETCH) -a gcc-16.2.0 -s tar.xz -l $(CACHE)\n\t@$(FETCH) -a binutils-2.47 -s tar.bz2 -l $(CACHE)\n\t@mkdir -p $(PREFIX)/riscv64-aros/bin $(PREFIX)/bin $(PREFIX)/lib/cmake/llvm\n\t@for tool in gcc g++ as ld ar ranlib strip nm objcopy objdump; do printf root-tool > $(PREFIX)/riscv64-aros-$$tool; chmod 755 $(PREFIX)/riscv64-aros-$$tool; done\n\t@for tool in ld strip; do printf tuple-tool > $(PREFIX)/riscv64-aros/bin/$$tool; chmod 755 $(PREFIX)/riscv64-aros/bin/$$tool; done\n\t@printf legacy-collector > $(PREFIX)/riscv64-aros/bin/collect-aros\n\t@chmod 755 $(PREFIX)/riscv64-aros/bin/collect-aros\n\t@printf legacy-collector > $(PREFIX)/riscv64-aros-collect-aros\n\t@chmod 755 $(PREFIX)/riscv64-aros-collect-aros\n\t@printf producer-only > $(PREFIX)/bin/llvm-config\n\t@printf retained-by-gnu > $(PREFIX)/lib/cmake/llvm/producer.marker\n' "$prefix" "$cache" > Makefile
+mkdir -p bin/linux-x86_64/gen/host/config
+touch bin/linux-x86_64/gen/host/config/host.cfg
+printf 'PREFIX := %s\nCACHE := %s\nCFLAGS := -march=rva22u64\nCXXFLAGS := -mabi=lp64d\ncrosstools:\n\t@grep -q "^aros-tools neutral checksum options" bin/linux-x86_64/gen/host/tools/crosstools/gnu/gcc/gcc/checksum-options\n\t@test "$${CFLAGS+set}" != set\n\t@test "$${CXXFLAGS+set}" != set\n\t@$(FETCH) -a gcc-16.2.0 -s tar.xz -l $(CACHE)\n\t@$(FETCH) -a binutils-2.47 -s tar.bz2 -l $(CACHE)\n\t@mkdir -p $(PREFIX)/riscv64-aros/bin $(PREFIX)/bin $(PREFIX)/lib/cmake/llvm\n\t@for tool in gcc g++ as ld ar ranlib strip nm objcopy objdump; do printf root-tool > $(PREFIX)/riscv64-aros-$$tool; chmod 755 $(PREFIX)/riscv64-aros-$$tool; done\n\t@for tool in ld strip; do printf tuple-tool > $(PREFIX)/riscv64-aros/bin/$$tool; chmod 755 $(PREFIX)/riscv64-aros/bin/$$tool; done\n\t@printf legacy-collector > $(PREFIX)/riscv64-aros/bin/collect-aros\n\t@chmod 755 $(PREFIX)/riscv64-aros/bin/collect-aros\n\t@printf legacy-collector > $(PREFIX)/riscv64-aros-collect-aros\n\t@chmod 755 $(PREFIX)/riscv64-aros-collect-aros\n\t@printf producer-only > $(PREFIX)/bin/llvm-config\n\t@printf retained-by-gnu > $(PREFIX)/lib/cmake/llvm/producer.marker\n' "$prefix" "$cache" > Makefile
 "#;
 
 const GNU_FIXTURE_BRIDGE: &str = r#"#!/bin/bash
@@ -241,9 +243,22 @@ impl Fixture {
         }
         let gcc_payload = b"fixture gcc 16.2.0 source";
         let binutils_payload = b"fixture binutils 2.47 source";
+        // The private zstd build runs the real host make on this Makefile.
+        let zstd_payload = python_archive(
+            "zstd-1.5.7",
+            &[
+                ("LICENSE", b"BSD fixture\n"),
+                ("lib/Makefile", b"libzstd.a:\n\tprintf static > $@\n"),
+                ("lib/zstd.h", b""),
+                ("lib/zdict.h", b""),
+                ("lib/zstd_errors.h", b""),
+                ("programs/zstd.c", b""),
+            ],
+        );
         if gnu {
             fs::write(cache.join("gcc-16.2.0.tar.xz"), gcc_payload).unwrap();
             fs::write(cache.join("binutils-2.47.tar.bz2"), binutils_payload).unwrap();
+            fs::write(cache.join("zstd-1.5.7.tar.gz"), &zstd_payload).unwrap();
         }
         let mako = python_archive(
             "mako",
@@ -328,7 +343,10 @@ impl Fixture {
                      "sha256": sha256_bytes(gcc_payload), "size": gcc_payload.len()},
                     {"component": "binutils", "version": "2.47", "purpose": "toolchain-component",
                      "filename": "binutils-2.47.tar.bz2", "url": "https://example.invalid/binutils-2.47.tar.bz2",
-                     "sha256": sha256_bytes(binutils_payload), "size": binutils_payload.len()}
+                     "sha256": sha256_bytes(binutils_payload), "size": binutils_payload.len()},
+                    {"component": "zstd", "version": "1.5.7", "purpose": "target-build-dependency",
+                     "filename": "zstd-1.5.7.tar.gz", "url": "https://example.invalid/zstd-1.5.7.tar.gz",
+                     "sha256": sha256_bytes(&zstd_payload), "size": zstd_payload.len()}
                 ],
                 "host_python_packages": [
                     {"name": "mako", "version": "1.3.10", "filename": "mako.tar.gz", "url": "https://example.invalid/mako.tar.gz", "sha256": sha256_bytes(&mako), "size": mako.len(), "source_root": "mako", "python_path": "."},
@@ -1247,7 +1265,19 @@ fn native_gnu_lifecycle_builds_locked_rv64_tools_and_binds_collector_layout() {
             .join("work/native-lifecycle/verified-source-usage.log"),
     )
     .unwrap();
-    assert_eq!(usage, "gcc-16.2.0.tar.xz\nbinutils-2.47.tar.bz2\n");
+    assert_eq!(
+        usage,
+        "zstd-1.5.7.tar.gz\ngcc-16.2.0.tar.xz\nbinutils-2.47.tar.bz2\n"
+    );
+    assert_eq!(
+        fs::read(prefix.join("share/licenses/zstd/LICENSE")).unwrap(),
+        b"BSD fixture\n"
+    );
+    let zstd = fixture
+        .root
+        .join("work/native-lifecycle/gnu-builddeps/zstd");
+    assert_eq!(fs::read(zstd.join("lib/libzstd.a")).unwrap(), b"static");
+    assert!(!prefix.join("lib/libzstd.a").exists());
     let mut previous: Option<String> = None;
     for phase in [
         "preflight",
@@ -1303,6 +1333,28 @@ fn native_gnu_lifecycle_rejects_wrong_family_inputs_before_publication() {
         .root
         .join("work/native-lifecycle/build/configure.args")
         .exists());
+}
+
+#[test]
+fn failed_native_phase_reports_log_location_free_space_and_stderr_tail() {
+    let fixture = Fixture::new_gnu();
+    fixture.replace_source_configure(
+        "#!/bin/sh\nprintf 'first line\\nfixture root cause: no space left\\n' >&2\nexit 23\n",
+    );
+
+    let error = executor::run(&fixture.request(), &CancellationToken::default()).unwrap_err();
+    let message = error.to_string();
+    assert!(
+        message.contains("configure phase exited unsuccessfully"),
+        "{message}"
+    );
+    assert!(message.contains("configure.stdout.log"), "{message}");
+    assert!(message.contains("free space work: "), "{message}");
+    assert!(message.contains("free space output: "), "{message}");
+    assert!(
+        message.contains("stderr tail: ") && message.contains("fixture root cause: no space left"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -1580,6 +1632,165 @@ fn native_lifecycle_consumes_a_cold_vendor_generation_offline() {
     assert!(!fixture.root.join("cache/cargo-vendor").exists());
 }
 
+#[test]
+fn native_lifecycle_cargo_commands_ignore_poisoned_ancestor_configuration() {
+    let cargo = which::which("cargo").unwrap();
+    let executable = std::env::current_exe().unwrap();
+    for config_name in ["config.toml", "config"] {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path().canonicalize().unwrap();
+        let cargo_config = root.join(".cargo");
+        let cwd = root.join("nested/cwd");
+        let temporary_directory = root.join("tmp");
+        let control_home = root.join("control/cargo-home");
+        let build_project = root.join("control/build-project");
+        let vendor_project = root.join("control/vendor-project");
+        let poisoned_registry = root.join("control/poisoned-registry");
+        let wrapper = root.join("control/rustc-wrapper");
+        let wrapper_calls = root.join("control/rustc-wrapper.calls");
+        fs::create_dir(&cargo_config).unwrap();
+        fs::set_permissions(&cargo_config, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::create_dir_all(&cwd).unwrap();
+        fs::create_dir_all(&temporary_directory).unwrap();
+        fs::create_dir_all(&control_home).unwrap();
+        fs::create_dir_all(&poisoned_registry).unwrap();
+        fs::create_dir_all(build_project.join("src")).unwrap();
+        fs::create_dir_all(vendor_project.join("src")).unwrap();
+        write_executable(
+            &wrapper,
+            &format!(
+                "#!/bin/sh\nset -eu\nprintf 'called\\n' >> {}\ncompiler=\"$1\"\nshift\nexec \"$compiler\" \"$@\"\n",
+                shell_quote(&wrapper_calls)
+            ),
+        );
+        let wrapper_value = serde_json::to_string(&wrapper.display().to_string()).unwrap();
+        let registry_value =
+            serde_json::to_string(&poisoned_registry.display().to_string()).unwrap();
+        fs::write(
+            cargo_config.join(config_name),
+            format!(
+                "[build]\nrustc-wrapper = {wrapper_value}\n\n[source.crates-io]\nreplace-with = \"poisoned\"\n\n[source.poisoned]\ndirectory = {registry_value}\n"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            build_project.join("Cargo.toml"),
+            "[package]\nname = \"cwd-build-control\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
+        fs::write(build_project.join("src/lib.rs"), "pub fn control() {}\n").unwrap();
+        fs::write(
+            vendor_project.join("Cargo.toml"),
+            "[package]\nname = \"cwd-vendor-control\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\nfixture-dependency = \"1.0.0\"\n",
+        )
+        .unwrap();
+        fs::write(vendor_project.join("src/lib.rs"), "pub fn control() {}\n").unwrap();
+        fs::write(
+            vendor_project.join("Cargo.lock"),
+            format!(
+                "version = 4\n\n[[package]]\nname = \"cwd-vendor-control\"\nversion = \"0.1.0\"\ndependencies = [\"fixture-dependency\"]\n\n[[package]]\nname = \"fixture-dependency\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{}\"\n",
+                "d".repeat(64)
+            ),
+        )
+        .unwrap();
+
+        // `env_clear` is essential here: an outer RUSTC_WRAPPER value, even
+        // an explicitly empty one, would mask the configuration being tested.
+        let mut build_control = Command::new(&cargo);
+        build_control
+            .current_dir(&cwd)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("CARGO_HOME", &control_home)
+            .env("TMPDIR", &temporary_directory)
+            .arg("build")
+            .arg("--offline")
+            .arg("--manifest-path")
+            .arg(build_project.join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(root.join("control/build-target"));
+        for variable in ["HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"] {
+            if let Some(value) = std::env::var_os(variable) {
+                build_control.env(variable, value);
+            }
+        }
+        let build_control = build_control.output().unwrap();
+        assert!(
+            build_control.status.success(),
+            "{config_name} wrapper control failed:\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&build_control.stdout),
+            String::from_utf8_lossy(&build_control.stderr),
+        );
+        assert!(
+            wrapper_calls.is_file(),
+            "{config_name} did not activate rustc-wrapper"
+        );
+
+        // Cargo vendor deliberately ignores source replacement unless given
+        // --respect-source-config. Invalid TOML instead proves that vendor
+        // actually discovers this ancestor, without changing production flags.
+        let config_path = cargo_config.join(config_name);
+        let mut poisoned_config = fs::read_to_string(&config_path).unwrap();
+        poisoned_config.push_str("\n[invalid ancestor configuration\n");
+        fs::write(&config_path, poisoned_config).unwrap();
+
+        let mut vendor_control = Command::new(&cargo);
+        vendor_control
+            .current_dir(&cwd)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("CARGO_HOME", &control_home)
+            .env("TMPDIR", &temporary_directory)
+            .args(["vendor", "--locked", "--offline", "--manifest-path"])
+            .arg(vendor_project.join("Cargo.toml"))
+            .arg(root.join("control/vendor-output"));
+        for variable in ["HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"] {
+            if let Some(value) = std::env::var_os(variable) {
+                vendor_control.env(variable, value);
+            }
+        }
+        let vendor_control = vendor_control.output().unwrap();
+        let vendor_diagnostic = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&vendor_control.stdout),
+            String::from_utf8_lossy(&vendor_control.stderr)
+        );
+        assert!(
+            !vendor_control.status.success(),
+            "{config_name} vendor control unexpectedly ignored its ancestor configuration:\n{vendor_diagnostic}"
+        );
+        assert!(
+            vendor_diagnostic.contains(&config_path.display().to_string())
+                && vendor_diagnostic.contains("TOML"),
+            "{config_name} vendor control did not reject the invalid ancestor configuration:\n{vendor_diagnostic}"
+        );
+        fs::remove_file(&wrapper_calls).unwrap();
+
+        for test_name in [
+            "native_lifecycle_runs_configure_compiler_and_collector_with_receipt_chain",
+            "explicit_collector_resume_revalidates_predecessors_and_uses_a_fresh_cargo_target",
+            "native_lifecycle_consumes_a_cold_vendor_generation_offline",
+        ] {
+            let output = Command::new(&executable)
+                .current_dir(&cwd)
+                .args(["--exact", test_name, "--nocapture"])
+                .env("TMPDIR", &temporary_directory)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{config_name} ancestor config broke {test_name}:\nstdout:\n{}\nstderr:\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr),
+            );
+            assert!(
+                !wrapper_calls.exists(),
+                "{config_name} ancestor rustc-wrapper was invoked by {test_name}"
+            );
+        }
+    }
+}
+
 fn cold_vendor_cargo_wrapper(real_cargo: &Path, poison: &Path, trace: &Path) -> String {
     let package_manifest =
         b"[package]\nname = \"fixture-dependency\"\nversion = \"1.0.0\"\nedition = \"2021\"\n";
@@ -1595,6 +1806,7 @@ case "$1" in
     exec {real_cargo} "$@"
     ;;
   vendor)
+    test "$(pwd -P)" = /
     test "${{CARGO_HOME:-}}" != {poison}
     printf '%s %s\n' "$1" "$CARGO_HOME" >> {trace}
     vendor=
@@ -1613,6 +1825,7 @@ edition = "2021"
   *)
     for argument in "$@"; do
       if [ "$argument" = build ]; then
+        test "$(pwd -P)" = /
         test "${{CARGO_HOME:-}}" != {poison}
         printf '%s %s\n' build "$CARGO_HOME" >> {trace}
         exec {real_cargo} "$@"
@@ -1829,7 +2042,7 @@ test -n "$cache"
 parent=$(dirname "$prefix")
 mkdir "$parent/toolchain"
 printf retained > "$parent/toolchain/preexisting"
-printf 'crosstools-release:\n\t@$(FETCH) -a llvm-11.0.0.src -s tar.xz -l %s\n\t@mkdir -p %s/bin %s/lib/cmake/llvm\n\t@printf compiler > %s/bin/clang\n\t@chmod 755 %s/bin/clang\n\t@printf producer-only > %s/bin/llvm-config\n' "$cache" "$prefix" "$prefix" "$prefix" "$prefix" "$prefix" > Makefile
+printf 'crosstools:\n\t@$(FETCH) -a llvm-11.0.0.src -s tar.xz -l %s\n\t@mkdir -p %s/bin %s/lib/cmake/llvm\n\t@printf compiler > %s/bin/clang\n\t@chmod 755 %s/bin/clang\n\t@printf producer-only > %s/bin/llvm-config\n' "$cache" "$prefix" "$prefix" "$prefix" "$prefix" "$prefix" > Makefile
 "#,
     );
 

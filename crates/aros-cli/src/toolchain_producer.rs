@@ -35,6 +35,8 @@ use crate::observability;
 
 mod compatibility_export;
 mod finished_package;
+mod finished_package_readback;
+mod host_preflight;
 pub mod native_compatibility;
 mod qualification_bytes;
 mod recovery_family;
@@ -46,6 +48,8 @@ mod release_evidence_selection;
 mod release_index_family;
 mod release_plan;
 mod repackage_family;
+mod source_overlay;
+use source_overlay::{overlay, OverlayArgs};
 
 /// Closed native producer stages exposed by `aros toolchain producer`.
 #[derive(Args)]
@@ -63,8 +67,10 @@ impl ProducerArgs {
     pub const fn diagnostic_mode(&self) -> &'static str {
         match &self.command {
             ProducerCommand::Recipe(_) => "toolchain.producer.recipe",
+            ProducerCommand::Overlay(_) => "toolchain.producer.overlay",
             ProducerCommand::Environment(_) => "toolchain.producer.environment",
             ProducerCommand::Profile(_) => "toolchain.producer.profile",
+            ProducerCommand::HostPreflight(_) => "toolchain.producer.host-preflight",
             ProducerCommand::MaterializeEngineFreeSource(_) => {
                 "toolchain.producer.materialize-engine-free-source"
             }
@@ -86,6 +92,15 @@ impl ProducerArgs {
             ProducerCommand::ReleasePlan(_) => "toolchain.producer.release-plan",
             ProducerCommand::VerifyQualification(_) => "toolchain.producer.verify-qualification",
             ProducerCommand::VerifyRecovery(_) => "toolchain.producer.verify-recovery",
+            ProducerCommand::DispatcherSelect(_) => "toolchain.producer.dispatcher-select",
+            ProducerCommand::DispatcherClaim(_) => "toolchain.producer.dispatcher-claim",
+            ProducerCommand::DispatcherVerifyClaim(_) => {
+                "toolchain.producer.dispatcher-verify-claim"
+            }
+            ProducerCommand::DispatcherDispatch(_) => "toolchain.producer.dispatcher-dispatch",
+            ProducerCommand::DispatcherVerifyBinding(_) => {
+                "toolchain.producer.dispatcher-verify-binding"
+            }
         }
     }
 }
@@ -95,10 +110,14 @@ impl ProducerArgs {
 enum ProducerCommand {
     /// Construct one non-overwriting recipe-v2 from committed Git inputs
     Recipe(RecipeArgs),
+    /// Generate the source overlay from the branches named in overlays.toml
+    Overlay(OverlayArgs),
     /// Write the deterministic build-environment receipt embedded in a package
     Environment(EnvironmentArgs),
     /// Read one recipe-bound producer profile without duplicating its selectors
     Profile(ProfileArgs),
+    /// Probe native host tools and isolated lock-owned Python imports without compiling
+    HostPreflight(host_preflight::HostPreflightArgs),
     /// Materialize an audited source snapshot without its source-tree CMake engine
     MaterializeEngineFreeSource(MaterializeEngineFreeSourceArgs),
     /// Create one deterministic local package set from a completed candidate
@@ -132,6 +151,16 @@ enum ProducerCommand {
     VerifyQualification(Box<qualification_bytes::QualificationArgs>),
     /// Reacquire complete family-v2 recovery bytes and check external observations; no authentication or mutation
     VerifyRecovery(Box<recovery_family::RecoveryArgs>),
+    /// Select the sealed start transport for the protected dispatcher; read-only, no authority
+    DispatcherSelect(aros_release::dispatcher::cli::SelectArgs),
+    /// Upload the canonical claim once to the exact empty private draft; one attempt, never retried
+    DispatcherClaim(Box<aros_release::dispatcher::cli::ClaimArgs>),
+    /// Verify the signed start in the claim phase after the sole claim asset exists; read-only
+    DispatcherVerifyClaim(Box<aros_release::dispatcher::cli::VerifyClaimArgs>),
+    /// Send the single native dispatch at the immutable tag ref and write its binding subject
+    DispatcherDispatch(aros_release::dispatcher::cli::DispatchArgs),
+    /// Authenticate the dispatcher's signature of a native-run binding; read-only
+    DispatcherVerifyBinding(Box<aros_release::dispatcher::cli::VerifyBindingArgs>),
 }
 
 /// Machine- or human-readable local stage result.
@@ -311,6 +340,9 @@ struct PackageArgs {
 
 /// Inputs for native package read-back verification.
 #[derive(Args)]
+#[command(
+    after_help = "Portable original-build readback: pass all four --package-measurement, --package-measurement-sha256, --executor-contract-sha256 and --executor-binary-sha256 selectors with explicit --package-format family-v2. Digests must be selected outside the export; this read-only byte join does not authenticate original jobs, signatures or publication. Without these selectors, ordinary package verification is unchanged."
+)]
 struct VerifyPackageArgs {
     #[command(flatten)]
     context: PackageContextArgs,
@@ -320,6 +352,9 @@ struct VerifyPackageArgs {
     /// Package metadata format; omitted selects the existing compiler-family default
     #[arg(long, value_enum)]
     package_format: Option<PackageFormatArg>,
+    /// Explicit portable original-build byte readback, not execution authentication
+    #[command(flatten)]
+    portable: finished_package_readback::ReadbackArgs,
     /// Result representation on stdout
     #[arg(long, value_enum, default_value = "human")]
     format: ResultFormat,
@@ -562,6 +597,36 @@ struct RecordQualificationArgs {
     /// Strict expiration time for later replay or packaging recovery
     #[arg(long)]
     expires_at: u64,
+    /// V2 split qualification only: run ID of the compiler run whose signed
+    /// manifest bound the compilers. The other `--compiler-*` options are
+    /// required with it; omit all of them to record a single run.
+    #[arg(
+        long,
+        requires = "release_format",
+        conflicts_with = "source_lock_filename",
+        requires_all = ["compiler_repository", "compiler_workflow", "compiler_run_attempt", "compiler_producer_commit", "compiler_source_tag", "compiler_manifest_sha256"],
+        value_parser = clap::value_parser!(u64).range(1..)
+    )]
+    compiler_run_id: Option<u64>,
+    /// V2 split qualification only: repository of the compiler run (same as the source repository)
+    #[arg(long, requires = "compiler_run_id")]
+    compiler_repository: Option<String>,
+    /// V2 split qualification only: workflow of the compiler run (not the source workflow)
+    #[arg(long, requires = "compiler_run_id")]
+    compiler_workflow: Option<String>,
+    /// V2 split qualification only: exact positive attempt of the compiler run
+    #[arg(long, requires = "compiler_run_id", value_parser = clap::value_parser!(u64).range(1..))]
+    compiler_run_attempt: Option<u64>,
+    /// V2 split qualification only: producer commit of the compiler run
+    #[arg(long, requires = "compiler_run_id")]
+    compiler_producer_commit: Option<String>,
+    /// V2 split qualification only: tag the compiler run was started for
+    #[arg(long, requires = "compiler_run_id")]
+    compiler_source_tag: Option<String>,
+    /// V2 split qualification only: raw digest of the signed compiler manifest
+    /// that the assembling run verified
+    #[arg(long, requires = "compiler_run_id")]
+    compiler_manifest_sha256: Option<Sha256Digest>,
     /// Absent durable qualification output outside all selected evidence roots
     #[arg(long)]
     output: PathBuf,
@@ -685,8 +750,10 @@ struct IndexArgs {
 pub async fn run(args: ProducerArgs) -> miette::Result<()> {
     match args.command {
         ProducerCommand::Recipe(args) => recipe(args),
+        ProducerCommand::Overlay(args) => overlay(&args),
         ProducerCommand::Environment(args) => environment(&args),
         ProducerCommand::Profile(args) => profile(&args),
+        ProducerCommand::HostPreflight(args) => host_preflight::run(&args),
         ProducerCommand::MaterializeEngineFreeSource(args) => {
             materialize_engine_free_source_stage(args)
         }
@@ -704,7 +771,29 @@ pub async fn run(args: ProducerArgs) -> miette::Result<()> {
         ProducerCommand::ReleasePlan(args) => release_plan::run(&args),
         ProducerCommand::VerifyQualification(args) => qualification_bytes::run(&args),
         ProducerCommand::VerifyRecovery(args) => recovery_family::run(&args),
+        ProducerCommand::DispatcherSelect(args) => run_dispatcher(
+            &aros_release::dispatcher::cli::DispatcherCommand::Select(args),
+        ),
+        ProducerCommand::DispatcherClaim(args) => run_dispatcher(
+            &aros_release::dispatcher::cli::DispatcherCommand::Claim(*args),
+        ),
+        ProducerCommand::DispatcherVerifyClaim(args) => {
+            run_dispatcher(&aros_release::dispatcher::cli::DispatcherCommand::VerifyClaim(*args))
+        }
+        ProducerCommand::DispatcherDispatch(args) => run_dispatcher(
+            &aros_release::dispatcher::cli::DispatcherCommand::Dispatch(args),
+        ),
+        ProducerCommand::DispatcherVerifyBinding(args) => {
+            run_dispatcher(&aros_release::dispatcher::cli::DispatcherCommand::VerifyBinding(*args))
+        }
     }
+}
+
+/// Run one protected-dispatcher command against the live provider.
+fn run_dispatcher(
+    command: &aros_release::dispatcher::cli::DispatcherCommand,
+) -> miette::Result<()> {
+    aros_release::dispatcher::cli::run(command).map_err(|error| miette::miette!("{error}"))
 }
 
 fn compatibility_host_tools(host: &str) -> miette::Result<()> {
@@ -957,6 +1046,7 @@ fn parse_build_result_digest(value: &str) -> Result<Sha256Digest, &'static str> 
 }
 
 fn verify_package(args: VerifyPackageArgs) -> miette::Result<()> {
+    args.portable.preflight(args.package_format)?;
     let context = package_context(args.context)?;
     let request = package_verify::PackageVerificationRequest {
         package_dir: args.input_dir,
@@ -968,24 +1058,41 @@ fn verify_package(args: VerifyPackageArgs) -> miette::Result<()> {
         build_environment: context.build_environment,
         forbidden_prefixes: context.forbidden_prefixes,
     };
-    let result = args.package_format.map_or_else(
-        || package_verify::verify(&request),
-        |format| package_verify::verify_with_format(&request, format.into()),
-    );
-    let output = result.map_err(|error| native_error(&error))?;
+    let (output, portable) = if args.portable.requested() {
+        finished_package_readback::run(&request, &args.portable)?
+    } else {
+        let result = args.package_format.map_or_else(
+            || package_verify::verify(&request),
+            |format| package_verify::verify_with_format(&request, format.into()),
+        );
+        (result.map_err(|error| native_error(&error))?, None)
+    };
     match args.format {
-        ResultFormat::Human => aros_common::outputln!(
-            "Native package verified\nSHA-256: {}\nSize: {}",
-            output.archive_sha256,
-            output.archive_size
-        ),
-        ResultFormat::Json => print_json(&serde_json::json!({
-            "schema": "aros-toolchain-producer-stage-v1",
-            "operation": "verify-package",
-            "sha256": output.archive_sha256,
-            "size": output.archive_size,
-            "manifest": output.manifest,
-        }))?,
+        ResultFormat::Human => {
+            aros_common::outputln!(
+                "Native package verified\nSHA-256: {}\nSize: {}",
+                output.archive_sha256,
+                output.archive_size
+            );
+            if portable.is_some() {
+                aros_common::outputln!(
+                    "Portable original-build bytes only; execution, signatures and publication are not authenticated."
+                );
+            }
+        }
+        ResultFormat::Json => {
+            let mut document = serde_json::json!({
+                "schema": "aros-toolchain-producer-stage-v1",
+                "operation": "verify-package",
+                "sha256": output.archive_sha256,
+                "size": output.archive_size,
+                "manifest": output.manifest,
+            });
+            if let Some(portable) = portable {
+                document["finished_candidate"] = portable;
+            }
+            print_json(&document)?;
+        }
     }
     Ok(())
 }
@@ -1241,6 +1348,7 @@ fn record_qualification(args: &RecordQualificationArgs) -> miette::Result<()> {
         signer_workflow: args.attestation_workflow.clone(),
         signer: args.attestation_signer.clone(),
         now: args.created_at,
+        compiler_manifest_sha256: None,
     };
     evidence
         .validate_against_index(&inventory.release_index_bytes, &policy)
@@ -1313,6 +1421,7 @@ fn prepare_recovery(args: &PrepareRecoveryArgs) -> miette::Result<()> {
             signer_workflow: args.attestation_workflow.clone(),
             signer: args.attestation_signer.clone(),
             now: args.now,
+            compiler_manifest_sha256: None,
         },
         source_tag,
         handoff: Some(handoff),

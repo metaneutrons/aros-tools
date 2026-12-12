@@ -17,7 +17,8 @@ fn context(cpu: &str, platform: &str, cpu32: &str, float_abi: &str) -> TargetCon
         cpu32: Some(cpu32.to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(float_abi.to_owned()),
-        mesa_version: Some("26.0.0".to_owned()),
+        mesa_version: Some("26.2.5".to_owned()),
+        target_llvm_ver: Some("11.0.0".to_owned()),
         ..TargetContext::default()
     }
 }
@@ -51,7 +52,7 @@ fn assert_llvm_compile_contract(target: &aros_transpiler::TargetDefinition, cont
         "GALLIVM_USE_ORCJIT=0",
         "LLVM_IS_SHARED=0",
         "MESA_LLVM_VERSION_STRING=\"11.0.0\"",
-        "PACKAGE_VERSION=\"26.0.0\"",
+        "PACKAGE_VERSION=\"26.2.5\"",
         "NDEBUG",
     ] {
         assert!(
@@ -72,6 +73,78 @@ fn assert_llvm_compile_contract(target: &aros_transpiler::TargetDefinition, cont
         .compile_options
         .iter()
         .any(|option| option == "-fno-strict-aliasing"));
+}
+
+#[test]
+fn mesa26_galliumaux_and_llvm_consumers_use_the_selected_llvm_headers() {
+    let root = common::source_root();
+    for (version, include, rejected_include, have_define) in [
+        (
+            "11.0.0",
+            "${AROS_BUILD_DIR}/gen/external-install/llvm11/include",
+            "${AROS_BUILD_DIR}/gen/external-install/llvm23/include",
+            "HAVE_LLVM=0x0b00",
+        ),
+        (
+            "23.1.0",
+            "${AROS_BUILD_DIR}/gen/external-install/llvm23/include",
+            "${AROS_BUILD_DIR}/gen/external-install/llvm11/include",
+            "HAVE_LLVM=0x1701",
+        ),
+    ] {
+        let mut profile = context("x86_64", "pc", "i386", "");
+        profile.target_llvm_ver = Some(version.to_owned());
+        for (recipe, mmake) in [
+            (
+                "workbench/libs/mesa/libgalliumaux/mmakefile.src",
+                "mesa3d-linklib-galliumauxiliary",
+            ),
+            (
+                "workbench/libs/mesa/libgalliumvm/mmakefile.src",
+                "mesa3d-linklib-galliumvm",
+            ),
+        ] {
+            let parsed = parse_recipe(&root, recipe, &profile);
+            let target = parsed
+                .targets
+                .iter()
+                .find(|target| target.mmake_name == mmake)
+                .unwrap_or_else(|| panic!("{recipe}: missing {mmake}: {parsed:#?}"));
+            assert!(
+                target.include_dirs.iter().any(|actual| actual == include),
+                "{version}/{mmake}: selected LLVM headers are absent: {:?}",
+                target.include_dirs
+            );
+            assert!(
+                target
+                    .include_dirs
+                    .iter()
+                    .all(|actual| actual != rejected_include),
+                "{version}/{mmake}: headers from the other LLVM release leaked in"
+            );
+        }
+
+        let parsed = parse_recipe(
+            &root,
+            "workbench/libs/mesa/libgalliumvm/mmakefile.src",
+            &profile,
+        );
+        let galliumvm = parsed
+            .targets
+            .iter()
+            .find(|target| target.mmake_name == "mesa3d-linklib-galliumvm")
+            .expect("selected Gallivm target");
+        assert!(
+            galliumvm.defines.iter().any(|actual| actual == have_define),
+            "{version}/Gallivm is missing {have_define}: {:?}",
+            galliumvm.defines
+        );
+        let version_define = format!("MESA_LLVM_VERSION_STRING=\"{version}\"");
+        assert!(galliumvm
+            .defines
+            .iter()
+            .any(|actual| actual == &version_define));
+    }
 }
 
 #[test]
@@ -147,7 +220,7 @@ fn mesa26_llvm_version_definitions_compile_as_adjacent_c_literals() {
         r#"
 #include <string.h>
 static const char combined_version[] = MESA_LLVM_VERSION_STRING "." PACKAGE_VERSION;
-int main(void) { return strcmp(combined_version, "11.0.0.26.0.0") != 0; }
+int main(void) { return strcmp(combined_version, "11.0.0.26.2.5") != 0; }
 "#,
     )
     .expect("write C literal concatenation probe");
@@ -208,7 +281,7 @@ fn mesa26_llvm_source_closures_and_flags_match_current_profiles() {
             (
                 "workbench/libs/mesa/libgalliumvm/mmakefile.src",
                 "mesa3d-linklib-galliumvm",
-                41,
+                42,
                 2,
                 "/src/gallium/auxiliary/gallivm/lp_bld_init",
             ),
@@ -265,7 +338,7 @@ fn mesa26_llvm_source_closures_and_flags_match_current_profiles() {
             }
             assert_eq!(
                 target.linklib_output_dir.as_deref(),
-                Some("${AROS_BUILD_DIR}/gen/lib/mesa26.0.0")
+                Some("${AROS_BUILD_DIR}/gen/lib/mesa26.2.5")
             );
             assert!(!target.canonical_linklib_output);
         }
@@ -293,7 +366,7 @@ fn mesa26_llvm_source_closures_and_flags_match_current_profiles() {
         assert_eq!(
             hidd.link_options,
             [
-                "-L${AROS_BUILD_DIR}/gen/lib/mesa26.0.0",
+                "-L${AROS_BUILD_DIR}/gen/lib/mesa26.2.5",
                 "--whole-archive",
                 "-lgalliumvm",
                 "--no-whole-archive",

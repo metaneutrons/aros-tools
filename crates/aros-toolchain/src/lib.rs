@@ -10,6 +10,7 @@ pub mod canonical;
 #[cfg(unix)]
 pub mod cargo_vendor;
 mod cargo_vendor_generation;
+mod cargo_working_directory;
 #[cfg(unix)]
 pub mod compatibility;
 #[cfg(unix)]
@@ -20,6 +21,8 @@ mod error;
 pub mod executor;
 #[cfg(unix)]
 mod filesystem;
+mod gnu_release_layout;
+mod gnu_zstd;
 #[cfg(unix)]
 pub mod idf_bootloader;
 mod inspection;
@@ -43,17 +46,21 @@ pub mod package_extract;
 mod package_identity;
 mod package_layout;
 pub mod package_verify;
+mod phase_failure;
 pub mod plan;
 pub mod preflight;
 pub mod producer_environment;
 pub mod profiles;
 pub mod python_environment;
+#[cfg(unix)]
+mod qualification_complete_v2;
 pub mod qualification_evidence;
 pub mod qualification_evidence_v2;
 #[cfg(unix)]
 pub mod qualification_readback_v2;
 #[cfg(unix)]
 pub mod qualification_recording_v2;
+pub mod qualification_sdk_v2;
 pub mod recipe;
 #[cfg(unix)]
 pub mod recipe_builder;
@@ -77,6 +84,9 @@ pub mod repackage;
 pub mod repackage_v2;
 #[cfg(unix)]
 pub mod sdk_generation;
+pub mod sdk_generation_lanes;
+#[cfg(unix)]
+pub mod sdk_generation_matrix;
 #[cfg(unix)]
 pub mod sdk_package;
 #[cfg(unix)]
@@ -96,6 +106,8 @@ pub mod source_cache;
 #[cfg(unix)]
 pub mod source_cache_request;
 pub mod source_lock;
+pub mod source_overlay;
+pub mod source_overlay_builder;
 #[cfg(unix)]
 pub mod source_policy;
 pub mod source_usage;
