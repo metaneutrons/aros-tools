@@ -117,7 +117,7 @@ fn write_fake_tool_layout(root: &std::path::Path, profile: &aros_toolchain::prof
     let identity = ArosCompilerIdentity::Gnu {
         gcc_version: "16.2.0".into(),
         binutils_version: "2.47".into(),
-        target: profile.target().unwrap().clone(),
+        target: profile.target().cloned(),
     };
     let bytes = serde_json::to_vec_pretty(&json!({
         "schema": "aros-toolchain-tools-v1",

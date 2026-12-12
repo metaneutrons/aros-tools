@@ -165,8 +165,9 @@ function(_aros_literal_gnu_role_options out_options language source_arguments)
     # option is not a source declaration that this adapter can normalize.
     set(_selected_keys)
     foreach(_selected IN LISTS AROS_GNU_TARGET_COMPILE_OPTIONS)
-        if(NOT _selected MATCHES "^-(march|mabi|mcmodel)=[A-Za-z0-9_.+-]+$" AND
-           NOT _selected MATCHES "^-m(no-)?strict-align$")
+        if(NOT _selected MATCHES "^-(march|mabi|mcmodel|mcpu|mfpu|mfloat-abi)=[A-Za-z0-9_.+-]+$" AND
+           NOT _selected MATCHES "^-m(no-)?strict-align$" AND
+           NOT _selected STREQUAL "-m64")
             message(FATAL_ERROR
                 "Literal object: unsupported validated GNU compiler-role option")
         endif()

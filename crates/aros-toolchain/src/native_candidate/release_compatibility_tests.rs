@@ -216,7 +216,11 @@ fn write_and_verify_standalone(
     directory: &Path,
     compiler: &ArosCompilerIdentity,
 ) -> crate::compatibility::StandaloneOutputReport {
-    let objects = if let ArosCompilerIdentity::Gnu { target, .. } = compiler {
+    let objects = if let ArosCompilerIdentity::Gnu {
+        target: Some(target),
+        ..
+    } = compiler
+    {
         vec![(
             "riscv-aros",
             "c-riscv.o",

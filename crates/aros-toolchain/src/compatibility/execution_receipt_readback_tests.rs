@@ -118,7 +118,7 @@ impl Fixture {
             let compiler = ArosCompilerIdentity::Gnu {
                 gcc_version: "16.2.0".into(),
                 binutils_version: "2.47".into(),
-                target: profile.target().unwrap().clone(),
+                target: profile.target().cloned(),
             };
             (
                 profiles,
@@ -507,7 +507,7 @@ fn rejects_wrong_expected_package_source_engine_and_upstream_bindings() {
         fixture.compiler = ArosCompilerIdentity::Gnu {
             gcc_version: "17.1.0".into(),
             binutils_version: "2.47".into(),
-            target: fixture.profile.target().unwrap().clone(),
+            target: fixture.profile.target().cloned(),
         };
         let error = readback_native_compatibility_receipt(&fixture.request()).unwrap_err();
         assert!(error

@@ -288,7 +288,13 @@ fn verify(args: &NativeCoreArgs) -> anyhow::Result<NativeCoreReport> {
         anyhow::anyhow!("cannot resolve ELF path '{}': {error}", args.elf.display())
     })?;
     let target = match &toolchain.compiler {
-        ArosCompilerIdentity::Gnu { target, .. } => target,
+        ArosCompilerIdentity::Gnu {
+            target: Some(target),
+            ..
+        } => target,
+        ArosCompilerIdentity::Gnu { target: None, .. } => {
+            anyhow::bail!("native-core contract requires a RISC-V GNU target contract")
+        }
         ArosCompilerIdentity::Llvm { .. } => {
             anyhow::bail!("native-core contract requires a verified GNU compiler identity")
         }
