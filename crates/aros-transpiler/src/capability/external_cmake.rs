@@ -14,7 +14,7 @@ use crate::parser::{evaluate_name, macro_arg, macro_argument_names, Invocation, 
 use std::path::Path;
 
 pub(crate) const AOM_DECLARED_CAPABILITY: &str = "\
-LIBAOM_CMAKEOPTIONS := -DBUILD_SHARED_LIBS=OFF -DENABLE_NASM=ON -DENABLE_EXAMPLES=OFF -DENABLE_TESTS=OFF -DENABLE_TOOLS=OFF -DCONFIG_AV1_ENCODER=0 -DCONFIG_AV1_DECODER=1 -DCONFIG_MULTITHREAD=0\n\
+LIBAOM_CMAKEOPTIONS := -DBUILD_SHARED_LIBS=OFF -DENABLE_NASM=ON -DENABLE_APPS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_TESTS=OFF -DENABLE_TOOLS=OFF -DCONFIG_AV1_ENCODER=0 -DCONFIG_AV1_DECODER=1 -DCONFIG_MULTITHREAD=0\n\
 ifneq (,$(findstring x86_64,$(AROS_TARGET_CPU)))\n\
 ifeq ($(NASM),)\n\
 LIBAOM_TARGET_CPU=generic\n\
@@ -57,6 +57,7 @@ endif";
 pub(crate) const AOM_COMMON_OPTIONS: &[&str] = &[
     "-DBUILD_SHARED_LIBS=OFF",
     "-DENABLE_NASM=ON",
+    "-DENABLE_APPS=OFF",
     "-DENABLE_EXAMPLES=OFF",
     "-DENABLE_TESTS=OFF",
     "-DENABLE_TOOLS=OFF",
@@ -326,7 +327,7 @@ pub(crate) fn parse_aom(
     mmake: String,
 ) -> std::result::Result<ExternalCMakeDecl, String> {
     const AOM_FETCH: &str = "linklibs-aom-fetch";
-    const AOM_SOURCE: &str = "${AROS_PORTS_DIR}/libaom/libaom-3.12.1";
+    const AOM_SOURCE: &str = "${AROS_PORTS_DIR}/libaom/libaom-3.15.3";
     const AOM_PREFIX: &str = "${AROS_BUILD_DIR}/SYS/Developer";
 
     let argument_names = macro_argument_names(&invocation.args);
@@ -417,7 +418,7 @@ pub(crate) fn parse_aom(
         ));
     };
     for (field, actual, expected) in [
-        ("archive", fetch.archive.as_str(), "libaom-3.12.1"),
+        ("archive", fetch.archive.as_str(), "libaom-3.15.3"),
         ("suffixes", fetch.suffixes.as_str(), "tar.gz"),
         (
             "archive_origins",
@@ -434,11 +435,7 @@ pub(crate) fn parse_aom(
             fetch.destination.as_str(),
             "${AROS_PORTS_DIR}/libaom",
         ),
-        (
-            "patches_specs",
-            fetch.patches.as_str(),
-            "libaom-3.12.1-aros.diff:libaom-3.12.1:-f,-p1",
-        ),
+        ("patches_specs", fetch.patches.as_str(), "::"),
         (
             "patches_origins",
             fetch.patch_origins.as_str(),
@@ -465,10 +462,7 @@ pub(crate) fn parse_aom(
             .to_owned(),
         install_prefix: install_prefix.clone(),
         fetch_target: AOM_FETCH.to_owned(),
-        local_patch_files: vec![
-            "${AROS_SOURCE_DIR}/workbench/classes/datatypes/heic/libaom-3.12.1-aros.diff"
-                .to_owned(),
-        ],
+        local_patch_files: Vec::new(),
         provided_library: "aom".to_owned(),
         provider_target: "datatypes-heic-linklibs-aom-external-aom".to_owned(),
         library_products: vec![format!("{install_prefix}/lib/libaom.a")],
