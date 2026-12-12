@@ -1138,6 +1138,7 @@ pub(super) fn parse_mmakefile_impl(
         root,
         &rel_dir,
         copy_directory_line_states,
+        &joined,
     );
     let mut external_cmake = Vec::new();
     if let Some((_, declaration)) = &llvm_capability {

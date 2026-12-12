@@ -227,14 +227,14 @@ The qualified source is never inferred from a neighbouring directory or a
 moving branch. Full integration is explicit:
 
 ```sh
-AROS_TEST_SOURCE_ROOT=/absolute/path/to/qualified/AROS-NX \
-AROS_TEST_MESA20_SOURCE_ROOT=/absolute/path/to/AROS-NX-at-cb6974f \
-AROS_TEST_MESA26_SOURCE_ROOT=/absolute/path/to/qualified/AROS-NX \
+AROS_TEST_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
+AROS_TEST_MESA26_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
   scripts/check-workspace.sh all
 ```
 
-Both source checkouts must be clean and exact, with initialized submodules;
-see CONTRIBUTING for their pinned identities and preparation steps.
+The source checkout must be clean and at the contract commit, with initialized
+submodules. Its source-coupled tests are still being re-qualified against
+upstream AROS; see CONTRIBUTING for the current state.
 
 The architecture gate protects the long-term shape of the workspace: it
 enforces one-way crate dependencies, keeps production modules bounded, requires

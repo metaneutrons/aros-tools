@@ -63,6 +63,7 @@ fn copy_decl(name: &str, source: &Path, destination: &str) -> CopyDirectoryDecl 
         file: "fixture/mmakefile.src".to_owned(),
         line: 1,
         dependencies: Vec::new(),
+        files: Vec::new(),
     }
 }
 
