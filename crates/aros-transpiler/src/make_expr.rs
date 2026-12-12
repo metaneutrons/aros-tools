@@ -1204,9 +1204,11 @@ impl<'a> Evaluator<'a> {
             return Err(unresolved());
         }
 
-        let source_root = Path::new(&self.source_text);
+        let source_root = Path::new(&self.source_text)
+            .canonicalize()
+            .map_err(|_| unresolved())?;
         match source_root.join(relative).canonicalize() {
-            Ok(path) if path.starts_with(source_root) => {
+            Ok(path) if path.starts_with(&source_root) => {
                 if regular_files_only && !path.is_file() {
                     Ok(Vec::new())
                 } else {
