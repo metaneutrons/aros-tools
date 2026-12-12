@@ -23,6 +23,7 @@ use crate::parser::TargetContext;
 /// treated as unresolvable.
 const MAX_DEPTH_FOR_IMMEDIATE_EXPANSION: usize = 16;
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 const CLOSED_TARGET_MAKE_SELECTORS: &[&str] =
     aros_common::native_build_contract::NATIVE_RESERVED_MAKE_VARIABLES;
@@ -60,6 +61,8 @@ fn initial_make_configuration(
 /// to generate the build at all. 16 declarations across 9 mmakefiles read a
 /// variable that is reassigned later in the same file.
 pub struct VarScope {
+    /// Source tree in which file tests may inspect literal source paths.
+    condition_source_root: Option<PathBuf>,
     /// Literal source configuration loaded before this file, not command-line
     /// overrides. Local assignment history shadows these defaults.
     configuration: std::collections::BTreeMap<String, String>,
@@ -812,6 +815,12 @@ fn expand_condition_function(
                     .join(" "),
             )
         }
+        "if" | "word" | "subst" => {
+            evaluate_condition_expression(&format!("$({body})"), scope, context, line)
+        }
+        "wildcard" if scope.condition_source_root.is_some() => {
+            evaluate_condition_expression(&format!("$({body})"), scope, context, line)
+        }
         "shell" => numeric_test_exit_status(args, scope, context, line),
         _ => None,
     }
@@ -830,8 +839,33 @@ fn numeric_test_exit_status(
         return None;
     }
     let test = test.trim().strip_prefix("test ")?;
+    let expanded = evaluate_condition_expression(test, scope, context, line)?;
+    let words = expanded.split_whitespace().collect::<Vec<_>>();
+    let [left, operator, right] = words.as_slice() else {
+        return None;
+    };
+    let left = left.parse::<i64>().ok()?;
+    let right = right.parse::<i64>().ok()?;
+    let success = match *operator {
+        "-eq" => left == right,
+        "-ne" => left != right,
+        "-gt" => left > right,
+        "-ge" => left >= right,
+        "-lt" => left < right,
+        "-le" => left <= right,
+        _ => return None,
+    };
+    Some(if success { "0" } else { "1" }.to_owned())
+}
+
+fn evaluate_condition_expression(
+    raw: &str,
+    scope: &VarScope,
+    context: &TargetContext,
+    line: usize,
+) -> Option<String> {
     let dirs = crate::dirs::DirVars::default();
-    let empty_path = std::path::Path::new("");
+    let empty_path = Path::new("");
     let lookup = |name: &str| {
         scope
             .raw_at(name, line)
@@ -843,26 +877,17 @@ fn numeric_test_exit_status(
             .path_is_conditional_at(name, line)
             .then(|| "assigned inside an unevaluated Make conditional".to_owned())
     };
-    let expression = crate::MakeExprContext::new(scope, &dirs, line, empty_path, empty_path)
-        .with_lookup(&lookup)
-        .with_guard(&guard)
-        .without_filesystem();
-    let words = crate::evaluate_make_list(test, &expression).ok()?;
-    let [left, operator, right] = words.as_slice() else {
-        return None;
+    let root = scope.condition_source_root.as_deref();
+    let expression =
+        crate::MakeExprContext::new(scope, &dirs, line, root.unwrap_or(empty_path), empty_path)
+            .with_lookup(&lookup)
+            .with_guard(&guard);
+    let expression = if root.is_some() {
+        expression.with_literal_source_wildcards()
+    } else {
+        expression.without_filesystem()
     };
-    let left = left.parse::<i64>().ok()?;
-    let right = right.parse::<i64>().ok()?;
-    let success = match operator.as_str() {
-        "-eq" => left == right,
-        "-ne" => left != right,
-        "-gt" => left > right,
-        "-ge" => left >= right,
-        "-lt" => left < right,
-        "-le" => left <= right,
-        _ => return None,
-    };
-    Some(if success { "0" } else { "1" }.to_owned())
+    crate::evaluate_make_expr(raw, &expression).ok()
 }
 
 fn expand_condition_reference(
@@ -1031,6 +1056,14 @@ pub(crate) fn collect_vars_impl(
     collect_vars_impl_with_forward_locals(joined, context, false)
 }
 
+pub(crate) fn collect_vars_with_source(
+    joined: &str,
+    context: Option<&TargetContext>,
+    source: &Path,
+) -> (VarScope, Vec<ConditionalTruth>) {
+    collect_vars_in_scope(joined, context, false, Some(source))
+}
+
 #[derive(Clone, Debug)]
 enum DefineBinding {
     Known(String),
@@ -1127,7 +1160,17 @@ pub(crate) fn collect_vars_impl_with_forward_locals(
     context: Option<&TargetContext>,
     forward_locals: bool,
 ) -> (VarScope, Vec<ConditionalTruth>) {
+    collect_vars_in_scope(joined, context, forward_locals, None)
+}
+
+fn collect_vars_in_scope(
+    joined: &str,
+    context: Option<&TargetContext>,
+    forward_locals: bool,
+    source: Option<&Path>,
+) -> (VarScope, Vec<ConditionalTruth>) {
     let mut scope = VarScope {
+        condition_source_root: source.map(Path::to_owned),
         configuration: initial_make_configuration(context),
         assignments: HashMap::new(),
         raw: HashMap::new(),

@@ -249,7 +249,7 @@ fn recursive_collector_includes_keep_original_curdir_and_make_root() {
     .unwrap();
 
     let mut visited = std::collections::HashSet::new();
-    let inlined = super::inline_collector_make_includes(
+    let inlined = crate::collector::inline_collector_make_includes(
         "include $(SRCDIR)/shared/vars.mk\n",
         &tree.0,
         Path::new("module/path"),

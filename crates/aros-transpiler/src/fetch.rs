@@ -130,132 +130,6 @@ fn map_var(name: &str) -> Option<&'static str> {
     }
 }
 
-fn reference_end(raw: &str, start: usize) -> Option<usize> {
-    let bytes = raw.as_bytes();
-    let mut depth = 1usize;
-    let mut cursor = start + 2;
-    while cursor < bytes.len() {
-        if bytes[cursor] == b'$' && bytes.get(cursor + 1) == Some(&b'(') {
-            depth += 1;
-            cursor += 2;
-            continue;
-        }
-        if bytes[cursor] == b')' {
-            depth -= 1;
-            if depth == 0 {
-                return Some(cursor);
-            }
-        }
-        cursor += 1;
-    }
-    None
-}
-
-fn split_function_args(raw: &str) -> Option<[&str; 3]> {
-    let bytes = raw.as_bytes();
-    let mut depth = 0usize;
-    let mut commas = Vec::new();
-    let mut cursor = 0usize;
-    while cursor < bytes.len() {
-        if bytes[cursor] == b'$' && bytes.get(cursor + 1) == Some(&b'(') {
-            depth += 1;
-            cursor += 2;
-            continue;
-        }
-        if bytes[cursor] == b')' && depth > 0 {
-            depth -= 1;
-        } else if bytes[cursor] == b',' && depth == 0 {
-            commas.push(cursor);
-        }
-        cursor += 1;
-    }
-    (commas.len() == 2).then(|| {
-        [
-            &raw[..commas[0]],
-            &raw[commas[0] + 1..commas[1]],
-            &raw[commas[1] + 1..],
-        ]
-    })
-}
-
-fn split_function_args2(raw: &str) -> Option<[&str; 2]> {
-    let bytes = raw.as_bytes();
-    let mut depth = 0usize;
-    let mut comma = None;
-    let mut cursor = 0usize;
-    while cursor < bytes.len() {
-        if bytes[cursor] == b'$' && bytes.get(cursor + 1) == Some(&b'(') {
-            depth += 1;
-            cursor += 2;
-            continue;
-        }
-        if bytes[cursor] == b')' && depth > 0 {
-            depth -= 1;
-        } else if bytes[cursor] == b',' && depth == 0 {
-            if comma.is_some() {
-                return None;
-            }
-            comma = Some(cursor);
-        }
-        cursor += 1;
-    }
-    comma.map(|comma| [&raw[..comma], &raw[comma + 1..]])
-}
-
-/// Expands `$(VAR)` against local assignments, then against the CMake mapping.
-///
-/// `$(CURDIR)` resolves to the declaring directory. An unresolved variable is
-/// left verbatim so the caller can see and report it.
-fn expand(raw: &str, lookup: &dyn Fn(&str) -> Option<String>, dir: &str, depth: usize) -> String {
-    if depth == 0 || !raw.contains("$(") {
-        return raw.to_owned();
-    }
-    let mut out = String::with_capacity(raw.len() + 32);
-    let mut rest = raw;
-    while let Some(start) = rest.find("$(") {
-        out.push_str(&rest[..start]);
-        let Some(end) = reference_end(rest, start) else {
-            out.push_str(&rest[start..]);
-            return out;
-        };
-        let body = &rest[start + 2..end];
-        if body == "CURDIR" {
-            out.push_str(dir);
-        } else if let Some(args) = body.strip_prefix("subst ").and_then(split_function_args) {
-            let from = expand(args[0], lookup, dir, depth - 1);
-            let to = expand(args[1], lookup, dir, depth - 1);
-            let text = expand(args[2], lookup, dir, depth - 1);
-            if from.is_empty() {
-                out.push_str(&rest[start..=end]);
-            } else {
-                out.push_str(&text.replace(&from, &to));
-            }
-        } else if let Some(args) = body.strip_prefix("word ").and_then(split_function_args2) {
-            let index = expand(args[0], lookup, dir, depth - 1)
-                .trim()
-                .parse::<usize>()
-                .ok();
-            let words = expand(args[1], lookup, dir, depth - 1);
-            if let Some(index) = index.filter(|index| *index > 0) {
-                if let Some(word) = words.split_whitespace().nth(index - 1) {
-                    out.push_str(word);
-                }
-            } else {
-                out.push_str(&rest[start..=end]);
-            }
-        } else if let Some(m) = map_var(body) {
-            out.push_str(m);
-        } else if let Some(v) = lookup(body) {
-            out.push_str(&expand(&v, lookup, dir, depth - 1));
-        } else {
-            out.push_str(&rest[start..=end]);
-        }
-        rest = &rest[end + 1..];
-    }
-    out.push_str(rest);
-    out
-}
-
 /// Parses the `%fetch` declarations of one `mmakefile.src`.
 ///
 /// Returns the resolved declarations plus, for reporting, the ones that still
@@ -263,7 +137,7 @@ fn expand(raw: &str, lookup: &dyn Fn(&str) -> Option<String>, dir: &str, depth: 
 #[must_use]
 pub fn collect_fetches(content: &str, rel_dir: &Path) -> (Vec<FetchDecl>, Vec<String>) {
     let vars = collect_raw_vars(content);
-    collect_fetches_with_lookup(content, rel_dir, &|name| vars.get(name).cloned())
+    collect_fetches_with_lookup(content, rel_dir, None, &|name| vars.get(name).cloned())
 }
 
 /// Collects `%fetch` declarations against the target-selected final Make scope.
@@ -279,19 +153,52 @@ pub(crate) fn collect_fetches_with_scope(
     rel_dir: &Path,
     scope: &VarScope,
 ) -> (Vec<FetchDecl>, Vec<String>) {
-    collect_fetches_with_scope_and_context(content, rel_dir, scope, None)
+    collect_fetches_with_scope_and_context(content, rel_dir, scope, None, None)
+}
+
+/// Collects source-owned fetch declarations in their final Make scope.
+pub(crate) fn collect_source_fetches(
+    content: &str,
+    relative_dir: &Path,
+    root: &Path,
+    target: Option<&crate::parser::TargetContext>,
+) -> (Vec<FetchDecl>, Vec<String>, VarScope) {
+    let mut visited = std::collections::HashSet::new();
+    let expanded = crate::collector::inline_collector_make_includes(
+        content,
+        root,
+        relative_dir,
+        &mut visited,
+        8,
+    );
+    let joined = crate::parser::join_continuations(&expanded);
+    let input = format!(
+        "{}{}",
+        crate::collector::collector_forward_local_prelude(&joined),
+        joined
+    );
+    let (scope, states) = crate::make_vars::collect_vars_with_source(&input, target, root);
+    let (fetches, skipped) = collect_fetches_with_scope_and_context(
+        &input,
+        relative_dir,
+        &scope,
+        target,
+        Some((root, states.as_slice())),
+    );
+    (fetches, skipped, scope)
 }
 
 /// Resolve an explicit target selector when Make has not assigned it locally.
 /// A proven local assignment still wins; an undecidable assignment still fails
 /// closed rather than falling back to the selected profile.
-pub(crate) fn collect_fetches_with_scope_and_context(
+fn collect_fetches_with_scope_and_context(
     content: &str,
     rel_dir: &Path,
     scope: &VarScope,
     target: Option<&crate::parser::TargetContext>,
+    source: Option<(&Path, &[crate::make_vars::ConditionalTruth])>,
 ) -> (Vec<FetchDecl>, Vec<String>) {
-    collect_fetches_with_lookup(content, rel_dir, &|name| {
+    collect_fetches_with_lookup(content, rel_dir, source, &|name| {
         if scope.conditionally_assigned_before(name, usize::MAX) {
             // Preserve the reference so the normal unresolved-field gate
             // reports it. Treating an undecidable conditional value as an
@@ -308,19 +215,58 @@ pub(crate) fn collect_fetches_with_scope_and_context(
 fn collect_fetches_with_lookup(
     content: &str,
     rel_dir: &Path,
+    source: Option<(&Path, &[crate::make_vars::ConditionalTruth])>,
     lookup: &dyn Fn(&str) -> Option<String>,
 ) -> (Vec<FetchDecl>, Vec<String>) {
     let dir = rel_dir.to_string_lossy().replace('\\', "/");
+    let scope = crate::make_vars::collect_vars("");
+    let dirs = crate::dirs::DirVars::default();
+    let lookup = |name: &str| map_var(name).map(str::to_owned).or_else(|| lookup(name));
+    let expression = crate::MakeExprContext::new(
+        &scope,
+        &dirs,
+        usize::MAX,
+        source.map_or_else(|| Path::new("."), |(root, _)| root),
+        rel_dir,
+    )
+    .with_lookup(&lookup);
+    let expression = if source.is_some() {
+        expression
+    } else {
+        expression.without_filesystem()
+    };
     let mut out = Vec::new();
     let mut skipped = Vec::new();
 
-    for body in crate::includes::directive_bodies_pub(content, "%fetch") {
+    for (line, body) in crate::includes::directive_bodies_at(content, "%fetch") {
+        if source.is_some_and(|(_, states)| {
+            states.get(line) == Some(&crate::make_vars::ConditionalTruth::False)
+        }) {
+            continue;
+        }
+        let unresolved = std::cell::Cell::new(false);
         let get = |key: &str| -> Option<String> {
-            last_arg_value(&body, key)
-                .map(|v| expand(&v, lookup, &dir, 8))
-                // Values reach here with whatever quoting the mmakefile used;
-                // the generator adds its own, so strip any leftovers.
-                .map(|v| v.trim_matches('"').trim().to_owned())
+            let raw = last_arg_value(&body, key)?;
+            if key == "patches_specs" {
+                let name = raw
+                    .trim()
+                    .strip_prefix("$(")
+                    .and_then(|rest| rest.strip_suffix(')'));
+                if name.is_some_and(|name| {
+                    !name.is_empty()
+                        && name
+                            .chars()
+                            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
+                        && lookup(name).is_none()
+                }) {
+                    return None;
+                }
+            }
+            let value = crate::evaluate_make_expr(&raw, &expression).unwrap_or_else(|_| {
+                unresolved.set(true);
+                raw
+            });
+            Some(value.trim_matches('"').trim().to_owned())
         };
 
         let Some(name) = get("mmake") else { continue };
@@ -341,21 +287,7 @@ fn collect_fetches_with_lookup(
             base: get("base").unwrap_or_default(),
             patch_origins: get("patches_origins")
                 .unwrap_or_else(|| format!("${{AROS_SOURCE_DIR}}/{dir}")),
-            patches: get("patches_specs")
-                .filter(|value| {
-                    let trimmed = value.trim();
-                    let Some(name) = trimmed
-                        .strip_prefix("$(")
-                        .and_then(|rest| rest.strip_suffix(')'))
-                    else {
-                        return true;
-                    };
-                    // An optional, wholly undefined patch variable is Make's
-                    // ordinary way to disable patching. It expands to empty,
-                    // unlike an unresolved archive/destination field.
-                    lookup(name).is_some() || map_var(name).is_some()
-                })
-                .unwrap_or_else(|| "::".to_owned()),
+            patches: get("patches_specs").unwrap_or_else(|| "::".to_owned()),
             dir: dir.clone(),
         };
 
@@ -363,7 +295,8 @@ fn collect_fetches_with_lookup(
         // just unusable: it would reach the generated build file verbatim and
         // break its escaping, so this covers all fields, not only the paths.
         // `${...}` is fine, that is a CMake reference the generator expands.
-        let unresolved = [
+        let carries_make_reference = [
+            &decl.name,
             &decl.archive,
             &decl.suffixes,
             &decl.origins,
@@ -377,8 +310,8 @@ fn collect_fetches_with_lookup(
             &decl.patches,
         ]
         .iter()
-        .any(|f| f.contains("$("));
-        if unresolved {
+        .any(|field| field.contains("$("));
+        if unresolved.get() || carries_make_reference {
             skipped.push(format!("{dir}: {}", decl.name));
             continue;
         }
@@ -486,6 +419,73 @@ ACPICAPSPECS := $(ACPICAARCHBASE)-aros.diff:$(ACPICAARCHBASE):-f,-p1
             d.patches,
             "acpica-unix-20260408-aros.diff:acpica-unix-20260408:-f,-p1"
         );
+    }
+
+    #[test]
+    fn resolves_the_upstream_archive_version_and_existing_patch_from_source() {
+        let root = crate::testing::root();
+        let mesa = root.join("workbench/libs/mesa");
+        let version = std::fs::read_to_string(mesa.join("mesa_def")).unwrap();
+        let target = crate::testing::target_context("x86_64", "pc", "");
+        let fetches = crate::parser::collect_mmakefile_fetches_with_context(
+            &mesa.join("mmakefile.src"),
+            &root,
+            &target,
+        )
+        .unwrap();
+        let fetch = fetches
+            .iter()
+            .find(|fetch| fetch.name == "mesa3d-fetch")
+            .unwrap();
+        let archive = format!("mesa-{}", version.trim());
+        assert_eq!(fetch.archive, archive);
+        assert!(mesa.join(format!("{archive}-aros.diff")).is_file());
+        assert_eq!(fetch.patches, format!("{archive}-aros.diff:{archive}:-p1"));
+    }
+
+    #[test]
+    fn selects_component_or_monorepo_fetches_from_upstream_make_conditions() {
+        let root = crate::testing::root();
+        let makefile = root.join("workbench/libs/llvm/mmakefile.src");
+        let mut target = crate::testing::target_context("x86_64", "pc", "");
+        for (version, monorepo) in [("11.0.0", false), ("23.1.0", true)] {
+            target.target_llvm_ver = Some(version.to_owned());
+            let content = aros_common::read_source(&makefile).unwrap();
+            let (fetches, skipped, scope) = collect_source_fetches(
+                &content,
+                Path::new("workbench/libs/llvm"),
+                &root,
+                Some(&target),
+            );
+            let components = fetches
+                .iter()
+                .find(|fetch| fetch.name == "workbench-libs-llvm-fetch");
+            let project = fetches
+                .iter()
+                .find(|fetch| fetch.name == "workbench-libs-llvm-project-fetch");
+            if monorepo {
+                assert!(components.is_none(), "{fetches:#?}");
+                let fetch = project.unwrap_or_else(|| {
+                    panic!(
+                        "monorepo fetch missing: skipped={skipped:?}, patches={:?}",
+                        scope.raw_at("LLVM_PROJECT_PATCHSPECS", usize::MAX)
+                    )
+                });
+                assert_eq!(fetch.archive, format!("llvm-project-{version}.src"));
+                assert!(fetch
+                    .patches
+                    .split_whitespace()
+                    .any(|patch| patch.ends_with(":-p1")));
+            } else {
+                assert!(project.is_none(), "{fetches:#?}");
+                let fetch = components.unwrap();
+                assert_eq!(fetch.archive, format!("llvm-{version}.src"));
+                assert_eq!(
+                    fetch.patches,
+                    format!("llvm-{version}.src-aros.diff:llvm-{version}.src:-p1")
+                );
+            }
+        }
     }
 
     #[test]
@@ -619,6 +619,7 @@ ARCHIVE := mesa-$(OPT_MESAGL)
             Path::new("workbench/libs/mesa"),
             &scope,
             Some(&target),
+            None,
         );
         assert!(skipped.is_empty(), "{skipped:?}");
         assert_eq!(fetches.len(), 1);
@@ -632,6 +633,7 @@ ARCHIVE := mesa-$(OPT_MESAGL)
             Path::new("workbench/libs/mesa"),
             &scope,
             Some(&target),
+            None,
         );
         assert!(skipped.is_empty(), "{skipped:?}");
         assert_eq!(fetches[0].archive, "mesa-20.0.8");
@@ -655,6 +657,7 @@ endif
             Path::new("workbench/libs/mesa"),
             &scope,
             Some(&target),
+            None,
         );
         assert!(fetches.is_empty());
         assert_eq!(skipped, ["workbench/libs/mesa: mesa-fetch"]);

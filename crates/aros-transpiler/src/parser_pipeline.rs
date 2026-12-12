@@ -3,23 +3,23 @@
 use super::{
     all_sources_are_fetch_owned, apply_mesa_compile_contract, capability_diagnostic,
     capability_diagnostic_for_target, capability_diagnostics_for_targets, collect_arch_decls,
-    collect_arch_sources, collect_copy_includes_with_scope, collect_fetches_with_scope_and_context,
-    collect_flags, collect_flexcat_source_rules, collect_ilbm_sources, collect_includes,
-    collect_includes_at, collect_make_opts, collect_vars, collect_vars_impl,
-    collect_vars_impl_with_forward_locals, collector_forward_local_prelude, copy_directories,
-    declaration_flags_at, declaration_global_link_options, declaration_owned_port_scope,
-    evaluate_linklib_list, evaluate_macro_sources, evaluate_macro_sources_with_files,
-    evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
-    expand_file_list, expected_ahi_profile_exclusion, expected_grub_profile_exclusion,
-    external_cmake, implicit_module_meta_rules, inline_collector_make_includes,
-    inline_local_make_includes, is_concrete_build_invocation, is_explicit_genmodule_only,
-    join_continuations, literal_defines, macro_arg, map_linklib_object_sources,
-    merge_named_link_flags, read_genmodule_linklib_config, read_genmodule_linklib_config_files,
-    read_source, record_partial_source_lists, render_meta_token, resolve_generated_linklib_sources,
-    resolve_module_suffix, resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
+    collect_arch_sources, collect_copy_includes_with_scope, collect_flags,
+    collect_flexcat_source_rules, collect_ilbm_sources, collect_includes, collect_includes_at,
+    collect_make_opts, collect_source_fetches, collect_vars, collect_vars_impl,
+    collect_vars_impl_with_forward_locals, copy_directories, declaration_flags_at,
+    declaration_global_link_options, declaration_owned_port_scope, evaluate_linklib_list,
+    evaluate_macro_sources, evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
+    evaluate_output_directory, exact_mmake_target, expand_file_list,
+    expected_ahi_profile_exclusion, expected_grub_profile_exclusion, external_cmake,
+    implicit_module_meta_rules, inline_local_make_includes, is_concrete_build_invocation,
+    is_explicit_genmodule_only, join_continuations, literal_defines, macro_arg,
+    map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
+    read_genmodule_linklib_config_files, read_source, record_partial_source_lists,
+    render_meta_token, resolve_generated_linklib_sources, resolve_module_suffix,
+    resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
     safe_build_tree_output_directory, sanitize_ident, select_target_invocations,
     unique_mmake_owners, wildcard_c_sources, Diagnostic, EvaluatedSources, FetchDecl,
-    GenmoduleConfigFacts, GenmoduleLinklibs, HashSet, Invocation, LocalMakeFragmentPolicy,
+    GenmoduleConfigFacts, GenmoduleLinklibs, Invocation, LocalMakeFragmentPolicy,
     LocalMakeIncludeLimits, MakeExprContext, MetaTargetRule, ModuleType, ParsedMmakefile, Path,
     Regex, Result, TargetContext, TargetDefinition,
 };
@@ -75,21 +75,8 @@ pub(super) fn parse_mmakefile_impl(
     // Fetch recipes expand after the complete file has been read. Their
     // collector owns the existing bounded include traversal and supplies the
     // ownership proof used by the declaration-specific port scope below.
-    let mut collector_visited = HashSet::new();
-    let collector_content =
-        inline_collector_make_includes(&content, root, &rel_dir, &mut collector_visited, 8);
-    let collector_joined = join_continuations(&collector_content);
-    let collector_input = format!(
-        "{}{}",
-        collector_forward_local_prelude(&collector_joined),
-        collector_joined
-    );
-    let collector_scope = target.map_or_else(
-        || collect_vars(&collector_input),
-        |target| collect_vars_impl(&collector_input, Some(target)).0,
-    );
-    let (mut fetches, mut skipped_fetches) =
-        collect_fetches_with_scope_and_context(&content, &rel_dir, &collector_scope, target);
+    let (mut fetches, mut skipped_fetches, collector_scope) =
+        collect_source_fetches(&content, &rel_dir, root, target);
     let llvm_capability =
         crate::capability::llvm::admit(root, &rel_dir, target).map_err(|message| {
             aros_common::ArosError::Configuration {
