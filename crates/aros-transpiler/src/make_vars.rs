@@ -812,8 +812,57 @@ fn expand_condition_function(
                     .join(" "),
             )
         }
+        "shell" => numeric_test_exit_status(args, scope, context, line),
         _ => None,
     }
+}
+
+// Interpret the exit status of a numeric test directly. Other shell forms,
+// including file/string tests and arbitrary commands, remain unknown.
+fn numeric_test_exit_status(
+    args: &str,
+    scope: &VarScope,
+    context: &TargetContext,
+    line: usize,
+) -> Option<String> {
+    let (test, echo) = args.split_once(';')?;
+    if !echo.split_whitespace().eq(["echo", "$$?"]) {
+        return None;
+    }
+    let test = test.trim().strip_prefix("test ")?;
+    let dirs = crate::dirs::DirVars::default();
+    let empty_path = std::path::Path::new("");
+    let lookup = |name: &str| {
+        scope
+            .raw_at(name, line)
+            .or_else(|| context.value(name))
+            .or_else(|| scope.local_names.contains(name).then(String::new))
+    };
+    let guard = |name: &str| {
+        scope
+            .path_is_conditional_at(name, line)
+            .then(|| "assigned inside an unevaluated Make conditional".to_owned())
+    };
+    let expression = crate::MakeExprContext::new(scope, &dirs, line, empty_path, empty_path)
+        .with_lookup(&lookup)
+        .with_guard(&guard)
+        .without_filesystem();
+    let words = crate::evaluate_make_list(test, &expression).ok()?;
+    let [left, operator, right] = words.as_slice() else {
+        return None;
+    };
+    let left = left.parse::<i64>().ok()?;
+    let right = right.parse::<i64>().ok()?;
+    let success = match operator.as_str() {
+        "-eq" => left == right,
+        "-ne" => left != right,
+        "-gt" => left > right,
+        "-ge" => left >= right,
+        "-lt" => left < right,
+        "-le" => left <= right,
+        _ => return None,
+    };
+    Some(if success { "0" } else { "1" }.to_owned())
 }
 
 fn expand_condition_reference(

@@ -853,3 +853,38 @@ USER_CPPFLAGS += -DSTDC_LIB32
         ["_GNU_SOURCE", "__ISO_C_VISIBLE=2011", "lint"]
     );
 }
+
+#[test]
+fn numeric_shell_condition_uses_make_values_without_executing_commands() {
+    let scope =
+        super::collect_vars("VERSION := 23.1.0\nMAJOR := $(word 1,$(subst ., ,$(VERSION)))\n");
+    let context = crate::parser::TargetContext::default();
+    for (condition, expected) in [
+        (
+            "($(shell test $(MAJOR) -gt 21; echo $$?),0)",
+            super::ConditionalTruth::True,
+        ),
+        (
+            "($(shell test $(MAJOR) -lt 21; echo $$?),0)",
+            super::ConditionalTruth::False,
+        ),
+        (
+            "($(shell test $(MAJOR) -gt 21; echo $$?; pwd),0)",
+            super::ConditionalTruth::Unknown,
+        ),
+        (
+            "($(shell test $(UNKNOWN) -gt 21; echo $$?),0)",
+            super::ConditionalTruth::Unknown,
+        ),
+        (
+            "($(shell test -f foo; echo $$?),0)",
+            super::ConditionalTruth::Unknown,
+        ),
+    ] {
+        assert_eq!(
+            super::evaluate_conditional("ifeq", condition, &scope, &context, 2),
+            expected,
+            "{condition}"
+        );
+    }
+}
