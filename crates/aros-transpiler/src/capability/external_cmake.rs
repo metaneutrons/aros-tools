@@ -1,10 +1,8 @@
-//! The one `%build_with_cmake` declaration: CUnit.
+//! Admission of external projects declared with `%build_with_cmake`.
 //!
-//! An upstream CMake project, fetched and built with its own build system. The
-//! downstream helper drives that build; what is decided here is that the
-//! declaration is the audited one, with the audited options, and that its fetch
-//! edge and product closure are exact. Everything else stays out of the
-//! executable graph.
+//! The downstream helper configures, builds and installs these projects.
+//! Each declaration binds the evaluated source and prefix to its owning fetch
+//! and identifies the products available to the translated build graph.
 
 use super::normalized_make_capability_block;
 use crate::ast::ExternalCMakeDecl;
@@ -118,6 +116,22 @@ pub(crate) fn aom_profile_options(
         .collect())
 }
 
+fn evaluate_path(
+    invocation: &Invocation,
+    expression_context: &MakeExprContext<'_>,
+    key: &str,
+) -> Result<String, String> {
+    let raw = macro_arg(&invocation.args, key)
+        .ok_or_else(|| format!("missing required {key}= argument"))?;
+    let value = evaluate_make_expr(&raw, expression_context)
+        .map_err(|reason| format!("{key}={raw} cannot be evaluated: {reason}"))?;
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(format!("{key}={raw} expanded to an empty value"));
+    }
+    Ok(value.to_owned())
+}
+
 /// Parses one deliberately narrow `%build_with_cmake` capability.
 ///
 /// Generic external-project passthrough would let a newly added host compiler,
@@ -183,24 +197,13 @@ pub(crate) fn parse(
         ));
     }
 
-    let evaluate_path = |key: &str| -> std::result::Result<String, String> {
-        let raw = macro_arg(&invocation.args, key)
-            .ok_or_else(|| format!("missing required {key}= argument"))?;
-        let value = evaluate_make_expr(&raw, expression_context)
-            .map_err(|reason| format!("{key}={raw} cannot be evaluated: {reason}"))?;
-        let value = value.trim();
-        if value.is_empty() {
-            return Err(format!("{key}={raw} expanded to an empty value"));
-        }
-        Ok(value.to_owned())
-    };
-    let source_dir = evaluate_path("srcdir")?;
+    let source_dir = evaluate_path(invocation, expression_context, "srcdir")?;
     if source_dir != CUNIT_SOURCE {
         return Err(format!(
             "srcdir resolves to {source_dir}, expected {CUNIT_SOURCE}"
         ));
     }
-    let install_prefix = evaluate_path("prefix")?;
+    let install_prefix = evaluate_path(invocation, expression_context, "prefix")?;
     if install_prefix != CUNIT_PREFIX {
         return Err(format!(
             "prefix resolves to {install_prefix}, expected {CUNIT_PREFIX}"
@@ -382,24 +385,13 @@ pub(crate) fn parse_aom(
         );
     }
 
-    let evaluate_path = |key: &str| -> std::result::Result<String, String> {
-        let raw = macro_arg(&invocation.args, key)
-            .ok_or_else(|| format!("missing required {key}= argument"))?;
-        let value = evaluate_make_expr(&raw, expression_context)
-            .map_err(|reason| format!("{key}={raw} cannot be evaluated: {reason}"))?;
-        let value = value.trim();
-        if value.is_empty() {
-            return Err(format!("{key}={raw} expanded to an empty value"));
-        }
-        Ok(value.to_owned())
-    };
-    let source_dir = evaluate_path("srcdir")?;
+    let source_dir = evaluate_path(invocation, expression_context, "srcdir")?;
     if source_dir != AOM_SOURCE {
         return Err(format!(
             "srcdir resolves to {source_dir}, expected {AOM_SOURCE}"
         ));
     }
-    let install_prefix = evaluate_path("prefix")?;
+    let install_prefix = evaluate_path(invocation, expression_context, "prefix")?;
     if install_prefix != AOM_PREFIX {
         return Err(format!(
             "prefix resolves to {install_prefix}, expected {AOM_PREFIX}"
