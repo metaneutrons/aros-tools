@@ -539,6 +539,7 @@ fn expand_text(
                 &output.text[..output.text.len() - chunk.len()],
                 &state.root.join(source),
                 &state.root,
+                &state.curdir,
             )
             .filter(|path| is_local_candidate(path))
         } else {

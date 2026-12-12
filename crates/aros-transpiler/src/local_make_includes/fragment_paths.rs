@@ -9,49 +9,66 @@
 //! include $(STACK_CFG_DIR)conf/group-resolver.cfg
 //! ```
 //!
-//! Such a path is resolved here, and only here, with a deliberately tiny
-//! evaluator: unconditional `:=` assignments made earlier in the same
-//! fragment, `$(SRCDIR)`, and the functions `dir`, `lastword`, `if` and
-//! `wildcard` over in-tree paths, with `MAKEFILE_LIST` ending in the fragment
-//! being read. Anything else leaves the include unresolved. The result is
-//! handed back as a literal `$(SRCDIR)/...` path, so the ordinary local
-//! candidate and containment rules still decide whether it may be read.
+//! Only unconditional simple assignments available before the include are
+//! evaluated. The common Make expression evaluator uses the current fragment
+//! as the last entry in MAKEFILE_LIST. The caller still applies the ordinary
+//! rules for reading local configuration fragments.
 
+use crate::dirs::DirVars;
+use crate::make_vars::collect_vars;
+use crate::{evaluate_make_expr, MakeExprContext};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Component, Path};
 
-/// Maximum nesting of Make references while evaluating one path.
-const MAX_DEPTH: usize = 16;
-
-/// Resolves `include_path`, appearing in `fragment` (the text read so far,
-/// before the include line), to a literal `$(SRCDIR)/...` path.
+/// Resolves an include in a fragment to a literal source-relative path.
 pub(super) fn resolve(
     include_path: &str,
     fragment: &str,
     fragment_path: &Path,
     root: &Path,
+    curdir: &Path,
 ) -> Option<String> {
-    let locals = top_level_simple_assignments(fragment)?;
-    let evaluator = Evaluator {
-        locals: &locals,
-        fragment_path,
-        root,
+    let relative_fragment = fragment_path.strip_prefix(root).ok()?;
+    let makefile = format!("${{AROS_SOURCE_DIR}}/{}", relative_fragment.to_str()?);
+    let scope = collect_vars("");
+    let dirs = DirVars::default();
+    let context =
+        MakeExprContext::new(&scope, &dirs, 0, root, curdir).with_literal_source_wildcards();
+    let mut locals = BTreeMap::new();
+    let evaluate = |raw: &str, locals: &BTreeMap<String, Option<String>>| {
+        let lookup = |name: &str| match name {
+            "MAKEFILE_LIST" => Some(makefile.clone()),
+            name => locals.get(name).cloned().flatten(),
+        };
+        evaluate_make_expr(raw, &context.with_lookup(&lookup)).ok()
     };
-    let expanded = evaluator.expand(include_path.trim(), MAX_DEPTH)?;
-    if expanded.contains('$') || expanded.split_whitespace().count() != 1 {
+    for (name, value) in top_level_simple_assignments(fragment)? {
+        let expanded = value
+            .and_then(|raw| evaluate(&raw, &locals))
+            .filter(|value| !value.replace("${AROS_SOURCE_DIR}", "").contains('$'));
+        locals.insert(name, expanded);
+    }
+
+    let expanded = evaluate(include_path.trim(), &locals)?;
+    let relative = expanded.strip_prefix("${AROS_SOURCE_DIR}/")?;
+    let path = Path::new(relative);
+    if relative.is_empty()
+        || relative.contains('$')
+        || relative.split_whitespace().count() != 1
+        || path.is_absolute()
+        || path.components().any(|part| part == Component::ParentDir)
+    {
         return None;
     }
-    let relative = Path::new(&expanded).strip_prefix(root).ok()?;
-    let relative = relative.to_str()?;
-    (!relative.is_empty()).then(|| format!("$(SRCDIR)/{relative}"))
+    Some(format!("$(SRCDIR)/{relative}"))
 }
 
 /// Collects `NAME := value` assignments outside any conditional.
 ///
 /// A name assigned in any other way, or inside a conditional, is recorded as
 /// unknown, so a later reference cannot see a value Make might not have.
-fn top_level_simple_assignments(fragment: &str) -> Option<BTreeMap<String, Option<String>>> {
-    let mut locals = BTreeMap::new();
+fn top_level_simple_assignments(fragment: &str) -> Option<Vec<(String, Option<String>)>> {
+    let mut assignments = Vec::new();
     let mut depth = 0usize;
     let mut pending = String::new();
     for physical in fragment.lines() {
@@ -84,9 +101,9 @@ fn top_level_simple_assignments(fragment: &str) -> Option<BTreeMap<String, Optio
             continue;
         };
         let known = depth == 0 && operator == ":=";
-        locals.insert(name.to_owned(), known.then(|| value.to_owned()));
+        assignments.push((name.to_owned(), known.then(|| value.to_owned())));
     }
-    Some(locals)
+    Some(assignments)
 }
 
 fn split_assignment(line: &str) -> Option<(&str, &str, &str)> {
@@ -102,132 +119,12 @@ fn split_assignment(line: &str) -> Option<(&str, &str, &str)> {
     valid.then(|| (name, operator, line[at + operator.len()..].trim()))
 }
 
-struct Evaluator<'a> {
-    locals: &'a BTreeMap<String, Option<String>>,
-    fragment_path: &'a Path,
-    root: &'a Path,
-}
-
-impl Evaluator<'_> {
-    fn expand(&self, text: &str, depth: usize) -> Option<String> {
-        let depth = depth.checked_sub(1)?;
-        let mut output = String::new();
-        let mut rest = text;
-        while let Some(start) = rest.find("$(") {
-            output.push_str(&rest[..start]);
-            let close = matching_close(rest, start + 1)?;
-            output.push_str(&self.reference(&rest[start + 2..close], depth)?);
-            rest = &rest[close + 1..];
-        }
-        if rest.contains('$') {
-            return None;
-        }
-        output.push_str(rest);
-        Some(output)
-    }
-
-    fn reference(&self, inner: &str, depth: usize) -> Option<String> {
-        if let Some(arguments) = inner.strip_prefix("if ") {
-            let [condition, then, otherwise] = split_arguments::<3>(arguments)?;
-            let condition = self.expand(condition.trim(), depth)?;
-            return if condition.trim().is_empty() {
-                self.expand(otherwise.trim(), depth)
-            } else {
-                self.expand(then.trim(), depth)
-            };
-        }
-        if let Some(argument) = inner.strip_prefix("wildcard ") {
-            let path = self.expand(argument.trim(), depth)?;
-            return self.wildcard(&path);
-        }
-        if let Some(argument) = inner.strip_prefix("dir ") {
-            let words = self.expand(argument.trim(), depth)?;
-            let mut directories = Vec::new();
-            for word in words.split_whitespace() {
-                directories.push(
-                    word.rfind('/')
-                        .map_or_else(|| "./".to_owned(), |at| word[..=at].to_owned()),
-                );
-            }
-            return Some(directories.join(" "));
-        }
-        if let Some(argument) = inner.strip_prefix("lastword ") {
-            let words = self.expand(argument.trim(), depth)?;
-            return Some(words.split_whitespace().last().unwrap_or("").to_owned());
-        }
-        match inner {
-            // The fragment being read is the last makefile Make has opened.
-            "MAKEFILE_LIST" => Some(self.fragment_path.to_str()?.to_owned()),
-            "SRCDIR" => Some(self.root.to_str()?.to_owned()),
-            name if name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => {
-                let value = self.locals.get(name)?.as_ref()?;
-                self.expand(value, depth)
-            }
-            _ => None,
-        }
-    }
-
-    /// `$(wildcard path)` for one literal path inside the source tree.
-    fn wildcard(&self, path: &str) -> Option<String> {
-        let path = path.trim();
-        if path.is_empty()
-            || path.contains(['*', '?', '[', '$'])
-            || path.split_whitespace().count() != 1
-            || path.split('/').any(|component| component == "..")
-            || !Path::new(path).starts_with(self.root)
-        {
-            return None;
-        }
-        Some(if Path::new(path).exists() {
-            path.to_owned()
-        } else {
-            String::new()
-        })
-    }
-}
-
-fn matching_close(text: &str, open: usize) -> Option<usize> {
-    let mut depth = 0usize;
-    for (offset, character) in text[open..].char_indices() {
-        match character {
-            '(' => depth += 1,
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(open + offset);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-/// Splits exactly `N` top-level, comma-separated arguments.
-fn split_arguments<const N: usize>(text: &str) -> Option<[&str; N]> {
-    let mut parts = Vec::with_capacity(N);
-    let mut depth = 0usize;
-    let mut start = 0;
-    for (index, character) in text.char_indices() {
-        match character {
-            '(' => depth += 1,
-            ')' => depth = depth.checked_sub(1)?,
-            ',' if depth == 0 => {
-                parts.push(&text[start..index]);
-                start = index + 1;
-            }
-            _ => {}
-        }
-    }
-    parts.push(&text[start..]);
-    parts.try_into().ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::resolve;
     use crate::testing::TempTree;
     use std::fs;
+    use std::path::Path;
 
     fn tree() -> TempTree {
         let tree = TempTree::new();
@@ -250,7 +147,8 @@ CFG_DIR := $(if $(wildcard $(BASE)/stack.cfg),$(BASE)/,$(dir $(lastword $(MAKEFI
                 "$(CFG_DIR)conf/group.cfg",
                 SELF_LOCATING,
                 &fragment,
-                &tree.0
+                &tree.0,
+                Path::new("")
             )
             .as_deref(),
             Some("$(SRCDIR)/net/stack/conf/group.cfg")
@@ -267,7 +165,8 @@ CFG_DIR := $(if $(wildcard $(BASE)/stack.cfg),$(BASE)/,$(dir $(lastword $(MAKEFI
                 "$(CFG_DIR)conf/group.cfg",
                 SELF_LOCATING,
                 &fragment,
-                &tree.0
+                &tree.0,
+                Path::new("")
             )
             .as_deref(),
             Some("$(SRCDIR)/net/stack/conf/group.cfg")
@@ -287,7 +186,13 @@ CFG_DIR := $(if $(wildcard $(BASE)/stack.cfg),$(BASE)/,$(dir $(lastword $(MAKEFI
             "CFG_DIR := $(wildcard $(SRCDIR)/net/*/)\n",
         ] {
             assert_eq!(
-                resolve("$(CFG_DIR)conf/group.cfg", text, &fragment, &tree.0),
+                resolve(
+                    "$(CFG_DIR)conf/group.cfg",
+                    text,
+                    &fragment,
+                    &tree.0,
+                    Path::new("")
+                ),
                 None,
                 "{text}"
             );
@@ -295,9 +200,34 @@ CFG_DIR := $(if $(wildcard $(BASE)/stack.cfg),$(BASE)/,$(dir $(lastword $(MAKEFI
     }
 
     #[test]
+    fn simple_assignments_keep_the_value_at_their_declaration() {
+        let tree = tree();
+        let fragment = tree.0.join("net/stack/stack.cfg");
+        let text = "\
+BASE := $(SRCDIR)/net
+CFG_DIR := $(addsuffix /stack/,$(BASE))
+BASE := $(SRCDIR)/elsewhere
+";
+        assert_eq!(
+            resolve(
+                "$(CFG_DIR)conf/group.cfg",
+                text,
+                &fragment,
+                &tree.0,
+                Path::new("")
+            )
+            .as_deref(),
+            Some("$(SRCDIR)/net/stack/conf/group.cfg")
+        );
+    }
+
+    #[test]
     fn paths_outside_the_source_tree_stay_unresolved() {
         let tree = tree();
         let fragment = tree.0.join("net/stack/stack.cfg");
-        assert_eq!(resolve("/etc/group.cfg", "", &fragment, &tree.0), None);
+        assert_eq!(
+            resolve("/etc/group.cfg", "", &fragment, &tree.0, Path::new("")),
+            None
+        );
     }
 }
