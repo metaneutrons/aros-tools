@@ -397,7 +397,7 @@ fn run_owned(
     apply_child_environment(&mut compiler, &environment, &python, &lifecycle);
     native_compiler_cache::apply_environment(compiler_cache, &mut compiler);
     if let Some(layout) = &gnu {
-        layout.apply_to_compiler(&mut compiler, environment.prefix_maps())?;
+        layout.apply_to_compiler(&mut compiler, &build, environment.prefix_maps())?;
     }
     compiler
         .env(

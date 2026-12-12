@@ -448,3 +448,29 @@ fn only_gnu_builds_get_the_layout() {
         work.join("gnu-release-destdir/aros-toolchain")
     );
 }
+
+#[test]
+fn gcc_checksum_options_are_seeded_neutral_and_must_survive_the_build() {
+    let fixture = Fixture::new("checksum-options");
+    let build = fixture.root.join("build");
+    assert!(seed_checksum_options(&build).is_err());
+    fixture.write("build/bin/linux-x86_64/gen/host/config/host.cfg", "");
+    fs::create_dir_all(build.join("bin/esp32p4-riscv-smp/gen")).unwrap();
+
+    seed_checksum_options(&build).unwrap();
+    let seeded =
+        build.join("bin/linux-x86_64/gen/host/tools/crosstools/gnu/gcc/gcc/checksum-options");
+    let content = fs::read_to_string(&seeded).unwrap();
+    assert_eq!(content, NEUTRAL_CHECKSUM_OPTIONS);
+    assert!(!content.contains(fixture.root.to_str().unwrap()));
+    assert!(seed_checksum_options(&build).is_err());
+    verify_checksum_options(&build).unwrap();
+
+    fs::write(&seeded, format!("c++ -L{}/lib\n", build.display())).unwrap();
+    assert!(verify_checksum_options(&build).is_err());
+    fs::remove_file(&seeded).unwrap();
+    assert!(verify_checksum_options(&build).is_err());
+
+    fixture.write("build/bin/darwin-aarch64/gen/host/config/host.cfg", "");
+    assert!(seed_checksum_options(&build).is_err());
+}
