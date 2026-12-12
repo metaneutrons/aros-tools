@@ -994,16 +994,16 @@ pub(super) fn application_command(
         return Err(error("ordinary native SDK links require a GNU compiler"));
     };
     let name = format!("{label}-{language}");
-    let mut arguments = vec![
-        format!("--sysroot={}", text_path(sdk)?),
-        format!("-march={}", target.isa()),
-        format!("-mabi={}", target.abi()),
-        format!("-mcmodel={}", target.code_model()),
-        "-mstrict-align".into(),
-        "-O2".into(),
-        "-fno-common".into(),
-        "-g0".into(),
-    ];
+    let mut arguments = vec![format!("--sysroot={}", text_path(sdk)?)];
+    if let Some(target) = target {
+        arguments.extend([
+            format!("-march={}", target.isa()),
+            format!("-mabi={}", target.abi()),
+            format!("-mcmodel={}", target.code_model()),
+            "-mstrict-align".into(),
+        ]);
+    }
+    arguments.extend(["-O2".into(), "-fno-common".into(), "-g0".into()]);
     if language == "cxx" {
         arguments.push("-std=c++17".into());
     }
@@ -1028,6 +1028,17 @@ pub(super) fn verify_application_elf(
 ) -> Result<(), ContractError> {
     let ArosCompilerIdentity::Gnu { target, .. } = compiler else {
         return Err(error("native SDK ELF lacks its GNU ABI contract"));
+    };
+    let Some(target) = target else {
+        // x86_64, aarch64 and arm carry no attribute contract; the AROS ELF
+        // identity is still required.
+        let object =
+            elf::read(bytes).map_err(|_| error("native SDK application is not a readable ELF"))?;
+        return if object.os_abi == elf::OS_ABI_AROS && object.abi_version == elf::AROS_ABI_VERSION {
+            Ok(())
+        } else {
+            Err(error("native SDK application lacks the AROS ELF identity"))
+        };
     };
     target
         .verify(bytes, elf::riscv::ArtifactRole::ArosRelocatable)
@@ -1278,7 +1289,11 @@ mod tests {
     #[test]
     fn exact_application_elf_requires_aros_and_source_abi() {
         let compiler = compiler();
-        let ArosCompilerIdentity::Gnu { target, .. } = &compiler else {
+        let ArosCompilerIdentity::Gnu {
+            target: Some(target),
+            ..
+        } = &compiler
+        else {
             unreachable!()
         };
         let good = super::super::fixture_riscv_elf(elf::Class::Elf32, "application", target, false);

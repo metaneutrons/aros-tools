@@ -332,7 +332,7 @@ fn validate_expectations(
         ));
     }
     let selected_compiler_matches = match request.package.compiler {
-        ArosCompilerIdentity::Gnu { target, .. } => request.profile.target() == Some(target),
+        ArosCompilerIdentity::Gnu { target, .. } => request.profile.target() == target.as_ref(),
         ArosCompilerIdentity::Llvm { .. } => request.profile.target().is_none(),
     };
     if !selected_compiler_matches {

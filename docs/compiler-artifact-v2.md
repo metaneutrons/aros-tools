@@ -15,11 +15,13 @@ Schema-2 locks/manifests require a non-null `compiler` record and prohibit
 | Family | Required fields |
 | --- | --- |
 | `llvm` | `family`, `version` |
-| `gnu` | `family`, `gcc_version`, `binutils_version`, `target` |
+| `gnu` | `family`, `gcc_version`, `binutils_version`, and `target` for RISC-V |
 
-`target` is the closed `aros-riscv-target-v1` contract. GNU's target triple must
-name the corresponding `riscv` or `riscv64` CPU and end in `aros`; it is not a
-board identity. GCC/LLVM versions have three numeric components; Binutils
+`target` is the closed `aros-riscv-target-v1` contract. With it, GNU's target
+triple must name the corresponding `riscv` or `riscv64` CPU and end in `aros`.
+GNU compilers for `x86_64`, `aarch64` and `arm` carry no `target`; their triple
+must name that CPU, and their output is checked by ELF machine and class. A
+triple is not a board identity. GCC/LLVM versions have three numeric components; Binutils
 has two through four. Schema-2 versions have at most ten digits per component,
 with values from 0 through 2,147,483,647. GNU source-lock v3 uses the same
 version validator, so an accepted compiler input cannot exceed its artifact's

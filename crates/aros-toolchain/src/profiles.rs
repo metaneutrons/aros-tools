@@ -363,27 +363,29 @@ fn validate_profiles(profiles: &[Profile], family: CompilerFamily) -> Result<(),
 }
 
 fn validate_gnu_profile(profile: &Profile) -> Result<(), ContractError> {
-    let target = profile.target.as_ref().ok_or_else(|| {
-        ContractError::invalid("GNU profiles-v2 entries require a RISC-V target contract")
-    })?;
-    let cpu_width = match profile.cpu.as_str() {
-        "riscv" => "ilp32",
-        "riscv64" => "lp64",
+    match profile.cpu.as_str() {
+        "riscv" | "riscv64" => validate_gnu_riscv_target(profile)?,
+        // These CPUs carry no ELF attribute contract. Their output is checked
+        // by ELF machine and class, as for the LLVM family.
+        "x86_64" | "aarch64" => {
+            if profile.target.is_some() || !profile.float_abi.is_empty() {
+                return Err(ContractError::invalid(
+                    "GNU x86_64 and aarch64 profiles declare no target contract and no float_abi",
+                ));
+            }
+        }
+        "arm" => {
+            if profile.target.is_some() || !matches!(profile.float_abi.as_str(), "hard" | "soft") {
+                return Err(ContractError::invalid(
+                    "GNU arm profiles declare no target contract and a hard or soft float_abi",
+                ));
+            }
+        }
         _ => {
             return Err(ContractError::invalid(
-                "GNU RISC-V profile cpu must be riscv or riscv64",
+                "GNU profile cpu must be riscv, riscv64, x86_64, aarch64 or arm",
             ));
         }
-    };
-    if !target.abi().starts_with(cpu_width) {
-        return Err(ContractError::invalid(
-            "GNU profile cpu width differs from its target ABI",
-        ));
-    }
-    if profile.float_abi != target.abi() {
-        return Err(ContractError::invalid(
-            "GNU profile float_abi must equal its target ABI",
-        ));
     }
     let triple_prefix = profile.target_triple.strip_suffix("-aros");
     if triple_prefix.is_none_or(|prefix| {
@@ -404,6 +406,28 @@ fn validate_gnu_profile(profile: &Profile) -> Result<(), ContractError> {
     {
         return Err(ContractError::invalid(
             "GNU C++ capability requires both libstdcxx and libsupcxx",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_gnu_riscv_target(profile: &Profile) -> Result<(), ContractError> {
+    let target = profile.target.as_ref().ok_or_else(|| {
+        ContractError::invalid("GNU RISC-V profiles-v2 entries require a RISC-V target contract")
+    })?;
+    let cpu_width = if profile.cpu == "riscv" {
+        "ilp32"
+    } else {
+        "lp64"
+    };
+    if !target.abi().starts_with(cpu_width) {
+        return Err(ContractError::invalid(
+            "GNU profile cpu width differs from its target ABI",
+        ));
+    }
+    if profile.float_abi != target.abi() {
+        return Err(ContractError::invalid(
+            "GNU profile float_abi must equal its target ABI",
         ));
     }
     Ok(())
@@ -460,5 +484,84 @@ mod tests {
         let mut unsupported_capability = document();
         unsupported_capability["profiles"][0]["capabilities"] = json!(["c", "future-runtime"]);
         assert!(Profiles::parse(&serde_json::to_vec(&unsupported_capability).unwrap()).is_err());
+    }
+
+    fn gnu_profile(name: &str, cpu: &str, float_abi: &str) -> serde_json::Value {
+        json!({
+            "name": name, "configure_target": name, "upstream_output_target": name,
+            "target_triple": format!("{cpu}-aros"), "cpu": cpu, "platform": "board",
+            "float_abi": float_abi,
+            "capabilities": ["c", "cxx", "libgcc", "libstdcxx", "libsupcxx", "standalone-collector"]
+        })
+    }
+
+    fn gnu_document(profiles: &[serde_json::Value]) -> Vec<u8> {
+        serde_json::to_vec(&json!({
+            "schema": "aros-toolchain-profiles-v2", "family": "gnu",
+            "upstream_commit": "d".repeat(40), "profiles": profiles
+        }))
+        .unwrap()
+    }
+
+    fn riscv_target() -> serde_json::Value {
+        json!({"schema": "aros-riscv-target-v1", "isa": "rv32imafc", "abi": "ilp32f",
+            "code_model": "medany", "architecture": "rv32i2p1_m2p0_a2p1_f2p2_c2p0",
+            "unaligned_access": false, "atomic_abi": 0, "x3_reg_usage": 0})
+    }
+
+    #[test]
+    fn gnu_profiles_admit_x86_64_aarch64_and_arm_without_a_target_contract() {
+        let profiles = Profiles::parse(&gnu_document(&[
+            gnu_profile("pc-x86_64", "x86_64", ""),
+            gnu_profile("rpi-aarch64", "aarch64", ""),
+            gnu_profile("arm-raspi", "arm", "hard"),
+        ]))
+        .unwrap();
+        for (name, triple) in [
+            ("pc-x86_64", "x86_64-aros"),
+            ("rpi-aarch64", "aarch64-aros"),
+            ("arm-raspi", "arm-aros"),
+        ] {
+            let profile = profiles.select(name).unwrap();
+            assert_eq!(profile.target_triple(), triple);
+            assert!(profile.target().is_none());
+        }
+    }
+
+    #[test]
+    fn gnu_profiles_refuse_foreign_contracts_and_unknown_cpus() {
+        let mut x86_with_contract = gnu_profile("pc-x86_64", "x86_64", "");
+        x86_with_contract["target"] = riscv_target();
+        let mut arm_with_contract = gnu_profile("arm-raspi", "arm", "hard");
+        arm_with_contract["target"] = riscv_target();
+        let mut riscv_without_contract = gnu_profile("rv32", "riscv", "ilp32f");
+        riscv_without_contract["target_triple"] = json!("riscv-aros");
+        let mut wrong_triple = gnu_profile("pc-x86_64", "x86_64", "");
+        wrong_triple["target_triple"] = json!("aarch64-aros");
+        for (label, profile) in [
+            ("x86_64 with RISC-V contract", x86_with_contract),
+            ("arm with RISC-V contract", arm_with_contract),
+            (
+                "x86_64 with float_abi",
+                gnu_profile("pc-x86_64", "x86_64", "hard"),
+            ),
+            (
+                "aarch64 with float_abi",
+                gnu_profile("rpi-aarch64", "aarch64", "soft"),
+            ),
+            ("arm without float_abi", gnu_profile("arm-raspi", "arm", "")),
+            (
+                "arm with unknown float_abi",
+                gnu_profile("arm-raspi", "arm", "softfp"),
+            ),
+            ("riscv without contract", riscv_without_contract),
+            ("unknown cpu", gnu_profile("m68k-amiga", "m68k", "")),
+            ("triple of another cpu", wrong_triple),
+        ] {
+            assert!(
+                Profiles::parse(&gnu_document(&[profile])).is_err(),
+                "{label}"
+            );
+        }
     }
 }

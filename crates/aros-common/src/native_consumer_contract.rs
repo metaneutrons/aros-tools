@@ -264,6 +264,12 @@ pub fn validate_native_consumer_compiler(
             "consumer requires a verified GNU compiler",
         ));
     };
+    let Some(target) = target else {
+        return Err(invalid(
+            "compiler",
+            "consumer requires a RISC-V GNU target contract",
+        ));
+    };
     if triple != contract.abi.target_triple
         || target.isa() != contract.abi.isa
         || target.abi() != contract.abi.abi

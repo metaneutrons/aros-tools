@@ -228,7 +228,10 @@ pub fn validate_profile_compiler(
         compiler
             .validate_for_target(triple)
             .map_err(|error| miette::miette!("{error}"))?;
-        if profile.float_abi.as_deref() != Some(target.abi()) {
+        if let Some(target) = target
+            .as_ref()
+            .filter(|target| profile.float_abi.as_deref() != Some(target.abi()))
+        {
             bail!(
                 "GNU target ABI '{}' does not match the explicit float_abi of preset '{}'",
                 target.abi(),

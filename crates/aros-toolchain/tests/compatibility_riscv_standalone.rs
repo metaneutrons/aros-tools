@@ -54,7 +54,7 @@ fn compiler_for_abi(abi: &str) -> ArosCompilerIdentity {
     ArosCompilerIdentity::Gnu {
         gcc_version: "16.2.0".into(),
         binutils_version: "2.47".into(),
-        target: contract,
+        target: Some(contract),
     }
 }
 
@@ -506,7 +506,11 @@ fn measures_gnu_rv32_and_rv64_outputs_and_legacy_verifier_rejects_them() {
         (RV64_TRIPLE.into(), rv64_compiler()),
     ]);
     for (triple, artifacts) in &request.targets {
-        let ArosCompilerIdentity::Gnu { target, .. } = &compilers[triple] else {
+        let ArosCompilerIdentity::Gnu {
+            target: Some(target),
+            ..
+        } = &compilers[triple]
+        else {
             unreachable!("fixture compilers are GNU");
         };
         for path in [&artifacts.c, &artifacts.cxx] {

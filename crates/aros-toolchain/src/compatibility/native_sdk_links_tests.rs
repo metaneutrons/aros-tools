@@ -331,7 +331,13 @@ fn harness(temporary: tempfile::TempDir, mode: DriverMode) -> Harness {
     let good_elf = root.join("native-sdk-good.elf");
     let wrong_abi_elf = root.join("native-sdk-wrong-abi.elf");
     let target = match &compiler {
-        ArosCompilerIdentity::Gnu { target, .. } => target,
+        ArosCompilerIdentity::Gnu {
+            target: Some(target),
+            ..
+        } => target,
+        ArosCompilerIdentity::Gnu { target: None, .. } => {
+            panic!("fixture must carry a RISC-V target")
+        }
         ArosCompilerIdentity::Llvm { .. } => panic!("fixture must use GNU"),
     };
     fs::write(

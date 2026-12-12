@@ -54,9 +54,15 @@ pub fn install(
         // Keep the GCC driver emulation separate from the AROS linker one.
         "riscv" => ("riscvelf_aros", "elf32lriscv"),
         "riscv64" => ("riscv64elf_aros", "elf64lriscv"),
+        // The AROS GCC driver passes the AROS linker emulation itself
+        // (LINK_SPEC of gcc-16.2.0-aros.diff); binutils-2.47-aros.diff makes
+        // it the default emulation of these targets.
+        "x86_64" => ("elf_x86_64", "elf_x86_64"),
+        "aarch64" => ("aarch64elf_aros", "aarch64elf_aros"),
+        "arm" => ("armelf_aros", "armelf_aros"),
         _ => {
             return Err(ContractError::collector(
-                "native GNU collector installation supports only RISC-V profile CPUs",
+                "native GNU collector installation supports riscv, riscv64, x86_64, aarch64 and arm",
             ));
         }
     };
@@ -394,11 +400,6 @@ mod tests {
     }
 
     fn fixture(width: u8) -> Fixture {
-        let temporary = tempfile::tempdir().unwrap();
-        let root = temporary.path();
-        let prefix = root.join("prefix");
-        let target = root.join("target");
-        let lock = SourceLock::parse(GNU_LOCK).unwrap();
         let (cpu, triple, abi, isa, architecture) = if width == 32 {
             (
                 "riscv",
@@ -416,8 +417,7 @@ mod tests {
                 "rv64i2p1_m2p0_a2p1_f2p2_d2p2_c2p0",
             )
         };
-        let triple = triple.to_owned();
-        let profile_bytes = serde_json::to_vec(&json!({
+        fixture_for_profile(&json!({
             "schema": "aros-toolchain-profiles-v2",
             "family": "gnu",
             "upstream_commit": "d".repeat(40),
@@ -442,9 +442,35 @@ mod tests {
                 }
             }]
         }))
-        .unwrap();
-        let profiles = Profiles::parse(&profile_bytes).unwrap();
-        let profile = profiles.select(&format!("rv{width}-aros")).unwrap().clone();
+    }
+
+    fn elf_checked_fixture(cpu: &str, float_abi: &str) -> Fixture {
+        fixture_for_profile(&json!({
+            "schema": "aros-toolchain-profiles-v2",
+            "family": "gnu",
+            "upstream_commit": "d".repeat(40),
+            "profiles": [{
+                "name": format!("{cpu}-board"),
+                "configure_target": format!("fixture-{cpu}"),
+                "upstream_output_target": format!("fixture-{cpu}"),
+                "target_triple": format!("{cpu}-aros"),
+                "cpu": cpu,
+                "platform": "fixture",
+                "float_abi": float_abi,
+                "capabilities": ["c", "libgcc", "standalone-collector"]
+            }]
+        }))
+    }
+
+    fn fixture_for_profile(document: &Value) -> Fixture {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path();
+        let prefix = root.join("prefix");
+        let target = root.join("target");
+        let lock = SourceLock::parse(GNU_LOCK).unwrap();
+        let profiles = Profiles::parse(&serde_json::to_vec(document).unwrap()).unwrap();
+        let profile = profiles.entries()[0].clone();
+        let triple = profile.target_triple().to_owned();
 
         fs::create_dir_all(prefix.join(&triple).join("bin")).unwrap();
         fs::create_dir_all(target.join("release")).unwrap();
@@ -508,6 +534,40 @@ mod tests {
             .join("bin")
             .join(COLLECTOR_MANIFEST)
             .exists());
+    }
+
+    #[test]
+    fn installs_elf_checked_targets_with_the_aros_linker_emulation() {
+        for (cpu, float_abi, emulation) in [
+            ("x86_64", "", "elf_x86_64"),
+            ("aarch64", "", "aarch64elf_aros"),
+            ("arm", "hard", "armelf_aros"),
+        ] {
+            let fixture = elf_checked_fixture(cpu, float_abi);
+            install(
+                &fixture.target,
+                &fixture.prefix,
+                &fixture.lock,
+                &fixture.profile,
+            )
+            .unwrap();
+            let target_manifest = manifest(
+                &fixture
+                    .prefix
+                    .join(&fixture.triple)
+                    .join("bin")
+                    .join(COLLECTOR_MANIFEST),
+            );
+            assert_eq!(target_manifest["emulation"], emulation, "{cpu}");
+            assert_eq!(target_manifest["driver_emulation"], emulation, "{cpu}");
+            ToolchainToolLayout::load(&fixture.prefix)
+                .unwrap()
+                .validate_binding(
+                    &compiler_identity(&fixture.lock, &fixture.profile).unwrap(),
+                    &fixture.triple,
+                )
+                .unwrap();
+        }
     }
 
     #[test]
