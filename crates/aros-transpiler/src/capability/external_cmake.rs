@@ -132,6 +132,16 @@ fn evaluate_path(
     Ok(value.to_owned())
 }
 
+fn evaluate_options(
+    invocation: &Invocation,
+    expression_context: &MakeExprContext<'_>,
+) -> Result<Vec<String>, String> {
+    let options_raw = macro_arg(&invocation.args, "extraoptions")
+        .ok_or_else(|| "missing required extraoptions= argument".to_owned())?;
+    evaluate_make_list(&options_raw, expression_context)
+        .map_err(|reason| format!("extraoptions={options_raw} cannot be evaluated: {reason}"))
+}
+
 /// Parses one deliberately narrow `%build_with_cmake` capability.
 ///
 /// Generic external-project passthrough would let a newly added host compiler,
@@ -210,10 +220,7 @@ pub(crate) fn parse(
         ));
     }
 
-    let options_raw = macro_arg(&invocation.args, "extraoptions")
-        .ok_or_else(|| "missing required extraoptions= argument".to_owned())?;
-    let options = evaluate_make_list(&options_raw, expression_context)
-        .map_err(|reason| format!("extraoptions={options_raw} cannot be evaluated: {reason}"))?;
+    let options = evaluate_options(invocation, expression_context)?;
     if options != DECLARED_OPTIONS {
         return Err(format!(
             "extraoptions resolve to [{}], expected [{}]",
@@ -511,6 +518,47 @@ mod tests {
             crate::fetch::collect_fetches_with_scope(&content, relative_dir, &scope);
         assert!(skipped_fetches.is_empty(), "{skipped_fetches:#?}");
         (invocation, scope, fetches)
+    }
+
+    #[test]
+    fn reads_options_from_the_upstream_target_cmake_macro() {
+        let root = root();
+        let relative_dir = Path::new("workbench/libs/llvm");
+        let content = read_source(&root.join(relative_dir).join("mmakefile.src")).unwrap();
+        let joined = join_continuations(&content);
+        let mut profile = target_context("x86_64", "pc", "");
+        profile.target_llvm_ver = Some(String::new());
+        profile
+            .make_variables
+            .insert("LLVM_TARGET_CPU".into(), "X86".into());
+        profile
+            .make_variables
+            .insert("HOSTGENDIR".into(), "${AROS_BUILD_DIR}/gen-host".into());
+        let (scope, states) = collect_vars_impl(&joined, Some(&profile));
+        let invocation =
+            select_target_invocations(&joined, Some(&states), relative_dir, &mut Vec::new())
+                .into_iter()
+                .find(|invocation| {
+                    invocation.name == "build_with_cmake"
+                        && super::macro_arg(&invocation.args, "mmake").as_deref()
+                            == Some("workbench-libs-llvm")
+                })
+                .unwrap();
+        let directory_vars = dirs();
+        let expression_context = MakeExprContext::new(
+            &scope,
+            &directory_vars,
+            invocation.line,
+            &root,
+            relative_dir,
+        );
+        let options = super::evaluate_options(&invocation, &expression_context).unwrap();
+        assert!(options
+            .iter()
+            .any(|option| option == "-DLLVM_TARGET_ARCH=x86_64"));
+        assert!(!options
+            .iter()
+            .any(|option| option.starts_with("-DLLVM_ENABLE_RTTI=")));
     }
 
     #[test]
