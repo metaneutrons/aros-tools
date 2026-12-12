@@ -403,7 +403,7 @@ fn rejects_gnu_identity_invalid_target_triple_and_invalid_timeout() {
     request.compiler = ArosCompilerIdentity::Gnu {
         gcc_version: "16.2.0".into(),
         binutils_version: "2.47".into(),
-        target: valid_gnu_target_contract(),
+        target: Some(valid_gnu_target_contract()),
     };
     assert_rejection(
         inspect_llvm_sdk_drivers(&request, &CancellationToken::default()),

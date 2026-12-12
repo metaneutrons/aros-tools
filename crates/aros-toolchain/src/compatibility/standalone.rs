@@ -151,7 +151,7 @@ fn verify_outputs(
     for (triple, artifacts) in &request.targets {
         let compiler = compilers.and_then(|values| values.get(triple));
         let riscv = match compiler {
-            Some(ArosCompilerIdentity::Gnu { target, .. }) => Some(target),
+            Some(ArosCompilerIdentity::Gnu { target, .. }) => target.as_ref(),
             _ => None,
         };
         let class = standalone_target_class(triple, riscv)?;

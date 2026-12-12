@@ -1042,7 +1042,7 @@ fn validate_inputs(request: &NativeCompatibilityRequest) -> Result<Inputs, Contr
         revalidate_bound_roots(request)?;
     }
     let gnu_drivers = if let ArosCompilerIdentity::Gnu { target, .. } = &compiler {
-        if request.profile.target() != Some(target) {
+        if request.profile.target() != target.as_ref() {
             return Err(ContractError::compatibility(
                 "GNU compatibility source/profile contract differs from the package identity",
             ));
@@ -1706,7 +1706,10 @@ fn standalone_commands(
         let cxx_output_arg = utf8_path(&cxx_output, "standalone C++ output")?;
         let mut c_arguments = match &inputs.compiler {
             ArosCompilerIdentity::Llvm { .. } => vec![format!("--target={triple}")],
-            ArosCompilerIdentity::Gnu { target, .. } => vec![
+            ArosCompilerIdentity::Gnu {
+                target: Some(target),
+                ..
+            } => vec![
                 format!("-march={}", target.isa()),
                 format!("-mabi={}", target.abi()),
                 format!("-mcmodel={}", target.code_model()),
@@ -1717,6 +1720,8 @@ fn standalone_commands(
                 }
                 .into(),
             ],
+            // A GNU driver for x86_64, aarch64 or arm targets its own triple.
+            ArosCompilerIdentity::Gnu { target: None, .. } => Vec::new(),
         };
         c_arguments.push(format!("--sysroot={developer}"));
         let mut cxx_arguments = c_arguments.clone();

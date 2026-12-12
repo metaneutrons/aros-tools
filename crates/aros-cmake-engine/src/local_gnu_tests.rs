@@ -56,7 +56,7 @@ exit 0
     }
     let identity = ArosCompilerIdentity::Gnu {
         gcc_version: "16.2.0".into(), binutils_version: "2.47".into(),
-        target: TargetContract::parse(br#"{"schema":"aros-riscv-target-v1","isa":"rv32imafc_zicsr_zifencei_zaamo_zalrsc","abi":"ilp32f","code_model":"medany","architecture":"rv32i2p1_m2p0_a2p1_f2p2_c2p0_zicsr2p0_zifencei2p0_zaamo1p0_zalrsc1p0","unaligned_access":false,"atomic_abi":0,"x3_reg_usage":0}"#).unwrap(),
+        target: Some(TargetContract::parse(br#"{"schema":"aros-riscv-target-v1","isa":"rv32imafc_zicsr_zifencei_zaamo_zalrsc","abi":"ilp32f","code_model":"medany","architecture":"rv32i2p1_m2p0_a2p1_f2p2_c2p0_zicsr2p0_zifencei2p0_zaamo1p0_zalrsc1p0","unaligned_access":false,"atomic_abi":0,"x3_reg_usage":0}"#).unwrap()),
     };
     let layout = json!({"schema":"aros-toolchain-tools-v3", "compiler":identity,
     "target_triple":"riscv-aros", "tools":{

@@ -78,7 +78,10 @@ pub enum ArosCompilerIdentity {
     Gnu {
         gcc_version: String,
         binutils_version: String,
-        target: crate::elf::riscv::TargetContract,
+        /// RISC-V target contract; absent for x86_64, aarch64 and arm, whose
+        /// output is checked by ELF machine and class only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<crate::elf::riscv::TargetContract>,
     },
 }
 
@@ -207,7 +210,10 @@ enum ArosCompilerIdentityRecord {
     Gnu {
         gcc_version: String,
         binutils_version: String,
-        target: crate::elf::riscv::TargetContract,
+        /// RISC-V target contract; absent for x86_64, aarch64 and arm, whose
+        /// output is checked by ELF machine and class only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<crate::elf::riscv::TargetContract>,
     },
 }
 
@@ -254,7 +260,10 @@ impl ArosCompilerIdentity {
     pub fn validate_for_target(&self, target_triple: &str) -> std::result::Result<(), String> {
         self.validate_versions()?;
         if let Self::Gnu { target, .. } = self {
-            validate_gnu_target_triple(target_triple, target.abi())?;
+            validate_gnu_target_triple(
+                target_triple,
+                target.as_ref().map(crate::elf::riscv::TargetContract::abi),
+            )?;
         }
         Ok(())
     }
@@ -609,7 +618,10 @@ fn validate_numeric_version(
     Ok(())
 }
 
-fn validate_gnu_target_triple(target_triple: &str, abi: &str) -> std::result::Result<(), String> {
+fn validate_gnu_target_triple(
+    target_triple: &str,
+    abi: Option<&str>,
+) -> std::result::Result<(), String> {
     let prefix = target_triple
         .strip_suffix("-aros")
         .ok_or_else(|| "GNU target_triple must end in -aros".to_string())?;
@@ -627,6 +639,18 @@ fn validate_gnu_target_triple(target_triple: &str, abi: &str) -> std::result::Re
         return Err("GNU target_triple must contain safe identifier components".into());
     }
     let cpu = prefix.split('-').next().unwrap_or_default();
+    let Some(abi) = abi else {
+        // Without a RISC-V contract only the CPUs checked by ELF machine and
+        // class are admitted.
+        return if matches!(cpu, "x86_64" | "aarch64" | "arm") {
+            Ok(())
+        } else {
+            Err(
+                "GNU target_triple without a target contract must name x86_64, aarch64 or arm"
+                    .into(),
+            )
+        };
+    };
     let expected_cpu = if abi.starts_with("ilp32") {
         "riscv"
     } else if abi.starts_with("lp64") {
@@ -1167,7 +1191,7 @@ mod tests {
         ArosCompilerIdentity::Gnu {
             gcc_version: "16.2.0".into(),
             binutils_version: "2.47".into(),
-            target: target_contract(abi),
+            target: Some(target_contract(abi)),
         }
     }
 
@@ -1780,5 +1804,29 @@ mod tests {
         gnu_identity("ilp32")
             .validate_for_target("riscv-unknown-aros")
             .unwrap();
+    }
+
+    #[test]
+    fn gnu_identity_without_contract_admits_only_elf_checked_cpus() {
+        let identity: ArosCompilerIdentity = serde_json::from_value(serde_json::json!({
+            "family": "gnu", "gcc_version": "16.2.0", "binutils_version": "2.47"
+        }))
+        .unwrap();
+        for triple in ["x86_64-aros", "aarch64-aros", "arm-aros"] {
+            identity.validate_for_target(triple).unwrap();
+        }
+        for triple in [
+            "riscv-aros",
+            "riscv64-aros",
+            "m68k-aros",
+            "x86_64-unknown-linux",
+        ] {
+            assert!(identity.validate_for_target(triple).is_err(), "{triple}");
+        }
+        assert!(gnu_identity("ilp32")
+            .validate_for_target("x86_64-aros")
+            .is_err());
+        let encoded = serde_json::to_value(&identity).unwrap();
+        assert!(encoded.get("target").is_none());
     }
 }

@@ -1237,7 +1237,7 @@ fn native_gnu_lifecycle_builds_locked_rv64_tools_and_binds_collector_layout() {
     let identity = ArosCompilerIdentity::Gnu {
         gcc_version: "16.2.0".to_owned(),
         binutils_version: "2.47".to_owned(),
-        target: profile.target().unwrap().clone(),
+        target: profile.target().cloned(),
     };
     layout.validate_binding(&identity, "riscv64-aros").unwrap();
     assert_eq!(
