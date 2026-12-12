@@ -432,11 +432,20 @@ set(AROS_CROSS_TOOLCHAIN_TREE_SHA256 "${_manifest_tree_sha256}" CACHE INTERNAL
 
 # The manifest and executable-layout documents use the same typed compiler
 # identity. Compare every field so a valid but differently targeted layout
-# cannot redirect any compiler role.
+# cannot redirect any compiler role. Only RISC-V carries a target contract;
+# x86_64, aarch64 and arm are checked by ELF machine and class and use the
+# fixed target switches below.
+if(AROS_TARGET_CPU MATCHES "^(x86_64|aarch64|arm)$")
+    set(_aros_gnu_riscv_target FALSE)
+    set(_aros_gnu_compiler_fields "family;gcc_version;binutils_version")
+else()
+    set(_aros_gnu_riscv_target TRUE)
+    set(_aros_gnu_compiler_fields "family;gcc_version;binutils_version;target")
+endif()
 _aros_gnu_require_type("${_aros_gnu_manifest_json}" manifest compiler OBJECT)
 string(JSON _aros_gnu_manifest_compiler GET "${_aros_gnu_manifest_json}" compiler)
 _aros_gnu_require_members("${_aros_gnu_manifest_compiler}" "manifest compiler"
-    "family;gcc_version;binutils_version;target")
+    "${_aros_gnu_compiler_fields}")
 file(READ "${_aros_gnu_layout}" _aros_gnu_layout_json)
 _aros_gnu_require_members("${_aros_gnu_layout_json}" "toolchain-tools.json"
     "schema;compiler;target_triple;tools")
@@ -456,7 +465,7 @@ endif()
 _aros_gnu_require_type("${_aros_gnu_layout_json}" layout compiler OBJECT)
 string(JSON _aros_gnu_layout_compiler GET "${_aros_gnu_layout_json}" compiler)
 _aros_gnu_require_members("${_aros_gnu_layout_compiler}" "layout compiler"
-    "family;gcc_version;binutils_version;target")
+    "${_aros_gnu_compiler_fields}")
 foreach(_compiler_field IN ITEMS family gcc_version binutils_version)
     _aros_gnu_json_string(_manifest_compiler_${_compiler_field}
         "${_aros_gnu_manifest_compiler}" "manifest compiler" "${_compiler_field}")
@@ -472,54 +481,55 @@ if(NOT _manifest_compiler_family STREQUAL "gnu")
 endif()
 _aros_gnu_validate_version("${_manifest_compiler_gcc_version}" "GCC version" 3 3)
 _aros_gnu_validate_version("${_manifest_compiler_binutils_version}" "binutils version" 2 4)
-_aros_gnu_require_type("${_aros_gnu_manifest_compiler}" "manifest compiler" target OBJECT)
-_aros_gnu_require_type("${_aros_gnu_layout_compiler}" "layout compiler" target OBJECT)
-string(JSON _manifest_target GET "${_aros_gnu_manifest_compiler}" target)
-string(JSON _layout_target GET "${_aros_gnu_layout_compiler}" target)
-set(_target_fields
-    "schema;isa;abi;code_model;architecture;unaligned_access;atomic_abi;x3_reg_usage")
-_aros_gnu_require_members("${_manifest_target}" "manifest RISC-V target" "${_target_fields}")
-_aros_gnu_require_members("${_layout_target}" "layout RISC-V target" "${_target_fields}")
-foreach(_field IN ITEMS schema isa abi code_model architecture)
-    _aros_gnu_json_string(_manifest_target_${_field} "${_manifest_target}"
-        "manifest RISC-V target" "${_field}")
-    _aros_gnu_json_string(_layout_target_${_field} "${_layout_target}"
-        "layout RISC-V target" "${_field}")
-    if(NOT _manifest_target_${_field} STREQUAL _layout_target_${_field})
-        message(FATAL_ERROR "GNU toolchain target ${_field} differs from its manifest")
+if(_aros_gnu_riscv_target)
+    _aros_gnu_require_type("${_aros_gnu_manifest_compiler}" "manifest compiler" target OBJECT)
+    _aros_gnu_require_type("${_aros_gnu_layout_compiler}" "layout compiler" target OBJECT)
+    string(JSON _manifest_target GET "${_aros_gnu_manifest_compiler}" target)
+    string(JSON _layout_target GET "${_aros_gnu_layout_compiler}" target)
+    set(_target_fields
+        "schema;isa;abi;code_model;architecture;unaligned_access;atomic_abi;x3_reg_usage")
+    _aros_gnu_require_members("${_manifest_target}" "manifest RISC-V target" "${_target_fields}")
+    _aros_gnu_require_members("${_layout_target}" "layout RISC-V target" "${_target_fields}")
+    foreach(_field IN ITEMS schema isa abi code_model architecture)
+        _aros_gnu_json_string(_manifest_target_${_field} "${_manifest_target}"
+            "manifest RISC-V target" "${_field}")
+        _aros_gnu_json_string(_layout_target_${_field} "${_layout_target}"
+            "layout RISC-V target" "${_field}")
+        if(NOT _manifest_target_${_field} STREQUAL _layout_target_${_field})
+            message(FATAL_ERROR "GNU toolchain target ${_field} differs from its manifest")
+        endif()
+    endforeach()
+    foreach(_field IN ITEMS unaligned_access atomic_abi x3_reg_usage)
+        string(JSON _manifest_target_${_field}_type TYPE "${_manifest_target}" "${_field}")
+        string(JSON _layout_target_${_field}_type TYPE "${_layout_target}" "${_field}")
+        string(JSON _manifest_target_${_field} GET "${_manifest_target}" "${_field}")
+        string(JSON _layout_target_${_field} GET "${_layout_target}" "${_field}")
+        if(NOT _manifest_target_${_field}_type STREQUAL _layout_target_${_field}_type OR
+           NOT _manifest_target_${_field} STREQUAL _layout_target_${_field})
+            message(FATAL_ERROR "GNU toolchain target ${_field} differs from its manifest")
+        endif()
+    endforeach()
+    if(NOT _manifest_target_schema STREQUAL "aros-riscv-target-v1" OR
+       NOT _manifest_target_isa MATCHES "^[a-z0-9_]+$" OR
+       NOT _manifest_target_architecture MATCHES "^[a-z0-9_]+$" OR
+       NOT _manifest_target_abi MATCHES "^(ilp32|lp64)(f|d)?$" OR
+       NOT _manifest_target_code_model MATCHES "^(medlow|medany)$" OR
+       NOT _manifest_target_unaligned_access_type STREQUAL "BOOLEAN" OR
+       NOT _manifest_target_atomic_abi_type STREQUAL "NUMBER" OR
+       NOT _manifest_target_x3_reg_usage_type STREQUAL "NUMBER" OR
+       NOT _manifest_target_atomic_abi MATCHES "^[0-3]$" OR
+       NOT _manifest_target_x3_reg_usage MATCHES "^[0-3]$")
+        message(FATAL_ERROR "GNU AROS manifest has an invalid RISC-V target contract")
     endif()
-endforeach()
-foreach(_field IN ITEMS unaligned_access atomic_abi x3_reg_usage)
-    string(JSON _manifest_target_${_field}_type TYPE "${_manifest_target}" "${_field}")
-    string(JSON _layout_target_${_field}_type TYPE "${_layout_target}" "${_field}")
-    string(JSON _manifest_target_${_field} GET "${_manifest_target}" "${_field}")
-    string(JSON _layout_target_${_field} GET "${_layout_target}" "${_field}")
-    if(NOT _manifest_target_${_field}_type STREQUAL _layout_target_${_field}_type OR
-       NOT _manifest_target_${_field} STREQUAL _layout_target_${_field})
-        message(FATAL_ERROR "GNU toolchain target ${_field} differs from its manifest")
-    endif()
-endforeach()
-if(NOT _manifest_target_schema STREQUAL "aros-riscv-target-v1" OR
-   NOT _manifest_target_isa MATCHES "^[a-z0-9_]+$" OR
-   NOT _manifest_target_architecture MATCHES "^[a-z0-9_]+$" OR
-   NOT _manifest_target_abi MATCHES "^(ilp32|lp64)(f|d)?$" OR
-   NOT _manifest_target_code_model MATCHES "^(medlow|medany)$" OR
-   NOT _manifest_target_unaligned_access_type STREQUAL "BOOLEAN" OR
-   NOT _manifest_target_atomic_abi_type STREQUAL "NUMBER" OR
-   NOT _manifest_target_x3_reg_usage_type STREQUAL "NUMBER" OR
-   NOT _manifest_target_atomic_abi MATCHES "^[0-3]$" OR
-   NOT _manifest_target_x3_reg_usage MATCHES "^[0-3]$")
-    message(FATAL_ERROR "GNU AROS manifest has an invalid RISC-V target contract")
-endif()
-if(_manifest_target_abi MATCHES "^ilp32")
-    set(_aros_gnu_expected_cpu "riscv")
-    set(_aros_gnu_arch_width "rv32")
-    if(NOT _manifest_target_isa MATCHES "^rv32i")
-        message(FATAL_ERROR "GNU RISC-V ISA width differs from its ILP32 ABI")
-    endif()
-    if(NOT AROS_TARGET_CPU STREQUAL "riscv" AND NOT AROS_TARGET_CPU STREQUAL "riscv32")
-        message(FATAL_ERROR "GNU RISC-V ILP32 target does not match AROS_TARGET_CPU")
-    endif()
+    if(_manifest_target_abi MATCHES "^ilp32")
+        set(_aros_gnu_expected_cpu "riscv")
+        set(_aros_gnu_arch_width "rv32")
+        if(NOT _manifest_target_isa MATCHES "^rv32i")
+            message(FATAL_ERROR "GNU RISC-V ISA width differs from its ILP32 ABI")
+        endif()
+        if(NOT AROS_TARGET_CPU STREQUAL "riscv" AND NOT AROS_TARGET_CPU STREQUAL "riscv32")
+            message(FATAL_ERROR "GNU RISC-V ILP32 target does not match AROS_TARGET_CPU")
+        endif()
 else()
     set(_aros_gnu_expected_cpu "riscv64")
     set(_aros_gnu_arch_width "rv64")
@@ -542,6 +552,9 @@ if(_manifest_target_abi MATCHES "d$" AND
    (NOT _manifest_target_architecture MATCHES "(^|_)f[0-9]+p[0-9]+(_|$)" OR
     NOT _manifest_target_architecture MATCHES "(^|_)d[0-9]+p[0-9]+(_|$)"))
     message(FATAL_ERROR "GNU RISC-V double-float ABI lacks F/D extensions")
+endif()
+else()
+    set(_aros_gnu_expected_cpu "${AROS_TARGET_CPU}")
 endif()
 if(NOT _manifest_target_triple MATCHES "^[A-Za-z0-9_.]+(-[A-Za-z0-9_.]+)*-aros$")
     message(FATAL_ERROR "GNU AROS target triple must end in -aros")
@@ -632,12 +645,27 @@ set(CMAKE_ASM_COMPILER_TARGET "")
 # These target switches come from the source-pinned compiler contract and are
 # also used for GCC's multilib queries below. No board address or profile-name
 # inference participates in compiler selection.
-set(AROS_GNU_TARGET_COMPILE_OPTIONS
-    "-march=${_manifest_target_isa};-mabi=${_manifest_target_abi};-mcmodel=${_manifest_target_code_model}")
-if(_manifest_target_unaligned_access)
-    list(APPEND AROS_GNU_TARGET_COMPILE_OPTIONS "-mno-strict-align")
+if(_aros_gnu_riscv_target)
+    set(AROS_GNU_TARGET_COMPILE_OPTIONS
+        "-march=${_manifest_target_isa};-mabi=${_manifest_target_abi};-mcmodel=${_manifest_target_code_model}")
+    if(_manifest_target_unaligned_access)
+        list(APPEND AROS_GNU_TARGET_COMPILE_OPTIONS "-mno-strict-align")
+    else()
+        list(APPEND AROS_GNU_TARGET_COMPILE_OPTIONS "-mstrict-align")
+    endif()
+elseif(AROS_TARGET_CPU STREQUAL "x86_64")
+    set(AROS_GNU_TARGET_COMPILE_OPTIONS "-m64")
+elseif(AROS_TARGET_CPU STREQUAL "aarch64")
+    set(AROS_GNU_TARGET_COMPILE_OPTIONS "-mabi=lp64")
 else()
-    list(APPEND AROS_GNU_TARGET_COMPILE_OPTIONS "-mstrict-align")
+    # The same ARMv7 hard-float selection the LLVM build uses for arm-raspi.
+    set(AROS_GNU_TARGET_COMPILE_OPTIONS
+        "-mcpu=cortex-a7;-mfpu=neon-vfpv4;-mfloat-abi=hard")
+endif()
+if(NOT _aros_gnu_riscv_target)
+    set(_manifest_target_architecture "")
+    set(_manifest_target_atomic_abi "")
+    set(_manifest_target_x3_reg_usage "")
 endif()
 set(AROS_GNU_TARGET_ARCHITECTURE "${_manifest_target_architecture}" CACHE INTERNAL
     "Source-pinned GNU RISC-V architecture attribute" FORCE)

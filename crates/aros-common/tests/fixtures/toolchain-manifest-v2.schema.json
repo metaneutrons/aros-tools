@@ -88,6 +88,7 @@
             "if": {
               "properties": {
                 "compiler": {
+                  "required": ["target"],
                   "properties": {
                     "target": {
                       "properties": {
@@ -113,6 +114,7 @@
             "if": {
               "properties": {
                 "compiler": {
+                  "required": ["target"],
                   "properties": {
                     "target": {
                       "properties": {
@@ -130,6 +132,23 @@
                   "maxLength": 133,
                   "not": { "pattern": "[^A-Za-z0-9_.-]" },
                   "pattern": "^riscv64(?:-(?!(?:\\.{1,2})(?:-|$))[A-Za-z0-9_.]+)*-aros$"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "compiler": { "not": { "required": ["target"] } }
+              }
+            },
+            "then": {
+              "properties": {
+                "target_triple": {
+                  "minLength": 8,
+                  "maxLength": 133,
+                  "not": { "pattern": "[^A-Za-z0-9_.-]" },
+                  "pattern": "^(?:x86_64|aarch64|arm)(?:-(?!(?:\\.{1,2})(?:-|$))[A-Za-z0-9_.]+)*-aros$"
                 }
               }
             }
@@ -188,7 +207,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["family", "gcc_version", "binutils_version", "target"],
+          "required": ["family", "gcc_version", "binutils_version"],
           "properties": {
             "family": { "const": "gnu" },
             "gcc_version": { "$ref": "#/$defs/gccVersion" },

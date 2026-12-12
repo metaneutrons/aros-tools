@@ -4,7 +4,8 @@ The structural JSON Schema fixture is
 `crates/aros-common/tests/fixtures/toolchain-manifest-v2.schema.json` (Draft
 2020-12). It describes manifest schema `2` with a required, closed compiler
 identity: LLVM has `family` and `version`; GNU has GCC and binutils versions
-and an explicit RISC-V target contract. `llvm_version` is not a v2 field,
+and, for RISC-V only, an explicit RISC-V target contract. GNU for x86_64,
+aarch64 and arm has no target contract. `llvm_version` is not a v2 field,
 including when its value is `null`. Historical schema `1` is unchanged.
 
 The schema constrains lower-case hashes and Git object IDs, bounded numeric

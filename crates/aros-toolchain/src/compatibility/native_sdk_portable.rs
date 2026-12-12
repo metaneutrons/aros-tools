@@ -483,6 +483,11 @@ impl NativeSdkLinkSelection {
         let ArosCompilerIdentity::Gnu { target, .. } = &self.compiler else {
             return Err(error("native SDK selection requires a GNU compiler"));
         };
+        let Some(target) = target else {
+            return Err(error(
+                "native SDK selection requires a RISC-V GNU target contract",
+            ));
+        };
         if target.isa() != self.abi.isa
             || target.abi() != self.abi.abi
             || target.code_model() != self.abi.code_model

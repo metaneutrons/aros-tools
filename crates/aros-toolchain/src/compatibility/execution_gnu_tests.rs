@@ -2156,7 +2156,7 @@ fn compiler_for(profile: &Profile, gcc_version: &str) -> ArosCompilerIdentity {
     ArosCompilerIdentity::Gnu {
         gcc_version: gcc_version.into(),
         binutils_version: BINUTILS_VERSION.into(),
-        target: profile.target().unwrap().clone(),
+        target: profile.target().cloned(),
     }
 }
 

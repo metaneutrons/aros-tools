@@ -55,7 +55,11 @@ foreach(_pair IN ITEMS
     endif()
 endforeach()
 
-foreach(_flag IN ITEMS -march=rva22u64 -mabi=lp64d -mcmodel=medany -mstrict-align)
+if(NOT AROS_GNU_TARGET_COMPILE_OPTIONS STREQUAL EXPECTED_GNU_OPTIONS)
+    message(FATAL_ERROR
+        "GNU target switches '${AROS_GNU_TARGET_COMPILE_OPTIONS}' differ from '${EXPECTED_GNU_OPTIONS}'")
+endif()
+foreach(_flag IN LISTS EXPECTED_GNU_OPTIONS)
     if(NOT _flag IN_LIST AROS_GNU_TARGET_COMPILE_OPTIONS)
         message(FATAL_ERROR "GNU target contract did not publish ${_flag}")
     endif()
