@@ -177,7 +177,7 @@ class WorkflowPolicy(unittest.TestCase):
         self.check("forbidden credential-factory override")
 
     def test_unpinned_nested_action(self):
-        self.replace(self.action, "@64ab729a6294000f5aa4a4bc0b73d1f32bc45510", "@v3")
+        self.replace(self.action, "@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc", "@v3")
         self.check("external action is not pinned")
 
     def test_no_renewal(self):
