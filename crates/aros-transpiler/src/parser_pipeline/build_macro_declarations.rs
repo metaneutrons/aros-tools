@@ -6,10 +6,10 @@ use super::{
     collect_includes_at, declaration_flags_at, declaration_global_link_options,
     evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
     evaluate_output_directory, exact_mmake_target, expand_file_list, macro_arg,
-    merge_named_link_flags, record_partial_source_lists, remaining_linklib_sources,
-    resolve_generated_linklib_sources, resolve_module_suffix, resolve_module_target_dir,
-    resolve_no_argument, resolve_yes_argument, safe_build_tree_output_directory, sanitize_ident,
-    sse41, wildcard_c_sources, MakeExprContext, ModuleType, TargetDefinition, PRIVATE_LIBDIR,
+    merge_named_link_flags, record_partial_source_lists, resolve_generated_linklib_sources,
+    resolve_module_suffix, resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
+    safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, MakeExprContext,
+    ModuleType, TargetDefinition,
 };
 use crate::ast::ModuleMacroForm;
 use crate::capability::mesa::mesa26;
@@ -26,7 +26,6 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         rel_dir,
         relative_path,
         parent_dir,
-        content,
         joined,
         scope,
         flag_set,
@@ -96,33 +95,6 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         );
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);
-        let mesa20_capability_sources = match remaining_linklib_sources(
-            root,
-            rel_dir,
-            &mmake_name,
-            target,
-        ) {
-            Ok(sources) => sources,
-            Err(reason) => {
-                capability_errors.push(capability_diagnostic_with_owner(
-                        relative_path,
-                        Some(inv.line + 1),
-                        mmake_owner.as_deref(),
-                        format!(
-                            "%{} mmake={mmake_raw} no longer matches the Mesa archive capability: {reason}",
-                            inv.name
-                        ),
-                    ));
-                skipped_programs.push(format!(
-                    "{}:{}: %{} mmake={mmake_raw} Mesa 20.0.8 archive capability skipped: {reason}",
-                    rel_dir.display(),
-                    inv.line + 1,
-                    inv.name
-                ));
-                continue;
-            }
-        };
-        let mesa20_capability_active = mesa20_capability_sources.is_some();
         let mesa26_sources = match mesa26::archive_sources(root, rel_dir, &mmake_name, target) {
             Ok(sources) => sources,
             Err(reason) => {
@@ -212,7 +184,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 ),
             ));
             skipped_programs.push(format!(
-                "{}:{}: %{} mmake={mmake_raw} Mesa 20.0.8 compile contract skipped: {reason}",
+                "{}:{}: %{} mmake={mmake_raw} Mesa compile contract skipped: {reason}",
                 rel_dir.display(),
                 inv.line + 1,
                 inv.name
@@ -277,15 +249,9 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 continue;
             }
         }
-        let mesa26_empty_sse41 = mmake_name == sse41::MMAKE
+        let mesa26_empty_sse41 = mmake_name == mesa26::SSE41_MMAKE
             && target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5")
             && mesa26_archive_active;
-        let mesa_sse41_profile = (mmake_name == sse41::MMAKE
-            && !mesa26_empty_sse41
-            && sse41::validate_static_contract(root, content).is_ok())
-        .then(|| sse41::profile(rel_dir, target).ok().flatten())
-        .flatten();
-        let empty_archive = mesa26_empty_sse41 || mesa_sse41_profile == Some(false);
         if mesa26_empty_sse41 {
             let Ok(Some(contract)) = mesa26::compile_contract(rel_dir, &mmake_name, target) else {
                 capability_errors.push(capability_diagnostic_with_owner(
@@ -303,23 +269,6 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             declaration_includes.dirs = contract.includes;
             declaration_includes.arch_modules.clear();
         }
-        if let Some(x86_64) = mesa_sse41_profile {
-            // The ordinary local-include scanner cannot adopt mesa.cfg for
-            // this file on a cold tree: the neighbouring full libmesa target
-            // still depends on the not-yet-fetched upstream inventory. Admit
-            // the exact declaration-local view only together with the
-            // capability and profile contract validated below.
-            declaration_flags.defines = sse41::defines(x86_64);
-            declaration_flags.undefines.clear();
-            declaration_flags.compile_options = sse41::compile_options(x86_64);
-            declaration_flags.link_options.clear();
-            declaration_includes.dirs = sse41::INCLUDES
-                .iter()
-                .map(|include| (*include).to_owned())
-                .collect();
-            declaration_includes.arch_modules.clear();
-        }
-
         // %build_progs has no name of its own: each source file names its own
         // executable, so the mmake id carries the group.
         let target_name = match name_arg {
@@ -383,10 +332,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         } else {
             None
         };
-        let capability_files = mesa_sse41_profile.map(sse41::sources);
         let mut sources = if let Some(sources) = mesa26_sources {
-            sources
-        } else if let Some(sources) = mesa20_capability_sources {
             sources
         } else if let Some(sources) = nouveau_drm_capability_sources {
             sources
@@ -397,9 +343,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 &inv.args,
                 &vars,
                 &expression_context,
-                capability_files
-                    .as_deref()
-                    .or(resolved_generated_files.as_deref()),
+                resolved_generated_files.as_deref(),
             ) {
                 Ok(sources) => sources,
                 Err(reason) => {
@@ -423,7 +367,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             &mmake_raw,
         );
         let source_inventory_only = sources.is_empty() && !sources.deferred_wildcards.is_empty();
-        if sources.is_empty() && !empty_archive && !source_inventory_only {
+        if sources.is_empty() && !mesa26_empty_sse41 && !source_inventory_only {
             if sources.declared {
                 skipped_programs.push(format!(
                     "{}: %{} mmake={mmake_raw} has an unresolved file list",
@@ -582,8 +526,6 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             && target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5");
         let linklib_output_dir = if mesa26_archive_active || nouveau26_gallium_archive {
             Some(mesa26::PRIVATE_LIBDIR.to_owned())
-        } else if mesa_sse41_profile.is_some() || mesa20_capability_active {
-            Some(PRIVATE_LIBDIR.to_owned())
         } else if matches!(module_type, ModuleType::LinkLib) {
             macro_arg(&inv.args, "libdir").and_then(|raw| {
                 match evaluate_make_expr(&raw, &expression_context) {
@@ -625,7 +567,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             kobj_scoped_inputs,
             genmodule_only: false,
             genmodule_abi: false,
-            empty_archive,
+            empty_archive: mesa26_empty_sse41,
             source_files: sources.c,
             cxx_source_files: sources.cxx,
             always_cxx_link,

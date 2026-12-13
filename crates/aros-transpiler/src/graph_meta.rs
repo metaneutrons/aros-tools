@@ -17,6 +17,7 @@ impl DependencyGraph {
                     && d.dest == decl.dest
                     && d.source_dir == decl.source_dir
                     && d.patterns == decl.patterns
+                    && d.optional_patterns == decl.optional_patterns
                     && d.excludes == decl.excludes
                     && d.flatten == decl.flatten
             });

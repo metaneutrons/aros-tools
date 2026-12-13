@@ -71,7 +71,7 @@ string(CONCAT _success_expected
     "LOAD path=SYS:Developer/Debug/Tests/graphics/gl/llvmpipe-jit\n"
     "RUN segment=4660 stack=1048576 args=0a00 length=1\n"
     "UNLOAD segment=4660\n"
-    "BUG:=== LLVMPipe LLVM 11 GLSL/JIT PROBE EXIT PASS ===\n")
+    "BUG:=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE EXIT PASS ===\n")
 set(_result_value 0)
 _run_case(zero-result 0 "${_success_expected}")
 

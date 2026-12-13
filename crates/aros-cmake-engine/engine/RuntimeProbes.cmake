@@ -1,4 +1,4 @@
-# Opt-in guest evidence for the currently qualified PC LLVM11/Mesa26 lane.
+# Opt-in guest evidence for the PC LLVM23/Mesa26 lane.
 # These are tools-owned probes, not additions to the AROS source checkout.
 option(AROS_LLVMPIPE_RUNTIME_PROBE "Build the PC llvmpipe shader probe and MCJIT audit wrapper" OFF)
 if(DEFINED ENV{AROS_LLVMPIPE_RUNTIME_PROBE})
@@ -15,12 +15,14 @@ endif()
 if(AROS_LLVMPIPE_RUNTIME_PROBE)
     if(NOT AROS_TARGET_CPU STREQUAL "x86_64" OR
        NOT AROS_TARGET_PLATFORM STREQUAL "pc" OR
-       NOT AROS_MESA_VERSION STREQUAL "26.0.0" OR
+       NOT AROS_MESA_VERSION STREQUAL "26.2.5" OR
+       (NOT "${AROS_TARGET_LLVM_VER}" STREQUAL "" AND
+        NOT "${AROS_TARGET_LLVM_VER}" STREQUAL "23.1.0") OR
        NOT TARGET hidd-llvmpipe OR NOT TARGET workbench-libs-gl-linklib OR
        NOT TARGET workbench-libs-gl OR
        NOT TARGET mesa3dgl-library OR
        NOT TARGET workbench-libs-llvm-external-LLVM OR NOT AROS_LLD_BIN)
-        message(FATAL_ERROR "llvmpipe runtime probe requires the native PC LLVM11/Mesa26 producers")
+        message(FATAL_ERROR "llvmpipe runtime probe requires the native PC LLVM23/Mesa26 producers")
     endif()
     # --wrap affects only the audit build. The wrapper returns the genuine
     # MCJIT pointer unchanged; it logs no fabricated success or execution.

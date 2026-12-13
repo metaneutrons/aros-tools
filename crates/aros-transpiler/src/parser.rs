@@ -4,18 +4,12 @@ use crate::ast::{
     TargetDefinition,
 };
 use crate::capability::literal_defines::safe_build_tree_output_directory;
-use crate::capability::mesa::{
-    compile_contract, current_profile, remaining_linklib_sources, PRIVATE_LIBDIR,
-};
-use crate::capability::mesa::{generators, sse41};
+use crate::capability::mesa::mesa26;
 use crate::capability::{external_cmake, literal_defines};
-use crate::collector::{
-    all_sources_are_fetch_owned, collector_forward_local_prelude, declaration_owned_port_scope,
-    inline_collector_make_includes,
-};
+use crate::collector::{all_sources_are_fetch_owned, declaration_owned_port_scope};
 use crate::copy_directories;
 use crate::copy_includes::collect_copy_includes_with_scope;
-use crate::fetch::{collect_fetches_with_scope_and_context, FetchDecl};
+use crate::fetch::{collect_source_fetches, FetchDecl};
 use crate::flags::{collect_flags, collect_flags_at, collect_named_link_flags_at, FlagSet};
 use crate::flexcat::collect_flexcat_source_rules;
 use crate::genmodule_linklibs::resolve_generated_linklib_sources;
@@ -41,7 +35,7 @@ use crate::sources::{
 use aros_common::{read_source, Result};
 use aros_common::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage, SourceLocation};
 use regex::Regex;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -248,7 +242,7 @@ fn apply_mesa_compile_contract(
     flags: &mut FlagSet,
     includes: &mut crate::includes::IncludeSet,
 ) -> std::result::Result<bool, String> {
-    let Some(contract) = compile_contract(rel_dir, mmake, target)? else {
+    let Some(contract) = mesa26::compile_contract(rel_dir, mmake, target)? else {
         return Ok(false);
     };
     flags.defines = contract.defines;
@@ -949,17 +943,7 @@ pub fn collect_mmakefile_fetches_with_context(
         .strip_prefix(root)
         .unwrap_or(parent_dir)
         .to_path_buf();
-    let mut visited = HashSet::new();
-    let collector_content =
-        inline_collector_make_includes(&content, root, &rel_dir, &mut visited, 8);
-    let collector_joined = join_continuations(&collector_content);
-    let collector_input = format!(
-        "{}{}",
-        collector_forward_local_prelude(&collector_joined),
-        collector_joined
-    );
-    let scope = collect_vars_impl(&collector_input, Some(target)).0;
-    Ok(collect_fetches_with_scope_and_context(&content, &rel_dir, &scope, Some(target)).0)
+    Ok(collect_source_fetches(&content, &rel_dir, root, Some(target)).0)
 }
 
 fn capability_diagnostic(

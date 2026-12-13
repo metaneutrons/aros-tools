@@ -3,26 +3,25 @@
 use super::{
     all_sources_are_fetch_owned, apply_mesa_compile_contract, capability_diagnostic,
     capability_diagnostic_for_target, capability_diagnostics_for_targets, collect_arch_decls,
-    collect_arch_sources, collect_copy_includes_with_scope, collect_fetches_with_scope_and_context,
-    collect_flags, collect_flexcat_source_rules, collect_ilbm_sources, collect_includes,
-    collect_includes_at, collect_make_opts, collect_vars, collect_vars_impl,
-    collect_vars_impl_with_forward_locals, collector_forward_local_prelude, copy_directories,
-    current_profile, declaration_flags_at, declaration_global_link_options,
-    declaration_owned_port_scope, evaluate_linklib_list, evaluate_macro_sources,
-    evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
+    collect_arch_sources, collect_copy_includes_with_scope, collect_flags,
+    collect_flexcat_source_rules, collect_ilbm_sources, collect_includes, collect_includes_at,
+    collect_make_opts, collect_source_fetches, collect_vars, collect_vars_impl,
+    collect_vars_impl_with_forward_locals, copy_directories, declaration_flags_at,
+    declaration_global_link_options, declaration_owned_port_scope, evaluate_linklib_list,
+    evaluate_macro_sources, evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
     evaluate_output_directory, exact_mmake_target, expand_file_list,
-    expected_ahi_profile_exclusion, expected_grub_profile_exclusion, external_cmake, generators,
-    implicit_module_meta_rules, inline_collector_make_includes, inline_local_make_includes,
-    is_concrete_build_invocation, is_explicit_genmodule_only, join_continuations, literal_defines,
-    macro_arg, map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
+    expected_ahi_profile_exclusion, expected_grub_profile_exclusion, external_cmake,
+    implicit_module_meta_rules, inline_local_make_includes, is_concrete_build_invocation,
+    is_explicit_genmodule_only, join_continuations, literal_defines, macro_arg,
+    map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
     read_genmodule_linklib_config_files, read_source, record_partial_source_lists,
-    remaining_linklib_sources, render_meta_token, resolve_generated_linklib_sources,
-    resolve_module_suffix, resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
-    safe_build_tree_output_directory, sanitize_ident, select_target_invocations, sse41,
+    render_meta_token, resolve_generated_linklib_sources, resolve_module_suffix,
+    resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
+    safe_build_tree_output_directory, sanitize_ident, select_target_invocations,
     unique_mmake_owners, wildcard_c_sources, Diagnostic, EvaluatedSources, FetchDecl,
-    GenmoduleConfigFacts, GenmoduleLinklibs, HashSet, Invocation, LocalMakeFragmentPolicy,
+    GenmoduleConfigFacts, GenmoduleLinklibs, Invocation, LocalMakeFragmentPolicy,
     LocalMakeIncludeLimits, MakeExprContext, MetaTargetRule, ModuleType, ParsedMmakefile, Path,
-    Regex, Result, TargetContext, TargetDefinition, PRIVATE_LIBDIR,
+    Regex, Result, TargetContext, TargetDefinition,
 };
 use crate::capability::mesa::mesa26;
 
@@ -76,21 +75,8 @@ pub(super) fn parse_mmakefile_impl(
     // Fetch recipes expand after the complete file has been read. Their
     // collector owns the existing bounded include traversal and supplies the
     // ownership proof used by the declaration-specific port scope below.
-    let mut collector_visited = HashSet::new();
-    let collector_content =
-        inline_collector_make_includes(&content, root, &rel_dir, &mut collector_visited, 8);
-    let collector_joined = join_continuations(&collector_content);
-    let collector_input = format!(
-        "{}{}",
-        collector_forward_local_prelude(&collector_joined),
-        collector_joined
-    );
-    let collector_scope = target.map_or_else(
-        || collect_vars(&collector_input),
-        |target| collect_vars_impl(&collector_input, Some(target)).0,
-    );
-    let (mut fetches, mut skipped_fetches) =
-        collect_fetches_with_scope_and_context(&content, &rel_dir, &collector_scope, target);
+    let (mut fetches, mut skipped_fetches, collector_scope) =
+        collect_source_fetches(&content, &rel_dir, root, target);
     let llvm_capability =
         crate::capability::llvm::admit(root, &rel_dir, target).map_err(|message| {
             aros_common::ArosError::Configuration {
@@ -221,7 +207,7 @@ pub(super) fn parse_mmakefile_impl(
     let mut include_set = collect_includes(&content, &rel_dir);
     let mut arch_decls = collect_arch_decls(&content, &rel_dir);
     let mut copy_scan =
-        collect_copy_includes_with_scope(&content, &rel_dir, &collector_scope, target);
+        collect_copy_includes_with_scope(&content, &rel_dir, root, dirs, &collector_scope, target);
     // USER_CPPFLAGS / USER_CFLAGS apply to every rule in the mmakefile, so the
     // same set is attached to each target parsed out of it.
     let mut flag_set = collect_flags(&content);
@@ -1399,7 +1385,6 @@ pub(super) fn parse_mmakefile_impl(
         rel_dir: &rel_dir,
         relative_path: &relative_path,
         parent_dir,
-        content: &content,
         joined: &joined,
         scope: &scope,
         flag_set: &flag_set,
@@ -1448,24 +1433,14 @@ pub(super) fn parse_mmakefile_impl(
     }
 
     let sse41_result =
-        if target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5") {
-            mesa26::validate_empty_sse41(root, &rel_dir, target, &targets, &ownership_fetches)
-        } else {
-            sse41::validate(
-                root,
-                &rel_dir,
-                target,
-                &content,
-                &targets,
-                &ownership_fetches,
-            )
-        };
+        mesa26::validate_empty_sse41(root, &rel_dir, target, &targets, &ownership_fetches);
     if let Err(reason) = sse41_result {
         // The ordinary parser may have resolved part of this declaration, but
         // executable empty-archive support and the target-only ISA flag are
         // admitted as one atomic capability. Any drift removes the target.
-        let owners = unique_mmake_owners(&invocation_owners, &[sse41::MMAKE]).unwrap_or_default();
-        targets.retain(|candidate| candidate.mmake_name != sse41::MMAKE);
+        let owners =
+            unique_mmake_owners(&invocation_owners, &[mesa26::SSE41_MMAKE]).unwrap_or_default();
+        targets.retain(|candidate| candidate.mmake_name != mesa26::SSE41_MMAKE);
         capability_errors.extend(capability_diagnostics_for_targets(
             &relative_path,
             None,
@@ -1553,7 +1528,6 @@ pub(super) fn parse_mmakefile_impl(
             rel_dir: &rel_dir,
             relative_path: &relative_path,
             target,
-            content: &content,
             invocation_owners: &invocation_owners,
             targets: &mut targets,
             ownership_fetches: &ownership_fetches,

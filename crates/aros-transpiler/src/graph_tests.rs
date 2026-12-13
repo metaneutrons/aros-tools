@@ -21,6 +21,7 @@ fn identical_header_copies_keep_each_distinct_mmake_owner() {
         dest: "GL".to_owned(),
         source_dir: "${AROS_PORTS_DIR}/example/include/GL".to_owned(),
         patterns: vec!["gl.h".to_owned()],
+        optional_patterns: Vec::new(),
         excludes: Vec::new(),
         flatten: true,
         proven_empty: false,

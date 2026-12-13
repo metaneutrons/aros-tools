@@ -119,7 +119,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
                 ),
             ));
             skipped_programs.push(format!(
-                "{}:{}: %{} mmake={mmake_raw} Mesa 20.0.8 compile contract skipped: {reason}",
+                "{}:{}: %{} mmake={mmake_raw} Mesa compile contract skipped: {reason}",
                 rel_dir.display(),
                 inv.line + 1,
                 inv.name

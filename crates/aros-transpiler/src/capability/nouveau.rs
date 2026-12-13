@@ -12,7 +12,7 @@ use crate::ast::{ModuleType, TargetDefinition};
 // it now reads as one capability using another rather than as two families
 // sharing a file.
 use super::mesa::mesa26;
-use super::mesa::{base_defines, CompileContract};
+use super::mesa::CompileContract;
 use crate::parser::TargetContext;
 use crate::sources::EvaluatedSources;
 use std::path::Path;
@@ -26,11 +26,6 @@ const NOUVEAU_DRM_TOTAL_SOURCE_COUNT: usize =
     NOUVEAU_DRM_CORE_SOURCE_COUNT + NOUVEAU_DRM_NVIDIA_SOURCE_COUNT;
 const NOUVEAU_DRM_SOURCE_PREFIX: &str = "${AROS_SOURCE_DIR}/workbench/hidds/nouveau";
 pub(crate) const GALLIUM_MMAKE: &str = "hidd-nouveau-gallium";
-const NOUVEAU_GALLIUM_SOURCE_MANIFEST: &str =
-    "workbench/hidds/nouveau/nouveau-gallium-20.0.8.sources";
-const NOUVEAU_GALLIUM_C_SOURCE_COUNT: usize = 81;
-const NOUVEAU_GALLIUM_CXX_SOURCE_COUNT: usize = 24;
-const NOUVEAU_GALLIUM_SOURCE_PREFIX: &str = "${AROS_PORTS_DIR}/mesa/mesa-20.0.8/src/gallium";
 const NOUVEAU26_GALLIUM_C_SOURCE_COUNT: usize = 83;
 const NOUVEAU26_GALLIUM_CXX_SOURCE_COUNT: usize = 26;
 const NOUVEAU26_GALLIUM_SOURCE_PREFIX: &str =
@@ -259,7 +254,7 @@ pub(crate) fn validate_drm(
     Ok(())
 }
 
-/// Loads the exact Mesa 20.0.8 Nouveau Gallium source lanes.  The upstream
+/// Loads the reviewed Mesa 26 Nouveau Gallium source lanes.  The upstream
 /// `Makefile.sources` lives below the fetched port tree and cannot be read on
 /// a cold configure, so the AROS port keeps this versioned, literal inventory
 /// beside the declaring mmakefile.  It deliberately names only extensionless
@@ -275,86 +270,48 @@ pub(crate) fn gallium_sources(
     }
     nouveau_current_profile(target)?;
 
-    if target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5") {
-        let c = manifest_inventory(root, "workbench/hidds/nouveau/mmakefile.src", "C_SOURCES")?;
-        let cxx = manifest_inventory(
-            root,
-            "workbench/hidds/nouveau/mmakefile.src",
-            "NV50_CODEGEN_SOURCES",
-        )?;
-        if c.len() != NOUVEAU26_GALLIUM_C_SOURCE_COUNT
-            || cxx.len() != NOUVEAU26_GALLIUM_CXX_SOURCE_COUNT
-        {
-            return Err(format!(
-                "Mesa 26.2.5 Nouveau inventory has {} C and {} C++ entries, expected {NOUVEAU26_GALLIUM_C_SOURCE_COUNT} and {NOUVEAU26_GALLIUM_CXX_SOURCE_COUNT}",
-                c.len(),
-                cxx.len()
-            ));
-        }
-        let materialize = |sources: Vec<String>, suffix: &str, language: &str| {
-            sources
-                .into_iter()
-                .map(|source| {
-                    source
-                        .strip_suffix(suffix)
-                        .map(|stem| format!("{NOUVEAU26_GALLIUM_SOURCE_PREFIX}/{stem}"))
-                        .ok_or_else(|| {
-                            format!(
-                                "Mesa 26.2.5 Nouveau {language} inventory entry lacks {suffix}: {source}"
-                            )
-                        })
-                })
-                .collect::<std::result::Result<Vec<_>, _>>()
-        };
-        return Ok(Some(EvaluatedSources {
-            c: materialize(c, ".c", "C")?,
-            cxx: materialize(cxx, ".cpp", "C++")?,
-            declared: true,
-            ..EvaluatedSources::default()
-        }));
+    if target.and_then(|profile| profile.mesa_version.as_deref()) != Some("26.2.5") {
+        return Ok(None);
     }
-
-    let c = manifest_inventory(
-        root,
-        NOUVEAU_GALLIUM_SOURCE_MANIFEST,
-        "NOUVEAU20_GALLIUM_C_SOURCES",
-    )?;
+    let c = manifest_inventory(root, "workbench/hidds/nouveau/mmakefile.src", "C_SOURCES")?;
     let cxx = manifest_inventory(
         root,
-        NOUVEAU_GALLIUM_SOURCE_MANIFEST,
-        "NOUVEAU20_GALLIUM_CXX_SOURCES",
+        "workbench/hidds/nouveau/mmakefile.src",
+        "NV50_CODEGEN_SOURCES",
     )?;
-    if c.len() != NOUVEAU_GALLIUM_C_SOURCE_COUNT || cxx.len() != NOUVEAU_GALLIUM_CXX_SOURCE_COUNT {
+    if c.len() != NOUVEAU26_GALLIUM_C_SOURCE_COUNT
+        || cxx.len() != NOUVEAU26_GALLIUM_CXX_SOURCE_COUNT
+    {
         return Err(format!(
-            "{NOUVEAU_GALLIUM_SOURCE_MANIFEST} has {} C and {} C++ entries, expected {NOUVEAU_GALLIUM_C_SOURCE_COUNT} and {NOUVEAU_GALLIUM_CXX_SOURCE_COUNT}",
+            "Mesa 26.2.5 Nouveau inventory has {} C and {} C++ entries, expected {NOUVEAU26_GALLIUM_C_SOURCE_COUNT} and {NOUVEAU26_GALLIUM_CXX_SOURCE_COUNT}",
             c.len(),
             cxx.len()
         ));
     }
-
-    let materialize = |sources: Vec<String>, language: &str| {
+    let materialize = |sources: Vec<String>, suffix: &str, language: &str| {
         sources
             .into_iter()
             .map(|source| {
-                if Path::new(&source).extension().is_some() {
-                    Err(format!(
-                        "{NOUVEAU_GALLIUM_SOURCE_MANIFEST} {language} inventory must contain extensionless stems: {source}"
-                    ))
-                } else {
-                    Ok(format!("{NOUVEAU_GALLIUM_SOURCE_PREFIX}/{source}"))
-                }
+                source
+                    .strip_suffix(suffix)
+                    .map(|stem| format!("{NOUVEAU26_GALLIUM_SOURCE_PREFIX}/{stem}"))
+                    .ok_or_else(|| {
+                        format!(
+                            "Mesa 26.2.5 Nouveau {language} inventory entry lacks {suffix}: {source}"
+                        )
+                    })
             })
             .collect::<std::result::Result<Vec<_>, _>>()
     };
     Ok(Some(EvaluatedSources {
-        c: materialize(c, "C")?,
-        cxx: materialize(cxx, "C++")?,
+        c: materialize(c, ".c", "C")?,
+        cxx: materialize(cxx, ".cpp", "C++")?,
         declared: true,
         ..EvaluatedSources::default()
     }))
 }
 
-/// The concrete compile contract for the Mesa 20.0.8 Nouveau Gallium port.
+/// The reviewed compile contract for the Mesa 26 Nouveau Gallium port.
 /// Its C++ lane is intentionally an ordinary C++14 lane, not the tiny Mesa
 /// compiler `cxx-compat/new` shim: Nouveau uses the real STL container API.
 /// A target toolchain must therefore provide its own compatible C++ headers
@@ -368,67 +325,36 @@ pub(crate) fn gallium_compile_contract(
         return Ok(None);
     }
     let profile = nouveau_current_profile(target)?;
-    if target.and_then(|context| context.mesa_version.as_deref()) == Some("26.2.5") {
-        let mut defines = mesa26::common_defines(profile);
-        defines.extend(["PACKAGE_VERSION=\"26.2.5\"", "NOUVEAU_USE_UTIL_LIST"].map(str::to_owned));
-        return Ok(Some(CompileContract {
-            defines,
-            undefines: Vec::new(),
-            includes: [
-                "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
-                "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/include",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/auxiliary",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/include",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/mesa",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/drivers/nouveau",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/compiler/nir",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/drivers/nouveau/codegen",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/mesa/main",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/compiler",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/compiler/glsl",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/util",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/util/format",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/compiler",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/compiler/nir",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/src/compiler/nir",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/nouveau/headers",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/uapi",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/libdrm/nouveau",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/libdrm",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/libdrm/nouveau",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/uapi/drm",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
-            options: [
-                "$<$<COMPILE_LANGUAGE:C>:-std=gnu11>",
-                "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17>",
-                "-fno-strict-aliasing",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
-        }));
+    if target.and_then(|context| context.mesa_version.as_deref()) != Some("26.2.5") {
+        return Ok(None);
     }
+    let mut defines = mesa26::common_defines(profile);
+    defines.extend(["PACKAGE_VERSION=\"26.2.5\"", "NOUVEAU_USE_UTIL_LIST"].map(str::to_owned));
     Ok(Some(CompileContract {
-        defines: base_defines(profile),
+        defines,
         undefines: Vec::new(),
         includes: [
             "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
             "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
-            "${AROS_PORTS_DIR}/mesa/mesa-20.0.8/include",
-            "${AROS_PORTS_DIR}/mesa/mesa-20.0.8/include/GL",
-            "${AROS_PORTS_DIR}/mesa/mesa-20.0.8/src",
-            "${AROS_PORTS_DIR}/mesa/mesa-20.0.8/src/gallium/include",
-            "${AROS_PORTS_DIR}/mesa/mesa-20.0.8/src/gallium/auxiliary",
-            "${AROS_PORTS_DIR}/mesa/mesa-20.0.8/src/mesa",
-            "${AROS_PORTS_DIR}/mesa/mesa-20.0.8/src/gallium/drivers/nouveau",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/20.0.8/src/compiler/nir",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/include",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/auxiliary",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/include",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/mesa",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/drivers/nouveau",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/compiler/nir",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/drivers/nouveau/codegen",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/mesa/main",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/compiler",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/compiler/glsl",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/util",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/util/format",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/compiler",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/compiler/nir",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/src/compiler/nir",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/nouveau/headers",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/uapi",
             "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/libdrm/nouveau",
             "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/libdrm",
             "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/libdrm/nouveau",
@@ -440,7 +366,7 @@ pub(crate) fn gallium_compile_contract(
         .collect(),
         options: [
             "$<$<COMPILE_LANGUAGE:C>:-std=gnu11>",
-            "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>",
+            "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17>",
             "-fno-strict-aliasing",
         ]
         .into_iter()
@@ -455,7 +381,9 @@ pub(crate) fn validate_gallium(
     target: Option<&TargetContext>,
     targets: &[TargetDefinition],
 ) -> std::result::Result<(), String> {
-    if relative_dir != Path::new(NOUVEAU_DRM_DIR) {
+    if relative_dir != Path::new(NOUVEAU_DRM_DIR)
+        || target.and_then(|profile| profile.mesa_version.as_deref()) != Some("26.2.5")
+    {
         return Ok(());
     }
     let expected_sources = gallium_sources(root, relative_dir, GALLIUM_MMAKE, target)?
@@ -473,7 +401,6 @@ pub(crate) fn validate_gallium(
         ));
     };
     let includes_match = declaration.include_dirs == expected_flags.includes;
-    let mesa26 = target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5");
     let exact = declaration.target_name == "gallium_nouveau"
         && declaration.module_type == ModuleType::LinkLib
         && !declaration.genmodule_only
@@ -492,9 +419,9 @@ pub(crate) fn validate_gallium(
         && declaration.mod_suffix.is_none()
         && declaration.linklib_name.is_none()
         && declaration.genmodule_linklibs.is_none()
-        && declaration.linklib_output_dir.as_deref() == mesa26.then_some(mesa26::PRIVATE_LIBDIR)
-        && declaration.canonical_linklib_output != mesa26
-        && declaration.canonical_linklib_eligible != mesa26
+        && declaration.linklib_output_dir.as_deref() == Some(mesa26::PRIVATE_LIBDIR)
+        && !declaration.canonical_linklib_output
+        && !declaration.canonical_linklib_eligible
         && declaration.compiler_flags.is_empty()
         && declaration.arch_modules.is_empty()
         && declaration.arch_includes.is_empty()

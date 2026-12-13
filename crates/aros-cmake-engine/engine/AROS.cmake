@@ -780,17 +780,23 @@ endfunction()
 function(aros_copy_includes)
     set(options FLATTEN ALLOW_FOREIGN_ARCH PROVEN_EMPTY)
     set(oneValueArgs NAME DEST SOURCE)
-    set(multiValueArgs PATTERNS EXCLUDES)
+    set(multiValueArgs PATTERNS OPTIONAL_PATTERNS EXCLUDES)
     cmake_parse_arguments(CI "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
     if(CI_PROVEN_EMPTY AND (NOT CI_NAME OR NOT "${CI_NAME}" MATCHES "^[A-Za-z0-9][A-Za-z0-9_-]*$" OR
-            NOT CI_DEST STREQUAL "." OR NOT CI_SOURCE OR CI_PATTERNS OR CI_EXCLUDES OR
+            NOT CI_DEST STREQUAL "." OR NOT CI_SOURCE OR CI_PATTERNS OR CI_OPTIONAL_PATTERNS OR CI_EXCLUDES OR
             CI_FLATTEN OR CI_UNPARSED_ARGUMENTS))
         message(FATAL_ERROR "Empty include copy: requires one named, proven empty source declaration")
     endif()
-    if(NOT CI_DEST OR NOT CI_SOURCE OR (NOT CI_PATTERNS AND NOT CI_PROVEN_EMPTY))
+    if(NOT CI_DEST OR NOT CI_SOURCE OR (NOT CI_PATTERNS AND NOT CI_OPTIONAL_PATTERNS AND NOT CI_PROVEN_EMPTY))
         return()
     endif()
+
+    foreach(_optional_header IN LISTS CI_OPTIONAL_PATTERNS)
+        if(NOT _optional_header MATCHES "^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+            message(FATAL_ERROR "${CI_NAME}: invalid optional header name '${_optional_header}'")
+        endif()
+    endforeach()
 
     # Headers from another architecture must not reach the SDK: they land under
     # the same name as the right ones and whichever is copied last wins.
@@ -881,14 +887,18 @@ function(aros_copy_includes)
             return()
         endif()
 
-        foreach(_pattern IN LISTS CI_PATTERNS)
-            if(_pattern MATCHES "[*?\\[]")
+        foreach(_pattern IN LISTS CI_PATTERNS CI_OPTIONAL_PATTERNS)
+            set(_optional "")
+            if(_pattern IN_LIST CI_OPTIONAL_PATTERNS AND NOT _pattern IN_LIST CI_PATTERNS)
+                set(_optional OPTIONAL_LITERAL)
+            endif()
+            if(_optional OR _pattern MATCHES "[*?\\[]")
                 set(_glob_args
                     NAME "${CI_NAME}"
                     SOURCE "${SRC_ABS}"
                     DEST "${CI_DEST}"
                     PATTERN "${_pattern}"
-                    FETCH "${_fetch_owner}")
+                    FETCH "${_fetch_owner}" ${_optional})
                 if(CI_EXCLUDES)
                     list(APPEND _glob_args EXCLUDES ${CI_EXCLUDES})
                 endif()
@@ -945,7 +955,7 @@ function(aros_copy_includes)
     endif()
 
     set(FOUND "")
-    foreach(pat IN LISTS CI_PATTERNS)
+    foreach(pat IN LISTS CI_PATTERNS CI_OPTIONAL_PATTERNS)
         file(GLOB matches RELATIVE "${SRC_ABS}" "${SRC_ABS}/${pat}")
         list(APPEND FOUND ${matches})
     endforeach()
@@ -1169,7 +1179,7 @@ endfunction()
 # fetch completion stamp.  Keep the list as one real build-time staging rule
 # instead of letting cache state decide which headers enter the graph.
 function(_aros_materialize_deferred_header_glob)
-    set(options FLATTEN)
+    set(options FLATTEN OPTIONAL_LITERAL)
     set(oneValueArgs NAME SOURCE DEST PATTERN FETCH)
     set(multiValueArgs EXCLUDES)
     cmake_parse_arguments(DHG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
@@ -1185,7 +1195,11 @@ function(_aros_materialize_deferred_header_glob)
         message(FATAL_ERROR
             "${DHG_NAME}: deferred header glob has no declared owner or fetch target")
     endif()
-    if(NOT DHG_PATTERN MATCHES "[*?\\[]")
+    if(DHG_OPTIONAL_LITERAL)
+        if(NOT DHG_PATTERN MATCHES "^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+            message(FATAL_ERROR "${DHG_NAME}: invalid optional header name '${DHG_PATTERN}'")
+        endif()
+    elseif(NOT DHG_PATTERN MATCHES "[*?\\[]")
         message(FATAL_ERROR
             "${DHG_NAME}: deferred header staging requires a glob pattern")
     endif()
@@ -1240,6 +1254,7 @@ function(_aros_materialize_deferred_header_glob)
                 "-DAROS_STAGE_HEADERS_PATTERN=${DHG_PATTERN}"
                 "-DAROS_STAGE_HEADERS_EXCLUDES=${_excludes}"
                 "-DAROS_STAGE_HEADERS_FLATTEN=${_flatten}"
+                "-DAROS_STAGE_HEADERS_OPTIONAL_LITERAL=${DHG_OPTIONAL_LITERAL}"
                 "-DAROS_STAGE_HEADERS_SDK_ROOT=${AROS_SDK_INCLUDE_DIR}"
                 "-DAROS_STAGE_HEADERS_GEN_ROOT=${AROS_GENINC_DIR}"
                 "-DAROS_STAGE_HEADERS_STAMP=${_stamp}"

@@ -19,12 +19,3 @@ pub fn source_root() -> PathBuf {
     }
     root
 }
-
-#[allow(dead_code)]
-pub fn mesa20_source_root() -> PathBuf {
-    let configured = std::env::var_os("AROS_TEST_MESA20_SOURCE_ROOT")
-        .expect("AROS_TEST_MESA20_SOURCE_ROOT must name the pinned Mesa 20 checkout");
-    PathBuf::from(configured)
-        .canonicalize()
-        .expect("AROS_TEST_MESA20_SOURCE_ROOT must resolve to a directory")
-}

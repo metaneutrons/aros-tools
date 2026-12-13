@@ -1102,6 +1102,7 @@ fn copy_includes(name: &str, source_dir: &str) -> crate::CopyIncludesDecl {
         dest: "fixture".to_owned(),
         source_dir: source_dir.to_owned(),
         patterns: vec!["fixture.h".to_owned()],
+        optional_patterns: Vec::new(),
         excludes: Vec::new(),
         flatten: false,
         proven_empty: false,

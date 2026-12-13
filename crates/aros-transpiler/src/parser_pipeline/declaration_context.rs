@@ -21,7 +21,6 @@ pub(super) struct DeclarationInputs<'a> {
     pub(super) rel_dir: &'a PathBuf,
     pub(super) relative_path: &'a PathBuf,
     pub(super) parent_dir: &'a Path,
-    pub(super) content: &'a str,
     pub(super) joined: &'a str,
     pub(super) scope: &'a crate::make_vars::VarScope,
     pub(super) flag_set: &'a crate::flags::FlagSet,

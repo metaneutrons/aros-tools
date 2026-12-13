@@ -1,6 +1,9 @@
 # LLVM 11 target-side static component inventories
 
-These inventories describe LLVM libraries that run on the selected AROS
+This historical record documents the retired LLVM 11 path. The current
+producer uses the [LLVM 23 component inventories](llvm23-static-components.md).
+
+The original inventories describe LLVM libraries that run on the selected AROS
 target. They are separate from the native host cross compiler and its host
 `llvm-tblgen` tool. The source recipe selects `LLVM_TARGETS_TO_BUILD` using
 `LLVM_TARGET_CPU` and the default triple using `AROS_TARGET_CPU`.

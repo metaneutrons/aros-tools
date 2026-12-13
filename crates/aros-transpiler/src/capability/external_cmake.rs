@@ -1,10 +1,8 @@
-//! The one `%build_with_cmake` declaration: CUnit.
+//! Admission of external projects declared with `%build_with_cmake`.
 //!
-//! An upstream CMake project, fetched and built with its own build system. The
-//! downstream helper drives that build; what is decided here is that the
-//! declaration is the audited one, with the audited options, and that its fetch
-//! edge and product closure are exact. Everything else stays out of the
-//! executable graph.
+//! The downstream helper configures, builds and installs these projects.
+//! Each declaration binds the evaluated source and prefix to its owning fetch
+//! and identifies the products available to the translated build graph.
 
 use super::normalized_make_capability_block;
 use crate::ast::ExternalCMakeDecl;
@@ -118,6 +116,32 @@ pub(crate) fn aom_profile_options(
         .collect())
 }
 
+fn evaluate_path(
+    invocation: &Invocation,
+    expression_context: &MakeExprContext<'_>,
+    key: &str,
+) -> Result<String, String> {
+    let raw = macro_arg(&invocation.args, key)
+        .ok_or_else(|| format!("missing required {key}= argument"))?;
+    let value = evaluate_make_expr(&raw, expression_context)
+        .map_err(|reason| format!("{key}={raw} cannot be evaluated: {reason}"))?;
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(format!("{key}={raw} expanded to an empty value"));
+    }
+    Ok(value.to_owned())
+}
+
+fn evaluate_options(
+    invocation: &Invocation,
+    expression_context: &MakeExprContext<'_>,
+) -> Result<Vec<String>, String> {
+    let options_raw = macro_arg(&invocation.args, "extraoptions")
+        .ok_or_else(|| "missing required extraoptions= argument".to_owned())?;
+    evaluate_make_list(&options_raw, expression_context)
+        .map_err(|reason| format!("extraoptions={options_raw} cannot be evaluated: {reason}"))
+}
+
 /// Parses one deliberately narrow `%build_with_cmake` capability.
 ///
 /// Generic external-project passthrough would let a newly added host compiler,
@@ -183,34 +207,20 @@ pub(crate) fn parse(
         ));
     }
 
-    let evaluate_path = |key: &str| -> std::result::Result<String, String> {
-        let raw = macro_arg(&invocation.args, key)
-            .ok_or_else(|| format!("missing required {key}= argument"))?;
-        let value = evaluate_make_expr(&raw, expression_context)
-            .map_err(|reason| format!("{key}={raw} cannot be evaluated: {reason}"))?;
-        let value = value.trim();
-        if value.is_empty() {
-            return Err(format!("{key}={raw} expanded to an empty value"));
-        }
-        Ok(value.to_owned())
-    };
-    let source_dir = evaluate_path("srcdir")?;
+    let source_dir = evaluate_path(invocation, expression_context, "srcdir")?;
     if source_dir != CUNIT_SOURCE {
         return Err(format!(
             "srcdir resolves to {source_dir}, expected {CUNIT_SOURCE}"
         ));
     }
-    let install_prefix = evaluate_path("prefix")?;
+    let install_prefix = evaluate_path(invocation, expression_context, "prefix")?;
     if install_prefix != CUNIT_PREFIX {
         return Err(format!(
             "prefix resolves to {install_prefix}, expected {CUNIT_PREFIX}"
         ));
     }
 
-    let options_raw = macro_arg(&invocation.args, "extraoptions")
-        .ok_or_else(|| "missing required extraoptions= argument".to_owned())?;
-    let options = evaluate_make_list(&options_raw, expression_context)
-        .map_err(|reason| format!("extraoptions={options_raw} cannot be evaluated: {reason}"))?;
+    let options = evaluate_options(invocation, expression_context)?;
     if options != DECLARED_OPTIONS {
         return Err(format!(
             "extraoptions resolve to [{}], expected [{}]",
@@ -382,24 +392,13 @@ pub(crate) fn parse_aom(
         );
     }
 
-    let evaluate_path = |key: &str| -> std::result::Result<String, String> {
-        let raw = macro_arg(&invocation.args, key)
-            .ok_or_else(|| format!("missing required {key}= argument"))?;
-        let value = evaluate_make_expr(&raw, expression_context)
-            .map_err(|reason| format!("{key}={raw} cannot be evaluated: {reason}"))?;
-        let value = value.trim();
-        if value.is_empty() {
-            return Err(format!("{key}={raw} expanded to an empty value"));
-        }
-        Ok(value.to_owned())
-    };
-    let source_dir = evaluate_path("srcdir")?;
+    let source_dir = evaluate_path(invocation, expression_context, "srcdir")?;
     if source_dir != AOM_SOURCE {
         return Err(format!(
             "srcdir resolves to {source_dir}, expected {AOM_SOURCE}"
         ));
     }
-    let install_prefix = evaluate_path("prefix")?;
+    let install_prefix = evaluate_path(invocation, expression_context, "prefix")?;
     if install_prefix != AOM_PREFIX {
         return Err(format!(
             "prefix resolves to {install_prefix}, expected {AOM_PREFIX}"
@@ -519,6 +518,47 @@ mod tests {
             crate::fetch::collect_fetches_with_scope(&content, relative_dir, &scope);
         assert!(skipped_fetches.is_empty(), "{skipped_fetches:#?}");
         (invocation, scope, fetches)
+    }
+
+    #[test]
+    fn reads_options_from_the_upstream_target_cmake_macro() {
+        let root = root();
+        let relative_dir = Path::new("workbench/libs/llvm");
+        let content = read_source(&root.join(relative_dir).join("mmakefile.src")).unwrap();
+        let joined = join_continuations(&content);
+        let mut profile = target_context("x86_64", "pc", "");
+        profile.target_llvm_ver = Some(String::new());
+        profile
+            .make_variables
+            .insert("LLVM_TARGET_CPU".into(), "X86".into());
+        profile
+            .make_variables
+            .insert("HOSTGENDIR".into(), "${AROS_BUILD_DIR}/gen-host".into());
+        let (scope, states) = collect_vars_impl(&joined, Some(&profile));
+        let invocation =
+            select_target_invocations(&joined, Some(&states), relative_dir, &mut Vec::new())
+                .into_iter()
+                .find(|invocation| {
+                    invocation.name == "build_with_cmake"
+                        && super::macro_arg(&invocation.args, "mmake").as_deref()
+                            == Some("workbench-libs-llvm")
+                })
+                .unwrap();
+        let directory_vars = dirs();
+        let expression_context = MakeExprContext::new(
+            &scope,
+            &directory_vars,
+            invocation.line,
+            &root,
+            relative_dir,
+        );
+        let options = super::evaluate_options(&invocation, &expression_context).unwrap();
+        assert!(options
+            .iter()
+            .any(|option| option == "-DLLVM_TARGET_ARCH=x86_64"));
+        assert!(!options
+            .iter()
+            .any(|option| option.starts_with("-DLLVM_ENABLE_RTTI=")));
     }
 
     #[test]

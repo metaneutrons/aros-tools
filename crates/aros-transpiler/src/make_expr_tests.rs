@@ -61,6 +61,61 @@ fn evaluate_without_filesystem(src: &str, expression: &str) -> Result<String, Ma
 }
 
 #[test]
+fn shell_cat_reads_one_literal_source_file_and_normalizes_newlines() {
+    let tree = TempTree::new();
+    let source = tree.0.canonicalize().unwrap();
+    fs::write(source.join("version.txt"), "26.3.0\r\nnext\n\n").unwrap();
+    let scope = collect_vars("VERSION_FILE := $(SRCDIR)/version.txt\n");
+    let dirs = DirVars::default();
+    let context = MakeExprContext::new(&scope, &dirs, 1, &source, Path::new(""));
+    let expression = "$(shell cat $(VERSION_FILE))";
+    assert_eq!(
+        evaluate_make_expr(expression, &context).unwrap(),
+        "26.3.0 next"
+    );
+    assert!(matches!(
+        evaluate_make_expr(expression, &context.without_filesystem()),
+        Err(MakeExprError::FilesystemAccessDisabled { .. })
+    ));
+    for expression in [
+        "$(shell cat $(SRCDIR)/../version.txt)",
+        "$(shell cat $(SRCDIR)/version.txt; pwd)",
+        "$(shell cat /outside-source/version.txt)",
+        "$(shell cat $(SRCDIR)/version.txt $(SRCDIR)/version.txt)",
+        "$(shell printf example)",
+    ] {
+        assert!(
+            evaluate_make_expr(expression, &context).is_err(),
+            "{expression}"
+        );
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(source.join("version.txt"), source.join("alias")).unwrap();
+        assert!(evaluate_make_expr("$(shell cat $(SRCDIR)/alias)", &context).is_err());
+    }
+}
+
+#[test]
+fn reads_the_upstream_version_through_the_make_configuration() {
+    let source = root();
+    let relative = Path::new("workbench/libs/mesa");
+    let config = read_source(&source.join(relative).join("mesa.cfg")).unwrap();
+    let joined = join_continuations(&config);
+    let mut profile = crate::testing::target_context("x86_64", "pc", "");
+    profile.mesa_version = Some(String::new());
+    let (scope, _) = crate::make_vars::collect_vars_impl(&joined, Some(&profile));
+    let dirs = DirVars::default();
+    let context = MakeExprContext::new(&scope, &dirs, usize::MAX, &source, relative);
+    assert_eq!(
+        evaluate_make_expr("$(OPT_MESAGL)", &context).unwrap(),
+        read_source(&source.join(relative).join("mesa_def"))
+            .unwrap()
+            .trim()
+    );
+}
+
+#[test]
 fn filesystem_disabled_context_evaluates_nested_pure_functions() {
     assert_eq!(
         evaluate_without_filesystem(

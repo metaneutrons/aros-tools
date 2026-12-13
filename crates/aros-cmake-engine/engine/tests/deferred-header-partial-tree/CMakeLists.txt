@@ -19,6 +19,8 @@ endif()
 add_custom_command(OUTPUT "${_stamp}"
     COMMAND "${CMAKE_COMMAND}" -E copy
         "${CMAKE_CURRENT_LIST_DIR}/zlib.h" "${_port}/zlib.h"
+    COMMAND "${CMAKE_COMMAND}" -E copy
+        "${CMAKE_CURRENT_LIST_DIR}/zlib.h" "${_port}/optional-present.h"
     COMMAND "${CMAKE_COMMAND}" -E touch "${_stamp}"
     DEPENDS "${CMAKE_CURRENT_LIST_DIR}/zlib.h"
     VERBATIM)
@@ -34,7 +36,8 @@ if(AMBIGUOUS_FETCH_OWNER)
 endif()
 
 aros_copy_includes(
-    NAME fixture-headers DEST "." SOURCE "${_port}" PATTERNS "zlib.h")
+    NAME fixture-headers DEST "." SOURCE "${_port}" PATTERNS "zlib.h"
+    OPTIONAL_PATTERNS "optional-present.h" "optional-absent.h")
 add_library(consumer STATIC "${CMAKE_CURRENT_LIST_DIR}/consumer.c")
 target_include_directories(consumer PRIVATE "${AROS_SDK_INCLUDE_DIR}")
 add_dependencies(consumer fixture-headers)

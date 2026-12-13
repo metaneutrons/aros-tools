@@ -51,20 +51,6 @@ pub fn validate() -> Result<(), String> {
 
 /// Every fingerprint this crate looks up.
 pub const NAMES: &[&str] = &[
-    "glapi-generator-capability",
-    "mesa-sse41-capability",
-    "mesa-sse41-config-context",
-    "mesa-sse41-local-context",
-    "mesa-sse41-manifest",
-    "mesa20-compiler-manifest",
-    "mesa20-compiler-recipe",
-    "mesa20-core-manifest",
-    "mesa20-core-recipe",
-    "mesa20-galliumaux-manifest",
-    "mesa20-galliumaux-recipe",
-    "mesa20-vc4-manifest",
-    "mesa20-vc4-recipe",
-    "mesa20-v3d-recipe",
     "mesa26-glapi-recipe",
     "mesa26-egl-recipe",
     "mesa26-config",
@@ -90,10 +76,7 @@ pub const NAMES: &[&str] = &[
     "mesa26-llvmpipe-recipe",
     "mesa26-llvmpipe-recipe-with-llvm23-default",
     "mesa26-llvmpipe-hidd-recipe",
-    "llvm11-target-recipe",
-    "llvm11-target-recipe-with-precompiled-headers",
     "llvm-target-recipe-with-llvm23-default",
-    "mesautil-generator-capability",
 ];
 
 #[cfg(test)]

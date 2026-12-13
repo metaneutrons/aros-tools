@@ -5,9 +5,9 @@
 //! `basename`, seven `sort`, 20 `strip`, 41 `wildcard`, 143
 //! `call WILDCARD`, and 44 substitution-reference occurrences. The evaluator
 //! implements the complete side-effect-free GNU Make word/list vocabulary used
-//! by those expressions. Functions which execute commands or mutate Make's
-//! parser (`shell`, `eval`, `file`, `guile`) remain explicit errors rather than
-//! hidden host-dependent inputs. Unsupported functions and unresolved
+//! by those expressions. The `shell cat` form reads one literal source-tree
+//! file directly. Arbitrary commands and parser mutations remain explicit
+//! errors. Unsupported functions and unresolved
 //! variables never turn into an empty list by accident.
 //!
 //! Evaluation is positional through [`VarScope::raw_at`]. Directory variables
@@ -102,11 +102,11 @@ impl<'a> MakeExprContext<'a> {
         self
     }
 
-    /// Disables filesystem enumeration by Make's `wildcard` functions.
+    /// Disables filesystem reads by Make functions.
     ///
     /// This mode is suitable for evaluating expressions against sealed scopes
-    /// whose values are already available in memory. Reached `wildcard` and
-    /// `call WILDCARD` functions return [`MakeExprError::FilesystemAccessDisabled`];
+    /// whose values are already available in memory. Reached filesystem reads
+    /// return [`MakeExprError::FilesystemAccessDisabled`];
     /// lazy branches which are not selected are not evaluated.
     #[must_use]
     pub const fn without_filesystem(mut self) -> Self {
@@ -876,6 +876,7 @@ impl<'a> Evaluator<'a> {
         depth: usize,
     ) -> Result<String, MakeExprError> {
         match name {
+            "shell" => self.read_literal_source(raw_args, depth),
             // $(foreach var,list,text): bind var to each word of list in turn
             // and expand text, joining the results with a single space. The
             // binding is temporary and shadows a global of the same name.
@@ -1175,6 +1176,62 @@ impl<'a> Evaluator<'a> {
                 name: name.to_owned(),
             }),
         }
+    }
+
+    fn read_literal_source(&mut self, args: &str, depth: usize) -> Result<String, MakeExprError> {
+        let unsupported = || MakeExprError::UnsupportedFunction {
+            name: "shell".to_owned(),
+        };
+        let (command, raw_path) = args
+            .trim()
+            .split_once(char::is_whitespace)
+            .ok_or_else(unsupported)?;
+        if command != "cat" {
+            return Err(unsupported());
+        }
+        let expanded = self.expand_text(raw_path.trim(), depth)?;
+        let error = |detail: &str| MakeExprError::InvalidSyntax {
+            expression: bounded_preview(args),
+            detail: detail.to_owned(),
+        };
+        let path = expanded.trim();
+        let relative = path
+            .strip_prefix("${AROS_SOURCE_DIR}/")
+            .ok_or_else(|| error("cat requires one literal source-relative file"))?;
+        if relative.contains([
+            '*', '?', '[', '$', '\'', '"', '`', ';', '|', '&', '<', '>', '\\',
+        ]) || relative.contains(char::is_whitespace)
+            || relative.contains([':', '\0'])
+            || relative
+                .split('/')
+                .any(|part| matches!(part, "" | "." | ".."))
+        {
+            return Err(error("cat requires one literal source-relative file"));
+        }
+        if !self.filesystem_enabled {
+            return Err(MakeExprError::FilesystemAccessDisabled {
+                function: "shell cat".to_owned(),
+            });
+        }
+        let source_root = Path::new(&self.source_text)
+            .canonicalize()
+            .map_err(|failure| error(&bounded_preview(&failure.to_string())))?;
+        let file = source_root.join(relative);
+        let (_, bytes) = aros_common::measure_regular_file_bounded(&file, MAX_VALUE_BYTES as u64)
+            .map_err(|failure| error(&bounded_preview(&failure.to_string())))?
+            .ok_or_else(|| error("cat source file is absent"))?;
+        self.charge_scanned(bytes.len())?;
+        let text =
+            std::str::from_utf8(&bytes).map_err(|_| error("cat source file is not UTF-8"))?;
+        if text.contains('\0') {
+            return Err(error("cat source file contains a NUL byte"));
+        }
+        let output = text
+            .replace("\r\n", "\n")
+            .trim_end_matches('\n')
+            .replace('\n', " ");
+        self.charge_emitted(output.len())?;
+        Ok(output)
     }
 
     fn literal_source_wildcard(

@@ -95,7 +95,6 @@ if name in ("cargo", "cmake"):
         stream.write(json.dumps({{"tool": name,
             "args": sys.argv[1:],
             "current": os.environ.get("AROS_TEST_SOURCE_ROOT"),
-            "mesa20": os.environ.get("AROS_TEST_MESA20_SOURCE_ROOT"),
             "mesa26": os.environ.get("AROS_TEST_MESA26_SOURCE_ROOT"),
             "sdk_cli": os.environ.get("AROS_TEST_SDK_MATRIX_CLI")}}) + "\\n")
 if name == "uname":
@@ -299,7 +298,6 @@ if name == "cmake" and (root / "fail-engine").exists():
         self.assertTrue(records)
         for record in records:
             self.assertEqual(Path(record["current"]).resolve(), self.source.resolve(), record)
-            self.assertIsNone(record["mesa20"], record)
             self.assertEqual(Path(record["mesa26"]).resolve(), self.source.resolve(), record)
         self.assertNotIn("cb6974f1c3de43c6f1168d69039af7c32e56153c",
                          (ROOT / "scripts/check-workspace.sh").read_text())

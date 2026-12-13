@@ -1,4 +1,4 @@
-/* Tools-owned, opt-in observation of actual LLVM11 MCJIT addresses. */
+/* Tools-owned, opt-in observation of actual LLVM23 MCJIT addresses. */
 #define DEBUG 1
 #include <aros/debug.h>
 #include <llvm-c/Core.h>
