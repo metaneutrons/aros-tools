@@ -47,6 +47,17 @@ fn parse_recipe(
 }
 
 fn assert_llvm_compile_contract(target: &aros_transpiler::TargetDefinition, context: &str) {
+    let modes: Vec<_> = target
+        .compile_options
+        .iter()
+        .filter(|flag| flag.starts_with("$<$<COMPILE_LANGUAGE:CXX>:-std="))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        modes,
+        ["$<$<COMPILE_LANGUAGE:CXX>:-std=c++17>"],
+        "{context}"
+    );
     for define in [
         "HAVE_LLVM=0x1701",
         "GALLIVM_USE_ORCJIT=0",

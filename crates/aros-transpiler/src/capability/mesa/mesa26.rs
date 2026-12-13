@@ -280,6 +280,17 @@ fn common_includes() -> Vec<String> {
     .collect()
 }
 
+const fn uses_llvm_contract(identity: Mesa26Target) -> bool {
+    matches!(
+        identity,
+        Mesa26Target::GalliumVmLibrary
+            | Mesa26Target::GalliumDrawLlvmLibrary
+            | Mesa26Target::GalliumTessLibrary
+            | Mesa26Target::LlvmPipeLibrary
+            | Mesa26Target::LlvmPipeHidd
+    )
+}
+
 fn llvm_compile_contract(
     profile: &str,
     identity: Mesa26Target,
@@ -363,7 +374,6 @@ fn llvm_compile_contract(
         includes,
         options: vec![
             "$<$<COMPILE_LANGUAGE:C>:-std=gnu11>".to_owned(),
-            "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17>".to_owned(),
             "-fno-strict-aliasing".to_owned(),
         ],
     }
@@ -549,6 +559,20 @@ pub(crate) fn source_compile_contract(
         }
         return Ok(None);
     };
+    if target_identity(relative_dir, mmake).is_some_and(uses_llvm_contract) {
+        // GNU dialects predefine the bare target name, which can shadow
+        // identifiers in the target headers. Preserve the native selection.
+        let config = aros_common::read_source(&root.join("workbench/libs/mesa/mesa.cfg"))
+            .map_err(|error| error.to_string())?;
+        let joined = crate::parser::join_continuations(&config);
+        let scope = crate::make_vars::collect_vars_with_context(
+            &joined,
+            target.ok_or("missing Mesa target context")?,
+        );
+        contract
+            .options
+            .push(crate::flags::declared_cxx_standard(&scope)?);
+    }
     if matches!(
         target_identity(relative_dir, mmake),
         Some(Mesa26Target::MesaUtilLibrary | Mesa26Target::MesaDevUtilLibrary)
@@ -601,14 +625,7 @@ pub(crate) fn compile_contract(
         .filter(|target| target.toolchain.as_deref() == Some("llvm"))
         .map(llvm_compile_version)
         .transpose()?;
-    if matches!(
-        identity,
-        Mesa26Target::GalliumVmLibrary
-            | Mesa26Target::GalliumDrawLlvmLibrary
-            | Mesa26Target::GalliumTessLibrary
-            | Mesa26Target::LlvmPipeLibrary
-            | Mesa26Target::LlvmPipeHidd
-    ) {
+    if uses_llvm_contract(identity) {
         let llvm = llvm
             .ok_or_else(|| format!("Mesa 26 target {mmake} requires the LLVM toolchain context"))?;
         return Ok(Some(llvm_compile_contract(profile, identity, llvm)));
