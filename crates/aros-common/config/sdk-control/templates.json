@@ -7,44 +7,7 @@
           "template": "compiler/include/geninc.cfg.in"
         }
       },
-      "host_file_generators": [
-        {
-          "arguments": [
-            "@INPUT_DIRECTORY@",
-            "@OUTPUT_DIRECTORY@",
-            "en_GB_ISO8859-1",
-            "--emit-c"
-          ],
-          "compile_flags": [
-            "-g",
-            "-Wall",
-            "-Werror",
-            "-Wunused",
-            "-O2"
-          ],
-          "input_directory": "gen/ucd",
-          "inputs": [
-            {
-              "filename": "UnicodeData.txt",
-              "sha256": "ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f",
-              "size": 2175362,
-              "url": "https://www.unicode.org/Public/16.0.0/ucd/UnicodeData.txt"
-            },
-            {
-              "filename": "SpecialCasing.txt",
-              "sha256": "8d5de354eef79f2395a54c9c7dcebbaf3d30fc962d0f85611ea97aa973a0c451",
-              "size": 16809,
-              "url": "https://www.unicode.org/Public/16.0.0/ucd/SpecialCasing.txt"
-            }
-          ],
-          "output": "gen/compiler/crt/stdc/defaults/en_GB_ISO8859-1.c",
-          "owner": "compiler-stdc-genwcharsupport",
-          "recipe": "compiler/crt/stdc/mmakefile.src",
-          "tool_recipe": "tools/genctbl/Makefile",
-          "tool_source": "tools/genctbl/genctbl.c",
-          "tool_variable": "GENCTBL"
-        }
-      ],
+      "host_file_generators": [],
       "host_make_variables": {
         "linux-aarch64": {
           "AROS_HOST_ARCH": "linux",
@@ -86,10 +49,11 @@
         "tools/MetaMake/dirnode.c",
         "tools/MetaMake/project.c",
         "tools/MetaMake/var.c",
-        "tools/genctbl/Makefile",
-        "tools/genctbl/genctbl.c",
         "tools/genmf/genmf.py",
         "workbench/classes/datatypes/wav/gsm/mmakefile.src",
+        "workbench/libs/charset/charset.conf",
+        "workbench/libs/charset/include/charset.h",
+        "workbench/libs/charset/mmakefile.src",
         "workbench/libs/mesa/mesa_def",
         "workbench/network/stacks/AROSTCP/bsdsocket/stack.cfg"
       ],

@@ -70,28 +70,30 @@ SDK consumer validation does not qualify firmware, boot media, runtime ABI or
 a signed release. The signed compiler pipeline still needs a separately
 authenticated producer binding before it can consume these exports.
 
-## Open qualification requirements
+## Character data and SDK headers
 
-The inherited C generator declaration still requires the
-`compiler-stdc-genwcharsupport` target and `genctbl --emit-c`. At
-`50345a20c659506de3e3def3e09db995e73406fa` these are absent.
-The native charset recipes produce different output formats. The producer
-preserves the requirement for review and the real source admission test
-rejects this mismatch. A matching input digest cannot prove recipe semantics.
-Do not promote this candidate until that check, the complete architecture
-and SDK graphs, and the independent build checks pass.
+Upstream commit `46b7022a6e` moved the character tables out of the C
+runtime build. The SDK inventory binds the stdc recipe, the charset
+library recipe and interface definition, and its public header. The
+`compiler-stdc` target requires `workbench-libs-charset-includes`, which
+must reach `includes-copy` and stage `libraries/charset.h`. The current
+SDK profiles declare no host C generator for this path. Historical
+generator contracts retain their original admission rules.
 
-The same revision exposes the following active source requirements.
+The runtime target `workbench-locale-charsets-quick` owns the mapping
+tables, Unicode data and preferences. Testing those products requires
+a separate native locale build with a known UnicodeData input.
 
-- `rom/exec/mmakefile.src` selects `kernel-exec-includes-pc-x86_64`.
-  The architecture object declaration has a different name and role.
-- `compiler/atomic/mmakefile.src` selects a toolchain-specific aggregate.
-  Only the LLVM branch is declared. GCC supplies libatomic, but this fact
-  does not establish a MetaMake endpoint for GNU.
-- `workbench/libs/tiff/mmakefile.src` selects its pkg-config target with
-  the owner commented out. The file recipe alone cannot own the aggregate.
-- The standalone compile batch in `workbench/libs/libssh/mmakefile.src`
-  refers to extracted headers. A complete translation must prove their
-  fetch and generation order. The recipe also lacks the physical phony
-  object aggregate and matching dependency list required by
-  [the SDK contract](sdk-artifact-contract-v2.md).
+## Qualification boundaries
+
+The fork now declares the PC Exec and arossupport header selectors,
+the GNU atomic selector, the TIFF pkg-config owner and the libssh
+object aggregate. The x86-64 cgfx recipe uses the empty assembly
+default. The [SDK contract](sdk-artifact-contract-v2.md) describes the
+independent object, dependency and archive checks.
+
+Source inventory preparation is a prerequisite for materializing archive
+inputs. Complete graph publication, SDK builds and application links each
+require their own evidence. The Guition SDK profiles do not specify a
+flash layout. Native boot qualification requires an independent build
+contract that identifies the kernel, BSP and media layout.

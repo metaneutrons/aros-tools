@@ -906,21 +906,79 @@ fn rejects_symlinked_source_local_header_shadows() {
 }
 
 #[test]
-#[ignore = "requires AROS_TEST_P4_SOURCE"]
-fn actual_source_genctbl_recipe_is_admitted() {
-    let root = PathBuf::from(
-        std::env::var_os("AROS_TEST_P4_SOURCE")
-            .expect("set AROS_TEST_P4_SOURCE to the selected AROS source tree"),
-    );
-    let root = root.canonicalize().expect("source tree must exist");
+#[ignore = "requires a pinned Guition SDK export and matching source tree"]
+fn sdk_actual_stdc_uses_charset_headers_without_a_generated_c_table() {
+    let root = crate::testing::root();
     let (_, contract) = crate::testing::guition_sdk(&root);
-    let generators = contract.host_file_generators;
-    let declaration = generators
-        .into_iter()
-        .find(|declaration| declaration.recipe == format!("{REL_DIR}/mmakefile.src"))
-        .expect("source consumer must declare the stdc host generator");
-    let content = fs::read_to_string(root.join(&declaration.recipe)).unwrap();
-    validate_source_rule(&content, &root, Path::new(REL_DIR), &declaration, None).unwrap();
-    let joined = crate::parser::join_continuations(&content);
-    validate_source_rule(&joined, &root, Path::new(REL_DIR), &declaration, None).unwrap();
+    let context = crate::testing::GuitionContract::Sdk.context(&root);
+    let stdc = format!("{REL_DIR}/mmakefile.src");
+    let header_recipe = "workbench/libs/charset/mmakefile.src";
+    for recipe in [
+        stdc.as_str(),
+        header_recipe,
+        "workbench/libs/charset/charset.conf",
+        "workbench/libs/charset/include/charset.h",
+    ] {
+        assert!(contract.inputs.iter().any(|i| i.path == recipe), "{recipe}");
+    }
+    assert!(contract
+        .host_file_generators
+        .iter()
+        .all(|g| g.tool_variable != "GENCTBL" && g.owner != "compiler-stdc-genwcharsupport"));
+    let parsed =
+        crate::parser::parse_mmakefile_with_context(&root.join(&stdc), &root, &context).unwrap();
+    assert!(
+        parsed.native_graph_errors.is_empty(),
+        "{:?}",
+        parsed.native_graph_errors
+    );
+    assert!(parsed
+        .targets
+        .iter()
+        .any(|t| t.mmake_name == "compiler-stdc"));
+    let deps = parsed
+        .explicit_meta_rules
+        .iter()
+        .filter(|r| r.name == "compiler-stdc")
+        .flat_map(|r| &r.dependencies)
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    assert!(
+        deps.contains(&"workbench-libs-charset-includes"),
+        "{deps:?}"
+    );
+    assert!(!deps.contains(&"compiler-stdc-genwcharsupport"));
+    let headers =
+        crate::parser::parse_mmakefile_with_context(&root.join(header_recipe), &root, &context)
+            .unwrap();
+    assert!(headers
+        .targets
+        .iter()
+        .any(|t| t.mmake_name == "workbench-libs-charset" && t.genmodule_abi));
+    assert!(
+        headers.native_graph_errors.is_empty(),
+        "{:?}",
+        headers.native_graph_errors
+    );
+    assert!(headers
+        .explicit_meta_rules
+        .iter()
+        .any(|r| r.name == "workbench-libs-charset-includes"
+            && r.dependencies.iter().any(|d| d == "includes-copy")));
+    assert!(
+        headers
+            .copy_includes
+            .iter()
+            .any(|copy| copy.name == "includes-copy"
+                && copy.dest == "libraries"
+                && copy.source_dir == "workbench/libs/charset/include"
+                && !copy.proven_empty
+                && copy.excludes.is_empty()
+                && copy
+                    .patterns
+                    .iter()
+                    .any(|p| matches!(p.as_str(), "*.h" | "charset.h"))),
+        "{:?}",
+        headers.copy_includes
+    );
 }
