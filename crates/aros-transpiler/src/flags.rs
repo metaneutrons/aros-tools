@@ -853,13 +853,27 @@ fn expand_scoped(
     let mut rest = raw;
     while let Some(start) = rest.find("$(") {
         out.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let Some(end) = after.find(')') else {
+        let Ok(close) = crate::make_expr::reference_end(rest, start) else {
             out.push_str(&rest[start..]);
             return out;
         };
-        let name = &after[..end];
-        let verbatim = &rest[start..=start + 2 + end];
+        let name = &rest[start + 2..close];
+        let verbatim = &rest[start..=close];
+        rest = &rest[close + 1..];
+        let compiler = matches!(self_name, "USER_CPPFLAGS" | "USER_CFLAGS" | "USER_CXXFLAGS");
+        if compiler && name.starts_with("foreach ") {
+            // A frozen loop may only depend on its own bindings.
+            let dirs = crate::dirs::DirVars::default();
+            let empty = std::path::Path::new("");
+            let context = crate::MakeExprContext::new(scope, &dirs, line, empty, empty)
+                .without_filesystem()
+                .with_guard(&|_| Some("free variable in flag loop".into()));
+            match crate::evaluate_make_expr(verbatim, &context) {
+                Ok(value) => out.push_str(&value),
+                Err(_) => out.push_str(verbatim),
+            }
+            continue;
+        }
         if name == self_name
             || name == "CURDIR"
             || name.starts_with("shell")
@@ -868,15 +882,20 @@ fn expand_scoped(
             || map_flag_var(name).is_some()
             || map_cxx_flag_var(name).is_some()
             || map_link_dir_var(name).is_some()
-            || conditionally_replaced_before(scope, name, line)
         {
             out.push_str(verbatim);
+        } else if conditionally_replaced_before(scope, name, line) {
+            if let Some((value, assigned)) = scope.frozen_flag_rhs(name, line).filter(|_| compiler)
+            {
+                out.push_str(&expand_scoped(value, scope, assigned, self_name, depth - 1));
+            } else {
+                out.push_str(verbatim);
+            }
         } else if let Some(value) = scope.raw_at(name, line) {
             out.push_str(&expand_scoped(&value, scope, line, self_name, depth - 1));
         } else {
             out.push_str(verbatim);
         }
-        rest = &after[end + 1..];
     }
     out.push_str(rest);
     out
@@ -1458,6 +1477,23 @@ USER_LDFLAGS = -L$(GENDIR)/$(CURDIR)/lib";
         assert_eq!(flags.defines, ["KNOWN"]);
         assert!(!flags.defines.contains(&"OPTIONAL".to_owned()));
         assert!(flags.skipped.is_empty());
+    }
+
+    #[test]
+    fn frozen_compiler_bundles_keep_only_proven_flags_at_assignment() {
+        for (op, expected) in [("+=", vec!["BASE", "A=0", "B=0"]), (":=", vec![])] {
+            let flags = collect_target_flags(&format!(
+                "BASE := -DBASE\nifneq ($(UNKNOWN),)\nBASE {op} -DOPTION\nendif\n\
+                 FLAGS := $(BASE) $(foreach i,A B,-D$(i)=0)\n\
+                 BASE := -DLATE\nUSER_CPPFLAGS = $(FLAGS)\n"
+            ));
+            assert_eq!(flags.defines, expected);
+            if op == "+=" {
+                assert!(flags.skipped.is_empty());
+            } else {
+                assert_eq!(flags.skipped, ["$(FLAGS)"]);
+            }
+        }
     }
 
     #[test]

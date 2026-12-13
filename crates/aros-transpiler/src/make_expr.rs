@@ -1489,7 +1489,7 @@ fn path_text(path: &Path, purpose: &str) -> Result<String, MakeExprError> {
         })
 }
 
-fn reference_end(raw: &str, start: usize) -> Result<usize, MakeExprError> {
+pub(crate) fn reference_end(raw: &str, start: usize) -> Result<usize, MakeExprError> {
     let bytes = raw.as_bytes();
     let mut depth = 1usize;
     let mut cursor = start + 2;

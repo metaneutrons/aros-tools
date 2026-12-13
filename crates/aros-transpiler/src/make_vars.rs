@@ -105,6 +105,9 @@ pub struct VarScope {
     /// Simply-expanded paths whose RHS read an unresolved branch. Preserve
     /// that uncertainty even when the legacy raw collector freezes a value.
     uncertain_path_values: HashMap<String, Vec<usize>>,
+    // Before immediate substitution, so flag resolution can distinguish
+    // unknown replacements from optional additions at the definition line.
+    frozen_rhs: HashMap<usize, String>,
     /// Names introduced as file-local switches, including an assignment in a
     /// branch proven false and explicitly commented-out `#NAME=value` feature
     /// toggles. Once seen, absence of an active assignment has GNU Make's
@@ -282,6 +285,11 @@ impl VarScope {
             .get(name)
             .and_then(|history| history.iter().rev().find(|(at, _)| *at < line))
             .map(|(at, value)| (value.clone(), *at))
+    }
+
+    pub(crate) fn frozen_flag_rhs(&self, name: &str, line: usize) -> Option<(&str, usize)> {
+        let (_, assigned) = self.frozen_raw_at(name, line)?;
+        Some((self.frozen_rhs.get(&assigned)?.as_str(), assigned))
     }
 
     pub(crate) fn path_raw_at(&self, name: &str, line: usize) -> Option<String> {
@@ -1313,6 +1321,7 @@ fn collect_vars_in_scope(
         opaque_all_assignments: Vec::new(),
         path_replacements: HashMap::new(),
         uncertain_path_values: HashMap::new(),
+        frozen_rhs: HashMap::new(),
         local_names: HashSet::new(),
         inactive_assignments: HashMap::new(),
     };
@@ -1589,6 +1598,15 @@ fn collect_vars_in_scope(
                 )
             })
         {
+            if kind == AssignmentKind::SimpleSet
+                && scalar_references(value).all(|name| {
+                    !scope.path_is_conditional_at(name, line_no)
+                        || (scope.conditionally_appended_only_before(name, line_no)
+                            && scope.raw_at(name, line_no).is_some())
+                })
+            {
+                scope.frozen_rhs.insert(line_no, value.to_owned());
+            }
             scope
                 .uncertain_path_values
                 .entry(var_name.to_owned())
