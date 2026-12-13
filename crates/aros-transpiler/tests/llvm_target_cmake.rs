@@ -39,8 +39,8 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
     let [declaration] = parsed.external_cmake.as_slice() else {
         panic!("missing real Target LLVM: {:#?}", parsed.skipped_programs);
     };
-    assert_eq!(declaration.library_products.len(), 65);
-    assert_eq!(declaration.build_targets.len(), 65);
+    assert_eq!(declaration.library_products.len(), 67);
+    assert_eq!(declaration.build_targets.len(), 67);
     assert_eq!(declaration.header_products.len(), 8);
     assert!(!declaration
         .header_products
@@ -85,6 +85,8 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
         "HOST_TOOLS",
         "libLLVMExecutionEngine.a",
         "libLLVMRuntimeDyld.a",
+        "libLLVMPasses.a",
+        "libLLVMHipStdPar.a",
     ] {
         assert!(
             cmake.contains(required),
@@ -188,7 +190,7 @@ fn raspi_target_llvm_owns_architecture_specific_complete_products() {
         let [declaration] = parsed.external_cmake.as_slice() else {
             panic!("missing {backend} target LLVM provider");
         };
-        let expected_count = if cpu == "arm" { 63 } else { 66 };
+        let expected_count = 66;
         assert_eq!(declaration.build_targets.len(), expected_count);
         assert_eq!(declaration.library_products.len(), expected_count);
         assert_eq!(declaration.header_products.len(), 8);

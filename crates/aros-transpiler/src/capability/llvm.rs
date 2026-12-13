@@ -99,7 +99,9 @@ pub(crate) fn admit(
         .collect::<Vec<_>>();
     let mut unique = std::collections::HashSet::new();
     if components.is_empty()
-        || !components.iter().any(|name| name == "LLVMMCJIT")
+        || ["LLVMMCJIT", "LLVMPasses", "LLVMHipStdPar", "LLVMIRPrinter"]
+            .iter()
+            .any(|required| !components.iter().any(|name| name == required))
         || components.iter().any(|name| {
             !name.starts_with("LLVM")
                 || !name.bytes().all(|byte| byte.is_ascii_alphanumeric())

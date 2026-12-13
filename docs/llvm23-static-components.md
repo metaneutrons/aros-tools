@@ -6,8 +6,8 @@ They are separate from the native host cross compiler and from the host
 
 | Source profile | Backend | Target and LLVM host triple | Components |
 | --- | --- | --- | --- |
-| pc-x86_64 | X86 | x86_64-unknown-aros | 65 |
-| arm-raspi | ARM | arm-unknown-aros | 63 |
+| pc-x86_64 | X86 | x86_64-unknown-aros | 67 |
+| arm-raspi | ARM | arm-unknown-aros | 66 |
 | rpi-aarch64 | AArch64 | aarch64-unknown-aros | 66 |
 
 ## Dependency measurement
@@ -21,9 +21,10 @@ the corresponding `LLVM_TARGETS_TO_BUILD`, `LLVM_HOST_TRIPLE`, and
 
 The dependency roots are Mesa's static LLVM roots: `bitwriter`, `engine`,
 `mcdisassembler`, `mcjit`, `core`, `executionengine`, `scalaropts`,
-`transformutils`, `instcombine`, `coroutines`, and `native`. The closed
+`transformutils`, `instcombine`, `coroutines`, `passes`, and `native`. The closed
 inventories are the transitive library products reachable from those roots.
-Virtual components contribute dependencies but no fictitious archives.
+The `passes` root supplies LLVMRunPasses and its option helpers. Its closure
+also requires LLVMHipStdPar and LLVMIRPrinter. Virtual components contribute dependencies but no fictitious archives.
 
 LLVM 23's generated graph currently maps the virtual `engine` component to the
 interpreter while the explicit `mcjit` root retains MCJIT. Both closures are
