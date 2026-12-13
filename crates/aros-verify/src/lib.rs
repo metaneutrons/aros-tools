@@ -1203,15 +1203,19 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
     )
     .map_err(|error| report_failure(&report_dir, &error))?;
 
-    write_report(
-        &report_dir.join("unrealised-targets.txt"),
-        unrealised.clone(),
-        &format!(
-            "{} emitted declaration(s) never became a CMake target",
-            unrealised.len()
-        ),
-    )
-    .map_err(|error| report_failure(&report_dir, &error))?;
+    if args.build_dir.is_some() {
+        write_report(
+            &report_dir.join("unrealised-targets.txt"),
+            unrealised.clone(),
+            &format!(
+                "{} emitted declaration(s) never became a CMake target",
+                unrealised.len()
+            ),
+        )
+        .map_err(|error| report_failure(&report_dir, &error))?;
+    } else {
+        aros_common::outputln!("   realisation   not checked (no --build-dir)");
+    }
 
     if !by_macro.is_empty() {
         aros_common::outputln!("\n   {:24} {:>8} {:>8}", "macro", "declared", "missing");
@@ -1250,9 +1254,13 @@ fn verification_gap_failure(
         ),
     )
     .with_location(SourceLocation::new(report_dir.display().to_string()))
-    .with_hint(
-        "inspect genmf-errors.txt; fix the hanging expansion or deliberately adjust --genmf-timeout-seconds before retrying",
-    );
+    .with_hint(if timed_out.is_some() {
+        "inspect genmf-errors.txt; fix the hanging expansion or deliberately adjust --genmf-timeout-seconds before retrying"
+    } else if expansion_failures.is_empty() {
+        "inspect the reported target differences in the verification directory"
+    } else {
+        "inspect genmf-errors.txt and the reported target differences"
+    });
     if let Some(timeout) = timed_out {
         diagnostic = diagnostic.with_context(DiagnosticContext {
             tool: Some("python3 tools/genmf/genmf.py".to_owned()),
