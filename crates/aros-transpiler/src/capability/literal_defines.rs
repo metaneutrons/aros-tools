@@ -617,7 +617,7 @@ pub(crate) fn owned_scope(
     }
     let (provider, declaration_line, provider_files) = provider?;
 
-    let fragment_content = read_source(&root.join(&fragment.path)).ok()?;
+    let fragment_content = read_source(&fragment.resolved_path(root)).ok()?;
     // This capability admits exactly one top-level fragment. Expansion keeps
     // the include directive and inserts the fragment immediately after it.
     // Derive the offset from that recorded include site, not a substring search

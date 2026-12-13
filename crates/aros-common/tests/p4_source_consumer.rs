@@ -30,13 +30,10 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
     let contract = &binding.contract;
     assert_eq!(contract.roots, ["core-linklibs", "includes", "linklibs"]);
     let probes = contract.require_native_sdk_link_probes().unwrap();
-    assert_eq!(
-        probes.c.source,
-        "arch/riscv-esp32p4/native-sdk/probes/application.c"
-    );
+    assert_eq!(probes.c.source, "sdk-control/guition/probes/application.c");
     assert_eq!(
         probes.cxx.source,
-        "arch/riscv-esp32p4/native-sdk/probes/application.cpp"
+        "sdk-control/guition/probes/application.cpp"
     );
     assert!(probes.c.libraries.is_empty());
     assert!(probes.cxx.libraries.is_empty());
@@ -77,11 +74,7 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
     for input in &contract.inputs {
         let destination = isolated.path().join(&input.path);
         fs::create_dir_all(destination.parent().unwrap()).unwrap();
-        let owner = if input.path == "aros-targets.toml" {
-            producer.as_path()
-        } else {
-            root
-        };
+        let owner = aros_common::native_build_contract::input_owner(root, &producer, &input.path);
         fs::copy(owner.join(&input.path), destination).unwrap();
     }
     let contract_path = isolated.path().join(relative);

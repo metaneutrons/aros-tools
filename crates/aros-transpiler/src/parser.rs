@@ -593,6 +593,8 @@ pub struct TargetContext {
     /// Hashes of exact source configuration inputs from the loaded native
     /// contract. Source options never borrow a filesystem-discovered seal.
     pub native_configuration_inputs: std::collections::BTreeMap<String, String>,
+    /// Canonical external root for sealed producer inputs.
+    pub native_producer_dir: Option<std::path::PathBuf>,
     /// Profile-bound, sealed Make templates; generated build-tree files are
     /// never inputs to native source parsing.
     pub generated_make_templates: std::collections::BTreeMap<
@@ -620,6 +622,16 @@ pub struct TargetContext {
 }
 
 impl TargetContext {
+    /// Resolve ownership without falling back to checkout copies.
+    #[must_use]
+    pub fn input_root<'a>(&'a self, root: &'a Path, relative: &str) -> &'a Path {
+        aros_common::native_build_contract::input_owner(
+            root,
+            self.native_producer_dir.as_deref().unwrap_or(root),
+            relative,
+        )
+    }
+
     /// The value of one target parameter, for callers outside this module that
     /// have to decide a Make conditional on it.
     #[must_use]

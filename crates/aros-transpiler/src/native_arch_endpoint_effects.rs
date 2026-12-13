@@ -214,7 +214,7 @@ impl NativeOwnerProjection {
                     .ok_or_else(|| {
                         format!("architecture configuration input is not sealed: {path}")
                     })?;
-                let file = aros_common::canonical_source_file(root, &fragment.path)
+                let file = aros_common::canonical_source_file(fragment.owner(root), &fragment.path)
                     .map_err(|error| error.to_string())?;
                 let (_, bytes) = aros_common::measure_regular_file_bounded(&file, MAX_RECIPE_BYTES)
                     .map_err(|error| error.to_string())?

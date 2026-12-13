@@ -154,6 +154,8 @@ impl std::fmt::Display for LocalMakeIncludeIssue {
 /// Provenance for one fragment inserted at an include site.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IncludedLocalMakeFragment {
+    // Preserve the verified owner when replaying physical line positions.
+    producer_root: Option<PathBuf>,
     /// Exact optional source options path proved absent. No bytes or
     /// declaration owners are imported; replay rechecks the absence.
     pub presence: NativeIncludePresence,
@@ -190,6 +192,13 @@ pub enum NativeIncludePresence {
 }
 
 impl IncludedLocalMakeFragment {
+    pub(crate) fn owner<'a>(&'a self, root: &'a Path) -> &'a Path {
+        self.producer_root.as_deref().unwrap_or(root)
+    }
+
+    pub(crate) fn resolved_path(&self, root: &Path) -> PathBuf {
+        self.owner(root).join(&self.path)
+    }
     /// Whether this event imports no bytes and requires an absence replay.
     #[must_use]
     pub const fn is_proven_absent(&self) -> bool {
@@ -571,6 +580,7 @@ fn expand_text(
                         .text
                         .push_str("# Verified source configuration include\n");
                     output.fragments.push(IncludedLocalMakeFragment {
+                        producer_root: None,
                         path,
                         included_from: source.to_path_buf(),
                         include_line: line_no,
@@ -722,6 +732,21 @@ fn expand_text(
     output
 }
 
+impl ExpansionState {
+    fn relative_file<'a>(&self, path: &'a Path) -> Option<&'a Path> {
+        if let Some(context) = &self.native_context {
+            if let Some(owner) = context.native_producer_dir.as_ref() {
+                if let Ok(relative) = path.strip_prefix(owner) {
+                    if context.input_root(&self.root, &relative.to_string_lossy()) == owner {
+                        return Some(relative);
+                    }
+                }
+            }
+        }
+        path.strip_prefix(&self.root).ok()
+    }
+}
+
 fn expand_one_fragment(
     include: IncludeDirective<'_>,
     included_from: &Path,
@@ -747,14 +772,18 @@ fn expand_one_fragment(
                     "native include replacement must be a normalized source-relative .mk file",
                 )]);
             }
-            path = resolve_local_path(replacement, included_from, include_line, state)?;
-            assert_bound_regular(
-                &path,
-                &state.root,
-                included_from,
-                include_line,
-                include.path,
-            )?;
+            let owner = state
+                .native_context
+                .as_ref()
+                .map_or(state.root.as_path(), |t| {
+                    t.input_root(&state.root, replacement)
+                });
+            path = if owner == state.root {
+                resolve_local_path(replacement, included_from, include_line, state)?
+            } else {
+                owner.join(replacement)
+            };
+            assert_bound_regular(&path, owner, included_from, include_line, include.path)?;
         }
     }
     if state.active.len() >= state.limits.depth {
@@ -832,10 +861,7 @@ fn expand_one_fragment(
             "the local fragment is not valid UTF-8 text",
         )]);
     };
-    let relative = path
-        .strip_prefix(&state.root)
-        .unwrap_or(&path)
-        .to_path_buf();
+    let relative = state.relative_file(&path).unwrap_or(&path).to_path_buf();
     let body = match &state.port_context {
         Some(target) if body.contains("$(shell") => {
             omit_inactive_shell_assignments(&state.native_prefix, &body, target)
@@ -866,6 +892,9 @@ fn expand_one_fragment(
         )]);
     }
 
+    let producer_root = (!path.starts_with(&state.root))
+        .then(|| state.native_context.as_ref()?.native_producer_dir.clone())
+        .flatten();
     state.active.push(path);
     let mut nested = expand_text(&body, &relative, true, state);
     state.active.pop();
@@ -875,6 +904,7 @@ fn expand_one_fragment(
 
     let mut fragments = Vec::with_capacity(nested.fragments.len() + 1);
     fragments.push(IncludedLocalMakeFragment {
+        producer_root,
         presence: NativeIncludePresence::Present,
         path: relative,
         included_from: included_from.to_path_buf(),
@@ -953,6 +983,7 @@ fn expand_generated_template(
     Ok(TextExpansion {
         text: template.expanded_text,
         fragments: vec![IncludedLocalMakeFragment {
+            producer_root: None,
             presence: NativeIncludePresence::Present,
             path: template_path,
             included_from: included_from.to_path_buf(),

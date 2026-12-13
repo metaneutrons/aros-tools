@@ -202,7 +202,7 @@ impl NativeOwnerProjection {
                     .get(relative)
                     .or_else(|| self.snapshots.get(relative))
                     .ok_or("header configuration input is not sealed")?;
-                let path = aros_common::canonical_source_file(root, &fragment.path)
+                let path = aros_common::canonical_source_file(fragment.owner(root), &fragment.path)
                     .map_err(|error| error.to_string())?;
                 let (_, bytes) = aros_common::measure_regular_file_bounded(&path, 2 * 1024 * 1024)
                     .map_err(|error| error.to_string())?

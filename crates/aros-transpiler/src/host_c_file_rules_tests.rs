@@ -913,16 +913,8 @@ fn actual_source_genctbl_recipe_is_admitted() {
             .expect("set AROS_TEST_P4_SOURCE to the selected AROS source tree"),
     );
     let root = root.canonicalize().expect("source tree must exist");
-    let contract_path = root.join("arch/riscv-esp32p4/native-sdk/consumer-v1.json");
-    let contract: serde_json::Value =
-        serde_json::from_slice(&fs::read(contract_path).unwrap()).unwrap();
-    let generators: Vec<NativeHostFileGenerator> = serde_json::from_value(
-        contract
-            .get("host_file_generators")
-            .cloned()
-            .expect("source consumer contract must declare host file generators"),
-    )
-    .unwrap();
+    let (_, contract) = crate::testing::guition_sdk(&root);
+    let generators = contract.host_file_generators;
     let declaration = generators
         .into_iter()
         .find(|declaration| declaration.recipe == format!("{REL_DIR}/mmakefile.src"))

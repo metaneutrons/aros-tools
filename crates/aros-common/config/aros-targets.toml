@@ -23,10 +23,15 @@ asset = "clang+llvm-{version}-aarch64-linux-gnu.tar.xz"
 
 [[targets]]
 name = "pc-x86_64"
+sdk_consumer_contract = "contracts/pc-x86_64.json"
 arch = "x86_64"
 platform = "pc"
 bsp = "generic"
 features = ["smp", "acpi", "hdaudio", "ahci"]
+
+[targets.bootstrap_abi]
+flavour = "standalone"
+platform_smp = true
 
 [targets.transpiler]
 family = ""
@@ -37,10 +42,15 @@ use_mmu = true
 
 [[targets]]
 name = "rpi-aarch64"
+sdk_consumer_contract = "contracts/rpi-aarch64.json"
 arch = "aarch64"
 platform = "raspi"
 bsp = "bcm2711-bcm2712"
 features = ["smp", "genet", "rp1", "i2s", "hdmi-audio"]
+
+[targets.bootstrap_abi]
+flavour = "standalone"
+platform_smp = true
 
 [targets.transpiler]
 family = ""
@@ -51,11 +61,16 @@ use_mmu = true
 
 [[targets]]
 name = "arm-raspi"
+sdk_consumer_contract = "contracts/arm-raspi.json"
 arch = "arm"
 platform = "raspi"
 bsp = "bcm2835"
 features = ["pwm-audio", "sdhost"]
 float_abi = "hard"
+
+[targets.bootstrap_abi]
+flavour = "standalone"
+platform_smp = true
 
 [targets.transpiler]
 family = ""
@@ -77,3 +92,45 @@ variant = ""
 toolchain = "llvm"
 cpu32 = ""
 use_mmu = true
+
+[[targets]]
+name = "esp32p4-jc1060p470c-v1"
+toolchain_profile = "rv32-esp32p4"
+native_consumer_contract = "contracts/esp32p4-jc1060p470c-v1.json"
+arch = "riscv32"
+platform = "esp32p4"
+bsp = "jc1060p470c-v1"
+features = ["smp"]
+float_abi = "ilp32f"
+
+[targets.bootstrap_abi]
+flavour = "standalone"
+platform_smp = true
+
+[targets.transpiler]
+family = ""
+variant = "smp"
+toolchain = "gnu"
+cpu32 = ""
+use_mmu = false
+
+[[targets]]
+name = "esp32p4-jc1060p470c-v2"
+toolchain_profile = "rv32-esp32p4"
+native_consumer_contract = "contracts/esp32p4-jc1060p470c-v2.json"
+arch = "riscv32"
+platform = "esp32p4"
+bsp = "jc1060p470c-v2"
+features = ["smp"]
+float_abi = "ilp32f"
+
+[targets.bootstrap_abi]
+flavour = "standalone"
+platform_smp = true
+
+[targets.transpiler]
+family = ""
+variant = "smp"
+toolchain = "gnu"
+cpu32 = ""
+use_mmu = false

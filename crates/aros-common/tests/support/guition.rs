@@ -1,6 +1,6 @@
 //! One pinned producer contract per Guition test invocation.
 #[path = "producer.rs"]
-mod producer;
+pub mod producer;
 use aros_common::{
     native_build_contract::{load_profile_producer_contract, LoadedNativeBuildContract},
     TargetProfile,
@@ -26,4 +26,4 @@ pub fn load(root: &Path) -> (TargetProfile, LoadedNativeBuildContract) {
 }
 
 #[path = "board.rs"]
-mod board;
+pub mod board;

@@ -316,20 +316,33 @@ fn included_configuration_lines_keep_fragment_and_parent_origins() {
 #[test]
 #[ignore = "requires AROS_P4_SOURCE_ROOT to point at the P4 source checkout"]
 fn actual_guition_libinit_rules_map_to_their_physical_source_lines() {
+    check_actual_guition_libinit_rules_map_to_their_physical_source_lines(
+        crate::testing::GuitionContract::Build,
+    );
+}
+#[test]
+#[ignore = "requires a pinned Guition SDK producer"]
+fn sdk_actual_guition_libinit_rules_map_to_their_physical_source_lines() {
+    check_actual_guition_libinit_rules_map_to_their_physical_source_lines(
+        crate::testing::GuitionContract::Sdk,
+    );
+}
+fn check_actual_guition_libinit_rules_map_to_their_physical_source_lines(
+    contract: crate::testing::GuitionContract,
+) {
     let root = std::path::PathBuf::from(
         std::env::var_os("AROS_P4_SOURCE_ROOT").expect("set P4 source root"),
     );
     let source = Path::new("compiler/libinit/mmakefile.src");
     let text = std::fs::read_to_string(root.join(source)).unwrap();
-    let (_, loaded) = crate::testing::guition::load(&root);
-    let bindings = loaded.contract.make_include_bindings;
-    assert!(bindings.contains_key("config/aros.cfg"));
-    let scan = inline_native_make_configuration(
+    let target = contract.context(&root);
+    assert!(target.make_include_bindings.contains_key("config/aros.cfg"));
+    let scan = crate::local_make_includes::inline_native_make_configuration_for_context(
         &text,
         &root,
         source,
         LocalMakeIncludeLimits::default(),
-        &bindings,
+        &target,
     );
     assert!(scan.issues.is_empty(), "{:?}", scan.issues);
     let joined = join_continuations(&scan.expanded);

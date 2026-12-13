@@ -234,7 +234,13 @@ impl NativeOwnerProjection {
             .map(|input| (input.path.clone(), input.sha256.to_string()))
             .collect();
         let mut snapshots = BTreeMap::new();
-        let (bytes, policy) = load_policy(root, path, invocation.profile, &sealed, &mut snapshots)?;
+        let (bytes, policy) = load_policy(
+            context.input_root(root, path),
+            path,
+            invocation.profile,
+            &sealed,
+            &mut snapshots,
+        )?;
         validate_policy_identity(&policy, invocation.profile, files.len())?;
         load_evidence_sources(root, &policy, &sealed, &mut snapshots)?;
         let project = load_project(root, &policy, &sealed, &mut snapshots)?;
@@ -412,7 +418,7 @@ impl NativeOwnerProjection {
             &self.ignored_directories,
             &self.excluded_paths,
         )?;
-        verify_snapshot_digests(root, &self.snapshots)
+        verify_snapshot_digests(root, &self.architecture_context, &self.snapshots)
     }
 }
 
@@ -894,11 +900,17 @@ fn retain_template_snapshots(
 
 fn verify_snapshot_digests(
     root: &Path,
+    context: &TargetContext,
     snapshots: &BTreeMap<String, String>,
 ) -> Result<(), String> {
     for (path, digest) in snapshots {
         let mut recaptured = BTreeMap::new();
-        let bytes = read_snapshot(root, path, 8 * 1024 * 1024, &mut recaptured)?;
+        let bytes = read_snapshot(
+            context.input_root(root, path),
+            path,
+            8 * 1024 * 1024,
+            &mut recaptured,
+        )?;
         if aros_common::sha256_bytes(&bytes).as_str() != digest {
             return Err(format!("MetaMake projection input changed: {path}"));
         }

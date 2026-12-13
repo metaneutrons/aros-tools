@@ -1307,48 +1307,34 @@ mod tests {
     #[test]
     #[ignore = "requires AROS_P4_SOURCE_ROOT pointing at the pinned P4 source checkout"]
     fn actual_p4_compiler_include_owner_is_partial_and_execbase_stays_unresolved() {
+        check_actual_p4_compiler_include_owner_is_partial_and_execbase_stays_unresolved(
+            crate::testing::GuitionContract::Build,
+        );
+    }
+    #[test]
+    #[ignore = "requires a pinned Guition SDK producer"]
+    fn sdk_actual_p4_compiler_include_owner_is_partial_and_execbase_stays_unresolved() {
+        check_actual_p4_compiler_include_owner_is_partial_and_execbase_stays_unresolved(
+            crate::testing::GuitionContract::Sdk,
+        );
+    }
+    fn check_actual_p4_compiler_include_owner_is_partial_and_execbase_stays_unresolved(
+        contract: crate::testing::GuitionContract,
+    ) {
         let source_root = std::env::var_os("AROS_P4_SOURCE_ROOT")
             .expect("AROS_P4_SOURCE_ROOT must name the pinned P4 source checkout");
 
         let source_root = PathBuf::from(source_root).canonicalize().unwrap();
         let relative_dir = Path::new("compiler/include");
         let raw = fs::read_to_string(source_root.join(relative_dir).join("mmakefile.src")).unwrap();
-        let (profile, loaded) = crate::testing::guition::load(&source_root);
-        let selectors = profile.transpiler.as_ref().unwrap();
-        let generated_make_templates =
-            aros_common::native_make_template::resolve_generated_make_templates(
-                &source_root,
-                &loaded.contract.generated_make_templates,
-                &loaded
-                    .contract
-                    .inputs
-                    .iter()
-                    .map(|input| (input.path.clone(), input.sha256.clone()))
-                    .collect(),
-            )
-            .unwrap();
-        let target = TargetContext {
-            cpu: Some(loaded.contract.abi.source_cpu),
-            platform: Some(profile.platform.clone()),
-            family: Some(selectors.family.clone()),
-            variant: Some(selectors.variant.clone()),
-            toolchain: Some(selectors.toolchain.clone()),
-            cpu32: Some(selectors.cpu32.clone()),
-            use_mmu: Some(if selectors.use_mmu { "1" } else { "0" }.into()),
-            float_abi: profile.float_abi.clone(),
-            make_variables: loaded.contract.make_variables,
-            make_include_bindings: loaded.contract.make_include_bindings,
-            generated_make_templates,
-            ..TargetContext::default()
-        };
+        let target = contract.context(&source_root);
         let native_configuration =
-            crate::local_make_includes::inline_native_make_configuration_with_templates(
+            crate::local_make_includes::inline_native_make_configuration_for_context(
                 &raw,
                 &source_root,
                 &relative_dir.join("mmakefile.src"),
                 crate::local_make_includes::LocalMakeIncludeLimits::default(),
-                &target.make_include_bindings,
-                &target.generated_make_templates,
+                &target,
             );
         assert!(
             native_configuration.issues.is_empty(),
@@ -1363,7 +1349,12 @@ mod tests {
             .contains("include $(TOP)/$(CURDIR)/geninc.cfg"));
         let literal_joined = join_continuations(&native_configuration.expanded);
         let (scope, states) = collect_vars_impl(&literal_joined, Some(&target));
-        assert_eq!(scope.raw_at("EXECSMP", usize::MAX).as_deref(), Some("\"\""));
+        // GNU Make starts a comment at the SMP define's '#' even inside quotes.
+        assert_eq!(target.variant.as_deref(), Some("smp"));
+        assert!(native_configuration
+            .expanded
+            .contains(r##"EXECSMP="#define __AROSEXEC_SMP__""##));
+        assert_eq!(scope.raw_at("EXECSMP", usize::MAX).as_deref(), Some("\""));
         let dirs = DirVars::load(&source_root);
         let (declarations, rejected) = collect(
             &literal_joined,

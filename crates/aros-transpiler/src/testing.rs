@@ -150,3 +150,97 @@ pub fn dirs() -> DirVars {
 
 #[path = "../../aros-common/tests/support/guition.rs"]
 pub(crate) mod guition;
+
+use guition::{board, producer};
+
+pub(crate) fn guition_sdk(
+    root: &std::path::Path,
+) -> (
+    aros_common::TargetProfile,
+    aros_common::native_consumer_contract::NativeConsumerContract,
+) {
+    let board = board::selected();
+    let (dir, profile) = producer::select(root, &format!("esp32p4-{board}"));
+    assert_eq!(profile.transpiler.as_ref().unwrap().variant, "smp");
+    let pin = std::env::var("AROS_TEST_NATIVE_CONSUMER_SHA256")
+        .expect("pin Guition SDK contract")
+        .parse()
+        .unwrap();
+    let contract = aros_common::native_consumer_contract::load_producer_native_consumer_contract(
+        root, &dir, &profile, &pin,
+    )
+    .unwrap()
+    .contract;
+    contract.require_native_sdk_link_probes().unwrap();
+    assert_eq!(contract.make_variables.get("P4_BOARD").unwrap(), board);
+    (profile, contract)
+}
+
+pub(crate) enum GuitionContract {
+    Build,
+    Sdk,
+}
+
+impl GuitionContract {
+    pub(crate) fn context(self, root: &std::path::Path) -> TargetContext {
+        let host = aros_common::target::native_host_key().unwrap();
+        macro_rules! fields {
+            ($profile:expr,$contract:expr) => {{
+                let c = $contract;
+                let vars = c.make_variables_for_host(host).unwrap();
+                (
+                    $profile,
+                    c.abi.source_cpu,
+                    vars,
+                    c.make_include_bindings,
+                    c.generated_make_templates,
+                    c.inputs,
+                )
+            }};
+        }
+        let (profile, cpu, vars, bindings, templates, inputs) = match self {
+            Self::Build => {
+                let (profile, loaded) = guition::load(root);
+                fields!(profile, loaded.contract)
+            }
+            Self::Sdk => {
+                let (profile, contract) = guition_sdk(root);
+                fields!(profile, contract)
+            }
+        };
+        let selectors = profile.transpiler.unwrap();
+        let generated_make_templates =
+            aros_common::native_make_template::resolve_generated_make_templates(
+                root,
+                &templates,
+                &inputs
+                    .iter()
+                    .map(|i| (i.path.clone(), i.sha256.clone()))
+                    .collect(),
+            )
+            .unwrap();
+        TargetContext {
+            cpu: Some(cpu),
+            platform: Some(profile.platform),
+            family: Some(selectors.family),
+            variant: Some(selectors.variant),
+            toolchain: Some(selectors.toolchain),
+            cpu32: Some(selectors.cpu32),
+            use_mmu: Some(if selectors.use_mmu { "1" } else { "0" }.into()),
+            float_abi: profile.float_abi,
+            make_variables: vars,
+            make_include_bindings: bindings,
+            native_producer_dir: Some(
+                PathBuf::from(std::env::var_os("AROS_TEST_NATIVE_PRODUCER").unwrap())
+                    .canonicalize()
+                    .unwrap(),
+            ),
+            native_configuration_inputs: inputs
+                .into_iter()
+                .map(|i| (i.path, i.sha256.to_string()))
+                .collect(),
+            generated_make_templates,
+            ..TargetContext::default()
+        }
+    }
+}

@@ -374,7 +374,7 @@ pub(super) fn verify_bytes(
     if context.native_configuration_inputs.is_empty() && !is_options_path(path) {
         return Ok(());
     }
-    let relative = path.strip_prefix(&state.root).map_err(|_| {
+    let relative = state.relative_file(path).ok_or_else(|| {
         vec![issue(
             source,
             line,

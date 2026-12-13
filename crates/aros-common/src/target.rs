@@ -6,6 +6,24 @@ use std::fs;
 use std::path::Path;
 
 const BUILT_IN_CONFIG_PATH: &str = "<built-in aros-targets.toml>";
+/// Versioned, checkout-independent SDK inputs for the toolchain producer.
+#[must_use]
+pub fn sdk_control_bundle() -> serde_json::Value {
+    serde_json::json!({
+        "schema": 1,
+        "profiles": BUILT_IN_CONFIG,
+        "templates": include_str!("../config/sdk-control/templates.json"),
+        "assets": {
+            "sdk-control/guition/config.mk": include_str!("../config/sdk-control/guition/config.mk"),
+            "sdk-control/guition/probes/application.c": include_str!("../config/sdk-control/guition/probes/application.c"),
+            "sdk-control/guition/probes/application.cpp": include_str!("../config/sdk-control/guition/probes/application.cpp"),
+            "sdk-control/llvm/config.mk": include_str!("../config/sdk-control/llvm/config.mk"),
+            "sdk-control/llvm/probes/application.c": include_str!("../config/sdk-control/llvm/probes/application.c"),
+            "sdk-control/llvm/probes/application.cpp": include_str!("../config/sdk-control/llvm/probes/application.cpp")
+        }
+    })
+}
+
 const BUILT_IN_CONFIG: &str = include_str!("../config/aros-targets.toml");
 
 /// Current native host key shared by producer inspection and consumer lookup.
@@ -451,7 +469,14 @@ mod tests {
                 .iter()
                 .map(|profile| profile.name.as_str())
                 .collect::<Vec<_>>(),
-            ["pc-x86_64", "rpi-aarch64", "arm-raspi", "opensbi-riscv64"]
+            [
+                "pc-x86_64",
+                "rpi-aarch64",
+                "arm-raspi",
+                "opensbi-riscv64",
+                "esp32p4-jc1060p470c-v1",
+                "esp32p4-jc1060p470c-v2"
+            ]
         );
         assert!(config
             .targets

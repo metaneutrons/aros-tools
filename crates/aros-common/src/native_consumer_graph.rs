@@ -226,7 +226,10 @@ fn validate_nofollow_inputs(
             ));
         }
         if crate::sha256_bytes(&bytes) != input.sha256 {
-            return Err(invalid("inputs", "measured source input digest differs"));
+            return Err(invalid(
+                "inputs",
+                &format!("measured source input digest differs for {}", input.path),
+            ));
         }
     }
     Ok(())

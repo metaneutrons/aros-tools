@@ -175,6 +175,10 @@ fn main() -> ExitCode {
     reason = "the transpiler command coordinates one diagnostic transaction; parsing and generation remain isolated library stages"
 )]
 fn run(args: &Args, logger: &Logger) -> Result<()> {
+    if args.print_sdk_control {
+        aros_common::outputln!("{}", aros_common::target::sdk_control_bundle());
+        return Ok(());
+    }
     if args.validate_native_consumer_only {
         return consumer_validation::execute(args);
     }
@@ -237,6 +241,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         host_file_generators: Vec::new(),
         make_variables: std::collections::BTreeMap::new(),
         make_include_bindings: std::collections::BTreeMap::new(),
+        native_producer_dir: None,
         native_configuration_inputs: std::collections::BTreeMap::new(),
         generated_make_templates: std::collections::BTreeMap::new(),
         cpu: args.cpu.clone(),
@@ -263,6 +268,11 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         target
             .host_file_generators
             .clone_from(contract.invocation().host_file_generators);
+        target.native_producer_dir = args
+            .native_producer
+            .as_ref()
+            .map(|p| p.canonicalize())
+            .transpose()?;
         target.make_variables = contract
             .make_variables_for_host(aros_common::target::native_host_key().unwrap_or(""))
             .map_err(native_selection_input_error)?;

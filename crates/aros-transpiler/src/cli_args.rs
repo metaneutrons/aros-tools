@@ -13,6 +13,9 @@ use std::path::PathBuf;
 )]
 #[command(group(clap::ArgGroup::new("native_selection").args(["native_profile", "native_consumer_profile"]).multiple(false)))]
 pub struct Args {
+    /// Export the embedded SDK control bundle as JSON.
+    #[arg(long, exclusive = true)]
+    pub print_sdk_control: bool,
     /// Root directory of AROS source tree
     #[arg(short, long, default_value = ".")]
     pub source_dir: PathBuf,

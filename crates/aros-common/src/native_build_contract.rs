@@ -701,10 +701,10 @@ fn validate_contract(
     Ok(())
 }
 
-/// Validate the source inputs and invocation-only configuration shared by
-/// native consumers that do not load full build/package/media policy.
-pub(crate) fn input_owner<'a>(root: &'a Path, producer: &'a Path, name: &str) -> &'a Path {
-    if name == "aros-targets.toml" {
+/// Select the owner of a relative input before validating its path and digest.
+#[must_use]
+pub fn input_owner<'a>(root: &'a Path, producer: &'a Path, name: &str) -> &'a Path {
+    if name == "aros-targets.toml" || name.starts_with("sdk-control/") {
         producer
     } else {
         root
@@ -842,7 +842,13 @@ pub(crate) fn validate_native_invocation_configuration(
         &inputs,
         invalid,
     )?;
-    validate_make_include_bindings(root, configuration.make_include_bindings, &inputs, invalid)?;
+    validate_make_include_bindings(
+        root,
+        producer,
+        configuration.make_include_bindings,
+        &inputs,
+        invalid,
+    )?;
     for path in configuration.generated_make_templates.keys() {
         if configuration
             .make_include_bindings
@@ -999,6 +1005,7 @@ fn is_safe_optional_meta_dependency(value: &str) -> bool {
 
 fn validate_make_include_bindings(
     root: &Path,
+    producer: &Path,
     bindings: &BTreeMap<String, String>,
     inputs: &HashSet<&str>,
     invalid: &impl Fn(String) -> ArosError,
@@ -1043,7 +1050,7 @@ fn validate_make_include_bindings(
             ("key", include.as_str()),
             ("replacement", replacement.as_str()),
         ] {
-            canonical_native_build_input(root, Path::new(value)).map_err(|error| {
+            canonical_native_build_input(input_owner(root,producer,value), Path::new(value)).map_err(|error| {
                 invalid(format!(
                     "make_include_bindings {field} {value:?} is not a regular non-symlink source file: {error}"
                 ))

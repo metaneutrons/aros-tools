@@ -60,6 +60,12 @@ fn softfloat_header_matches_make_with_native_sdk_bindings() {
     check_endian_variants(
         &source,
         &TargetContext {
+            native_producer_dir: Some(export),
+            native_configuration_inputs: contract
+                .inputs
+                .iter()
+                .map(|i| (i.path.clone(), i.sha256.to_string()))
+                .collect(),
             make_variables: contract
                 .make_variables_for_host(aros_common::target::native_host_key().unwrap())
                 .unwrap(),
