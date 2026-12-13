@@ -276,3 +276,41 @@ fn define_bodies_and_false_conditionals_are_inert() {
     assert_eq!(groups.len(), 1, "{groups:#?}\n{rejections:#?}");
     assert!(rejections.is_empty(), "{rejections:#?}");
 }
+
+#[test]
+fn aggregate_flags_only_fold_a_proven_isa_prefix() {
+    let run = |recipe: &str, isa: &str, flags: &str| {
+        let input = format!(
+            "{}\nTARGET_ISA_CFLAGS := {isa}\nTARGET_CFLAGS := -O2 -Wall\nCFLAGS := {flags}\n",
+            source(&format!("$(TARGET_CC) -c {recipe} $< -o $@"))
+        );
+        let (groups, errors) = fixture(&input, false);
+        assert!(errors.is_empty(), "{errors:#?}");
+        groups[0].objects[0]
+            .compiler_arguments()
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let triple = "$(TARGET_ISA_CFLAGS) $(TARGET_CFLAGS) $(CFLAGS)";
+    let isa = "-march=rv32imafc -mabi=ilp32f";
+    let flags = "-march=rv32imafc -mabi=ilp32f -O2 -Wall -DTAIL";
+    assert_eq!(
+        run(triple, isa, flags).join(" "),
+        format!("-O2 -Wall {flags}")
+    );
+    for other in ["-mabi=lp64d", "-march=rv32imafc -mabi=ilp32f -O0"] {
+        assert_eq!(
+            run(triple, isa, other).join(" "),
+            format!("{isa} -O2 -Wall {other}")
+        );
+    }
+    assert_eq!(
+        run(&format!("{isa} $(CFLAGS)"), isa, flags).join(" "),
+        format!("{isa} {flags}")
+    );
+    let duplicate = "-mabi=ilp32f -mabi=ilp32f";
+    assert_eq!(
+        run(triple, duplicate, &format!("{duplicate} -O2 -Wall")).join(" "),
+        format!("-O2 -Wall {duplicate} -O2 -Wall")
+    );
+}

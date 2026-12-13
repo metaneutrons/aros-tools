@@ -317,6 +317,7 @@ pub fn collect(
                     output,
                     language: "C".into(),
                     arguments: compile,
+                    aggregate_isa: None,
                     dependency: Some(LiteralDependencyDecl {
                         output: format!("{targetdir}/{stem}.d"),
                         arguments: dependency,

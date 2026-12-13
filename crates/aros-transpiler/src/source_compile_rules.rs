@@ -429,6 +429,7 @@ fn hidd_group(
             output,
             language: "C".into(),
             arguments,
+            aggregate_isa: None,
             dependency: None,
             line: invocation_line + 1,
         });
@@ -468,6 +469,7 @@ fn ordinary_object(
         output: output.to_owned(),
         language: "C".into(),
         arguments,
+        aggregate_isa: None,
         dependency: None,
         line: rule_line + 1,
     })

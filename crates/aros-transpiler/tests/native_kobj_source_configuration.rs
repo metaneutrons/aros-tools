@@ -161,6 +161,16 @@ fn selected_p4_literal_object_rules_preserve_source_flags_and_native_sdk() {
         expected.extend(lane);
         expected.extend(lane);
         assert_eq!(group.objects[0].arguments, expected);
+        // The source view still records both lanes. Only the aggregate's
+        // repeated ISA is omitted from the compiler invocation.
+        expected.drain(1..4);
+        assert_eq!(
+            group.objects[0]
+                .compiler_arguments()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            expected
+        );
     }
 }
 

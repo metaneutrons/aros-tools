@@ -222,6 +222,7 @@ mod tests {
             output: format!("${{AROS_BUILD_DIR}}/gen/lib/hidd/{name}.o"),
             language: "C".into(),
             arguments: Vec::new(),
+            aggregate_isa: None,
             dependency: None,
             line: 15,
         });

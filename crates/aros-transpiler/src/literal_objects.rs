@@ -38,11 +38,25 @@ pub struct LiteralObjectDecl {
     pub language: String,
     /// Ordered compiler arguments, excluding the source, `-c`, and output pair.
     pub arguments: Vec<String>,
+    /// Redundant ISA expansion proven by an adjacent aggregate flag reference.
+    pub(crate) aggregate_isa: Option<std::ops::Range<usize>>,
     /// Independently generated, source-included Make dependency sidecar.
     /// Its arguments are not borrowed from the object's compile command.
     pub dependency: Option<LiteralDependencyDecl>,
     /// One-based line containing the object rule.
     pub line: usize,
+}
+
+impl LiteralObjectDecl {
+    pub fn compiler_arguments(&self) -> impl Iterator<Item = &String> {
+        self.arguments.iter().enumerate().filter_map(|(i, arg)| {
+            (!self
+                .aggregate_isa
+                .as_ref()
+                .is_some_and(|range| range.contains(&i)))
+            .then_some(arg)
+        })
+    }
 }
 
 /// A finite ordinary Make target owning one or more literal object producers.
@@ -665,8 +679,11 @@ fn parse_compile_rule(
     if compiler_recipes.len() != 1 {
         return Err("literal object rule must have exactly one compiler recipe".into());
     }
-    let (recipe_language, arguments) =
-        parse_compile_recipe(&compiler_recipes[0].text, scope, dirs, root, rel_dir)?;
+    let CompileRecipe {
+        language: recipe_language,
+        arguments,
+        aggregate_isa,
+    } = parse_compile_recipe(&compiler_recipes[0].text, scope, dirs, root, rel_dir)?;
     if recipe_language != language {
         return Err(format!(
             "literal object source extension requires {language}, but recipe selects {recipe_language}"
@@ -677,9 +694,76 @@ fn parse_compile_rule(
         output: output.to_owned(),
         language: language.to_owned(),
         arguments,
+        aggregate_isa,
         dependency: None,
         line: rule.line + 1,
     })
+}
+
+// AROS make.cfg composes CFLAGS from the ISA and target blocks. Some
+// recipes also supply both blocks directly. Remove only the first ISA
+// expansion when the aggregate proves the same prefix. Never deduplicate
+// arbitrary arguments or remove repeated switches inside a block.
+fn aggregate_isa_overlap(
+    recipe: &str,
+    context: &MakeExprContext<'_>,
+    arguments: &[String],
+) -> Option<std::ops::Range<usize>> {
+    let words: Vec<_> = recipe.split_whitespace().collect();
+    let mut groups = words.windows(3).filter(|group| {
+        matches!(
+            *group,
+            ["$(TARGET_ISA_CFLAGS)", "$(TARGET_CFLAGS)", "$(CFLAGS)"]
+                | [
+                    "$(TARGET_ISA_CXXFLAGS)",
+                    "$(TARGET_CXXFLAGS)",
+                    "$(CXXFLAGS)"
+                ]
+        )
+    });
+    let group = groups.next()?;
+    if groups.next().is_some() || words.iter().filter(|w| **w == group[0]).count() != 1 {
+        return None;
+    }
+    let expand = |word: &str| evaluate_make_expr(word, context).ok();
+    let isa = expand(group[0])?;
+    let target = expand(group[1])?;
+    let aggregate = expand(group[2])?;
+    let prefix: Vec<_> = isa
+        .split_whitespace()
+        .chain(target.split_whitespace())
+        .collect();
+    if isa.trim().is_empty()
+        || !isa.split_whitespace().all(|arg| arg.starts_with("-m"))
+        || !target
+            .split_whitespace()
+            .all(|arg| arg.starts_with("-O") || arg.starts_with("-W"))
+        || !aggregate
+            .split_whitespace()
+            .take(prefix.len())
+            .eq(prefix.iter().copied())
+    {
+        return None;
+    }
+    // Tie the proof to exactly one contiguous pair in the validated argv.
+    let mut pairs = arguments
+        .windows(prefix.len() * 2)
+        .enumerate()
+        .filter(|(_, pair)| {
+            let (first, second) = pair.split_at(prefix.len());
+            first == prefix && second == prefix
+        });
+    let (start, _) = pairs.next()?;
+    pairs
+        .next()
+        .is_none()
+        .then_some(start..start + isa.split_whitespace().count())
+}
+
+struct CompileRecipe {
+    language: String,
+    arguments: Vec<String>,
+    aggregate_isa: Option<std::ops::Range<usize>>,
 }
 
 fn parse_compile_recipe(
@@ -688,7 +772,7 @@ fn parse_compile_recipe(
     dirs: &DirVars,
     root: &Path,
     rel_dir: &Path,
-) -> Result<(String, Vec<String>), String> {
+) -> Result<CompileRecipe, String> {
     let command = raw.trim_start_matches('\t').trim();
     let command = command.strip_prefix('@').unwrap_or(command);
     let (language, rest) = if let Some(rest) = command.strip_prefix("$(TARGET_CC)") {
@@ -731,8 +815,13 @@ fn parse_compile_recipe(
         .split_whitespace()
         .map(str::to_owned)
         .collect::<Vec<_>>();
-    validate_compile_arguments(&words, source_token, output_token, dirs)
-        .map(|arguments| (language.to_owned(), arguments))
+    let arguments = validate_compile_arguments(&words, source_token, output_token, dirs)?;
+    let overlap = aggregate_isa_overlap(&replaced, &context, &arguments);
+    Ok(CompileRecipe {
+        language: language.to_owned(),
+        arguments,
+        aggregate_isa: overlap,
+    })
 }
 
 fn validate_compile_arguments(

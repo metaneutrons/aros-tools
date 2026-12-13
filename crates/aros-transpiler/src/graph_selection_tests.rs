@@ -128,6 +128,7 @@ fn literal_group(owner: &str) -> crate::literal_objects::LiteralObjectGroupDecl 
             output: "${AROS_BUILD_DIR}/gen/compiler/example/entry.o".into(),
             language: "C".into(),
             arguments: vec!["-DX=1".into(), "-UX".into(), "-DX=2".into()],
+            aggregate_isa: None,
             dependency: None,
             line: 1,
         }],

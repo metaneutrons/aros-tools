@@ -19,6 +19,7 @@ fn literal_object_generation_preserves_order_and_shared_ownership() {
         output: "${AROS_BUILD_DIR}/gen/compiler/local/entry.o".into(),
         language: "C".into(),
         arguments: vec!["-DX=1".into(), "-UX".into(), "-DX=2".into(), "-DX=2".into()],
+        aggregate_isa: None,
         dependency: None,
         line: 1,
     };
@@ -58,6 +59,7 @@ fn source_dependency_generation_precedes_compile_and_keeps_independent_arguments
         output: "${AROS_BUILD_DIR}/gen/example/unit.o".into(),
         language: "C".into(),
         arguments: vec!["-DCOMPILE_CONTEXT=1".into(), "-O2".into()],
+        aggregate_isa: None,
         dependency: Some(LiteralDependencyDecl {
             output: "${AROS_BUILD_DIR}/gen/example/unit.d".into(),
             arguments: vec!["-DDEPENDENCY_CONTEXT=1".into()],

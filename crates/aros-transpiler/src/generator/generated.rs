@@ -621,7 +621,7 @@ pub(super) fn emit_literal_objects_and_archives(
         }
         if !object.arguments.is_empty() {
             writeln!(out, "    ARGUMENTS").unwrap();
-            for value in &object.arguments {
+            for value in object.compiler_arguments() {
                 writeln!(out, "        {}", cmake_arg(value)).unwrap();
             }
         }
