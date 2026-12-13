@@ -2138,7 +2138,22 @@ function(aros_apply_link_options target_name)
     if(TARGET "${target_name}" AND ARGN)
         target_link_directories("${target_name}" PRIVATE
             "${AROS_DEVELOPER_LIB_DIR}")
-        target_link_libraries("${target_name}" PRIVATE ${ARGN})
+        # CMake normally appends transitive interface libraries after all
+        # direct operands. An explicit archive pattern occupies a position
+        # in the native link line, including relative to later -l options.
+        set(_ordered "")
+        foreach(_item IN LISTS ARGN)
+            if(TARGET "${_item}")
+                get_property(_group TARGET "${_item}" PROPERTY AROS_ORDERED_ARCHIVE_GROUP)
+                if(_group)
+                    add_dependencies("${target_name}" "${_item}")
+                    list(APPEND _ordered "${_group}")
+                    continue()
+                endif()
+            endif()
+            list(APPEND _ordered "${_item}")
+        endforeach()
+        target_link_libraries("${target_name}" PRIVATE ${_ordered})
     endif()
 endfunction()
 
@@ -3550,8 +3565,9 @@ function(aros_build_external_cmake)
         set(CMAKE_LINK_GROUP_USING_aros_rescan_SUPPORTED TRUE
             CACHE INTERNAL "AROS rescan group support" FORCE)
         list(JOIN _library_products "," _group_libraries)
-        target_link_libraries("${_interface_target}" INTERFACE
-            "$<LINK_GROUP:aros_rescan,${_group_libraries}>")
+        set(_group "$<LINK_GROUP:aros_rescan,${_group_libraries}>")
+        target_link_libraries("${_interface_target}" INTERFACE "${_group}")
+        set_property(TARGET "${_interface_target}" PROPERTY AROS_ORDERED_ARCHIVE_GROUP "${_group}")
     else()
         target_link_libraries("${_interface_target}" INTERFACE "${_expected_archive}")
     endif()

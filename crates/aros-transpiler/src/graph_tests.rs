@@ -349,6 +349,79 @@ fn selected_client_archive_retains_source_selector_spelling() {
     assert!(!crate::generate_cmake(&graph).contains("NO_CLIENT_ARCHIVES"));
 }
 
+fn external_fixture() -> crate::ast::ExternalCMakeDecl {
+    crate::ast::ExternalCMakeDecl {
+        mmake_name: "external-build".to_owned(),
+        source_dir: "${AROS_PORTS_DIR}/external-proof".to_owned(),
+        binary_dir: "${AROS_BUILD_DIR}/external-proof".to_owned(),
+        install_prefix: "${AROS_BUILD_DIR}/external-proof/install".to_owned(),
+        fetch_target: "external-fetch".to_owned(),
+        local_patch_files: Vec::new(),
+        provided_library: "external-proof".to_owned(),
+        provider_target: "external-archive".to_owned(),
+        library_products: vec!["libexternal-proof.a".to_owned()],
+        header_products: Vec::new(),
+        auxiliary_products: Vec::new(),
+        public_include_dirs: Vec::new(),
+        options: Vec::new(),
+        host_build: false,
+        install_subdir: None,
+        build_targets: Vec::new(),
+        install_components: Vec::new(),
+        library_group: false,
+        host_tools: Vec::new(),
+        compile_defines: Vec::new(),
+        dir_path: "compiler/external-proof".into(),
+    }
+}
+
+#[test]
+fn target_archive_wildcards_require_one_complete_nonhost_group() {
+    for case in ["valid", "host", "partial", "ambiguous", "missing", "single"] {
+        let (_tree, mut graph) = punctuated_uselib_fixture(
+            "PARTS := $(wildcard $(AROS_DEVELOPER)/lib/libDemo*.a)\nUSER_LDFLAGS := -pthread $(PARTS)\n%build_module mmake=consumer-id modname=consumer modtype=library files=consumer\n",
+            &["consumer"],
+        );
+        let mut group = external_fixture();
+        group.provided_library = "Demo".into();
+        group.library_group = case != "single";
+        group.host_build = case == "host";
+        group.library_products = ["DemoA", "DemoB"]
+            .map(|name| format!("{}/lib/lib{name}.a", group.install_prefix))
+            .to_vec();
+        if case == "partial" {
+            group.library_products.push("unrelated.a".into());
+        }
+        if case == "ambiguous" {
+            graph.external_cmake.push(group.clone());
+        }
+        if case != "missing" {
+            graph.external_cmake.push(group);
+        }
+        let unresolved = graph.resolve_use_libs();
+        let valid = case == "valid";
+        assert_eq!(
+            unresolved.iter().any(|d| d.contains("archive pattern")),
+            !valid,
+            "{case} {unresolved:?}"
+        );
+        let options = &graph.targets["consumer-id"].link_options;
+        assert_eq!(
+            options.iter().any(|s| s == "external-archive"),
+            valid,
+            "{case} {options:?}"
+        );
+        assert!(!options.iter().any(|s| s.contains('*')));
+        assert_eq!(
+            graph
+                .meta_targets
+                .get("consumer-id")
+                .is_some_and(|deps| deps.contains("external-build")),
+            valid
+        );
+    }
+}
+
 #[test]
 fn inventory_external_archives_require_typed_uselibs_not_raw_link_options() {
     for pending in [false, true] {
@@ -365,29 +438,7 @@ fn inventory_external_archives_require_typed_uselibs_not_raw_link_options() {
                 let target = graph.targets.remove("consumer-id").unwrap();
                 graph.inventory_targets.push((&target).into());
             }
-            graph.external_cmake.push(crate::ast::ExternalCMakeDecl {
-                mmake_name: "external-build".to_owned(),
-                source_dir: "${AROS_PORTS_DIR}/external-proof".to_owned(),
-                binary_dir: "${AROS_BUILD_DIR}/external-proof".to_owned(),
-                install_prefix: "${AROS_BUILD_DIR}/external-proof/install".to_owned(),
-                fetch_target: "external-fetch".to_owned(),
-                local_patch_files: Vec::new(),
-                provided_library: "external-proof".to_owned(),
-                provider_target: "external-archive".to_owned(),
-                library_products: vec!["libexternal-proof.a".to_owned()],
-                header_products: Vec::new(),
-                auxiliary_products: Vec::new(),
-                public_include_dirs: Vec::new(),
-                options: Vec::new(),
-                host_build: false,
-                install_subdir: None,
-                build_targets: Vec::new(),
-                install_components: Vec::new(),
-                library_group: false,
-                host_tools: Vec::new(),
-                compile_defines: Vec::new(),
-                dir_path: "compiler/external-proof".into(),
-            });
+            graph.external_cmake.push(external_fixture());
             let diagnostics = graph
                 .resolve_inventory_link_edges(&TargetContext::default())
                 .unwrap();

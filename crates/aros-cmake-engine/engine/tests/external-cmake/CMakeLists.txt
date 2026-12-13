@@ -207,6 +207,12 @@ if(EXTERNAL_CMAKE_CASE MATCHES "^component-")
             message(FATAL_ERROR
                 "component archives are not linked as one ordered group: ${_component_libraries}")
         endif()
+        add_executable(ordered-group-probe EXCLUDE_FROM_ALL components/link-consumer.c)
+        aros_apply_link_options(ordered-group-probe -lbefore fixture-components-external-components -lafter)
+        get_target_property(_ordered ordered-group-probe LINK_LIBRARIES)
+        if(NOT _ordered STREQUAL "-lbefore;${_expected_component_libraries};-lafter")
+            message(FATAL_ERROR "explicit archive group moved: ${_ordered}")
+        endif()
         # Keep this shared probe free of host-default link flags: its direct
         # collector mode invokes ELF LLD, not the host platform's linker.
         set(CMAKE_C_LINK_FLAGS "")

@@ -456,6 +456,37 @@ impl DependencyGraph {
                 t.link_libs = ids;
             }
         }
+        // A target-side wildcard may select one complete declared archive
+        // group. Preserve its position and let its interface own the rescan.
+        for (owner, target) in &mut self.targets {
+            target.link_options.retain_mut(|item| {
+                let Some(prefix) = crate::flags::archive_group_prefix(item) else {
+                    return true;
+                };
+                let mut candidates = self.external_cmake.iter().filter(|build| {
+                    !build.host_build && build.library_group && build.provided_library == prefix
+                });
+                if let (Some(group), None) = (candidates.next(), candidates.next()) {
+                    let stem = format!("{}/lib/lib{prefix}", group.install_prefix);
+                    if !group.library_products.is_empty()
+                        && group.library_products.iter().all(|file| {
+                            file.strip_prefix(&stem).is_some_and(|tail| {
+                                !tail.contains('/') && tail.strip_suffix(".a").is_some()
+                            })
+                        })
+                    {
+                        link_option_edges.push((owner.clone(), group.mmake_name.clone()));
+                        item.clone_from(&group.provider_target);
+                        return true;
+                    }
+                }
+                unresolved.push(format!(
+                    "{}: {owner} archive pattern {item} has no unique complete target group",
+                    target.dir_path.display()
+                ));
+                false
+            });
+        }
         for (mmake, name) in rejected_link_options {
             if let Some(target) = self.targets.get_mut(&mmake) {
                 let option = format!("-l{name}");

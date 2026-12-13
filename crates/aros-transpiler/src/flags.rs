@@ -788,6 +788,10 @@ pub(crate) fn collect_named_link_flags_at(
         let group = whole_archive_range(&words);
         let mut tokens = words.into_iter().peekable();
         while let Some(tok) = tokens.next() {
+            if archive_group_prefix(tok).is_some() {
+                set.link_options.push(tok.to_owned());
+                continue;
+            }
             if group && matches!(tok, "-Wl,--whole-archive" | "-Wl,--no-whole-archive") {
                 set.link_options.push(tok[4..].to_owned());
                 continue;
@@ -809,6 +813,16 @@ pub(crate) fn collect_named_link_flags_at(
     set.spec_switches.dedup();
     set.skipped.dedup();
     set
+}
+
+/// Keep the declared target archive pattern symbolic until the complete
+/// graph is available. Never expand against a possibly stale SDK directory.
+pub(crate) fn archive_group_prefix(token: &str) -> Option<&str> {
+    let name = token
+        .strip_prefix("$(wildcard $(AROS_DEVELOPER)/lib/lib")?
+        .strip_suffix("*.a)")?;
+    (!name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        .then_some(name)
 }
 
 fn literal_library(tok: &str) -> bool {
