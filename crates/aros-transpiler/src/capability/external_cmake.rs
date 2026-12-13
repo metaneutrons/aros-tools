@@ -291,9 +291,14 @@ mod tests {
         assert!(options
             .iter()
             .any(|option| option == "-DLLVM_TARGET_ARCH=x86_64"));
-        assert!(!options
-            .iter()
-            .any(|option| option.starts_with("-DLLVM_ENABLE_RTTI=")));
+        assert_eq!(
+            options
+                .iter()
+                .filter_map(|option| option.strip_prefix("-DLLVM_ENABLE_RTTI="))
+                .collect::<Vec<_>>(),
+            ["ON"],
+            "the target must receive exactly one explicit RTTI setting"
+        );
     }
 
     #[test]
