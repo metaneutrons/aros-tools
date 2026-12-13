@@ -880,3 +880,60 @@ fn aboutaros_private_python_headers_are_modelled_with_their_consumer() {
         assert_eq!(declaration.arguments.last(), Some(&declaration.output));
     }
 }
+
+#[test]
+fn generator_selects_distinct_normal_prerequisites_in_make_order() {
+    let src = r"
+INDEX := 3
+$(GENDIR)/item.h: make.py input input extra | folder
+	$(Q)$(PYTHON) $(word 1,$^) $(word $(INDEX),$^) $(word 2,$^) $^ > $@.tmp && mv -f $@.tmp $@
+";
+    let scan = collect_copy_includes(src, Path::new("module"));
+    assert!(
+        scan.skipped_script_outputs.is_empty(),
+        "{:?}",
+        scan.skipped_script_outputs
+    );
+    assert_eq!(scan.script_outputs.len(), 1);
+    let rule = &scan.script_outputs[0];
+    assert!(rule.stdout);
+    assert_eq!(rule.script, "make.py");
+    assert_eq!(rule.depends, ["make.py", "input", "extra"]);
+    assert_eq!(
+        rule.arguments,
+        ["extra", "input", "make.py", "input", "extra"]
+    );
+}
+
+#[test]
+fn generator_rejects_unproven_prerequisites_and_shell_operations() {
+    for command in [
+        "$(word 0,$^) > $@",
+        "$(word 2,$^) > $@",
+        "$(word $(unknown),$^) > $@",
+        "$< > $@.tmp && mv -f other $@",
+        "$< > $@.tmp && mv -f $@.tmp other",
+        "$< > $@.tmp && mv -f $@.tmp $@ && true",
+        "$< >> $@",
+        "$< > other > $@",
+    ] {
+        let src = format!("$(GENDIR)/item.h: make.py | folder\n\t$(PYTHON) {command}\n");
+        let scan = collect_copy_includes(&src, Path::new("module"));
+        assert!(scan.script_outputs.is_empty(), "{command}");
+        assert_eq!(scan.skipped_script_outputs.len(), 1, "{command}");
+    }
+}
+
+#[test]
+fn generator_cleanup_cannot_claim_unrelated_files() {
+    for companion in [
+        "",
+        "$(GENDIR)/other.h: $(GENDIR)/unit.c\n\tother recipe",
+        "$(GENDIR)/other.h: unrelated.c",
+    ] {
+        let src = format!("$(GENDIR)/unit.c: make.py\n\t$(PYTHON) $< $(GENDIR)/other.h $@ || ($(RM) $(GENDIR)/other.h $@; false)\n{companion}\n");
+        let scan = collect_copy_includes(&src, Path::new("module"));
+        assert!(scan.script_outputs.is_empty());
+        assert_eq!(scan.skipped_script_outputs.len(), 1);
+    }
+}

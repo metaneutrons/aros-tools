@@ -5,7 +5,7 @@ use super::{
     capability_diagnostic_for_target, capability_diagnostics_for_targets, collect_arch_decls,
     collect_arch_sources, collect_copy_includes_with_scope, collect_flags,
     collect_flexcat_source_rules, collect_ilbm_sources, collect_includes, collect_includes_at,
-    collect_make_opts, collect_source_fetches, collect_vars, collect_vars_impl, copy_directories,
+    collect_source_fetches, collect_vars, collect_vars_impl, copy_directories,
     declaration_flags_at, declaration_global_link_options, declaration_owned_port_scope,
     evaluate_linklib_list, evaluate_macro_sources, evaluate_macro_sources_with_files,
     evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
@@ -74,8 +74,13 @@ pub(super) fn parse_mmakefile_impl(
     // Fetch recipes expand after the complete file has been read. Their
     // collector owns the existing bounded include traversal and supplies the
     // ownership proof used by the declaration-specific port scope below.
-    let (mut fetches, mut skipped_fetches, collector_scope) =
-        collect_source_fetches(&content, &rel_dir, root, target);
+    let (mut fetches, mut skipped_fetches, collector_scope) = collect_source_fetches(
+        &content,
+        &rel_dir,
+        root,
+        target,
+        dirs.materialized_path("AROS_PORTS_DIR"),
+    );
     let mut capability_errors: Vec<Diagnostic> = Vec::new();
     // Invalid explicit toolchain settings are configuration errors.
     // Recipe incompatibilities remain owned by the selected product.
@@ -203,7 +208,20 @@ pub(super) fn parse_mmakefile_impl(
     // line, while `%fetch` recipes retain references until recipe execution
     // after the complete file has been read. Both use the same selected
     // conditional scope but deliberately query it at different positions.
-    let joined = join_continuations(&local_make_scan.expanded);
+    let mut joined = join_continuations(&local_make_scan.expanded);
+    // Architecture option files. Their contents are tagged with the
+    // architecture they belong to, so CMake can keep the ones that apply; the
+    // transpiler itself stays target-agnostic.
+    let (opts_files, mut skipped_make_opts) = if target
+        .is_some_and(|context| !context.native_configuration_inputs.is_empty())
+    {
+        // Native includes were resolved exactly in the positional scope.
+        // No wildcard/tag discovery may lend additional unsealed flags.
+        (Vec::new(), Vec::new())
+    } else {
+        crate::make_opts::collect_joined_make_opts(&mut joined, &rel_dir, root, target.is_some())
+    };
+
     let (scope, conditional_line_states) = target.map_or_else(
         || (collect_vars(&joined), None),
         |target| {
@@ -395,17 +413,6 @@ pub(super) fn parse_mmakefile_impl(
         }
     }
     include_set.unresolved.extend(arch_flag_unresolved);
-    // Architecture option files. Their contents are tagged with the
-    // architecture they belong to, so CMake can keep the ones that apply; the
-    // transpiler itself stays target-agnostic.
-    let (opts_files, mut skipped_make_opts) =
-        if target.is_some_and(|context| !context.native_configuration_inputs.is_empty()) {
-            // Native includes were resolved exactly in the positional scope.
-            // No wildcard/tag discovery may lend additional unsealed flags.
-            (Vec::new(), Vec::new())
-        } else {
-            collect_make_opts(&content, &rel_dir, root)
-        };
     let active_tags = crate::make_opts::active_arch_tags(
         target.and_then(|target| target.platform.as_deref()),
         target.and_then(|target| target.cpu.as_deref()),

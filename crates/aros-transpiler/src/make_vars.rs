@@ -850,13 +850,21 @@ fn expand_condition_function(
         "if" | "word" | "words" | "subst" => {
             evaluate_condition_expression(&format!("$({body})"), scope, context, line)
         }
-        "wildcard" if scope.condition_source_root.is_some() => {
+        "wildcard" => {
+            if let Some(root) = scope.condition_ports_root.as_deref() {
+                let dirs = crate::dirs::DirVars::from_config_text("");
+                let pattern = evaluate_with_dirs(args, scope, context, line, &dirs)?;
+                if pattern.starts_with("${AROS_PORTS_DIR}/") {
+                    // A missing intermediate component proves absence only
+                    // below a known materialised directory variable.
+                    let anchor = args.trim().split_once('/').and_then(|(base, _)| {
+                        evaluate_with_dirs(base, scope, context, line, &dirs)
+                    });
+                    return port_file_test(root, &pattern, anchor.as_deref());
+                }
+            }
+            scope.condition_source_root.as_ref()?;
             evaluate_condition_expression(&format!("$({body})"), scope, context, line)
-        }
-        "wildcard" if scope.condition_ports_root.is_some() => {
-            let dirs = crate::dirs::DirVars::from_config_text("");
-            let pattern = evaluate_with_dirs(args, scope, context, line, &dirs)?;
-            port_file_test(scope.condition_ports_root.as_deref()?, &pattern)
         }
         "shell" => numeric_test_exit_status(args, scope, context, line),
         _ => None,
@@ -865,7 +873,7 @@ fn expand_condition_function(
 
 // A missing literal file is evidence only inside a materialized directory.
 // Never infer that a cold port selected a fallback inventory.
-fn port_file_test(root: &Path, pattern: &str) -> Option<String> {
+fn port_file_test(root: &Path, pattern: &str, anchor: Option<&str>) -> Option<String> {
     let relative = pattern.strip_prefix("${AROS_PORTS_DIR}/")?;
     if relative.contains(['*', '?', '[', '$', '\\'])
         || relative.contains(char::is_whitespace)
@@ -876,10 +884,20 @@ fn port_file_test(root: &Path, pattern: &str) -> Option<String> {
         return None;
     }
     let mut path = root.canonicalize().ok()?;
+    let anchor = anchor.and_then(|value| value.strip_prefix("${AROS_PORTS_DIR}/"));
+    let mut materialized = false;
+    let mut prefix = std::path::PathBuf::new();
     for component in Path::new(relative).parent()?.components() {
         path.push(component);
-        if !path.symlink_metadata().ok()?.is_dir() {
-            return None;
+        prefix.push(component);
+        match path.symlink_metadata() {
+            Ok(meta) if meta.is_dir() => {
+                materialized |= anchor.is_some_and(|base| prefix == Path::new(base));
+            }
+            Err(err) if materialized && err.kind() == std::io::ErrorKind::NotFound => {
+                return Some(String::new());
+            }
+            _ => return None,
         }
     }
     path.push(Path::new(relative).file_name()?);
@@ -1133,8 +1151,9 @@ pub(crate) fn collect_vars_with_source(
     joined: &str,
     context: Option<&TargetContext>,
     source: &Path,
+    ports: Option<&Path>,
 ) -> (VarScope, Vec<ConditionalTruth>) {
-    collect_vars_in_scope(joined, context, false, Some(source), None)
+    collect_vars_in_scope(joined, context, false, Some(source), ports)
 }
 
 #[derive(Clone, Debug)]

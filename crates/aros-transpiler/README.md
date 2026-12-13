@@ -69,6 +69,27 @@ rollback succeeds. Tests inject both a staging failure and a mid-commit
 failure. The embedded fingerprint registry also has a non-panicking startup
 validation gate before any source scanning begins.
 
+## Generator recipes and option files
+
+The Python recipe collector expands `$^` in first-occurrence order, omits
+order-only prerequisites and indexes that list from one for `$(word N,$^)`.
+An unproven index rejects the recipe. A direct redirect to `$@` and the
+sequence `> $@.tmp && mv -f $@.tmp $@` use the same atomic stdout runner.
+The engine checks every declared output of a direct generator. A zero exit
+status with a missing output fails the build.
+
+A companion named in a failure cleanup must be passed to the generator
+and have its own recipe-free dependency on the primary output in the same
+directory. An existing generator owner keeps its outputs. Parsing a rule
+alone does not select it for execution.
+
+Local directory variables in `make.opts` includes are resolved at the
+include line. Literal appends to one compiler flag variable can be folded
+into that line, preserving subsequent assignments and source positions.
+Native configurations retain their separate sealed include scope. A cold
+port tree cannot prove the absence of a nested directory. Supply the
+materialised port directory with `--ports-dir` to evaluate such conditions.
+
 ## Local logging
 
 Logging uses the shared AROS observability implementation and is disabled by

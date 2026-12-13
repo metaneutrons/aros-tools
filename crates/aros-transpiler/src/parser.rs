@@ -19,7 +19,6 @@ use crate::local_make_includes::{
     inline_local_make_includes, LocalMakeFragmentPolicy, LocalMakeIncludeLimits,
 };
 use crate::make_expr::{evaluate_make_expr, MakeExprContext};
-use crate::make_opts::collect_make_opts;
 use crate::make_vars::{collect_vars, collect_vars_impl, ConditionalTruth, VarScope};
 use crate::module_paths::{
     implicit_module_meta_rules, is_explicit_genmodule_only, resolve_module_suffix,
@@ -966,7 +965,7 @@ pub fn collect_mmakefile_fetches_with_context(
         .strip_prefix(root)
         .unwrap_or(parent_dir)
         .to_path_buf();
-    Ok(collect_source_fetches(&content, &rel_dir, root, Some(target)).0)
+    Ok(collect_source_fetches(&content, &rel_dir, root, Some(target), None).0)
 }
 
 fn capability_diagnostic(

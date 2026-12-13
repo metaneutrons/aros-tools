@@ -922,6 +922,37 @@ fn literal_port_file_tests_distinguish_cold_missing_and_materialized() {
         "/absolute",
         "pkg/a b",
     ] {
-        assert!(port_file_test(ports.path(), &format!("${{AROS_PORTS_DIR}}/{path}")).is_none());
+        assert!(
+            port_file_test(ports.path(), &format!("${{AROS_PORTS_DIR}}/{path}"), None).is_none()
+        );
+    }
+}
+
+#[test]
+fn nested_port_condition_requires_a_materialized_anchor() {
+    use ConditionalTruth::{False, True, Unknown};
+    let tree = tempfile::tempdir().unwrap();
+    let ports = tree.path().join("ports");
+    let check = || {
+        let input = "BASE = $(PORTSDIR)/pkg/version\nifneq ($(wildcard $(BASE)/old/tools),)\nDIR := old\nelse\nDIR := new\nendif\n";
+        let (_, states) = collect_vars_with_source(
+            input,
+            Some(&TargetContext::default()),
+            tree.path(),
+            Some(&ports),
+        );
+        (states[2], states[4])
+    };
+    std::fs::create_dir_all(ports.join("pkg")).unwrap();
+    assert_eq!(check(), (Unknown, Unknown));
+    std::fs::create_dir(ports.join("pkg/version")).unwrap();
+    assert_eq!(check(), (False, True));
+    std::fs::create_dir_all(ports.join("pkg/version/old/tools")).unwrap();
+    assert_eq!(check(), (True, False));
+    #[cfg(unix)]
+    {
+        std::fs::rename(ports.join("pkg/version/old"), ports.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink(ports.join("elsewhere"), ports.join("pkg/version/old")).unwrap();
+        assert_eq!(check(), (Unknown, Unknown));
     }
 }

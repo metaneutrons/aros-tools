@@ -694,6 +694,23 @@ fn split_top_level_arguments_preserving_space(expression: &str) -> Option<Vec<&s
     })
 }
 
+// Make indexes words from one. Keep the second argument unevaluated so
+// recipes can index their ordered prerequisite list without re-tokenising it.
+fn word_selector<'a>(
+    arguments: &'a str,
+    vars: &HashMap<String, String>,
+    external: ExternalVarLookup<'_>,
+) -> Option<(usize, &'a str)> {
+    let parts = split_top_level_arguments(arguments)?;
+    let [index, words] = parts.as_slice() else {
+        return None;
+    };
+    let number = resolve_scalar_make_expression(index, vars, external)?
+        .parse::<usize>()
+        .ok()?;
+    Some((number.checked_sub(1)?, words.trim()))
+}
+
 fn resolve_scalar_make_expression(
     raw: &str,
     vars: &HashMap<String, String>,
@@ -715,24 +732,9 @@ fn resolve_scalar_make_expression(
         return Some(text.replace(&from, &replacement));
     }
     if let Some(arguments) = outer_make_function(expression, "word") {
-        let arguments = split_top_level_arguments(arguments)?;
-        if arguments.len() != 2 {
-            return None;
-        }
-        let index: usize = resolve_scalar_make_expression(arguments[0], vars, external)?
-            .parse()
-            .ok()?;
-        if index == 0 {
-            return None;
-        }
-        let words = resolve_scalar_make_expression(arguments[1], vars, external)?;
-        return Some(
-            words
-                .split_whitespace()
-                .nth(index - 1)
-                .unwrap_or("")
-                .to_owned(),
-        );
+        let (index, raw_words) = word_selector(arguments, vars, external)?;
+        let words = resolve_scalar_make_expression(raw_words, vars, external)?;
+        return Some(words.split_whitespace().nth(index).unwrap_or("").to_owned());
     }
     (!expression.contains("$(")).then(|| expression.to_owned())
 }
@@ -1218,6 +1220,50 @@ fn parse_bison_output(
     })
 }
 
+// The stdout runner already writes a sibling temporary and renames it
+// only after success. Accept only the same output, never a general shell
+// pipeline or a move between unrelated paths.
+fn script_stdout_destination(raw: &str) -> bool {
+    matches!(
+        raw.split_whitespace().collect::<Vec<_>>().as_slice(),
+        ["$@"] | ["$@.tmp", "&&", "mv", "-f", "$@.tmp", "$@"]
+    )
+}
+
+// A cleanup list alone is not proof of output ownership. Require each
+// companion to have one recipe-less rule depending solely on the primary
+// output. The caller also checks that the generator receives every path.
+fn companion_rule(
+    lines: &[&str],
+    companion: &str,
+    primary: &str,
+    resolve: &impl Fn(&str) -> Result<String, String>,
+) -> bool {
+    let mut found = false;
+    for (index, line) in lines.iter().enumerate() {
+        if line.starts_with('\t') || line.trim_start().starts_with('#') {
+            continue;
+        }
+        let Some((lhs, rhs)) = line.split_once(':') else {
+            continue;
+        };
+        if resolve(lhs.trim()).as_deref() != Ok(companion) {
+            continue;
+        }
+        if found
+            || resolve(rhs.trim()).as_deref() != Ok(primary)
+            || lines[index + 1..]
+                .iter()
+                .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+                .is_some_and(|line| line.starts_with('\t'))
+        {
+            return false;
+        }
+        found = true;
+    }
+    found
+}
+
 /// A rule of the shape `$(GENDIR)/... : <inputs>` whose single recipe line is
 /// `$(PYTHON) <script> <args>`.
 ///
@@ -1295,7 +1341,7 @@ fn parse_script_output(
         Ok(value) => value,
         Err(reason) => return Some(Err(format!("{base}: target {reason}"))),
     };
-    let outputs: Vec<String> = rendered_outputs
+    let mut outputs: Vec<String> = rendered_outputs
         .split_whitespace()
         .map(str::to_owned)
         .collect();
@@ -1319,17 +1365,47 @@ fn parse_script_output(
         }
     }
 
+    // GNU Make $^ keeps first occurrence order and excludes order-only inputs.
+    let mut seen = std::collections::HashSet::new();
+    depends.retain(|path| seen.insert(path.clone()));
+
     let mut command = python_recipe
         .trim_start_matches('@')
         .strip_prefix("$(Q)")
         .unwrap_or_else(|| python_recipe.trim_start_matches('@'))
         .trim();
-    if let Some(without_failure) = command.strip_suffix(" || ($(RM) $@; false)") {
-        command = without_failure.trim_end();
+    let cleanup = command.split_once(" || ($(RM) ");
+    if let Some((invocation, tail)) = cleanup {
+        let Some(list) = tail.strip_suffix("; false)") else {
+            return Some(Err(format!(
+                "{base}: malformed generator cleanup for {output}"
+            )));
+        };
+        let mut paths = list.split_whitespace();
+        if paths.next_back() != Some("$@") {
+            return Some(Err(format!(
+                "{base}: cleanup omits primary output {output}"
+            )));
+        }
+        for raw in paths {
+            let Ok(path) = resolve(raw) else {
+                return Some(Err(format!("{base}: unresolved companion `{raw}`")));
+            };
+            if outputs.contains(&path)
+                || Path::new(&path).parent() != Path::new(&output).parent()
+                || !companion_rule(lines, &path, &output, &resolve)
+            {
+                return Some(Err(format!(
+                    "{base}: unproven companion `{raw}` for {output}"
+                )));
+            }
+            outputs.push(path);
+        }
+        command = invocation.trim_end();
     }
 
-    let stdout = if let Some((invocation, destination)) = command.rsplit_once('>') {
-        if destination.trim() != "$@" {
+    let stdout = if let Some((invocation, destination)) = command.split_once('>') {
+        if !script_stdout_destination(destination) {
             return Some(Err(format!(
                 "{base}: {output} redirects Python output to unsupported `{}`",
                 destination.trim()
@@ -1372,6 +1448,11 @@ fn parse_script_output(
             continue;
         }
         let resolved = match raw {
+            word if word.contains("$^") => outer_make_function(word, "word")
+                .and_then(|arguments| word_selector(arguments, vars, external))
+                .filter(|(_, list)| *list == "$^")
+                .and_then(|(index, _)| depends.get(index).cloned())
+                .ok_or_else(|| format!("{base}: {output} cannot select prerequisite `{raw}`")),
             "$<" => depends
                 .first()
                 .cloned()
@@ -1394,7 +1475,17 @@ fn parse_script_output(
     let Some(script) = expanded_words.first().cloned() else {
         return Some(Err(format!("{base}: {output} has no script to run")));
     };
-    let arguments = expanded_words.into_iter().skip(1).collect();
+    let arguments: Vec<_> = expanded_words.into_iter().skip(1).collect();
+    if cleanup.is_some()
+        && outputs.len() > 1
+        && outputs
+            .iter()
+            .any(|path| !arguments.contains(path) || depends.contains(path))
+    {
+        return Some(Err(format!(
+            "{base}: cleanup paths are not distinct generator output arguments for {output}"
+        )));
+    }
 
     let mut consumer_source_stems = Vec::new();
     for raw in lines {

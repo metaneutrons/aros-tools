@@ -95,6 +95,7 @@ pub(crate) fn collect_source_fetches(
     relative_dir: &Path,
     root: &Path,
     target: Option<&crate::parser::TargetContext>,
+    recipe_ports: Option<&Path>,
 ) -> (Vec<FetchDecl>, Vec<String>, VarScope) {
     let mut visited = std::collections::HashSet::new();
     let expanded = crate::collector::inline_collector_make_includes(
@@ -110,7 +111,7 @@ pub(crate) fn collect_source_fetches(
         crate::collector::collector_forward_local_prelude(&joined),
         joined
     );
-    let (scope, states) = crate::make_vars::collect_vars_with_source(&input, target, root);
+    let (scope, states) = crate::make_vars::collect_vars_with_source(&input, target, root, None);
     let (fetches, skipped) = collect_fetches_with_scope_and_context(
         &input,
         relative_dir,
@@ -118,6 +119,13 @@ pub(crate) fn collect_source_fetches(
         target,
         Some((root, states.as_slice())),
     );
+    // Fetch ownership must be independent of the current extraction state.
+    // Recipes may inspect materialised port inputs after fetch selection.
+    let scope = if recipe_ports.is_some() && input.contains("$(wildcard") {
+        crate::make_vars::collect_vars_with_source(&input, target, root, recipe_ports).0
+    } else {
+        scope
+    };
     if relative_dir == Path::new(crate::capability::adflib::DIR)
         && content.contains("%build_with_cmake")
     {
@@ -404,6 +412,7 @@ ACPICAPSPECS := $(ACPICAARCHBASE)-aros.diff:$(ACPICAARCHBASE):-f,-p1
                 Path::new("workbench/libs/llvm"),
                 &root,
                 Some(&target),
+                None,
             );
             let components = fetches
                 .iter()

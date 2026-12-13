@@ -735,54 +735,34 @@ function(aros_generate_intree_script_outputs)
         endif()
     endforeach()
 
-    if(IG_STDOUT)
-        set(_runner_arguments
-            "-DRUN_OWNER=${IG_OWNER}"
-            "-DRUN_PYTHON=${Python3_EXECUTABLE}"
-            "-DRUN_SCRIPT=${IG_SCRIPT}"
-            "-DRUN_OUTPUT=${IG_OUTPUTS}"
-            "-DRUN_BUILD_ROOT=${CMAKE_BINARY_DIR}")
-        if(IG_WORKING_DIRECTORY)
-            list(APPEND _runner_arguments
-                "-DRUN_WORKING_DIRECTORY=${IG_WORKING_DIRECTORY}")
-        endif()
-        list(LENGTH IG_ARGUMENTS _argument_count)
-        list(APPEND _runner_arguments "-DRUN_ARGUMENT_COUNT=${_argument_count}")
-        set(_argument_index 0)
-        foreach(_argument IN LISTS IG_ARGUMENTS)
-            list(APPEND _runner_arguments
-                "-DRUN_ARGUMENT_${_argument_index}=${_argument}")
-            math(EXPR _argument_index "${_argument_index} + 1")
-        endforeach()
-        add_custom_command(
-            OUTPUT ${IG_OUTPUTS}
-            COMMAND "${CMAKE_COMMAND}" ${_runner_arguments}
-                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/RunPythonStdout.cmake"
-            DEPENDS ${_file_dependencies} ${IG_DEPENDENCY_TARGETS}
-            COMMENT "Generating ${IG_OWNER} with ${IG_SCRIPT}"
-            VERBATIM)
-    else()
-        if(IG_WORKING_DIRECTORY)
-            set(_direct_working_directory "${IG_WORKING_DIRECTORY}")
-        else()
-            set(_direct_working_directory "${CMAKE_CURRENT_BINARY_DIR}")
-        endif()
-        add_custom_command(
-            OUTPUT ${IG_OUTPUTS}
-            COMMAND "${CMAKE_COMMAND}" -E make_directory ${_directories}
-            COMMAND "${Python3_EXECUTABLE}" "${IG_SCRIPT}" ${IG_ARGUMENTS}
-            DEPENDS ${_file_dependencies} ${IG_DEPENDENCY_TARGETS}
-            WORKING_DIRECTORY "${_direct_working_directory}"
-            COMMENT "Generating ${IG_OWNER} with ${IG_SCRIPT}"
-            VERBATIM)
+    set(_runner_arguments
+        "-DRUN_OWNER=${IG_OWNER}"
+        "-DRUN_PYTHON=${Python3_EXECUTABLE}"
+        "-DRUN_SCRIPT=${IG_SCRIPT}"
+        "-DRUN_STDOUT=${IG_STDOUT}"
+        "-DRUN_BUILD_ROOT=${CMAKE_BINARY_DIR}")
+    if(IG_WORKING_DIRECTORY)
+        list(APPEND _runner_arguments "-DRUN_WORKING_DIRECTORY=${IG_WORKING_DIRECTORY}")
+    elseif(NOT IG_STDOUT)
+        list(APPEND _runner_arguments "-DRUN_WORKING_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}")
     endif()
-
-    foreach(_output IN LISTS IG_OUTPUTS)
-        string(SHA256 _output_key "${_output}")
-        set_property(GLOBAL PROPERTY
-            "AROS_PYTHON_OUTPUT_OWNER_${_output_key}" "${IG_OWNER}")
+    foreach(_kind OUTPUT ARGUMENT)
+        list(LENGTH IG_${_kind}S _count)
+        list(APPEND _runner_arguments "-DRUN_${_kind}_COUNT=${_count}")
+        set(_index 0)
+        foreach(_value IN LISTS IG_${_kind}S)
+            list(APPEND _runner_arguments "-DRUN_${_kind}_${_index}=${_value}")
+            math(EXPR _index "${_index} + 1")
+        endforeach()
     endforeach()
-
+    set(_runner "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/RunPythonRecipe.cmake")
+    add_custom_command(
+        OUTPUT ${IG_OUTPUTS}
+        COMMAND "${CMAKE_COMMAND}" -E make_directory ${_directories}
+        COMMAND "${CMAKE_COMMAND}" ${_runner_arguments} -P "${_runner}"
+        DEPENDS ${_file_dependencies} ${IG_DEPENDENCY_TARGETS} "${_runner}"
+        COMMENT "Generating ${IG_OWNER} with ${IG_SCRIPT}"
+        VERBATIM)
     add_custom_target("${IG_OWNER}" DEPENDS ${IG_OUTPUTS})
     set_property(TARGET "${IG_OWNER}" PROPERTY AROS_PYTHON_OUTPUT_OWNER TRUE)
     set_property(TARGET "${IG_OWNER}" PROPERTY AROS_PYTHON_OUTPUTS "${IG_OUTPUTS}")
