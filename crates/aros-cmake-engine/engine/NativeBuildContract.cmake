@@ -6,7 +6,17 @@
 
 include_guard(GLOBAL)
 
-# An export changes the owner of the profile and contract documents only.
+# The producer owns the catalogue and control fragments. All source
+# recipes, board facts and bootloader inputs stay under the checkout.
+function(_aros_native_input_root out_var source_root relative)
+    if(AROS_NATIVE_PRODUCER AND
+       (relative STREQUAL "aros-targets.toml" OR relative MATCHES "^sdk-control/"))
+        set(${out_var} "${AROS_NATIVE_PRODUCER}" PARENT_SCOPE)
+    else()
+        set(${out_var} "${source_root}" PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(_aros_native_producer_arguments out_var)
     set(_args "")
     if(DEFINED AROS_NATIVE_PRODUCER AND NOT "${AROS_NATIVE_PRODUCER}" STREQUAL "")
@@ -247,7 +257,8 @@ function(_aros_native_get_make_include_bindings out_json contract_json source_ro
                 endif()
                 _aros_native_require_non_symlink_source_file("${source_root}"
                     "${_include}" "make_include_bindings key '${_include}'")
-                _aros_native_require_non_symlink_source_file("${source_root}"
+                _aros_native_input_root(_owner "${source_root}" "${_replacement}")
+                _aros_native_require_non_symlink_source_file("${_owner}"
                     "${_replacement}" "make_include_bindings replacement '${_replacement}'")
             endforeach()
         endif()
@@ -546,8 +557,8 @@ function(aros_validate_native_build_contract)
 
     _aros_native_require_type("${_contract_json}" "contract" schema_version NUMBER)
     string(JSON _schema_version GET "${_contract_json}" schema_version)
-    if(NOT _schema_version MATCHES "^[0-9]+$" OR NOT _schema_version STREQUAL "1")
-        _aros_native_contract_fail("schema_version" "must be the integer 1")
+    if(NOT _schema_version MATCHES "^[12]$")
+        _aros_native_contract_fail("schema_version" "must be the integer 1 or 2")
     endif()
     _aros_native_get_token(_profile "${_contract_json}" contract profile)
     _aros_native_get_token(_board "${_contract_json}" contract board)
@@ -601,7 +612,8 @@ function(aros_validate_native_build_contract)
         _aros_native_get_string(_input_sha "${_input_json}" "inputs[${_index}]" sha256)
         _aros_native_validate_sha256("${_input_sha}" "inputs[${_index}].sha256")
 
-        _aros_native_resolve_source_file(_resolved_input "${_source_root}"
+        _aros_native_input_root(_owner "${_source_root}" "${_input_path}")
+        _aros_native_resolve_source_file(_resolved_input "${_owner}"
             "${_input_path}" "inputs[${_index}].path")
         string(TOLOWER "${_resolved_input}" _resolved_input_key)
         list(FIND _resolved_inputs "${_resolved_input_key}" _duplicate_resolved)
@@ -793,11 +805,59 @@ function(aros_validate_native_build_contract)
 
     string(JSON _media_json GET "${_contract_json}" media)
     set(_media_geometry_contract "")
-    set(_media_fields
-        "chip;board_rules;partition_table;core_partition;package_partition;development_volume_offset_from_board;bootloader_configuration;bootloader_patch;idf_version")
-    string(JSON _geometry_type ERROR_VARIABLE _geometry_error TYPE "${_media_json}" geometry_contract)
-    if(_geometry_error STREQUAL "NOTFOUND")
-        list(APPEND _media_fields geometry_contract)
+    set(_media_fields "chip;board_rules;partition_table;bootloader_configuration;bootloader_patch;idf_version")
+    set(_geometry_error "absent")
+    set(_media_tokens idf_version)
+    set(_package_limit_bytes "")
+    set(_application_slots "")
+    set(_media_core_partition "")
+    set(_media_package_partition "")
+    set(_media_development_volume_offset_from_board "")
+    if(_schema_version STREQUAL "1")
+        list(APPEND _media_tokens core_partition package_partition development_volume_offset_from_board)
+        list(APPEND _media_fields core_partition package_partition development_volume_offset_from_board)
+        string(JSON _geometry_type ERROR_VARIABLE _geometry_error TYPE "${_media_json}" geometry_contract)
+        if(_geometry_error STREQUAL "NOTFOUND")
+            list(APPEND _media_fields geometry_contract)
+        endif()
+    else()
+        list(APPEND _media_fields application_slots ota_metadata recovery_partition bsp_section
+            flash_bytes partition_table_offset image_limit_bytes)
+        # Reuse the Rust CSV decoder, source measurements and slot checks.
+        # Compare the selected path as well as the digest, before publication.
+        set(_transpiler "${AROS_TRANSPILER_BIN}")
+        if(NOT _transpiler AND AROS_RUST_TOOLS_DIR)
+            set(_transpiler "${AROS_RUST_TOOLS_DIR}/aros-transpiler")
+        endif()
+        if(NOT IS_ABSOLUTE "${_transpiler}" OR NOT EXISTS "${_transpiler}")
+            _aros_native_contract_fail("media" "paired images require an explicit transpiler")
+        endif()
+        if(_selected_use_mmu)
+            set(_mmu_arg 1)
+        else()
+            set(_mmu_arg 0)
+        endif()
+        execute_process(COMMAND "${_transpiler}" --validate-native-build-only ${_producer_args}
+            --native-profile "${AROS_TARGET_PROFILE}" --native-contract-sha256 "${_actual_contract_sha}"
+            --source-dir "${_source_root}" --cpu "${AROS_TARGET_CPU}" --platform "${AROS_TARGET_PLATFORM}"
+            --family "${AROS_TARGET_FAMILY}" --variant "${AROS_TARGET_VARIANT}"
+            --toolchain "${AROS_TOOLCHAIN}" --cpu32 "${AROS_TARGET_CPU32}"
+            --use-mmu "${_mmu_arg}" --float-abi "${GCC_CONFIG_FLOAT_ABI}" --mesa-version "${AROS_MESA_VERSION}"
+            RESULT_VARIABLE _result OUTPUT_VARIABLE _validation ERROR_VARIABLE _error TIMEOUT 60)
+        if(NOT _result STREQUAL "0")
+            _aros_native_contract_fail("media" "paired image validation failed: ${_error}")
+        endif()
+        string(JSON _checked_path GET "${_validation}" contract_path)
+        string(JSON _checked_sha GET "${_validation}" contract_sha256)
+        string(JSON _checked_schema GET "${_validation}" schema)
+        if(NOT _checked_path STREQUAL _contract_path OR NOT _checked_sha STREQUAL _actual_contract_sha
+           OR NOT _checked_schema STREQUAL "aros-native-build-validation-v1")
+            _aros_native_contract_fail("media" "paired image binding mismatch")
+        endif()
+        foreach(_index RANGE 0 1)
+            string(JSON _slot GET "${_media_json}" application_slots ${_index})
+            list(APPEND _application_slots "${_slot}")
+        endforeach()
     endif()
     _aros_native_require_object_members("${_media_json}" media
         "${_media_fields}")
@@ -827,8 +887,7 @@ function(aros_validate_native_build_contract)
         _aros_native_get_source_path(_media_${_field} "${_media_json}" media "${_field}"
             "${_declared_input_paths}")
     endforeach()
-    foreach(_field IN ITEMS core_partition package_partition
-            development_volume_offset_from_board idf_version)
+    foreach(_field IN LISTS _media_tokens)
         _aros_native_get_token(_media_${_field} "${_media_json}" media "${_field}")
     endforeach()
 
@@ -887,6 +946,15 @@ function(aros_validate_native_build_contract)
     set(AROS_NATIVE_BUILD_MEDIA_CHIP "${_media_chip}" PARENT_SCOPE)
     set(AROS_NATIVE_BUILD_MEDIA_BOARD_RULES "${_media_board_rules}" PARENT_SCOPE)
     set(AROS_NATIVE_BUILD_MEDIA_PARTITION_TABLE "${_media_partition_table}" PARENT_SCOPE)
+    set(AROS_NATIVE_BUILD_MEDIA_APPLICATION_SLOTS "${_application_slots}" PARENT_SCOPE)
+    foreach(_field IN ITEMS ota_metadata recovery_partition bsp_section flash_bytes partition_table_offset image_limit_bytes)
+        string(TOUPPER "${_field}" _key)
+        set(_value "")
+        if(_schema_version STREQUAL "2")
+            string(JSON _value GET "${_media_json}" "${_field}")
+        endif()
+        set(AROS_NATIVE_BUILD_MEDIA_${_key} "${_value}" PARENT_SCOPE)
+    endforeach()
     set(AROS_NATIVE_BUILD_MEDIA_CORE_PARTITION "${_media_core_partition}" PARENT_SCOPE)
     set(AROS_NATIVE_BUILD_MEDIA_PACKAGE_PARTITION "${_media_package_partition}" PARENT_SCOPE)
     set(AROS_NATIVE_BUILD_MEDIA_DEVELOPMENT_VOLUME_OFFSET_FROM_BOARD

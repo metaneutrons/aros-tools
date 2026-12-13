@@ -240,8 +240,16 @@ impl NativeEspMediaGeometry {
             }
             Ok(result)
         };
-        let core = selected(&contract.media.core_partition)?;
-        let package = selected(&contract.media.package_partition)?;
+        let crate::native_build_contract::NativeMediaLayout::Split {
+            core_partition,
+            package_partition,
+            ..
+        } = &contract.media.layout
+        else {
+            return Err("split partition geometry cannot represent an embedded BSP".into());
+        };
+        let core = selected(core_partition)?;
+        let package = selected(package_partition)?;
         if core.kind != self.core_partition_kind
             || core.subtype != self.core_partition_subtype
             || package.kind != self.package_partition_kind

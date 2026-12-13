@@ -193,10 +193,20 @@ fn legacy_platform_follows_configure_variant_rule() {
     );
     assert_eq!(
         context("esp32p4", Some("smp")).legacy_platform().as_deref(),
-        Some("smp-riscv")
+        Some("esp32p4-riscv")
     );
     assert_eq!(
         context("pc", Some("smp")).legacy_platform().as_deref(),
+        Some("pc-riscv")
+    );
+    assert_eq!(
+        context("board", Some("custom"))
+            .legacy_platform()
+            .as_deref(),
+        Some("custom-riscv")
+    );
+    assert_eq!(
+        context("pc", Some("custom")).legacy_platform().as_deref(),
         Some("pc-riscv")
     );
     assert_eq!(context("esp32p4", None).legacy_platform(), None);
@@ -204,7 +214,7 @@ fn legacy_platform_follows_configure_variant_rule() {
         context("esp32p4", Some("smp"))
             .value_of("AROS_TARGET_PLATFORM")
             .as_deref(),
-        Some("smp-riscv")
+        Some("esp32p4-riscv")
     );
 }
 

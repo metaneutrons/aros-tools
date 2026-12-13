@@ -340,10 +340,11 @@ fn current_architecture_denominators_are_pinned() {
         .difference(&ids(&aarch64, true))
         .cloned()
         .collect();
-    assert_eq!(global.len(), 1507);
-    assert_eq!(ids(&x86, true).len(), 1353);
-    assert_eq!(ids(&arm, true).len(), 1366);
-    assert_eq!(ids(&aarch64, true).len(), 1372);
+    // next 843a0842f2..6c1f2722b2 adds these two source modules.
+    assert_eq!(global.len(), 1509);
+    assert_eq!(ids(&x86, true).len(), 1355);
+    assert_eq!(ids(&arm, true).len(), 1368);
+    assert_eq!(ids(&aarch64, true).len(), 1374);
     assert!(global.contains("test-library-dummytest_auto"));
     assert!(global.contains("mesa3d-linklib-galliumvm"));
     assert!(ids(&x86, true).contains("kernel-hidd-pci-pcivmd"));
@@ -412,10 +413,13 @@ fn toolchain_provisioning_splits_the_target_obligations() {
         .map(|declaration| declaration.mmake.clone())
         .collect();
 
-    assert_eq!(global_target.len(), 1502);
-    assert_eq!(target_ids(&x86).len(), 1348);
-    assert_eq!(target_ids(&arm).len(), 1362);
-    assert_eq!(target_ids(&aarch64).len(), 1368);
+    for id in ["test-crt-posixc-randomhold", "workbench-classes-zune-ruler"] {
+        assert!(global_target.contains(id));
+    }
+    assert_eq!(global_target.len(), 1504);
+    assert_eq!(target_ids(&x86).len(), 1350);
+    assert_eq!(target_ids(&arm).len(), 1364);
+    assert_eq!(target_ids(&aarch64).len(), 1370);
     assert!(global_target.contains("mesa3d-linklib-galliumvm"));
     let common_provisioning = BTreeSet::from([
         "crosstools-compiler-rt".to_owned(),

@@ -1211,6 +1211,7 @@ impl<'a> ScopedSourceBuilder<'a> {
         for path in matches {
             self.read_include_file(
                 &path,
+                None,
                 include_source.clone(),
                 include_line,
                 depth,
@@ -1250,7 +1251,7 @@ impl<'a> ScopedSourceBuilder<'a> {
             );
             return;
         };
-        let original_path = match self.validate_regular_source_file(original_word) {
+        let original_path = match self.validate_regular_source_file(original_word, &self.root) {
             Ok(path) => path,
             Err(reason) => {
                 let required = if optional { "optional" } else { "required" };
@@ -1294,7 +1295,11 @@ impl<'a> ScopedSourceBuilder<'a> {
             );
             return;
         }
-        let replacement_path = match self.validate_regular_source_file(replacement_word) {
+        let owner = self
+            .target
+            .input_root(&self.root, replacement_word)
+            .to_path_buf();
+        let replacement_path = match self.validate_regular_source_file(replacement_word, &owner) {
             Ok(path) => path,
             Err(reason) => {
                 self.issue(
@@ -1307,6 +1312,7 @@ impl<'a> ScopedSourceBuilder<'a> {
         };
         self.read_include_file(
             &replacement_path,
+            Some(&owner),
             include_source,
             include_line,
             depth,
@@ -1337,9 +1343,9 @@ impl<'a> ScopedSourceBuilder<'a> {
         Ok(relative.to_path_buf())
     }
 
-    fn validate_regular_source_file(&self, word: &str) -> Result<PathBuf, String> {
+    fn validate_regular_source_file(&self, word: &str, owner: &Path) -> Result<PathBuf, String> {
         let relative = self.safe_source_relative_path(word)?;
-        let mut candidate = self.root.clone();
+        let mut candidate = owner.to_path_buf();
         let component_count = relative.components().count();
         for (index, component) in relative.components().enumerate() {
             candidate.push(component.as_os_str());
@@ -1367,7 +1373,7 @@ impl<'a> ScopedSourceBuilder<'a> {
         }
         let canonical = fs::canonicalize(&candidate)
             .map_err(|error| format!("source path cannot be canonicalized: {error}"))?;
-        if !canonical.starts_with(&self.root) || canonical != candidate {
+        if !canonical.starts_with(owner) || canonical != candidate {
             return Err("source path is not canonical below the source root".to_owned());
         }
         Ok(canonical)
@@ -1376,13 +1382,15 @@ impl<'a> ScopedSourceBuilder<'a> {
     fn read_include_file(
         &mut self,
         path: &Path,
+        owner: Option<&Path>,
         include_source: KobjSourceRef,
         include_line: usize,
         depth: usize,
         kind: IncludedFileKind,
     ) {
+        let owner = owner.unwrap_or(&self.root);
         let canonical = match fs::canonicalize(path) {
-            Ok(path) if path.starts_with(&self.root) => path,
+            Ok(path) if path.starts_with(owner) => path,
             Ok(_) => {
                 self.issue(
                     include_line,
@@ -1469,7 +1477,7 @@ impl<'a> ScopedSourceBuilder<'a> {
                 return;
             }
         };
-        let Ok(relative) = canonical.strip_prefix(&self.root) else {
+        let Ok(relative) = canonical.strip_prefix(owner) else {
             self.issue(
                 include_line,
                 include_source,

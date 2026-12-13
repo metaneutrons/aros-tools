@@ -37,6 +37,11 @@ fn selected_source_context() -> (PathBuf, TargetContext) {
         cpu32: Some(selectors.cpu32.clone()),
         use_mmu: Some(if selectors.use_mmu { "1" } else { "0" }.into()),
         float_abi: profile.float_abi.clone(),
+        native_producer_dir: Some(
+            PathBuf::from(std::env::var_os("AROS_TEST_NATIVE_PRODUCER").unwrap())
+                .canonicalize()
+                .unwrap(),
+        ),
         make_variables,
         make_include_bindings: loaded.contract.make_include_bindings,
         generated_make_templates,
@@ -173,11 +178,12 @@ fn selected_p4_startup_objects_preserve_source_lanes_and_declaration_flags() {
         .iter()
         .find(|group| group.owner == "linklibs-startup")
         .unwrap_or_else(|| panic!("missing startup producer: {parsed:#?}"));
-    assert_eq!(group.objects.len(), 8, "{:#?}", group.objects);
+    assert_eq!(group.objects.len(), 9, "{:#?}", group.objects);
     for (stem, language, lane, xopen) in [
         ("startup", "C", "", false),
         ("cxx-startup", "C", "", false),
         ("detach", "C", "", false),
+        ("relbases", "C", "", false),
         ("elf-startup", "C", "", false),
         ("nixmain", "C", "nix/", true),
         ("static-cxx-ops", "CXX", "cxx/", true),
@@ -229,6 +235,7 @@ fn selected_p4_startup_objects_preserve_source_lanes_and_declaration_flags() {
 #[ignore = "requires an explicitly selected isolated P4 source and contract digest"]
 fn selected_p4_core_members_have_source_bound_native_configuration() {
     let (root, target) = selected_source_context();
+    let loaded_config = &target.make_include_bindings["config/aros.cfg"];
     let members = [
         ("rom/kernel/mmakefile.src", "kernel"),
         ("rom/task/mmakefile.src", "task"),
@@ -267,8 +274,9 @@ fn selected_p4_core_members_have_source_bound_native_configuration() {
         );
         assert!(
             matches!(
-                inputs.kernel_kobj_ldscript,
-                ScopedMakeWords::KnownEmpty { .. }
+                &inputs.kernel_kobj_ldscript,
+                ScopedMakeWords::Exact { words, .. }
+                    if words == &["-T", "${AROS_SOURCE_DIR}/arch/riscv-esp32p4/boot/kobj-romtag.ld"]
             ),
             "{relative}: {:?}",
             inputs.kernel_kobj_ldscript
@@ -288,7 +296,7 @@ fn selected_p4_core_members_have_source_bound_native_configuration() {
         assert!(inputs
             .included_configuration_files
             .iter()
-            .any(|file| file.path == "arch/riscv-esp32p4/native-kobj-config.mk"));
+            .any(|file| &file.path == loaded_config));
     }
 }
 
@@ -296,7 +304,7 @@ fn selected_p4_core_members_have_source_bound_native_configuration() {
 #[ignore = "requires selected isolated source and pinned contract"]
 fn selected_source_gallium_projects_headers_without_runtime_or_client_archive() {
     let (root, target) = selected_source_context();
-    for mesa_version in [None, Some("20.0.8".to_owned())] {
+    for mesa_version in [None, Some("20.0.8".to_owned()), Some("26.3.0".to_owned())] {
         let selected = TargetContext {
             mesa_version,
             ..target.clone()

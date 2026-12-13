@@ -64,13 +64,8 @@ pub struct Args {
     )]
     pub native_consumer_contract_sha256: Option<String>,
 
-    /// Validate only the consumer binding and emit JSON; no graph or build proof
-    #[arg(
-        long,
-        requires = "native_consumer_profile",
-        conflicts_with_all = ["native_profile", "source_inventory_only", "native_graph_audit"]
-    )]
-    pub validate_native_consumer_only: bool,
+    #[command(flatten)]
+    pub validation: ValidationArgs,
 
     /// Target instruction set (for example x86_64, arm, or aarch64)
     #[arg(long)]
@@ -202,4 +197,19 @@ mod target_context_cli_tests {
         assert_eq!(omitted.target_rust, None);
         assert_eq!(omitted.target_rust_ver, None);
     }
+}
+
+#[derive(clap::Args, Debug)]
+pub struct ValidationArgs {
+    /// Validate only the consumer binding and emit JSON; no graph or build proof
+    #[arg(
+        long,
+        requires = "native_consumer_profile",
+        conflicts_with_all = ["native_profile", "source_inventory_only", "native_graph_audit"]
+    )]
+    pub validate_native_consumer_only: bool,
+
+    /// Verify a pinned native build binding without publishing or building a graph.
+    #[arg(long, requires_all=["native_profile","native_contract_sha256"],conflicts_with_all=["native_consumer_profile","source_inventory_only","native_graph_audit"])]
+    pub validate_native_build_only: bool,
 }

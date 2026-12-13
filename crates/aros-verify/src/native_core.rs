@@ -50,15 +50,19 @@ const OBSERVABILITY_POLICY: aros_common::ObservabilityPolicy = aros_common::Obse
     about = "Check source-bound native-core ELF residency against its GNU toolchain"
 )]
 struct NativeCoreArgs {
-    /// Explicit source checkout containing aros-targets.toml.
+    /// Explicit AROS source checkout.
     #[arg(long)]
     source: PathBuf,
 
-    /// Unique profile name from the explicit source checkout.
+    /// Optional external root of the pinned profile catalogue and controls.
+    #[arg(long)]
+    native_producer: Option<PathBuf>,
+
+    /// Unique profile name from the selected catalogue.
     #[arg(long)]
     profile: String,
 
-    /// Source-relative native-build contract path.
+    /// Contract path relative to the selected catalogue.
     #[arg(long)]
     contract: PathBuf,
 
@@ -436,8 +440,13 @@ fn load_source_binding(args: &NativeCoreArgs) -> anyhow::Result<SourceBinding> {
     {
         anyhow::bail!("source root is not a directory: {}", root.display());
     }
-    let config_path = canonical_source_file(&root, Path::new("aros-targets.toml"))
-        .context("explicit source checkout must contain a safe aros-targets.toml")?;
+    let catalogue = args
+        .native_producer
+        .as_deref()
+        .unwrap_or(&root)
+        .canonicalize()?;
+    let config_path = canonical_source_file(&catalogue, Path::new("aros-targets.toml"))
+        .context("selected catalogue must contain a safe aros-targets.toml")?;
     let config = snapshot_file(&config_path, MAX_SOURCE_CONFIG_BYTES)
         .context("cannot measure explicit source aros-targets.toml")?;
     let loaded = TargetProfile::load_config(&config_path)
@@ -457,11 +466,23 @@ fn load_source_binding(args: &NativeCoreArgs) -> anyhow::Result<SourceBinding> {
     }
     let expected_contract = Sha256Digest::parse(&args.contract_sha256)
         .context("--contract-sha256 must be exactly 64 hexadecimal characters")?;
-    let contract = aros_common::native_build_contract::load_bound_native_build_contract(
-        &root,
-        &args.contract,
-        &profile,
-    )
+    let contract = if args.native_producer.is_some() {
+        if profile.native_build_contract.as_deref() != args.contract.to_str() {
+            anyhow::bail!("contract path differs from the selected producer profile");
+        }
+        aros_common::native_build_contract::load_profile_producer_contract(
+            &root,
+            &catalogue,
+            &profile,
+            &expected_contract,
+        )
+    } else {
+        aros_common::native_build_contract::load_bound_native_build_contract(
+            &root,
+            &args.contract,
+            &profile,
+        )
+    }
     .context("cannot load source-bound native-build contract")?;
     if contract.sha256 != expected_contract {
         anyhow::bail!(
@@ -663,12 +684,15 @@ fn verify_file_unchanged(
 
 fn verify_source_unchanged(args: &NativeCoreArgs, source: &SourceBinding) -> anyhow::Result<()> {
     verify_file_unchanged(&source.config_path, &source.config, MAX_SOURCE_CONFIG_BYTES)?;
-    let current = aros_common::native_build_contract::load_bound_native_build_contract(
-        &source.root,
-        &args.contract,
-        &source.profile,
-    )
-    .context("cannot revalidate source-bound contract and its declared inputs")?;
+    let binding = load_source_binding(args)
+        .context("cannot revalidate source-bound contract and its declared inputs")?;
+    if binding.root != source.root
+        || binding.config_path != source.config_path
+        || binding.config.sha256 != source.config.sha256
+    {
+        anyhow::bail!("native source or catalogue changed during verification");
+    }
+    let current = binding.contract;
     if current.sha256 != source.contract.sha256
         || current.contract != source.contract.contract
         || current.path != source.contract.path
@@ -753,6 +777,7 @@ mod tests {
         let rendered = error.to_string();
         for option in [
             "--source",
+            "--native-producer",
             "--profile",
             "--contract",
             "--contract-sha256",

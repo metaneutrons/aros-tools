@@ -97,3 +97,28 @@ inputs. Complete graph publication, SDK builds and application links each
 require their own evidence. The Guition SDK profiles do not specify a
 flash layout. Native boot qualification requires an independent build
 contract that identifies the kernel, BSP and media layout.
+
+## Guition combined application
+
+Both JC1060P470C panel profiles have an independent schema 2 build binding.
+Use the profile's `native_build_contract` under the producer and its
+independently approved SHA-256 from the `build_contracts` map. Pass
+`--native-profile`, `--native-contract-sha256` and the target selectors.
+Adding `--validate-native-build-only` checks the binding and reports the
+encoded partition table digest without publishing a compilation graph.
+The consumer digest and the build digest are distinct.
+
+The qualification configuration selects SMP, 16 MiB flash, A/B,
+`P4_WIFI=0` and `P4_SYSTEM_VOLUME=flash`. GNU Make builds
+`kernel-package-esp32p4-ab` with the selected panel. The linker keeps
+the package input section `.p4_bsp` between `__p4_bsp_start` and
+`__p4_bsp_end`. Check this interval against the original package, verify
+the embedded bytes and the application hash with ESP-IDF tools, and
+compare the table digest with the IDF partition generator at offset
+`0x20000`. Each OTA slot accepts the same combined application. The
+recovery volume has AROS type `0x41`. It holds no separate BSP partition.
+
+The native A/B bootloader requires the pinned IDF patch, rollback support
+and the board's A/B defaults. Schema 1 split-media assembly rejects this
+layout. A successful native build does not qualify CMake graph closure,
+a hardware boot, OTA switching or rollback.

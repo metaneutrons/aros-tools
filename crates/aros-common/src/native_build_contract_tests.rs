@@ -236,7 +236,13 @@ fn loads_source_facts_for_an_arbitrary_synthetic_board() {
         NATIVE_COMPILER_RUNTIME_ROLE
     );
     assert_eq!(
-        contract.media.development_volume_offset_from_board,
+        match &contract.media.layout {
+            NativeMediaLayout::Split {
+                development_volume_offset_from_board,
+                ..
+            } => development_volume_offset_from_board,
+            NativeMediaLayout::Embedded { .. } => panic!("expected split layout"),
+        },
         "SYNTHETIC_BOARD_VOLUME_OFFSET"
     );
     let bound = load_bound_native_build_contract(

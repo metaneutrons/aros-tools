@@ -228,10 +228,9 @@ set(AROS_TARGET_RUST_VER "" CACHE STRING
 
 # MetaMake calls the compound machine/CPU selector AROS_TARGET_PLATFORM. Keep
 # that legacy spelling distinct from this build's machine-only platform value
-# so generated meta-target names expand unambiguously. configure.in replaces
-# the machine by the variant on every platform but pc (esp32p4 smp is
-# smp-riscv); the transpiler's TargetContext::legacy_platform() matches this.
-if(NOT AROS_TARGET_VARIANT STREQUAL "" AND NOT AROS_TARGET_PLATFORM STREQUAL "pc")
+# so generated meta-target names expand unambiguously. Match configure.in
+# and TargetContext::legacy_platform() for SMP and PC builds.
+if(NOT AROS_TARGET_VARIANT MATCHES "^(smp)?$" AND NOT AROS_TARGET_PLATFORM STREQUAL "pc")
     set(AROS_TARGET_LEGACY_PLATFORM
         "${AROS_TARGET_VARIANT}-${AROS_TARGET_CPU}")
 else()
@@ -992,14 +991,17 @@ if(AROS_NATIVE_BUILD_CONTRACT)
     set(_native_core_report "${AROS_BOOT_ARCH_DIR}/core.verified.json")
     set(_native_contract_deps "${AROS_NATIVE_BUILD_CONTRACT_PATH}")
     foreach(_input IN LISTS AROS_NATIVE_BUILD_INPUT_PATHS)
-        list(APPEND _native_contract_deps "${AROS_SOURCE_DIR}/${_input}")
+        _aros_native_input_root(_input_root "${AROS_SOURCE_DIR}" "${_input}")
+        list(APPEND _native_contract_deps "${_input_root}/${_input}")
     endforeach()
-    file(RELATIVE_PATH _native_contract_relative "${AROS_SOURCE_DIR}"
+    _aros_native_producer_arguments(_native_verify_args)
+    _aros_native_input_root(_catalogue_root "${AROS_SOURCE_DIR}" "aros-targets.toml")
+    file(RELATIVE_PATH _native_contract_relative "${_catalogue_root}"
         "${AROS_NATIVE_BUILD_CONTRACT_PATH}")
     add_custom_command(
         OUTPUT "${_native_core_report}"
         COMMAND "${CMAKE_COMMAND}" -E rm -f "${_native_core_report}"
-        COMMAND "${AROS_VERIFY_BIN}" native-core
+        COMMAND "${AROS_VERIFY_BIN}" native-core ${_native_verify_args}
                 --source "${AROS_SOURCE_DIR}" --profile "${AROS_TARGET_PROFILE}"
                 --contract "${_native_contract_relative}"
                 --contract-sha256 "${AROS_NATIVE_BUILD_CONTRACT_SHA256}"

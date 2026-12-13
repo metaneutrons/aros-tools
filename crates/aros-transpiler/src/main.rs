@@ -179,7 +179,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         aros_common::outputln!("{}", aros_common::target::sdk_control_bundle());
         return Ok(());
     }
-    if args.validate_native_consumer_only {
+    if args.validation.validate_native_consumer_only || args.validation.validate_native_build_only {
         return consumer_validation::execute(args);
     }
     if resolved_publication_path(&args.output)?

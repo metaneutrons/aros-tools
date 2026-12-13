@@ -539,6 +539,13 @@ pub(crate) fn source_compile_contract(
     target: Option<&TargetContext>,
 ) -> Result<Option<CompileContract>, String> {
     let Some(mut contract) = compile_contract(relative_dir, mmake, target)? else {
+        // A pinned native invocation must prove the compilation profile before
+        // a known Mesa declaration can supply runtime objects.
+        if target.is_some_and(|ctx| ctx.native_producer_dir.is_some())
+            && target_identity(relative_dir, mmake).is_some()
+        {
+            return Err(format!("no selected Mesa compile contract for {mmake}"));
+        }
         return Ok(None);
     };
     if matches!(

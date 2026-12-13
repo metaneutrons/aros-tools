@@ -391,14 +391,12 @@ pub struct NativeBuildPackage {
 
 /// Source-defined media layout references and bootloader inputs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct NativeBuildMedia {
     pub chip: String,
     pub board_rules: String,
     pub partition_table: String,
-    pub core_partition: String,
-    pub package_partition: String,
-    pub development_volume_offset_from_board: String,
+    #[serde(flatten)]
+    pub layout: NativeMediaLayout,
     pub bootloader_configuration: String,
     pub bootloader_patch: String,
     pub idf_version: String,
@@ -410,6 +408,31 @@ pub struct NativeBuildMedia {
         deserialize_with = "deserialize_geometry_contract"
     )]
     pub geometry_contract: Option<String>,
+}
+
+/// The two layouts have mutually exclusive physical roles. Flattening
+/// preserves the original v1 wire format. Reject mixed and unknown fields.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    untagged,
+    deny_unknown_fields,
+    expecting = "incomplete media layout, mixed partition roles or unknown field"
+)]
+pub enum NativeMediaLayout {
+    Split {
+        core_partition: String,
+        package_partition: String,
+        development_volume_offset_from_board: String,
+    },
+    Embedded {
+        application_slots: [String; 2],
+        ota_metadata: String,
+        recovery_partition: String,
+        bsp_section: String,
+        flash_bytes: u64,
+        partition_table_offset: u32,
+        image_limit_bytes: u32,
+    },
 }
 
 fn deserialize_geometry_contract<'de, D>(
@@ -429,6 +452,7 @@ pub struct LoadedNativeBuildContract {
     pub path: PathBuf,
     pub sha256: Sha256Digest,
     pub contract: NativeBuildContract,
+    pub partition_table_sha256: Option<Sha256Digest>,
 }
 
 /// Load and validate a native build contract from a source checkout.
@@ -503,7 +527,7 @@ pub fn load_bound_native_build_contract(
             "contract exceeds the 1048576-byte size limit",
         ));
     }
-    decode_contract(root, contract_path, bytes, profile, None)
+    decode_contract(root, root, contract_path, bytes, profile, None)
 }
 
 /// Load the exact build declaration named by the selected producer profile.
@@ -522,12 +546,9 @@ pub fn load_profile_producer_contract(
         .ok_or_else(|| configuration_error("producer", "missing build contract"))?;
     let path = validate_source_relative_path(relative)
         .map_err(|reason| configuration_error(relative, reason))?;
-    load_producer_native_build_contract(
-        root,
-        &producer.canonicalize()?.join(path),
-        profile,
-        expected,
-    )
+    let producer = producer.canonicalize()?;
+    let path = crate::canonical_source_file(&producer, Path::new(&path))?;
+    load_external_contract(root, &producer, &path, profile, expected)
 }
 
 /// Read an independently pinned producer export. Only the JSON lives outside
@@ -542,17 +563,35 @@ pub fn load_producer_native_build_contract(
     profile: &TargetProfile,
     expected: &Sha256Digest,
 ) -> Result<LoadedNativeBuildContract> {
+    load_external_contract(root, root, path, profile, expected)
+}
+
+fn load_external_contract(
+    root: &Path,
+    producer: &Path,
+    path: &Path,
+    profile: &TargetProfile,
+    expected: &Sha256Digest,
+) -> Result<LoadedNativeBuildContract> {
     let label = path.display().to_string();
     let (_, bytes) = crate::measure_regular_file_bounded(path, MAX_NATIVE_BUILD_CONTRACT_BYTES)
         .map_err(|error| {
             configuration_error(&label, &format!("cannot read producer contract: {error}"))
         })?
         .ok_or_else(|| configuration_error(&label, "missing producer contract"))?;
-    decode_contract(root, path.to_owned(), bytes, profile, Some(expected))
+    decode_contract(
+        root,
+        producer,
+        path.to_owned(),
+        bytes,
+        profile,
+        Some(expected),
+    )
 }
 
 fn decode_contract(
     root: &Path,
+    producer: &Path,
     contract_path: PathBuf,
     bytes: Vec<u8>,
     profile: &TargetProfile,
@@ -571,8 +610,10 @@ fn decode_contract(
     let contract: NativeBuildContract = serde_json::from_str(&content)
         .map_err(|error| configuration_error(&label, &format!("invalid JSON contract: {error}")))?;
 
-    validate_contract(root, &contract_path, &contract, profile)?;
+    let partition_table_sha256 =
+        validate_contract(root, producer, &contract_path, &contract, profile)?;
     Ok(LoadedNativeBuildContract {
+        partition_table_sha256,
         path: contract_path,
         sha256,
         contract,
@@ -620,16 +661,21 @@ pub fn validate_native_build_compiler(
 
 fn validate_contract(
     root: &Path,
+    producer: &Path,
     contract_path: &Path,
     contract: &NativeBuildContract,
     profile: &TargetProfile,
-) -> Result<()> {
+) -> Result<Option<Sha256Digest>> {
     let label = contract_path.display().to_string();
     let invalid = |message: String| configuration_error(&label, &message);
 
-    if contract.schema_version != NATIVE_BUILD_SCHEMA_VERSION {
+    let expected_version = match contract.media.layout {
+        NativeMediaLayout::Split { .. } => NATIVE_BUILD_SCHEMA_VERSION,
+        NativeMediaLayout::Embedded { .. } => 2,
+    };
+    if contract.schema_version != expected_version {
         return Err(invalid(format!(
-            "schema_version must be {NATIVE_BUILD_SCHEMA_VERSION}"
+            "schema_version must be {expected_version}"
         )));
     }
     if contract.qualification != NATIVE_BUILD_QUALIFICATION {
@@ -664,7 +710,7 @@ fn validate_contract(
     }
     validate_native_invocation_configuration(
         root,
-        root,
+        producer,
         NativeInvocationConfiguration {
             inputs: &contract.inputs,
             make_variables: &contract.make_variables,
@@ -698,7 +744,12 @@ fn validate_contract(
     validate_core(&contract.core, &inputs, &invalid)?;
     validate_package(&contract.package, &inputs, &invalid)?;
     validate_media(&contract.media, &inputs, &invalid)?;
-    Ok(())
+    if matches!(contract.media.layout, NativeMediaLayout::Embedded { .. }) {
+        return embedded::validate(root, contract)
+            .map(Some)
+            .map_err(&invalid);
+    }
+    Ok(None)
 }
 
 /// Select the owner of a relative input before validating its path and digest.
@@ -1259,16 +1310,26 @@ fn validate_media(
     ] {
         require_inventoried_path(field, path, inputs, invalid)?;
     }
-    for (field, value) in [
+    let mut tokens = vec![
         ("media.chip", media.chip.as_str()),
-        ("media.core_partition", media.core_partition.as_str()),
-        ("media.package_partition", media.package_partition.as_str()),
-        (
-            "media.development_volume_offset_from_board",
-            media.development_volume_offset_from_board.as_str(),
-        ),
         ("media.idf_version", media.idf_version.as_str()),
-    ] {
+    ];
+    if let NativeMediaLayout::Split {
+        core_partition,
+        package_partition,
+        development_volume_offset_from_board,
+    } = &media.layout
+    {
+        tokens.extend([
+            ("media.core_partition", core_partition.as_str()),
+            ("media.package_partition", package_partition.as_str()),
+            (
+                "media.development_volume_offset_from_board",
+                development_volume_offset_from_board.as_str(),
+            ),
+        ]);
+    }
+    for (field, value) in tokens {
         if !safe_token(value) {
             return Err(invalid(format!("{field} must be a portable code token")));
         }
@@ -1358,3 +1419,6 @@ fn configuration_error(file: &str, message: &str) -> ArosError {
 #[cfg(test)]
 #[path = "native_build_contract_tests.rs"]
 mod tests;
+
+#[path = "native_embedded_media.rs"]
+mod embedded;

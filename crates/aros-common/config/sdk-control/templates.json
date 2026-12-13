@@ -527,7 +527,7 @@
           {
             "configured_path": "$(TOP)/bin/$(AROS_TARGET_ARCH)-$(AROS_TARGET_CPU)-smp/gen/config/target.cfg",
             "source": "config/target.cfg.in",
-            "text": "CPU := riscv\nARCH := esp32p4\nFAMILY := \nAROS_TARGET_PLATFORM := smp-riscv\nAROS_TOOLCHAIN := gnu\nUSE_MMU := 0\nOPT_MESAGL := @MESA@\nAROS_TOOLCHAIN_RELEASE := 0\nCROSSTOOLS_PORTS_INCLUDES := ports-includes\nFLAVOUR := standalone\nKERNEL_TOOLCHAIN := gnu\nTARGET_LIBATOMIC := yes\nTARGET_USELOGRES := no\nTARGET_RUST := no\nTARGET_RUST_VER := 1.98.1\nTARGET_LLVM_VER := 23.1.0\nTARGET_LLVM_RUNTIMES_STYLE := umbrella\nTARGET_BINUTILS_VER := 2.47\nTARGET_GCC_VER := 16.2.0\nAROS_TARGET_TOOLCHAIN := yes\nPCI_HIDD_TARGET := \nJPEGXL_TOOLCHAINSUPPORT := \nNOUVEAU_TOOLCHAINSUPPORT := \nOBJC_TARGET := no-objc\nTARGET_UNITTESTS := no\nTARGET_HOSTTESTS := @HOSTTESTS@\n"
+            "text": "CPU := riscv\nARCH := esp32p4\nFAMILY := \nAROS_TARGET_PLATFORM := esp32p4-riscv\nAROS_TOOLCHAIN := gnu\nUSE_MMU := 0\nOPT_MESAGL := @MESA@\nAROS_TOOLCHAIN_RELEASE := 0\nCROSSTOOLS_PORTS_INCLUDES := ports-includes\nFLAVOUR := standalone\nKERNEL_TOOLCHAIN := gnu\nTARGET_LIBATOMIC := yes\nTARGET_USELOGRES := no\nTARGET_RUST := no\nTARGET_RUST_VER := 1.98.1\nTARGET_LLVM_VER := 23.1.0\nTARGET_LLVM_RUNTIMES_STYLE := umbrella\nTARGET_BINUTILS_VER := 2.47\nTARGET_GCC_VER := 16.2.0\nAROS_TARGET_TOOLCHAIN := yes\nPCI_HIDD_TARGET := \nJPEGXL_TOOLCHAINSUPPORT := \nNOUVEAU_TOOLCHAINSUPPORT := \nOBJC_TARGET := no-objc\nTARGET_UNITTESTS := no\nTARGET_HOSTTESTS := @HOSTTESTS@\n"
           }
         ],
         "substitutions": [
@@ -719,6 +719,79 @@
           }
         ]
       }
+    }
+  },
+  "builds": {
+    "esp32p4": {
+      "core": {
+        "recipe": "arch/riscv-esp32p4/kernel/mmakefile.src",
+        "linker_script": "arch/riscv-esp32p4/kernel/ldscript-xip.lds",
+        "residency_check": "arch/riscv-esp32p4/kernel/check-sramtext.sh",
+        "residency_policy": {
+          "algorithm": "riscv32-xip-v1",
+          "section": ".sramtext",
+          "flash_start": 1073741824,
+          "flash_end": 1140850688,
+          "sram_start": 1341128704,
+          "sram_end": 1341652992
+        },
+        "compiler_runtime_role": "libgcc"
+      },
+      "media": {
+        "chip": "esp32p4",
+        "board_rules": "arch/riscv-esp32p4/board/board.mk",
+        "partition_table": "arch/riscv-esp32p4/bootloader/boards/jc1060p470c/partition-table-ab.csv",
+        "bootloader_configuration": "arch/riscv-esp32p4/bootloader/boards/jc1060p470c/ab-sdkconfig.defaults",
+        "bootloader_patch": "arch/riscv-esp32p4/bootloader/esp-idf-6.1.1-ab-image.diff",
+        "idf_version": "6.1.1",
+        "application_slots": [
+          "ota_0",
+          "ota_1"
+        ],
+        "ota_metadata": "otadata",
+        "recovery_partition": "recovery",
+        "bsp_section": ".p4_bsp",
+        "flash_bytes": 16777216,
+        "partition_table_offset": 131072,
+        "image_limit_bytes": 5242880
+      },
+      "package": {
+        "recipe": "arch/riscv-esp32p4/boot/mmakefile.src",
+        "target": "kernel-package-esp32p4-riscv",
+        "format": "aros-pkg-v1",
+        "limit_from_board": "P4_BOARD_BSP_LIMIT"
+      },
+      "compiler_flags": ["-Wall", "-Werror", "-Wno-pointer-sign", "-Wno-parentheses"],
+      "make_variables": {
+        "KOBJ_LDFLAGS": "",
+        "FUNCINSTR_LIBS": "instrfunc",
+        "TARGET_FUNCINSTR": "no",
+        "P4_FLASH_LAYOUT": "ab",
+        "P4_BOARD_FLASH_MIB": "16",
+        "P4_WIFI": "0",
+        "P4_SYSTEM_VOLUME": "flash",
+        "P4_NO_FLASHDISK_BOOTNODE": "",
+        "P4_DISPLAY_TESTCARD": "",
+        "P4_FLASHDISK_CONFIG": "",
+        "P4_A1_DIAGNOSTIC": "",
+        "P4_SDCARD_FAULT_INJECT": ""
+      },
+      "inputs": [
+        "arch/riscv-esp32p4/flashdisk/mmakefile.src",
+        "arch/riscv-esp32p4/sdcard/mmakefile.src",
+        "arch/riscv-esp32p4/board/flash_layout.h",
+        "arch/riscv-esp32p4/board/jc1060p470c.h",
+        "arch/riscv-esp32p4/board/board.h",
+        "arch/riscv-esp32p4/kernel/flash_ab_update.c",
+        "arch/riscv-esp32p4/kernel/kernel_startup.c",
+        "arch/riscv-esp32p4/tools/check-artifact-size.py",
+        "arch/riscv-esp32p4/tools/check-build-profile.py",
+        "arch/riscv-esp32p4/bootloader/project/CMakeLists.txt",
+        "arch/riscv-esp32p4/bootloader/project/bootloader_components/aros_ab_image/CMakeLists.txt",
+        "arch/riscv-esp32p4/bootloader/project/bootloader_components/aros_ab_image/Kconfig.projbuild",
+        "arch/riscv-esp32p4/bootloader/project/main/CMakeLists.txt",
+        "arch/riscv-esp32p4/bootloader/project/main/main.c"
+      ]
     }
   }
 }

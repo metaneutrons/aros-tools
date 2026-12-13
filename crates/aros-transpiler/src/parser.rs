@@ -642,16 +642,14 @@ impl TargetContext {
         self.value(name)
     }
 
-    /// MetaMake's compound `AROS_TARGET_PLATFORM`, derived as configure.in
-    /// derives it: `<machine>-<cpu>`, except that a variant replaces the
-    /// machine on every platform but `pc` (an esp32p4 `smp` build is
-    /// `smp-riscv`). An unknown variant leaves the value unknown.
+    /// MetaMake keeps the machine for SMP and PC. Other nonempty
+    /// variants replace it in the compound platform (see configure.in).
     #[must_use]
     pub fn legacy_platform(&self) -> Option<String> {
         let platform = self.platform.as_deref()?;
         let cpu = self.cpu.as_deref()?;
         let variant = self.variant.as_deref()?;
-        Some(if variant.is_empty() || platform == "pc" {
+        Some(if matches!(variant, "" | "smp") || platform == "pc" {
             format!("{platform}-{cpu}")
         } else {
             format!("{variant}-{cpu}")
