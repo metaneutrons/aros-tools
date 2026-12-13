@@ -162,6 +162,7 @@ pub(super) struct MacroArgumentSpec {
 #[must_use]
 #[derive(Debug)]
 pub struct CompileMultiTemplateContract {
+    archive_neighbors: bool,
     compile_multi: MacroContract,
     include_deps: MacroContract,
     build_archspecific: Result<MacroContract, String>,
@@ -219,12 +220,22 @@ impl CompileMultiTemplateContract {
 
         verify_mkdep_script(&canonical_root)?;
         Ok(Self {
+            archive_neighbors: ["fetch", "copy_includes", "build_linklib"]
+                .iter()
+                .all(|name| verified_macro_closure(name, &definitions)),
             compile_multi,
             include_deps,
             build_archspecific,
             build_archspecific_variable_effects,
             common_variable_effects,
         })
+    }
+
+    pub(crate) fn archive_arguments(&self, raw: &str) -> Result<BTreeMap<String, String>, String> {
+        if !self.archive_neighbors {
+            return Err("unverified archive helper closure".into());
+        }
+        closed_macro_arguments(raw).ok_or_else(|| "malformed archive neighbor arguments".into())
     }
 
     /// Parses closed GenMF arguments and supplies only verified source
@@ -796,8 +807,17 @@ fn verified_macro_closure_members(
     definitions: &NativeMacroDefinitions,
 ) -> Option<BTreeSet<String>> {
     let paired = matches!(definitions.get("mkdepend_q").map(Vec::as_slice),Some([helper]) if helper.sha256==MKDEPEND_WITH_INCLUDE);
+    let archive = matches!(root_name, "build_linklib" | "copy_includes" | "fetch");
     let mut verifier = MacroClosureVerifier::new(definitions, |name| {
-        trusted_template_hash(name, paired).map(str::to_owned)
+        trusted_template_hash(name, paired)
+            .or_else(|| {
+                if archive {
+                    archive_neighbor_hash(name)
+                } else {
+                    None
+                }
+            })
+            .map(str::to_owned)
     });
     if !verifier.visit(root_name, 0) {
         return None;
@@ -967,6 +987,19 @@ pub(super) fn native_template_names(root: &Path) -> Option<BTreeSet<String>> {
         );
     }
     None
+}
+
+// These recipes include evaluated targets and pattern rules. Their reviewed
+// closure is only evidence for disjoint neighbors, never for a new owner.
+fn archive_neighbor_hash(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "fetch" => "ca9242faae3bbba18b825be7834fd47852c65518c9a7ee91610cf77e513f3e66",
+        "copy_includes" => "bc4e5e578dbc473a6a758f011de2640f91f89c81d3cc24d3a947cea3bcbbda08",
+        "build_linklib" => "5cca7ef8788eb0fb09fdcd5e72def0b05e5a2e0b9cb00c7052858aee62ac357c",
+        "rule_link_linklib" => "8614bece56565ac65fdaf9b1794be0c3a84c8affdfd84b5e5d930c955acfd878",
+        "mklib_q" => "0715f98ea544c7447c9a01416b833c3d3e990a8199efa49cbfb4366db90fbca1",
+        _ => return None,
+    })
 }
 
 fn trusted_template_hash(name: &str, paired: bool) -> Option<&'static str> {

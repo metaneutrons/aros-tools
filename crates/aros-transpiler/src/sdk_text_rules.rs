@@ -1452,3 +1452,77 @@ fn rejection(file: &str, owner: String, line: usize, reason: String) -> SdkTextR
 #[cfg(test)]
 #[path = "sdk_text_rules_tests.rs"]
 mod tests;
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prove_archive_edges(
+    content: &str,
+    states: &[ConditionalTruth],
+    scope: &VarScope,
+    dirs: &DirVars,
+    root: &Path,
+    directory: &Path,
+    [owner, fetch, link, copy]: [&str; 4],
+    includes: &std::collections::BTreeSet<String>,
+) -> Result<(), String> {
+    let edges = parse_meta_edges(content, Some(states));
+    let requires = |from: &str, to: &str| {
+        let mut matching = edges
+            .iter()
+            .filter(|e| e.owner == from && e.state != ConditionalTruth::False);
+        if !matching.next().is_some_and(|e| {
+            e.state == ConditionalTruth::True
+                && !e.conditional_syntax
+                && e.prerequisites.iter().any(|p| p == to)
+        }) || matching.next().is_some()
+        {
+            return Err(format!(
+                "archive needs a unique unconditional edge from {from} to {to}"
+            ));
+        }
+        Ok(())
+    };
+    requires(link, owner)?;
+    requires(owner, fetch)?;
+    requires(copy, fetch)?;
+    let (fetches, unresolved) = parse_fetch_rules(
+        &logical_lines(content, Some(states)),
+        root,
+        directory,
+        scope,
+        dirs,
+    );
+    for path in includes {
+        if infer_fetch_owner(path, &fetches, unresolved)? != fetch {
+            return Err("archive include fetch mismatch".into());
+        }
+    }
+    let (products, rejected) = collect_sdk_text_rules_with_physical_source(
+        content,
+        content,
+        root,
+        directory,
+        scope,
+        dirs,
+        Some(states),
+    );
+    if !rejected.is_empty() {
+        return Err(format!(
+            "unresolved archive text producer: {}",
+            rejected[0].reason
+        ));
+    }
+    for product in products {
+        if includes
+            .iter()
+            .any(|p| is_strict_descendant(&product.output, p))
+        {
+            if product.fetch_owner != fetch {
+                return Err("archive header fetch mismatch".into());
+            }
+            requires(owner, &product.owner)?;
+            requires(copy, &product.owner)?;
+            requires(&product.owner, fetch)?;
+        }
+    }
+    Ok(())
+}

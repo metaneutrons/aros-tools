@@ -23,6 +23,8 @@ CFLAGS = $(strip $(TARGET_ISA_CFLAGS) $(TARGET_CFLAGS))
 CPPFLAGS = $(strip $(TARGET_CPPFLAGS))
 CFLAGS_IQUOTE := -iquote
 CFLAGS_IQUOTE_END :=
+MKDEPEND := $(SRCDIR)/scripts/mkdep
+SAFETY_CFLAGS :=
 OBJDIR := $(GENDIR)/$(CURDIR)
 
 # These ordinary default-off debug switches are local Make recipe inputs;

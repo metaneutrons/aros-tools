@@ -158,6 +158,17 @@ Unproven adjacent macro/environment effects and multi-batch/multi-owner forms
 remain refused. The public `.d` and both private tracking contexts are not
 additional SDK archive members or SDK qualification evidence.
 
+A batch may use include directories under one locally fetched archive when
+the source declares a unique fetch, header copy and tree-preserving link
+library. The reviewed GenMF helper closures bound the effects of these
+neighbors, including generated pattern rules. The collector checks the
+archive root, ordered extra objects, disjoint outputs, source prerequisites
+and unconditional MetaMake edges to the fetch and generated headers.
+Compiler and dependency arguments preserve quoted string definitions as
+single literal words. Both CMake commands wait for the group's prerequisites,
+including on the first parallel build. The source inventory alone does not
+establish that an archive was extracted or that its library links.
+
 Source boolean `compiler_red_zone`, `compiler_pic` and `compiler_pie` facts
 select the corresponding enabled or disabled driver switches for both SDK
 generation and all four application links. An absent fact adds no switch.
