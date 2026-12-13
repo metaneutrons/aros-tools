@@ -1177,7 +1177,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     // not dependencies rewritten by SCC flattening. Flatten native routes
     // together after source aliases and explicit hooks have been verified.
     let mut flattened_meta_cycles = if native_contract.is_none() {
-        graph.flatten_meta_cycles()?
+        graph.flatten_meta_cycles_for(target.as_ref())?
     } else {
         Vec::new()
     };
@@ -1280,7 +1280,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
             })?;
         // Imported source aliases can add metadata-only cycles. Flatten only
         // after exact optional hook edges have been independently evidenced.
-        let imported_meta_cycles = graph.flatten_meta_cycles()?;
+        let imported_meta_cycles = graph.flatten_meta_cycles_for(target.as_ref())?;
         flattened_meta_cycles.extend(imported_meta_cycles.iter().cloned());
         // Keep full parsing, provider resolution and global failure checks.
         // Only a reverified source invocation can establish that an unowned

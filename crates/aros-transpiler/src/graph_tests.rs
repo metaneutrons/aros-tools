@@ -1962,3 +1962,51 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
         }
     }
 }
+
+#[test]
+fn selected_meta_cycles_keep_external_and_unknown_prerequisites() {
+    let mut graph = DependencyGraph::new();
+    let dynamic = "exec-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}";
+    let external = "leaf-${AROS_TARGET_CPU}";
+    for (name, deps) in [
+        ("includes", vec![dynamic, external]),
+        ("exec-pc-x86_64", vec!["kernel"]),
+        ("kernel", vec!["includes", "header"]),
+        ("leaf-x86_64", vec![]),
+        ("other", vec![dynamic]),
+    ] {
+        graph.add_explicit_meta_rule(MetaTargetRule {
+            name: name.into(),
+            dependencies: deps.into_iter().map(str::to_owned).collect(),
+        });
+    }
+    let before = graph.meta_targets.clone();
+    let mut target = TargetContext {
+        cpu: Some("x86_64".into()),
+        ..Default::default()
+    };
+    assert!(graph
+        .flatten_meta_cycles_for(Some(&target))
+        .unwrap()
+        .is_empty());
+    assert_eq!(graph.meta_targets, before);
+    target.platform = Some("pc".into());
+    assert_eq!(
+        graph.flatten_meta_cycles_for(Some(&target)).unwrap().len(),
+        1
+    );
+    for member in ["includes", "exec-pc-x86_64", "kernel"] {
+        assert_eq!(
+            graph.meta_targets[member],
+            HashSet::from([external.to_owned(), "header".into()])
+        );
+    }
+    assert!(graph.meta_targets["other"].contains(dynamic));
+    assert!(graph
+        .explicit_meta_edges
+        .contains(&("includes".into(), dynamic.into())));
+    assert!(graph
+        .flatten_meta_cycles_for(Some(&target))
+        .unwrap()
+        .is_empty());
+}
