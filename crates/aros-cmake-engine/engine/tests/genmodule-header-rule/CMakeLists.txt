@@ -84,6 +84,14 @@ if(AROS_HEADER_PROBE STREQUAL "positive")
         MODTYPE library
         INCLUDE_NAME vhi)
 
+    add_custom_target(check-sdk
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSDK_ROOT=${AROS_SDK_INCLUDE_DIR}" "-DGEN_ROOT=${AROS_GENINC_DIR}"
+            "-DOUTPUT=${CMAKE_BINARY_DIR}/sdk.contract"
+            -P "${AROS_ENGINE_DIR}/ExternalSdkContract.cmake"
+        VERBATIM)
+    set_property(TARGET check-sdk PROPERTY AROS_EXTERNAL_SDK_CHECK TRUE)
+
     add_custom_target(all-header-rules)
     add_dependencies(all-header-rules
         kernel-clocksource-gen-includes

@@ -4395,46 +4395,6 @@ function(_aros_module_output_name out_var base_name default_suffix requested_suf
     set(${out_var} "${_result}" PARENT_SCOPE)
 endfunction()
 
-# _aros_attach_genmodule_public_includes()
-#
-# Public genmodule headers live in a shared namespace.  A direct Ninja build of
-# a consumer must not race the declaration which owns that namespace, notably
-# for arosx: the ABI-only library config and the usbclass implementation config
-# describe different APIs under the same name.  Once all generated targets are
-# known, attach the authoritative header barrier to every compiled target.
-function(_aros_attach_genmodule_public_includes)
-    if(NOT TARGET aros-genmodule-public-includes)
-        return()
-    endif()
-
-    get_property(_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-    foreach(_target IN LISTS _targets)
-        if(_target STREQUAL "aros-genmodule-public-includes")
-            continue()
-        endif()
-        get_target_property(_type "${_target}" TYPE)
-        get_target_property(_external_interface "${_target}" AROS_EXTERNAL_INTERFACE_TARGET)
-        get_target_property(_sdk_check "${_target}" AROS_EXTERNAL_SDK_CHECK)
-        if(_type MATCHES "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$" OR
-           _external_interface OR _sdk_check)
-            add_dependencies("${_target}" aros-genmodule-public-includes)
-        endif()
-    endforeach()
-endfunction()
-
-function(_aros_register_genmodule_public_includes include_target)
-    if(NOT TARGET aros-genmodule-public-includes)
-        add_custom_target(aros-genmodule-public-includes)
-    endif()
-    add_dependencies(aros-genmodule-public-includes "${include_target}")
-
-    get_property(_scheduled GLOBAL PROPERTY AROS_GENMODULE_INCLUDE_BARRIER_SCHEDULED)
-    if(NOT _scheduled)
-        set_property(GLOBAL PROPERTY AROS_GENMODULE_INCLUDE_BARRIER_SCHEDULED TRUE)
-        cmake_language(DEFER CALL _aros_attach_genmodule_public_includes)
-    endif()
-endfunction()
-
 # _aros_generate_module_support(<prefix>
 #     TARGET <module-name> MMAKE_ID <target-id> DIRECTORY <source-dir>
 #     MODTYPE <type> [MODSUFFIX <suffix>] [ABI])

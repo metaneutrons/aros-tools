@@ -4,6 +4,46 @@
 include_guard(GLOBAL)
 include(CMakeParseArguments)
 
+# _aros_attach_genmodule_public_includes()
+#
+# Public genmodule headers live in a shared namespace.  A direct Ninja build of
+# a consumer must not race the declaration which owns that namespace, notably
+# for arosx: the ABI-only library config and the usbclass implementation config
+# describe different APIs under the same name.  Once all generated targets are
+# known, attach the authoritative header barrier to every compiled target.
+function(_aros_attach_genmodule_public_includes)
+    if(NOT TARGET aros-genmodule-public-includes)
+        return()
+    endif()
+
+    get_property(_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(_target IN LISTS _targets)
+        if(_target STREQUAL "aros-genmodule-public-includes")
+            continue()
+        endif()
+        get_target_property(_type "${_target}" TYPE)
+        get_target_property(_external_interface "${_target}" AROS_EXTERNAL_INTERFACE_TARGET)
+        get_target_property(_sdk_check "${_target}" AROS_EXTERNAL_SDK_CHECK)
+        if(_type MATCHES "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$" OR
+           _external_interface OR _sdk_check)
+            add_dependencies("${_target}" aros-genmodule-public-includes)
+        endif()
+    endforeach()
+endfunction()
+
+function(_aros_register_genmodule_public_includes include_target)
+    if(NOT TARGET aros-genmodule-public-includes)
+        add_custom_target(aros-genmodule-public-includes)
+    endif()
+    add_dependencies(aros-genmodule-public-includes "${include_target}")
+
+    get_property(_scheduled GLOBAL PROPERTY AROS_GENMODULE_INCLUDE_BARRIER_SCHEDULED)
+    if(NOT _scheduled)
+        set_property(GLOBAL PROPERTY AROS_GENMODULE_INCLUDE_BARRIER_SCHEDULED TRUE)
+        cmake_language(DEFER CALL _aros_attach_genmodule_public_includes)
+    endif()
+endfunction()
+
 function(_aros_genmodule_header_validate_relative value label allow_empty)
     if("${value}" STREQUAL "" AND allow_empty)
         return()
@@ -318,6 +358,13 @@ function(aros_genmodule_header_stamp)
     if(NOT GHS_LAYOUT IN_LIST _valid_layouts)
         message(FATAL_ERROR "aros_genmodule_header_stamp: unsupported layout '${GHS_LAYOUT}'")
     endif()
+    set(_write_private TRUE)
+    set(_write_public TRUE)
+    if(GHS_LAYOUT STREQUAL "PrivateOnly")
+        set(_write_public FALSE)
+    elseif(GHS_LAYOUT STREQUAL "PublicOnly")
+        set(_write_private FALSE)
+    endif()
     _aros_genmodule_header_validate_relative(
         "${GHS_DECLARING_DIR}" "DECLARING_DIR" TRUE)
     _aros_genmodule_header_validate_relative("${GHS_CONFIG}" "CONFIG" FALSE)
@@ -359,7 +406,7 @@ function(aros_genmodule_header_stamp)
     _aros_genmodule_header_check_output_root(
         "${_sdk_root}" "${_binary_root}" "${GHS_NAME}")
     set(_include_roots "${_geninc_root}" "${_sdk_root}")
-    if(GHS_LAYOUT STREQUAL "Full" OR GHS_LAYOUT STREQUAL "PrivateOnly")
+    if(_write_private)
         set(_private_probe "${_build_root}/gen")
         if(NOT "${GHS_DECLARING_DIR}" STREQUAL "")
             string(APPEND _private_probe "/${GHS_DECLARING_DIR}")
@@ -408,13 +455,13 @@ function(aros_genmodule_header_stamp)
         "proto/${GHS_INCLUDE_NAME}.h")
     set(_outputs "${_stamp}")
     set(_byproducts "")
-    if(GHS_LAYOUT STREQUAL "Full" OR GHS_LAYOUT STREQUAL "PrivateOnly")
+    if(_write_private)
         foreach(_rel IN LISTS _header_rel)
             list(APPEND _byproducts "${_private_include}/${_rel}")
         endforeach()
         list(APPEND _byproducts "${_private_include}/${GHS_MODULE}_libdefs.h")
     endif()
-    if(GHS_LAYOUT STREQUAL "Full" OR GHS_LAYOUT STREQUAL "PublicOnly")
+    if(_write_public)
         foreach(_rel IN LISTS _header_rel)
             list(APPEND _byproducts "${_geninc_root}/${_rel}")
             list(APPEND _byproducts "${_sdk_root}/${_rel}")
@@ -452,15 +499,31 @@ function(aros_genmodule_header_stamp)
         set_property(GLOBAL PROPERTY "${_claim_property}" "${GHS_NAME}")
     endforeach()
 
+    # BootstrapSDK can overwrite SDK files during configuration without
+    # touching the stamp. The two public roots receive identical output
+    # from one declaration. Invalidate only its stamp if they disagree.
+    if(_write_public AND EXISTS "${_stamp}")
+        foreach(_rel IN LISTS _header_rel)
+            if(EXISTS "${_geninc_root}/${_rel}" AND EXISTS "${_sdk_root}/${_rel}")
+                file(SHA256 "${_geninc_root}/${_rel}" _geninc_hash)
+                file(SHA256 "${_sdk_root}/${_rel}" _sdk_hash)
+                if(NOT _geninc_hash STREQUAL _sdk_hash)
+                    file(REMOVE "${_stamp}")
+                    break()
+                endif()
+            endif()
+        endforeach()
+    endif()
+
     set(_mkdir_dirs "${_private_module_root}" "${_geninc_root}" "${_sdk_root}")
-    if(GHS_LAYOUT STREQUAL "Full" OR GHS_LAYOUT STREQUAL "PrivateOnly")
+    if(_write_private)
         list(APPEND _mkdir_dirs "${_private_include}")
         foreach(_rel IN LISTS _header_rel)
             get_filename_component(_subdir "${_rel}" DIRECTORY)
             list(APPEND _mkdir_dirs "${_private_include}/${_subdir}")
         endforeach()
     endif()
-    if(GHS_LAYOUT STREQUAL "Full" OR GHS_LAYOUT STREQUAL "PublicOnly")
+    if(_write_public)
         foreach(_rel IN LISTS _header_rel)
             get_filename_component(_subdir "${_rel}" DIRECTORY)
             list(APPEND _mkdir_dirs "${_geninc_root}/${_subdir}"
@@ -470,14 +533,14 @@ function(aros_genmodule_header_stamp)
     list(REMOVE_DUPLICATES _mkdir_dirs)
 
     set(_genmodule_commands)
-    if(GHS_LAYOUT STREQUAL "Full" OR GHS_LAYOUT STREQUAL "PrivateOnly")
+    if(_write_private)
         list(APPEND _genmodule_commands
             COMMAND "${AROS_HOST_GENMODULE}" -c "${_config_rel}"
                 -d "${_private_include}" writeincludes "${GHS_MODULE}" "${GHS_MODTYPE}"
             COMMAND "${AROS_HOST_GENMODULE}" -c "${_config_rel}"
                 -d "${_private_include}" writelibdefs "${GHS_MODULE}" "${GHS_MODTYPE}")
     endif()
-    if(GHS_LAYOUT STREQUAL "Full" OR GHS_LAYOUT STREQUAL "PublicOnly")
+    if(_write_public)
         list(APPEND _genmodule_commands
             COMMAND "${AROS_HOST_GENMODULE}" -c "${_config_rel}"
                 -d "${_geninc_root}" writeincludes "${GHS_MODULE}" "${GHS_MODTYPE}"
@@ -496,4 +559,7 @@ function(aros_genmodule_header_stamp)
         COMMENT "Generating public headers for ${GHS_MODULE} (${GHS_NAME})"
         VERBATIM)
     add_custom_target("${GHS_NAME}" DEPENDS "${_stamp}")
+    if(_write_public)
+        _aros_register_genmodule_public_includes("${GHS_NAME}")
+    endif()
 endfunction()

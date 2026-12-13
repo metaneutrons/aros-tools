@@ -221,6 +221,44 @@ foreach(_output IN LISTS _expected_stamps _expected_headers)
     endif()
 endforeach()
 
+# A direct SDK check must see the same public inventory as the full build,
+# even if every stamp and header is missing. Private-only rules stay idle.
+foreach(_phase IN ITEMS complete missing)
+    if(_phase STREQUAL "missing")
+        file(REMOVE ${_expected_stamps} ${_expected_headers})
+    endif()
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target check-sdk --parallel 4
+        COMMAND_ERROR_IS_FATAL ANY
+        TIMEOUT ${AROS_TEST_CHILD_TIMEOUT})
+    file(READ "${_build}/sdk.contract" _contract_${_phase})
+endforeach()
+if(NOT _contract_complete STREQUAL _contract_missing)
+    message(FATAL_ERROR "SDK check ran without all public headers")
+endif()
+if(EXISTS "${_build}/gen/workbench/tools/SysExplorer/.includes-generated" OR
+   EXISTS "${_build}/gen/workbench/prefs/network/.includes-generated")
+    message(FATAL_ERROR "SDK check pulled in private-only header rules")
+endif()
+
+# Bootstrap can replace public files on reconfigure while every output
+# still exists. Both public layouts must restore the source-owned API.
+foreach(_module IN ITEMS gl vhi)
+    file(WRITE "${_build}/SDK/include/proto/${_module}.h" "/* bootstrap */\n")
+endforeach()
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -S "${_fixture}" -B "${_build}"
+    COMMAND_ERROR_IS_FATAL ANY
+    TIMEOUT ${AROS_TEST_CHILD_TIMEOUT})
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target check-sdk --parallel 4
+    COMMAND_ERROR_IS_FATAL ANY
+    TIMEOUT ${AROS_TEST_CHILD_TIMEOUT})
+file(READ "${_build}/sdk.contract" _contract_restored)
+if(NOT _contract_complete STREQUAL _contract_restored)
+    message(FATAL_ERROR "SDK check accepted overwritten bootstrap headers")
+endif()
+
 _configure_fixture("${_root}/duplicate-build" "${AROS_TEST_TREE}"
     duplicate "rom/kernel/clocksource.conf" "already claimed by")
 _configure_fixture("${_root}/path-build" "${AROS_TEST_TREE}"
