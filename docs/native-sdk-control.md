@@ -97,6 +97,14 @@ inputs. Complete graph publication, SDK builds and application links each
 require their own evidence. An SDK selection alone cannot qualify a flash layout. Native boot qualification requires an independent build
 contract that identifies the kernel, BSP and media layout.
 
+Native KOBJ rules require an absolute `AROS_SOURCE_DIR`. The engine seals
+this root and `CMAKE_BINARY_DIR` into each link configuration. A linker
+script, object or file dependency must stay within its assigned tree
+both before and after symlink resolution. The build rechecks these paths
+even when the previous KOBJ is current. Generated inputs still require
+an explicit producer in the build tree. Run `NativeKobjTest.cmake` with
+separate source and build directories to exercise this contract.
+
 ## Guition combined application
 
 Use `esp32p4-guition` as the primary qualification target. The distribution

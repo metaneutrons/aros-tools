@@ -5,7 +5,10 @@ get_filename_component(_engine_dir "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(_fixture_dir "${CMAKE_CURRENT_LIST_DIR}/native-kobj")
 set(_test_root "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/NativeKobjTest")
 file(REMOVE_RECURSE "${_test_root}")
-file(MAKE_DIRECTORY "${_test_root}")
+set(_source "${_test_root}/aros-source")
+file(MAKE_DIRECTORY "${_source}")
+file(COPY "${_fixture_dir}/link.ld" DESTINATION "${_source}")
+file(CREATE_LINK "${_fixture_dir}/link.ld" "${_source}/escape.ld" SYMBOLIC)
 file(CHMOD "${_fixture_dir}/fake_collector.py"
     PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE
         WORLD_READ WORLD_EXECUTE)
@@ -15,6 +18,7 @@ function(_configure_case case_name build_dir expect_success expected_error)
         COMMAND "${CMAKE_COMMAND}" -G Ninja
             "-DCMAKE_MAKE_PROGRAM=${_ninja}"
             "-DNATIVE_KOBJ_MODULE_DIR=${_engine_dir}"
+            "-DAROS_SOURCE_DIR=${_source}"
             "-DNATIVE_KOBJ_CASE=${case_name}"
             -S "${_fixture_dir}" -B "${build_dir}"
         RESULT_VARIABLE _result
@@ -110,7 +114,7 @@ _assert_json_arg("${_full_link}" 6 "-m" "full form")
 _assert_json_arg("${_full_link}" 7 "riscvelf_aros" "emulation order")
 _assert_json_arg("${_full_link}" 8 "--emit-relocs" "full form")
 _assert_json_arg("${_full_link}" 9 "-T" "full form")
-_assert_json_arg("${_full_link}" 10 "${_fixture_dir}/link.ld" "owned linker script")
+_assert_json_arg("${_full_link}" 10 "${_source}/link.ld" "owned linker script")
 _assert_json_arg("${_full_link}" 11 "-o" "full form")
 set(_full_suffixes
     "/start.c.o" "/arch.c.o" "/arch2.c.o" "/asm.c.o" "/c.c.o"
@@ -156,6 +160,19 @@ _assert_json_arg("${_simple_link}" 12 "-ldos" "simple auto libraries")
 if(EXISTS "${_build}/out/full.kobj.native-kobj-stage.sets.report" OR
    EXISTS "${_build}/out/simple.kobj.native-kobj-stage.sets.report")
     message(FATAL_ERROR "NativeKobj retained a report for a no-skip link")
+endif()
+
+# Changing a source path after configuration must not bypass the sealed root.
+file(RENAME "${_source}/link.ld" "${_source}/saved.ld")
+file(CREATE_LINK "${_fixture_dir}/link.ld" "${_source}/link.ld" SYMBOLIC)
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "NATIVE_KOBJ_LOG=${_log}"
+        "${CMAKE_COMMAND}" --build "${_build}" --target full_kobj
+    RESULT_VARIABLE _escape_result OUTPUT_VARIABLE _stdout ERROR_VARIABLE _stderr)
+file(REMOVE "${_source}/link.ld")
+file(RENAME "${_source}/saved.ld" "${_source}/link.ld")
+if(_escape_result EQUAL 0 OR NOT "${_stdout}${_stderr}" MATCHES "resolves outside configured root")
+    message(FATAL_ERROR "NativeKobj failed to reject a redirected source: ${_stdout}${_stderr}")
 endif()
 
 # The phony validator must reject a changed seal even when the output is current.
@@ -286,6 +303,9 @@ if(NOT _localizations_after_report EQUAL _localizations_before_report)
 endif()
 
 set(_negative_cases
+    missing-root "requires an absolute AROS_SOURCE_DIR"
+    engine-script "outside the configured roots"
+    escaping-script "escapes its root through a symlink"
     missing-contract "has no recorded source module-macro fact"
     abi-contract "requests full form but source contract is abi-only"
     missing-groups "has no object inputs"
