@@ -62,7 +62,7 @@ fn eligible(symbol: &Symbol) -> bool {
     match symbol.home {
         Home::Absolute => symbol.binding != Binding::Local,
         Home::Undefined => symbol.binding == Binding::Weak,
-        Home::Section(_) => false,
+        Home::Section(_) | Home::Reserved(_) => false,
     }
 }
 

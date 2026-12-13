@@ -284,11 +284,9 @@ fn verify_standalone_artifact(
         required_symbols.contains(&symbol.name.as_str())
             && match symbol.home {
                 elf::Home::Absolute => true,
-                elf::Home::Undefined => false,
+                elf::Home::Undefined | elf::Home::Reserved(_) => false,
                 elf::Home::Section(index) => {
-                    index != 0
-                        && index < 0xff00
-                        && object.sections.iter().any(|section| section.index == index)
+                    index != 0 && object.sections.iter().any(|section| section.index == index)
                 }
             }
     }) {

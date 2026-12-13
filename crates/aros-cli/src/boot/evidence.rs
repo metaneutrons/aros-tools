@@ -325,7 +325,7 @@ struct Image {
 struct Placement {
     image: usize,
     section: String,
-    section_index: u16,
+    section_index: u32,
     start: u64,
     size: u64,
 }

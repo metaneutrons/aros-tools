@@ -219,3 +219,77 @@ fn invalid_or_unterminated_names_fail_instead_of_becoming_empty() {
     assert!(budget.read(b"\0valid\0", 99).is_err());
     assert!(budget.read(b"\0unterminated", 1).is_err());
 }
+
+// Two symbols, one of which uses a section index beyond the 16-bit range.
+// The index table is intentionally after the symbol table in both classes.
+fn large_object(class: u8) -> Vec<u8> {
+    let mut b = header(class);
+    let (base, stride, sym, offset, size, link, entsize, shndx) = if class == 1 {
+        b[0x20..0x24].copy_from_slice(&52_u32.to_le_bytes());
+        b[0x2e..0x30].copy_from_slice(&40_u16.to_le_bytes());
+        b[0x32..0x34].copy_from_slice(&SHN_XINDEX.to_le_bytes());
+        (52, 40, 16, 16, 20, 24, 36, 14)
+    } else {
+        b[0x28..0x30].copy_from_slice(&64_u64.to_le_bytes());
+        b[0x3a..0x3c].copy_from_slice(&64_u16.to_le_bytes());
+        b[0x3e..0x40].copy_from_slice(&SHN_XINDEX.to_le_bytes());
+        (64, 64, 24, 24, 32, 40, 56, 6)
+    };
+    let data = base + 65_538 * stride;
+    let indices = data + 2 * sym;
+    b.resize(indices + 9, 0);
+    let mut word = |section, field, value: usize| {
+        let start = base + section * stride + field;
+        b[start..start + 4].copy_from_slice(&u32::try_from(value).unwrap().to_le_bytes());
+    };
+    word(0, size, 65_538);
+    word(0, link, 65_537);
+    word(1, 4, 2);
+    word(1, link, 65_537);
+    word(1, offset, data);
+    word(1, size, 2 * sym);
+    word(1, entsize, sym);
+    word(2, 4, 18);
+    word(2, link, 1);
+    word(2, offset, indices);
+    word(2, size, 8);
+    word(2, entsize, 4);
+    word(65_537, 4, 3);
+    word(65_537, offset, indices + 8);
+    word(65_537, size, 1);
+    b[data + sym + shndx..data + sym + shndx + 2].copy_from_slice(&SHN_XINDEX.to_le_bytes());
+    b[indices + 4..indices + 8].copy_from_slice(&65_536_u32.to_le_bytes());
+    b
+}
+
+#[test]
+fn extended_section_and_symbol_indices_round_trip_without_truncation() {
+    for class in [1, 2] {
+        let object = read(&large_object(class)).unwrap();
+        assert_eq!(object.sections[65_537].index, 65_537);
+        assert_eq!(object.symbols[1].home, Home::Section(65_536));
+    }
+}
+
+#[test]
+fn rejects_missing_misaligned_duplicate_or_inconsistent_symbol_indices() {
+    let mut bytes = large_object(2);
+    let end = bytes.len();
+    for (offset, value) in [
+        (196, 0u32),
+        (232, 2),
+        (248, 8),
+        (224, 4),
+        (216, u32::MAX),
+        (end - 9, 1),
+        (end - 5, 0),
+        (end - 5, 65_538),
+    ] {
+        let saved = bytes[offset..offset + 4].to_vec();
+        bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        assert!(read(&bytes).is_err(), "accepted {offset} = {value}");
+        bytes[offset..offset + 4].copy_from_slice(&saved);
+    }
+    bytes.copy_within(192..256, 256);
+    assert!(read(&bytes).is_err());
+}
