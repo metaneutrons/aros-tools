@@ -7,6 +7,22 @@ set(AROS_TARGET_CPU x86_64)
 set(AROS_TARGET_PLATFORM pc)
 include("${CMAKE_CURRENT_LIST_DIR}/../../AROS.cmake")
 
+if(PRIVATE_LINKLIB_CASE MATCHES "^generated-(missing|stale|owned)$")
+    set(_stem "${CMAKE_BINARY_DIR}/gen/sample")
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/gen")
+    if(PRIVATE_LINKLIB_CASE STREQUAL "generated-stale")
+        file(WRITE "${_stem}.c" "int stale;\n")
+    elseif(PRIVATE_LINKLIB_CASE STREQUAL "generated-owned")
+        string(SHA256 _key "${_stem}.c")
+        set_property(GLOBAL PROPERTY "AROS_PYTHON_OUTPUT_OWNER_${_key}" sample)
+        add_custom_command(OUTPUT "${_stem}.c"
+            COMMAND "${CMAKE_COMMAND}" -E touch "${_stem}.c" VERBATIM)
+    endif()
+    aros_add_linklib(TARGET mixed MMAKE_ID mixed-provider
+        DIRECTORY "${CMAKE_CURRENT_LIST_DIR}" SOURCES unit "${_stem}")
+    return()
+endif()
+
 if(PRIVATE_LINKLIB_CASE STREQUAL "escape")
     aros_add_linklib(
         TARGET gallium_i915

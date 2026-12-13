@@ -6543,6 +6543,29 @@ function(aros_add_linklib)
                 "${ARG_MMAKE_ID}" "${_private_output_dir}" "${ARG_TARGET}")
         endif()
         add_library(${ARG_MMAKE_ID} STATIC ${RESOLVED_SOURCES})
+        # Native inventories identify required units, but only a registered
+        # producer can supply one. Neither a partial archive nor a stale file
+        # from a previous build satisfies this contract. Gate only the consumer.
+        set(_generated_root "${AROS_BUILD_DIR}/gen")
+        foreach(_stem IN LISTS _ordinary_c_sources)
+            cmake_path(IS_PREFIX _generated_root "${_stem}" NORMALIZE _in_gen)
+            if(NOT _in_gen)
+                continue()
+            endif()
+            if(NOT _stem MATCHES "[.]c$")
+                string(APPEND _stem ".c")
+            endif()
+            get_source_file_property(_generated "${_stem}" GENERATED)
+            if(NOT _generated OR NOT _stem IN_LIST RESOLVED_SOURCES)
+                set(_guard "${ARG_MMAKE_ID}-missing-generator")
+                add_custom_target("${_guard}"
+                    COMMAND "${CMAKE_COMMAND}" -E echo
+                        "${ARG_MMAKE_ID}: missing CMake producer for ${_stem}"
+                    COMMAND "${CMAKE_COMMAND}" -E false VERBATIM)
+                add_dependencies("${ARG_MMAKE_ID}" "${_guard}")
+                break()
+            endif()
+        endforeach()
         if(NOT ARG_VARIANT_32BIT AND NOT _private_output_dir AND NOT ARG_CANONICAL_OUTPUT)
             set_property(TARGET "${ARG_MMAKE_ID}" PROPERTY AROS_DEFAULT_ARCHIVE "${ARG_TARGET}")
         endif()

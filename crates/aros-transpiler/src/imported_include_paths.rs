@@ -54,6 +54,15 @@ impl<'a> ImportedPaths<'a> {
         })
     }
 
+    /// Expose the aligned declaration for diagnostics only. A rejected
+    /// import must never supply compiler inputs through this projection.
+    pub(crate) fn diagnostic_scope(
+        &self,
+        line: usize,
+    ) -> Option<(&VarScope, usize, &[crate::fetch::FetchDecl])> {
+        Some((&self.scope, *self.lines.get(&line)?, self.owners))
+    }
+
     pub(super) fn resolve(
         &self,
         tokens: &mut Vec<String>,

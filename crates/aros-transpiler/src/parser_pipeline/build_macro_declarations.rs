@@ -12,6 +12,7 @@ use super::{
 };
 use crate::ast::ModuleMacroForm;
 use crate::capability::mesa::mesa26;
+use crate::collector::port_inventory::{rejected_inventory, RejectedInventory};
 
 #[expect(
     clippy::too_many_lines,
@@ -356,6 +357,18 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 }
             }
         };
+        let rejected = inputs
+            .imported_paths
+            .filter(|_| inv.name == "build_linklib" && !sources.diagnostics.is_empty())
+            .and_then(|paths| rejected_inventory(paths, inv, dirs, root, rel_dir));
+        if let Some(RejectedInventory::Cold(ref input)) = rejected {
+            sources = crate::sources::EvaluatedSources {
+                declared: true,
+                diagnostics: sources.diagnostics,
+                deferred_wildcards: vec![input.clone()],
+                ..Default::default()
+            };
+        }
         record_partial_source_lists(
             partial_source_lists,
             source_inventory_patterns,
@@ -365,6 +378,14 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             inv,
             &mmake_raw,
         );
+        if matches!(rejected, Some(RejectedInventory::Incomplete)) {
+            skipped_programs.push(format!(
+                "{}:{}: %build_linklib mmake={mmake_raw} incomplete generated source inventory",
+                rel_dir.display(),
+                inv.line + 1
+            ));
+            continue;
+        }
         let source_inventory_only = sources.is_empty() && !sources.deferred_wildcards.is_empty();
         if sources.is_empty() && !mesa26_empty_sse41 && !source_inventory_only {
             if sources.declared {

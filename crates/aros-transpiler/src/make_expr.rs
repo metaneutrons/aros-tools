@@ -24,11 +24,11 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 pub(crate) const MAX_EXPANSION_DEPTH: usize = 32;
-const MAX_VALUE_BYTES: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_VALUE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_EMITTED_BYTES: usize = 16 * 1024 * 1024;
 const MAX_SCANNED_BYTES: usize = 64 * 1024 * 1024;
 const MAX_WORK_UNITS: usize = 1_048_576;
-const MAX_LIST_ITEMS: usize = 65_536;
+pub(crate) const MAX_LIST_ITEMS: usize = 65_536;
 const MAX_ERROR_PREVIEW_BYTES: usize = 128;
 const ESCAPED_DOLLAR: char = '\u{e000}';
 

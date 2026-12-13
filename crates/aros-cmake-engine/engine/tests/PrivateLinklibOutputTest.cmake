@@ -160,6 +160,20 @@ if(_reconfigure_noop_found LESS 0)
         "empty private archive rebuilt after reconfigure:\n${_reconfigure_noop_log}")
 endif()
 
+foreach(_case generated-missing generated-stale generated-owned)
+    _configure(${_case} TRUE "")
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${_root}/${_case}"
+        --target mixed-provider RESULT_VARIABLE _rc
+        OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
+    if(_case STREQUAL "generated-owned")
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "${_case}: ${_out}${_err}")
+        endif()
+    elseif(_rc EQUAL 0 OR NOT "${_out}${_err}" MATCHES "missing CMake producer for .*gen/sample.c")
+        message(FATAL_ERROR "${_case}: expected producer failure, got ${_rc} ${_out}${_err}")
+    endif()
+endforeach()
+
 _configure(collision FALSE "is already owned by first-provider")
 _configure(escape FALSE "private linklib output escapes the build tree")
 _configure(conflicting-modes FALSE "CANONICAL_OUTPUT and OUTPUT_DIR")

@@ -124,7 +124,7 @@ pub(super) fn parse_mmakefile_impl(
         LocalMakeIncludeLimits::default(),
         LocalMakeFragmentPolicy::PlainSourceLists,
     );
-    let port_scope_candidate = crate::local_make_includes::inline_make_includes(
+    let mut port_scope_candidate = crate::local_make_includes::inline_make_includes(
         &content,
         root,
         &relative_path,
@@ -134,15 +134,16 @@ pub(super) fn parse_mmakefile_impl(
         &std::collections::BTreeMap::new(),
         target,
     );
-    let port_scope_adopted = declaration_owned_port_scope(
+    let port_rules = declaration_owned_port_scope(
         &plain_local_make_scan,
-        &port_scope_candidate,
+        &mut port_scope_candidate,
         target,
         dirs,
         root,
         &rel_dir,
         &ownership_fetches,
     );
+    let port_scope_adopted = port_rules.is_some();
     let define_scope_candidate = inline_local_make_includes(
         &content,
         root,
@@ -248,6 +249,9 @@ pub(super) fn parse_mmakefile_impl(
     let mut arch_decls = collect_arch_decls(&content, &rel_dir);
     let mut copy_scan =
         collect_copy_includes_with_scope(&content, &rel_dir, root, dirs, &collector_scope, target);
+    copy_scan
+        .generated_files
+        .extend(port_rules.unwrap_or_default());
     // USER_CPPFLAGS / USER_CFLAGS apply to every rule in the mmakefile, so the
     // same set is attached to each target parsed out of it.
     let mut flag_set = crate::flags::collect_flags_in(&content, Some(&rel_dir));
