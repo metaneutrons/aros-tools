@@ -6,10 +6,28 @@
 
 include_guard(GLOBAL)
 
+# An export changes the owner of the profile and contract documents only.
+function(_aros_native_producer_arguments out_var)
+    set(_args "")
+    if(DEFINED AROS_NATIVE_PRODUCER AND NOT "${AROS_NATIVE_PRODUCER}" STREQUAL "")
+        file(REAL_PATH "${AROS_NATIVE_PRODUCER}" _producer)
+        file(REAL_PATH "${AROS_SOURCE_DIR}" _checkout)
+        cmake_path(IS_PREFIX _checkout "${_producer}" NORMALIZE _nested)
+        cmake_path(IS_PREFIX _producer "${_checkout}" NORMALIZE _parent)
+        if(NOT IS_DIRECTORY "${_producer}" OR NOT _producer STREQUAL AROS_NATIVE_PRODUCER
+           OR _nested OR _parent OR _producer MATCHES "[;\r\n]")
+            message(FATAL_ERROR "Native producer requires a separate canonical export directory")
+        endif()
+        set(_args --native-producer "${_producer}")
+    endif()
+    set(${out_var} "${_args}" PARENT_SCOPE)
+endfunction()
+
 # Both inventory passes and the replay record must use this exact source
 # selection. Only nonempty validated identity arguments are expanded as a
 # CMake list; the caller's ordinary empty ABI selectors remain quoted.
 function(aros_native_transpiler_arguments out_var)
+    _aros_native_producer_arguments(_producer_args)
     if(AROS_NATIVE_CONSUMER_CONTRACT)
         if(AROS_NATIVE_BUILD_CONTRACT)
             message(FATAL_ERROR "Native build and consumer selections are mutually exclusive")
@@ -17,13 +35,20 @@ function(aros_native_transpiler_arguments out_var)
         _aros_native_consumer_current(_source _path _digest)
         set(${out_var}
             --native-consumer-profile "${AROS_NATIVE_CONSUMER_PROFILE}"
-            --native-consumer-contract-sha256 "${_digest}"
+            --native-consumer-contract-sha256 "${_digest}" ${_producer_args}
             PARENT_SCOPE)
         return()
     endif()
     if(NOT AROS_NATIVE_BUILD_CONTRACT)
+        if(_producer_args)
+            message(FATAL_ERROR "Native producer requires an explicit contract selection")
+        endif()
         set(${out_var} "" PARENT_SCOPE)
         return()
+    endif()
+    get_property(_validated_producer GLOBAL PROPERTY AROS_NATIVE_VALIDATED_PRODUCER)
+    if(NOT "${_validated_producer}" STREQUAL "${AROS_NATIVE_PRODUCER}")
+        message(FATAL_ERROR "Native producer changed after validation")
     endif()
     if(NOT AROS_NATIVE_BUILD_CONTRACT_VALIDATED OR
        NOT AROS_NATIVE_BUILD_PROFILE OR NOT AROS_NATIVE_BUILD_CONTRACT_SHA256)
@@ -31,7 +56,7 @@ function(aros_native_transpiler_arguments out_var)
     endif()
     set(${out_var}
         --native-profile "${AROS_NATIVE_BUILD_PROFILE}"
-        --native-contract-sha256 "${AROS_NATIVE_BUILD_CONTRACT_SHA256}"
+        --native-contract-sha256 "${AROS_NATIVE_BUILD_CONTRACT_SHA256}" ${_producer_args}
         PARENT_SCOPE)
 endfunction()
 
@@ -365,7 +390,12 @@ function(aros_validate_native_build_contract)
     if(NOT "${AROS_NATIVE_BUILD_CONTRACT}" STREQUAL "${_contract_path}")
         _aros_native_contract_fail("path" "contract path must already be canonical")
     endif()
-    cmake_path(IS_PREFIX _source_root "${_contract_path}" NORMALIZE _contract_inside)
+    _aros_native_producer_arguments(_producer_args)
+    set(_contract_root "${_source_root}")
+    if(_producer_args)
+        set(_contract_root "${AROS_NATIVE_PRODUCER}")
+    endif()
+    cmake_path(IS_PREFIX _contract_root "${_contract_path}" NORMALIZE _contract_inside)
     if(NOT _contract_inside)
         _aros_native_contract_fail("path" "contract resolves outside AROS_SOURCE_DIR")
     endif()
@@ -547,6 +577,9 @@ function(aros_validate_native_build_contract)
     set(_input_paths "")
     set(_resolved_inputs "")
     set(_source_files "${_contract_path}")
+    if(_producer_args)
+        list(APPEND _source_files "${_contract_root}/aros-targets.toml")
+    endif()
     math(EXPR _last_input "${_input_count} - 1")
     foreach(_index RANGE 0 ${_last_input})
         string(JSON _input_json ERROR_VARIABLE _input_error GET
@@ -801,6 +834,7 @@ function(aros_validate_native_build_contract)
 
     # Store the successful validation identity in process-global state so the
     # compiler recheck and explicit build-tree lock can require this exact run.
+    set_property(GLOBAL PROPERTY AROS_NATIVE_VALIDATED_PRODUCER "${AROS_NATIVE_PRODUCER}")
     set_property(GLOBAL PROPERTY AROS_NATIVE_BUILD_CONTRACT_VALIDATED TRUE)
     set_property(GLOBAL PROPERTY AROS_NATIVE_BUILD_CONTRACT_VALIDATED_SOURCE "${_source_root}")
     set_property(GLOBAL PROPERTY AROS_NATIVE_BUILD_CONTRACT_VALIDATED_PATH "${_contract_path}")

@@ -86,6 +86,18 @@ Levels are `off`, `error`, `warn`, `info`, `debug`, and `trace`; formats are
 ambient timestamps and host identity so local logs remain explicit
 observations, not inputs to deterministic artifacts.
 
+## Separate producer exports
+
+Pass `--native-producer <directory>` with the native profile and the
+independently obtained `--native-contract-sha256` or
+`--native-consumer-contract-sha256`. CMake takes the canonical directory
+in `AROS_NATIVE_PRODUCER` together with the corresponding absolute contract
+path and digest. The directory must be disjoint from the AROS checkout.
+Both inventory and graph export use the same selection. The producer owns
+the profile document and contract JSON. Make inputs stay in the checkout.
+A missing profile, ambiguous name, digest mismatch or changed input fails
+selection. No producer files are copied to AROS.
+
 ## Producer-bound source tests
 
 The native checkout supplies source files. A separate producer export directory

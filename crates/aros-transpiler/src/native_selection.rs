@@ -355,6 +355,45 @@ pub fn append_unscoped_diagnostics(
     errors.extend(added);
 }
 
+fn load_selected_contract(
+    root: &Path,
+    profile: &aros_common::TargetProfile,
+    consumer: bool,
+    external: Option<&(&Path, aros_common::Sha256Digest)>,
+) -> Result<LoadedNativeSelection> {
+    use aros_common::{
+        native_build_contract as build, native_consumer_contract as native,
+        sdk_consumer_contract as sdk,
+    };
+    let invalid = |message: &str| ArosError::Configuration {
+        file: "native profile selection".into(),
+        message: message.into(),
+    };
+    if !consumer {
+        let relative = profile
+            .native_build_contract
+            .as_deref()
+            .ok_or_else(|| invalid("selected source profile has no native build contract"))?;
+        let loaded = if let Some((producer, pin)) = external {
+            build::load_profile_producer_contract(root, producer, profile, pin)?
+        } else {
+            build::load_bound_native_build_contract(root, Path::new(relative), profile)?
+        };
+        return Ok(LoadedNativeSelection::Build(Box::new(loaded)));
+    }
+    match (profile.native_consumer_contract.as_deref(),profile.sdk_consumer_contract.as_deref()) {
+        (Some(relative), None) => Ok(LoadedNativeSelection::Consumer(Box::new(match external {
+            Some((dir,pin)) => native::load_producer_native_consumer_contract(root,dir,profile,pin)?,
+            None => native::load_bound_native_consumer_contract(root,Path::new(relative),profile)?,
+        }))),
+        (None, Some(relative)) => Ok(LoadedNativeSelection::SdkConsumer(Box::new(match external {
+            Some((dir,pin)) => sdk::load_producer_sdk_consumer_contract(root,dir,profile,pin)?,
+            None => sdk::load_bound_sdk_consumer_contract(root,Path::new(relative),profile)?,
+        }))),
+        _ => Err(invalid("selected source profile must declare exactly one of native_consumer_contract or sdk_consumer_contract")),
+    }
+}
+
 pub fn load_native_selection(
     args: &Args,
     context: Option<&TargetContext>,
@@ -374,63 +413,57 @@ pub fn load_native_selection(
         .source_dir
         .canonicalize()
         .map_err(|_| invalid("cannot resolve the selected source root"))?;
-    let (_, bytes) =
-        aros_common::measure_regular_file_bounded(&root.join("aros-targets.toml"), 1024 * 1024)?
-            .ok_or_else(|| invalid("source target declarations are absent"))?;
+    let producer = args
+        .native_producer
+        .as_ref()
+        .map(|path| path.canonicalize())
+        .transpose()?;
+    if producer
+        .as_ref()
+        .is_some_and(|path| path.starts_with(&root) || root.starts_with(path))
+    {
+        return Err(invalid("producer and source directories must be disjoint"));
+    }
+    let declarations = producer.as_deref().unwrap_or(&root);
+    let (_, bytes) = aros_common::measure_regular_file_bounded(
+        &declarations.join("aros-targets.toml"),
+        1024 * 1024,
+    )?
+    .ok_or_else(|| invalid("source target declarations are absent"))?;
     let text = std::str::from_utf8(&bytes)
         .map_err(|_| invalid("source target declarations are not UTF-8"))?;
     let profiles = aros_common::TargetProfile::parse_config(text, "aros-targets.toml")?.targets;
-    let profile = profiles
-        .iter()
-        .find(|profile| &profile.name == name)
+    let mut matching = profiles.iter().filter(|profile| &profile.name == name);
+    let profile = matching
+        .next()
         .ok_or_else(|| invalid("native profile is not declared by the selected source"))?;
-    let (loaded, expected) = if args.native_consumer_profile.is_some() {
-        match (
-            profile.native_consumer_contract.as_deref(),
-            profile.sdk_consumer_contract.as_deref(),
-        ) {
-            (Some(relative), None) => (
-                LoadedNativeSelection::Consumer(Box::new(
-                    aros_common::native_consumer_contract::load_bound_native_consumer_contract(
-                        &args.source_dir,
-                        Path::new(relative),
-                        profile,
-                    )?,
-                )),
-                &args.native_consumer_contract_sha256,
-            ),
-            (None, Some(relative)) => (
-                LoadedNativeSelection::SdkConsumer(Box::new(
-                    aros_common::sdk_consumer_contract::load_bound_sdk_consumer_contract(
-                        &args.source_dir,
-                        Path::new(relative),
-                        profile,
-                    )?,
-                )),
-                &args.native_consumer_contract_sha256,
-            ),
-            _ => {
-                return Err(invalid(
-                    "selected source profile must declare exactly one of native_consumer_contract or sdk_consumer_contract",
-                ));
-            }
-        }
+    if matching.next().is_some() {
+        return Err(invalid("duplicate native profile"));
+    }
+    let expected = if args.native_consumer_profile.is_some() {
+        &args.native_consumer_contract_sha256
     } else {
-        let relative = profile
-            .native_build_contract
-            .as_ref()
-            .ok_or_else(|| invalid("selected source profile has no native build contract"))?;
-        (
-            LoadedNativeSelection::Build(Box::new(
-                aros_common::native_build_contract::load_bound_native_build_contract(
-                    &args.source_dir,
-                    Path::new(relative),
-                    profile,
-                )?,
-            )),
-            &args.native_contract_sha256,
-        )
+        &args.native_contract_sha256
     };
+    let external = producer
+        .as_deref()
+        .map(|dir| {
+            let pin = expected
+                .as_deref()
+                .ok_or_else(|| {
+                    invalid("an external producer requires an independent contract digest")
+                })?
+                .parse::<aros_common::Sha256Digest>()
+                .map_err(|_| invalid("invalid producer digest"))?;
+            Ok::<_, ArosError>((dir, pin))
+        })
+        .transpose()?;
+    let loaded = load_selected_contract(
+        &root,
+        profile,
+        args.native_consumer_profile.is_some(),
+        external.as_ref(),
+    )?;
     if expected
         .as_ref()
         .is_some_and(|digest| digest != loaded.sha256().as_str())

@@ -506,6 +506,30 @@ pub fn load_bound_native_build_contract(
     decode_contract(root, contract_path, bytes, profile, None)
 }
 
+/// Load the exact build declaration named by the selected producer profile.
+///
+/// # Errors
+/// Rejects missing or unsafe paths, digest drift and invalid checkout inputs.
+pub fn load_profile_producer_contract(
+    root: &Path,
+    producer: &Path,
+    profile: &TargetProfile,
+    expected: &Sha256Digest,
+) -> Result<LoadedNativeBuildContract> {
+    let relative = profile
+        .native_build_contract
+        .as_deref()
+        .ok_or_else(|| configuration_error("producer", "missing build contract"))?;
+    let path = validate_source_relative_path(relative)
+        .map_err(|reason| configuration_error(relative, reason))?;
+    load_producer_native_build_contract(
+        root,
+        &producer.canonicalize()?.join(path),
+        profile,
+        expected,
+    )
+}
+
 /// Read an independently pinned producer export. Only the JSON lives outside
 /// the checkout. All Make inputs and board facts are verified against root.
 ///

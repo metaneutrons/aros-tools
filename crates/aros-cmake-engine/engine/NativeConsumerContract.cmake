@@ -63,8 +63,9 @@ function(aros_validate_native_consumer_contract)
        IS_DIRECTORY "${_transpiler}")
         _aros_native_consumer_fail("an explicit absolute aros-transpiler executable is required before project()")
     endif()
+    _aros_native_producer_arguments(_producer_args)
     execute_process(COMMAND "${_transpiler}"
-        --validate-native-consumer-only
+        --validate-native-consumer-only ${_producer_args}
         --native-consumer-profile "${AROS_TARGET_PROFILE}"
         --native-consumer-contract-sha256 "${AROS_NATIVE_CONSUMER_CONTRACT_SHA256}"
         --source-dir "${_source}"
@@ -164,7 +165,11 @@ function(aros_validate_native_consumer_contract)
         endif()
         string(JSON _input GET "${_json}" input_paths ${_index})
         _aros_native_validate_source_path(_input "${_input}" "consumer input path")
-        list(APPEND _configure_inputs "${_source}/${_input}")
+        if(_producer_args AND _input STREQUAL "aros-targets.toml")
+            list(APPEND _configure_inputs "${AROS_NATIVE_PRODUCER}/${_input}")
+        else()
+            list(APPEND _configure_inputs "${_source}/${_input}")
+        endif()
     endforeach()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_configure_inputs}")
 
@@ -190,7 +195,7 @@ function(aros_validate_native_consumer_contract)
     set_property(GLOBAL PROPERTY AROS_NATIVE_CONSUMER_VALIDATED_ISA "${_abi_isa}")
     set_property(GLOBAL PROPERTY AROS_NATIVE_CONSUMER_VALIDATED_ABI "${_abi_abi}")
     set_property(GLOBAL PROPERTY AROS_NATIVE_CONSUMER_VALIDATED_CODE_MODEL "${_abi_code_model}")
-    foreach(_selector IN ITEMS AROS_TARGET_CPU AROS_TARGET_PLATFORM AROS_TARGET_TRIPLE
+    foreach(_selector IN ITEMS AROS_NATIVE_PRODUCER AROS_TARGET_CPU AROS_TARGET_PLATFORM AROS_TARGET_TRIPLE
             AROS_TARGET_FAMILY AROS_TARGET_VARIANT AROS_TOOLCHAIN AROS_TARGET_CPU32
             GCC_CONFIG_FLOAT_ABI AROS_ABI_FLAVOUR AROS_MESA_VERSION)
         set_property(GLOBAL PROPERTY AROS_NATIVE_CONSUMER_VALIDATED_${_selector} "${${_selector}}")
@@ -245,7 +250,7 @@ function(_aros_native_consumer_current out_source out_path out_digest)
     if(NOT _actual STREQUAL _SHA256)
         _aros_native_consumer_fail("contract changed after validation")
     endif()
-    foreach(_selector IN ITEMS AROS_TARGET_CPU AROS_TARGET_PLATFORM AROS_TARGET_TRIPLE
+    foreach(_selector IN ITEMS AROS_NATIVE_PRODUCER AROS_TARGET_CPU AROS_TARGET_PLATFORM AROS_TARGET_TRIPLE
             AROS_TARGET_FAMILY AROS_TARGET_VARIANT AROS_TOOLCHAIN AROS_TARGET_CPU32
             GCC_CONFIG_FLOAT_ABI AROS_ABI_FLAVOUR AROS_MESA_VERSION)
         get_property(_selected GLOBAL PROPERTY AROS_NATIVE_CONSUMER_VALIDATED_${_selector})

@@ -65,10 +65,11 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
             ["@ENABLE_EXECSMP@"],
         "#define __AROSEXEC_SMP__"
     );
+    let linker_script = "arch/riscv-esp32p4/boot/kobj-romtag.ld";
     assert!(contract
         .inputs
         .iter()
-        .any(|input| input.path == "config/kobj-romtag.ld"));
+        .any(|input| input.path == linker_script));
 
     // Copy only the explicitly measured regular inputs into an isolated root.
     // Counterprobes never alter the original source or any build tree.
@@ -153,7 +154,7 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
     fs::write(&profile_path, old_profile).unwrap();
     load_bound_native_consumer_contract(isolated.path(), relative, profile).unwrap();
 
-    let script = isolated.path().join("config/kobj-romtag.ld");
+    let script = isolated.path().join(linker_script);
     let old_script = fs::read(&script).unwrap();
     fs::write(&script, b"altered isolated linker contract\n").unwrap();
     let failure = load_bound_native_consumer_contract(isolated.path(), relative, profile)

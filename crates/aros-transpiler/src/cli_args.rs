@@ -33,6 +33,10 @@ pub struct Args {
     #[arg(long, requires = "source_inventory_only")]
     pub native_graph_audit: Option<PathBuf>,
 
+    /// Separate producer export containing the profile and pinned contract
+    #[arg(long, requires = "native_selection")]
+    pub native_producer: Option<PathBuf>,
+
     /// Source-owned native profile whose complete dependency graph is selected
     #[arg(long)]
     pub native_profile: Option<String>,

@@ -545,6 +545,15 @@ fn assert_no_consumer_outputs(fixture: &Fixture) {
 }
 
 fn consumer_cmake(fixture: &Fixture, before: &str, after: &str) -> Output {
+    consumer_cmake_with_export(fixture, "", before, after)
+}
+
+fn consumer_cmake_with_export(
+    fixture: &Fixture,
+    producer_setup: &str,
+    before: &str,
+    after: &str,
+) -> Output {
     let source = fixture.root.path().canonicalize().unwrap();
     let engine = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../aros-cmake-engine/engine")
@@ -562,6 +571,7 @@ cmake_minimum_required(VERSION 3.22)
 include("${{ENGINE}}/NativeConsumerContract.cmake")
 set(AROS_SOURCE_DIR "${{SOURCE}}")
 set(AROS_NATIVE_CONSUMER_CONTRACT "${{SOURCE}}/native.json")
+{producer_setup}
 file(SHA256 "${{AROS_NATIVE_CONSUMER_CONTRACT}}" AROS_NATIVE_CONSUMER_CONTRACT_SHA256)
 set(AROS_TARGET_PROFILE fixture-native)
 set(AROS_TARGET_CPU riscv)
@@ -619,6 +629,38 @@ file(WRITE "${{SOURCE}}/consumer-args.txt" "${{native_args}}")
         .arg(script)
         .output()
         .unwrap()
+}
+
+#[test]
+fn separate_producer_binds_validation_inventory_and_export() {
+    let fixture = consumer_fixture(false);
+    let export = tempfile::tempdir().unwrap();
+    let producer = export.path().canonicalize().unwrap();
+    for file in ["native.json", "aros-targets.toml"] {
+        fs::rename(fixture.root.path().join(file), producer.join(file)).unwrap();
+    }
+    let path = producer.to_str().unwrap();
+    let without_pin = invoke_consumer(&fixture, &["--native-producer", path]);
+    assert!(!without_pin.status.success());
+    assert!(String::from_utf8_lossy(&without_pin.stderr).contains("independent contract digest"));
+    let prepare = format!(
+        r#"
+set(AROS_NATIVE_PRODUCER "{path}")
+set(AROS_NATIVE_CONSUMER_CONTRACT "{path}/native.json")
+"#
+    );
+    let result = consumer_cmake_with_export(&fixture, &prepare, "", "");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let args = fs::read_to_string(fixture.root.path().join("consumer-args.txt")).unwrap();
+    assert!(args.contains(&format!("--native-producer;{path}")));
+    fs::write(producer.join("aros-targets.toml"), b"").unwrap();
+    assert!(!consumer_cmake_with_export(&fixture, &prepare, "", "")
+        .status
+        .success());
 }
 
 #[test]

@@ -4667,3 +4667,36 @@ fn unowned_capability_failures_without_projection_remain_fail_closed() {
     );
     assert!(!fixture.output().exists());
 }
+
+#[test]
+fn separate_producer_binds_build_inventory_and_rejects_contract_drift() {
+    let fixture = Fixture::new();
+    let producer = tempfile::tempdir().unwrap();
+    for file in ["native.json", "aros-targets.toml"] {
+        fs::rename(fixture.root.path().join(file), producer.path().join(file)).unwrap();
+    }
+    let contract = producer.path().join("native.json");
+    let pin = aros_common::sha256_file(&contract).unwrap().digest;
+    let run = || {
+        fixture.invoke(
+            true,
+            &[
+                "--native-producer",
+                producer.path().to_str().unwrap(),
+                "--native-contract-sha256",
+                pin.as_str(),
+                "--source-inventory-only",
+            ],
+        )
+    };
+    let result = run();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let mut bytes = fs::read(&contract).unwrap();
+    bytes.push(b' ');
+    fs::write(contract, bytes).unwrap();
+    assert!(!run().status.success());
+}

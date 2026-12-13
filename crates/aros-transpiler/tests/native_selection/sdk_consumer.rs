@@ -273,3 +273,35 @@ file(WRITE "${{SOURCE}}/generic-passed" "same selection")
         assert!(fixture.output().is_file());
     }
 }
+
+#[test]
+fn separate_producer_binds_generic_sdk_inputs() {
+    let fixture = fixture("arm");
+    let producer = tempfile::tempdir().unwrap();
+    for file in ["native.json", "aros-targets.toml"] {
+        fs::rename(fixture.root.path().join(file), producer.path().join(file)).unwrap();
+    }
+    let pin = aros_common::sha256_file(&producer.path().join("native.json"))
+        .unwrap()
+        .digest;
+    let run = || {
+        invoke(
+            &fixture,
+            "arm",
+            &[
+                "--native-producer",
+                producer.path().to_str().unwrap(),
+                "--native-consumer-contract-sha256",
+                pin.as_str(),
+            ],
+        )
+    };
+    let result = run();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    fs::write(fixture.root.path().join("config/make.cfg.in"), b"changed").unwrap();
+    assert!(!run().status.success());
+}
