@@ -185,9 +185,8 @@ fn safe_warning_option(option: &str) -> bool {
 /// smuggling an arbitrary host directory into the generated link command.
 fn map_link_dir_var(name: &str) -> Option<&'static str> {
     match name {
-        "AROS_LIB" | "AROS_CONTRIB_LIB" | "AROS_DEVELOPER" | "AROS_DIR_DEVELOPER" => {
-            crate::dirs::build_location(name)
-        }
+        "AROS_LIB" | "AROS_CONTRIB_LIB" | "AROS_DEVELOPER" | "AROS_DIR_DEVELOPER"
+        | "AROS_TESTS" | "AROS_DEBUG" => crate::dirs::build_location(name),
         "TOP" | "TARGETDIR" => Some("${AROS_BUILD_DIR}"),
         "GENDIR" => Some("${AROS_BUILD_DIR}/gen"),
         _ => None,
@@ -610,6 +609,10 @@ fn push_conditional(
 /// Collects the flags one `mmakefile.src` contributes.
 #[must_use]
 pub fn collect_flags(content: &str) -> FlagSet {
+    collect_flags_in(content, None)
+}
+
+pub(crate) fn collect_flags_in(content: &str, directory: Option<&std::path::Path>) -> FlagSet {
     let joined = crate::parser::join_continuations(content);
     // This unprofiled API publishes conditional contributions separately.
     // Keep toolchain and directory bindings symbolic until classification.
@@ -631,7 +634,7 @@ pub fn collect_flags(content: &str) -> FlagSet {
         base.push('\n');
     }
     let scope = crate::make_vars::collect_vars(&base);
-    let mut set = collect_flags_at(&scope, usize::MAX);
+    let mut set = collect_flags_at_in(&scope, usize::MAX, directory);
     let mut seen = std::collections::HashSet::new();
     set.ambiguous = content.matches("%build_module").count() > 1
         && joined
@@ -693,6 +696,14 @@ pub fn collect_flags(content: &str) -> FlagSet {
 /// makes the variable unusable.
 #[must_use]
 pub(crate) fn collect_flags_at(scope: &VarScope, line: usize) -> FlagSet {
+    collect_flags_at_in(scope, line, None)
+}
+
+pub(crate) fn collect_flags_at_in(
+    scope: &VarScope,
+    line: usize,
+    directory: Option<&std::path::Path>,
+) -> FlagSet {
     let mut set = FlagSet::default();
 
     for key in ["USER_CPPFLAGS", "USER_CFLAGS"] {
@@ -729,7 +740,7 @@ pub(crate) fn collect_flags_at(scope: &VarScope, line: usize) -> FlagSet {
         }
     }
 
-    let link_flags = collect_named_link_flags_at(scope, line, "USER_LDFLAGS");
+    let link_flags = collect_named_link_flags_at(scope, line, "USER_LDFLAGS", directory);
     set.link_options.extend(link_flags.link_options);
     set.spec_switches.extend(link_flags.spec_switches);
     set.skipped.extend(link_flags.skipped);
@@ -750,14 +761,30 @@ pub(crate) fn collect_flags_at(scope: &VarScope, line: usize) -> FlagSet {
 /// flags. That is the native way for a file containing several declarations
 /// to alter only one link; reading only `USER_LDFLAGS` loses that distinction.
 #[must_use]
-pub(crate) fn collect_named_link_flags_at(scope: &VarScope, line: usize, name: &str) -> FlagSet {
+pub(crate) fn collect_named_link_flags_at(
+    scope: &VarScope,
+    line: usize,
+    name: &str,
+    directory: Option<&std::path::Path>,
+) -> FlagSet {
     let mut set = FlagSet::default();
     if conditionally_replaced_before(scope, name, line) {
         set.skipped.push(format!("$({name})"));
     } else if let Some(raw) = scope.raw_at(name, line) {
         let expanded = expand_scoped(&raw, scope, line, name, 8);
-        for tok in split_flags(&expanded) {
-            classify_link(tok, &mut set);
+        let mut tokens = split_flags(&expanded).into_iter().peekable();
+        while let Some(tok) = tokens.next() {
+            if tok == "-L" {
+                if let Some(directory) = tokens
+                    .peek()
+                    .and_then(|path| safe_link_directory(path, directory))
+                {
+                    push_unique(&mut set.link_options, format!("-L{directory}"));
+                    tokens.next();
+                    continue;
+                }
+            }
+            classify_link(tok, &mut set, directory);
         }
     }
     set.link_options.dedup();
@@ -795,6 +822,7 @@ fn expand_scoped(
         let name = &after[..end];
         let verbatim = &rest[start..=start + 2 + end];
         if name == self_name
+            || name == "CURDIR"
             || name.starts_with("shell")
             || name.contains(' ')
             || map_var(name).is_some()
@@ -1046,7 +1074,7 @@ fn classify_cxx(tok: &str, set: &mut FlagSet) {
     }
 }
 
-fn classify_link(tok: &str, set: &mut FlagSet) {
+fn classify_link(tok: &str, set: &mut FlagSet, directory: Option<&std::path::Path>) {
     // The default link set is assembled by the compiler driver. The external
     // wrapper expresses it in `config/elf-specs.in:19`:
     //
@@ -1077,7 +1105,7 @@ fn classify_link(tok: &str, set: &mut FlagSet) {
     if valid_library {
         push_unique(&mut set.link_options, tok.to_owned());
     } else if let Some(raw_directory) = tok.strip_prefix("-L") {
-        match safe_link_directory(raw_directory) {
+        match safe_link_directory(raw_directory, directory) {
             Some(directory) => {
                 push_unique(&mut set.link_options, format!("-L{directory}"));
             }
@@ -1122,37 +1150,52 @@ pub(crate) fn is_driver_link_option(tok: &str) -> bool {
 /// Resolves one private link search path and proves it stays below the build
 /// tree. This intentionally accepts no absolute host path, shell syntax,
 /// parent traversal or unrecognised variable.
-fn safe_link_directory(raw: &str) -> Option<String> {
-    if raw.is_empty() {
+fn safe_link_directory(raw: &str, directory: Option<&std::path::Path>) -> Option<String> {
+    // The first Make reference must own the directory. Only accept roots
+    // mapped by this compiler, never an equivalent-looking CMake expression
+    // supplied by the input. Later references may contribute literal segments.
+    let (name, suffix) = raw.strip_prefix("$(")?.split_once(')')?;
+    let root = map_link_dir_var(name)?;
+    if !root.starts_with("${") {
         return None;
     }
-
-    let mut rendered = String::with_capacity(raw.len() + 24);
-    let mut rest = raw;
-    while let Some(start) = rest.find("$(") {
-        rendered.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let end = after.find(')')?;
-        let name = &after[..end];
-        rendered.push_str(map_link_dir_var(name)?);
-        rest = &after[end + 1..];
+    if suffix.is_empty() {
+        return (root != "${AROS_BUILD_DIR}").then(|| root.to_owned());
     }
-    rendered.push_str(rest);
-
-    let relative = rendered.strip_prefix("${AROS_BUILD_DIR}/")?;
-    if relative.is_empty()
-        || relative.contains(['$', '\\', ';', '"', '\'', ':'])
-        || relative.split('/').any(|component| {
-            component.is_empty()
-                || matches!(component, "." | "..")
-                || !component.chars().all(|character| {
-                    character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.' | '+')
-                })
-        })
-    {
-        return None;
+    let mut rendered = root.to_owned();
+    for component in suffix.strip_prefix('/')?.split('/') {
+        // MetaMake supplies CURDIR relative to the source root.
+        if component == "$(CURDIR)" {
+            let relative = directory?.to_str()?;
+            if !relative.split('/').all(valid_link_component) {
+                return None;
+            }
+            rendered.push('/');
+            rendered.push_str(relative);
+            continue;
+        }
+        let value = if let Some(variable) = component
+            .strip_prefix("$(")
+            .and_then(|s| s.strip_suffix(')'))
+        {
+            map_link_dir_var(variable)?
+        } else {
+            component
+        };
+        if !valid_link_component(value) {
+            return None;
+        }
+        rendered.push('/');
+        rendered.push_str(value);
     }
     Some(rendered)
+}
+
+fn valid_link_component(value: &str) -> bool {
+    !matches!(value, "" | "." | "..")
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+'))
 }
 
 fn push_unique(v: &mut Vec<String>, s: String) {
@@ -1235,6 +1278,50 @@ mod tests {
             flags.skipped,
             ["-L$(UNKNOWN)/lib", "-L$(GENDIR)/../escape", "-L/opt/host"]
         );
+    }
+
+    #[test]
+    fn private_link_paths_use_the_declaration_directory() {
+        let input = "CURDIR := injected
+USER_LDFLAGS = -L$(GENDIR)/$(CURDIR)/lib";
+        let flags = collect_flags_in(input, Some(std::path::Path::new("tools/example")));
+        assert_eq!(
+            flags.link_options,
+            ["-L${AROS_BUILD_DIR}/gen/tools/example/lib"]
+        );
+        for directory in ["../escape", "/absolute", "foo bar", "foo;bar"] {
+            let flags = collect_flags_in(input, Some(std::path::Path::new(directory)));
+            assert!(flags.link_options.is_empty());
+            assert_eq!(flags.skipped, ["-L$(GENDIR)/$(CURDIR)/lib"]);
+        }
+    }
+
+    #[test]
+    fn sdk_search_paths_require_mapped_roots_and_literal_segments() {
+        let flags = collect_flags("USER_LDFLAGS := -L $(GENDIR)/lib -L$(AROS_LIB) -L$(AROS_CONTRIB_LIB) -L$(AROS_TESTS)/Library/$(AROS_DIR_DEVELOPER)/lib -lfoo");
+        assert_eq!(
+            flags.link_options,
+            [
+                "-L${AROS_BUILD_DIR}/gen/lib",
+                "-L${AROS_DEVELOPER_LIB_DIR}",
+                "-L${AROS_DEVELOPER_SDK_DIR}/Extras/lib",
+                "-L${AROS_DEVELOPER_DIR}/Debug/Tests/Library/Developer/lib",
+                "-lfoo"
+            ]
+        );
+        assert!(flags.skipped.is_empty());
+        for path in [
+            "${AROS_BUILD_DIR}/lib",
+            "$(AROS_LIB)extra",
+            "$(TOP)",
+            "$(AROS_LIB)/$(AROS_LIB)",
+            "$(AROS_TESTS)/../escape",
+            "$(AROS_DEBUG)/a;b",
+            "$(AROS_LIB)//nested",
+            "$(AROS_DIR_DEVELOPER)/lib",
+        ] {
+            assert!(safe_link_directory(path, None).is_none(), "{path}");
+        }
     }
 
     #[test]

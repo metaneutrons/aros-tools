@@ -82,6 +82,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
         let mut declaration_flags = declaration_flags_at(
+            rel_dir,
             scope,
             inv.line,
             target,
@@ -303,6 +304,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             // module's link. Preserve that scope instead of forcing a
             // file-global USER_LDFLAGS change onto neighbouring modules.
             merge_named_link_flags(
+                rel_dir,
                 &mut declaration_flags,
                 scope,
                 inv.line,

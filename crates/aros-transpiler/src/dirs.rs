@@ -1638,6 +1638,8 @@ fn make_expansion_names(raw: &str) -> Option<BTreeSet<String>> {
 pub(crate) fn build_location(name: &str) -> Option<&'static str> {
     match name {
         "AROS_DEVELOPER" => Some("${AROS_DEVELOPER_DIR}"),
+        "AROS_DEBUG" => Some("${AROS_DEVELOPER_DIR}/Debug"),
+        "AROS_TESTS" => Some("${AROS_DEVELOPER_DIR}/Debug/Tests"),
         "AROS_DIR_DEVELOPER" => Some("Developer"),
         "AROS_DIR_INCLUDE" => Some("include"),
         "AROS_LIB" => Some("${AROS_DEVELOPER_LIB_DIR}"),

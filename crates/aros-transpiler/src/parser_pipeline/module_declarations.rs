@@ -85,6 +85,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
         let mut declaration_flags = declaration_flags_at(
+            rel_dir,
             scope,
             inv.line,
             target,

@@ -3,15 +3,15 @@
 use super::{
     all_sources_are_fetch_owned, apply_mesa_compile_contract, capability_diagnostic,
     capability_diagnostic_for_target, capability_diagnostics_for_targets, collect_arch_decls,
-    collect_arch_sources, collect_copy_includes_with_scope, collect_flags,
-    collect_flexcat_source_rules, collect_ilbm_sources, collect_includes, collect_includes_at,
-    collect_source_fetches, collect_vars, collect_vars_impl, copy_directories,
-    declaration_flags_at, declaration_global_link_options, declaration_owned_port_scope,
-    evaluate_linklib_list, evaluate_macro_sources, evaluate_macro_sources_with_files,
-    evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
-    expand_file_list, external_cmake, implicit_module_meta_rules, inline_local_make_includes,
-    is_concrete_build_invocation, is_explicit_genmodule_only, join_continuations, literal_defines,
-    macro_arg, map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
+    collect_arch_sources, collect_copy_includes_with_scope, collect_flexcat_source_rules,
+    collect_ilbm_sources, collect_includes, collect_includes_at, collect_source_fetches,
+    collect_vars, collect_vars_impl, copy_directories, declaration_flags_at,
+    declaration_global_link_options, declaration_owned_port_scope, evaluate_linklib_list,
+    evaluate_macro_sources, evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
+    evaluate_output_directory, exact_mmake_target, expand_file_list, external_cmake,
+    implicit_module_meta_rules, inline_local_make_includes, is_concrete_build_invocation,
+    is_explicit_genmodule_only, join_continuations, literal_defines, macro_arg,
+    map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
     read_genmodule_linklib_config_files, read_source, record_partial_source_lists,
     render_meta_token, resolve_generated_linklib_sources, resolve_module_suffix,
     resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
@@ -246,7 +246,7 @@ pub(super) fn parse_mmakefile_impl(
         collect_copy_includes_with_scope(&content, &rel_dir, root, dirs, &collector_scope, target);
     // USER_CPPFLAGS / USER_CFLAGS apply to every rule in the mmakefile, so the
     // same set is attached to each target parsed out of it.
-    let mut flag_set = collect_flags(&content);
+    let mut flag_set = crate::flags::collect_flags_in(&content, Some(&rel_dir));
     let fallback_package_states = conditional_line_states
         .is_none()
         .then(|| collect_vars_impl(&joined, None).1);
@@ -436,7 +436,7 @@ pub(super) fn parse_mmakefile_impl(
         let Ok(body) = read_source(&root.join(&f.path)) else {
             continue;
         };
-        let opts_flags = collect_flags(&body);
+        let opts_flags = crate::flags::collect_flags_in(&body, Some(&rel_dir));
         // Include paths from an option file are resolved against the including
         // mmakefile's directory, which is what Make does.
         let opts_incs = collect_includes(&body, &rel_dir);

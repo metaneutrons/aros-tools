@@ -65,6 +65,7 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
         let declaration_flags = declaration_flags_at(
+            rel_dir,
             scope,
             inv.line,
             target,
