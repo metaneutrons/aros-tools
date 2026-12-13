@@ -2142,6 +2142,35 @@ function(aros_apply_link_options target_name)
     endif()
 endfunction()
 
+# MetaMake library prerequisites order compilation without linking the
+# archives. Carry only the public header contract across these edges. Walk
+# from providers after all edges exist, stopping at non-library consumers.
+function(_aros_bind_external_headers)
+    get_property(_providers GLOBAL PROPERTY AROS_EXTERNAL_HEADER_PROVIDERS)
+    foreach(_provider IN LISTS _providers)
+        get_property(_interface TARGET "${_provider}" PROPERTY AROS_EXTERNAL_INTERFACE_TARGET)
+        get_property(_dirs TARGET "${_interface}" PROPERTY INTERFACE_INCLUDE_DIRECTORIES)
+        set(_queue "${_provider}")
+        set(_seen "")
+        while(_queue)
+            list(POP_FRONT _queue _node)
+            get_property(_consumers TARGET "${_node}" PROPERTY AROS_HEADER_CONSUMERS)
+            foreach(_consumer IN LISTS _consumers)
+                if(_consumer IN_LIST _seen)
+                    continue()
+                endif()
+                list(APPEND _seen "${_consumer}")
+                add_dependencies("${_consumer}" "${_provider}")
+                target_include_directories("${_consumer}" PRIVATE ${_dirs})
+                get_target_property(_kind "${_consumer}" TYPE)
+                if(_kind STREQUAL "STATIC_LIBRARY")
+                    list(APPEND _queue "${_consumer}")
+                endif()
+            endforeach()
+        endwhile()
+    endforeach()
+endfunction()
+
 # Attach a generated MetaMake edge and mirror it to %build_progs members.
 # CMake dependencies point from an aggregate to its prerequisites, so a fetch
 # attached only to the aggregate does not constrain a direct Ninja build of an
@@ -2179,6 +2208,8 @@ function(aros_add_target_dependency target_name dependency)
     # quoted-include semantics and avoiding directory-wide global includes.
     get_property(_generated_include TARGET "${dependency}"
         PROPERTY AROS_GENERATED_INCLUDE_DIRECTORY)
+    get_target_property(_dependency_type "${dependency}" TYPE)
+    get_property(_external TARGET "${dependency}" PROPERTY AROS_EXTERNAL_INTERFACE_TARGET SET)
     set(_include_consumers "${target_name}")
     get_target_property(_sdk_objects "${target_name}" AROS_SDK_OBJECT_COMPILE_TARGETS)
     if(_sdk_objects AND NOT _sdk_objects STREQUAL "_sdk_objects-NOTFOUND")
@@ -2199,19 +2230,24 @@ function(aros_add_target_dependency target_name dependency)
         if(NOT "${_consumer}" STREQUAL "${target_name}")
             add_dependencies("${_consumer}" "${dependency}")
         endif()
+        get_target_property(_consumer_type "${_consumer}" TYPE)
+        if(NOT _consumer_type MATCHES
+                "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$")
+            continue()
+        endif()
+        if(_external OR _dependency_type STREQUAL "STATIC_LIBRARY")
+            set_property(TARGET "${dependency}" APPEND PROPERTY
+                AROS_HEADER_CONSUMERS "${_consumer}")
+        endif()
         if(_generated_include)
-            get_target_property(_consumer_type "${_consumer}" TYPE)
-            if(_consumer_type MATCHES
-                    "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$")
-                get_target_property(_attached "${_consumer}"
-                    AROS_GENERATED_DEPENDENCY_INCLUDE_DIRS)
-                if(NOT "${_generated_include}" IN_LIST _attached)
-                    aros_add_quote_options("${_consumer}" BEFORE
-                        "-iquote${_generated_include}")
-                    set_property(TARGET "${_consumer}" APPEND PROPERTY
-                        AROS_GENERATED_DEPENDENCY_INCLUDE_DIRS
-                        "${_generated_include}")
-                endif()
+            get_target_property(_attached "${_consumer}"
+                AROS_GENERATED_DEPENDENCY_INCLUDE_DIRS)
+            if(NOT "${_generated_include}" IN_LIST _attached)
+                aros_add_quote_options("${_consumer}" BEFORE
+                    "-iquote${_generated_include}")
+                set_property(TARGET "${_consumer}" APPEND PROPERTY
+                    AROS_GENERATED_DEPENDENCY_INCLUDE_DIRS
+                    "${_generated_include}")
             endif()
         endif()
     endforeach()
@@ -3523,6 +3559,13 @@ function(aros_build_external_cmake)
         ${_public_include_dirs})
     set_property(TARGET "${EC_MMAKE_ID}" PROPERTY
         AROS_EXTERNAL_INTERFACE_TARGET "${_interface_target}")
+    if(EC_HEADER_PRODUCTS)
+        get_property(_registered GLOBAL PROPERTY AROS_EXTERNAL_HEADER_PROVIDERS SET)
+        if(NOT _registered)
+            cmake_language(DEFER CALL _aros_bind_external_headers)
+        endif()
+        set_property(GLOBAL APPEND PROPERTY AROS_EXTERNAL_HEADER_PROVIDERS "${EC_MMAKE_ID}")
+    endif()
 endfunction()
 
 # aros_generate_defines_header(OWNER <mmake> OUTPUT <file>

@@ -52,7 +52,7 @@ _configure(success TRUE "")
 set(_success_build "${_root}/success")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" --build "${_success_build}"
-        --target external-consumer
+        --target external-consumer leaf
     RESULT_VARIABLE _build_result
     OUTPUT_VARIABLE _build_stdout
     ERROR_VARIABLE _build_stderr)
