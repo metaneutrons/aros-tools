@@ -279,9 +279,9 @@ if(_aros_ahi_supported_profile)
         message(FATAL_ERROR
             "AHI requires the explicit executable Perl interpreter ${AROS_HOST_PERL}")
     endif()
-    include("${AROS_CMAKE_ENGINE_DIR}/SfdcHostTool.cmake")
+    include("${AROS_CMAKE_ENGINE_DIR}/SfdHeaders.cmake")
     include("${AROS_CMAKE_ENGINE_DIR}/AhiBuild.cmake")
-    aros_build_host_sfdc(PERL "${AROS_HOST_PERL}")
+    _aros_sfd_prepare_tool()
 endif()
 
 include("${AROS_CMAKE_ENGINE_DIR}/Icons.cmake")
@@ -742,6 +742,16 @@ if(_n_icon_targets OR _n_icon_outputs)
     message(STATUS
         "🖼️  AROS-NX: ${_n_icon_targets} icon target(s), "
         "${_n_icon_outputs} unique .info output rule(s)")
+endif()
+
+# A parallel build of includes and linklibs must respect the same ordering
+# as native Make. Order the actual compile targets, not only their aggregates.
+if(TARGET ports-includes)
+    get_property(_consumers GLOBAL PROPERTY AROS_SDK_CONSUMERS)
+    list(REMOVE_DUPLICATES _consumers)
+    foreach(_consumer IN LISTS _consumers)
+        add_dependencies("${_consumer}" ports-includes)
+    endforeach()
 endif()
 
 # 4b. Attach the generated headers recorded in GeneratedHeaders.cmake to the

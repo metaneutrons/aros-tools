@@ -375,6 +375,22 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         // generates no scaffolding at all -- silently, because a module with no
         // config is a legitimate hand-written one.
         let config_arg = macro_arg(&inv.args, "conffile");
+        let module_include_dir = match macro_arg(&inv.args, "includedir") {
+            None => None,
+            Some(raw) => match evaluate_make_expr(raw.trim_matches('"'), &expression_context) {
+                Ok(path) if path == "${AROS_SDK_INCLUDE_DIR}" => None,
+                Ok(path)
+                    if path.starts_with("${AROS_BUILD_DIR}/gen/")
+                        && safe_build_tree_output_directory(&path) =>
+                {
+                    Some(path)
+                }
+                _ => {
+                    skipped_programs.push(format!("{}:{}: %{} mmake={mmake_raw} includedir={raw} lacks a safe generated directory",rel_dir.display(),inv.line+1,inv.name));
+                    continue;
+                }
+            },
+        };
         let config_file = config_arg.as_ref().and_then(|raw| {
             let raw = raw.trim().trim_matches('"');
             match evaluate_make_expr(raw, &expression_context) {
@@ -690,6 +706,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             linklib_name,
             config_file,
             config_override_file,
+            module_include_dir,
             genmodule_linklibs,
             config_relative_libraries,
             canonical_linklib_output: false,

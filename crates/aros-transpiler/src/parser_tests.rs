@@ -3895,3 +3895,44 @@ fn zz_tmp_arostcp() {
     .unwrap();
     eprintln!("{:#?}", parsed.skipped_programs);
 }
+
+#[test]
+fn explicit_module_include_directory_is_private_or_rejected() {
+    let tree = TempTree::new();
+    let dir = tree.0.join("tools/example");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("unit.c"), "").unwrap();
+    fs::write(
+        dir.join("unit.conf"),
+        "##begin config\nbasename Unit\n##end config\n",
+    )
+    .unwrap();
+    let file = dir.join("mmakefile.src");
+    let parse = |value: &str| {
+        fs::write(&file,format!("OUT := {value}\n%build_module mmake=example modname=unit modtype=library includedir=$(OUT) files=unit\n")).unwrap();
+        super::parse_mmakefile_with_dirs_and_context(
+            &file,
+            &tree.0,
+            &DirVars::load(&tree.0),
+            &target_context("x86_64", "pc", ""),
+        )
+        .unwrap()
+    };
+    let parsed = parse("$(GENDIR)/$(CURDIR)/include");
+    assert_eq!(
+        parsed.targets[0].module_include_dir.as_deref(),
+        Some("${AROS_BUILD_DIR}/gen/tools/example/include")
+    );
+    for invalid in [
+        "$(SRCDIR)/include",
+        "$(UNKNOWN)/include",
+        "$(GENDIR)/../include",
+    ] {
+        let rejected = parse(invalid);
+        assert!(rejected.targets.is_empty());
+        assert!(rejected
+            .skipped_programs
+            .iter()
+            .any(|message| message.contains("includedir=")));
+    }
+}

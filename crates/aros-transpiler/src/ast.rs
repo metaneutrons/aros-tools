@@ -183,6 +183,9 @@ pub struct TargetDefinition {
     /// The declaration's `confoverride=` file, applied after `config_file`.
     #[serde(default)]
     pub config_override_file: Option<String>,
+    /// Explicit private genmodule header publication directory.
+    #[serde(default)]
+    pub module_include_dir: Option<String>,
     /// Full-module normal/relative client archive composition.
     #[serde(default)]
     pub genmodule_linklibs: Option<GenmoduleLinklibs>,

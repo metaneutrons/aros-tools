@@ -1734,6 +1734,8 @@ endfunction()
 # <mod>_libdefs.h under the SDK, from where the private header is only reachable
 # through the search path.
 function(aros_apply_includes target_name)
+    # The port header owners may be declared later in the generated file.
+    set_property(GLOBAL APPEND PROPERTY AROS_SDK_CONSUMERS "${target_name}")
     set(oneValueArgs MODULE_DIR)
     set(multiValueArgs INCLUDES ARCH_INCLUDES)
     cmake_parse_arguments(INC "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
@@ -4397,6 +4399,15 @@ set(AROS_GENMODULE_MODTYPES
 # every module builder's argument list: the two places that need it both have
 # the id, and eight builder signatures do not have to learn a field they only
 # forward.
+function(aros_set_module_include_directory owner directory)
+    cmake_path(IS_PREFIX AROS_GEN_DIR "${directory}" NORMALIZE _inside)
+    if(NOT _inside OR "${directory}" STREQUAL "${AROS_GEN_DIR}")
+        message(FATAL_ERROR "${owner} declares an unsafe module header directory")
+    endif()
+    string(SHA256 _id "${owner}")
+    set_property(GLOBAL PROPERTY "AROS_MODULE_INCLUDE_${_id}" "${directory}")
+endfunction()
+
 function(aros_set_module_config mmake config)
     string(MAKE_C_IDENTIFIER "${mmake}" _key)
     set_property(GLOBAL PROPERTY "AROS_MODULE_CONFIG_${_key}" "${config}")
@@ -4533,18 +4544,27 @@ function(_aros_generate_module_support out_prefix)
     # outputs. Normalize and deduplicate only this producer's publication
     # roots; each distinct root still receives the generated headers.
     set(_public_roots "")
-    foreach(_public_root
-            "${AROS_SDK_INCLUDE_DIR}"
-            "${AROS_GENINC_DIR}"
-            "${AROS_DEVELOPER_INCLUDE_DIR}")
-        cmake_path(ABSOLUTE_PATH _public_root
-            BASE_DIRECTORY "${CMAKE_BINARY_DIR}" NORMALIZE
-            OUTPUT_VARIABLE _normalized_public_root)
-        list(FIND _public_roots "${_normalized_public_root}" _root_index)
-        if(_root_index EQUAL -1)
-            list(APPEND _public_roots "${_normalized_public_root}")
-        endif()
-    endforeach()
+    # Explicitly selected foreign modules still get their private headers.
+    # Their ABI must never overwrite the selected platform's shared SDK.
+    aros_arch_path_matches(_audit_arch_ok "${_module_dir}")
+    string(SHA256 _include_key "${GM_MMAKE_ID}")
+    get_property(_declared_root GLOBAL PROPERTY "AROS_MODULE_INCLUDE_${_include_key}")
+    if(_declared_root)
+        list(APPEND _public_roots "${_declared_root}")
+    elseif(_audit_arch_ok)
+        foreach(_public_root
+                "${AROS_SDK_INCLUDE_DIR}"
+                "${AROS_GENINC_DIR}"
+                "${AROS_DEVELOPER_INCLUDE_DIR}")
+            cmake_path(ABSOLUTE_PATH _public_root
+                BASE_DIRECTORY "${CMAKE_BINARY_DIR}" NORMALIZE
+                OUTPUT_VARIABLE _normalized_public_root)
+            list(FIND _public_roots "${_normalized_public_root}" _root_index)
+            if(_root_index EQUAL -1)
+                list(APPEND _public_roots "${_normalized_public_root}")
+            endif()
+        endforeach()
+    endif()
     set(_publish_dirs "")
     foreach(_public_root IN LISTS _public_roots)
         list(APPEND _publish_dirs
@@ -4556,6 +4576,9 @@ function(_aros_generate_module_support out_prefix)
         list(APPEND _private_headers "${_private}")
         foreach(_public_root IN LISTS _public_roots)
             set(_public "${_public_root}/${_rel}")
+            if(_declared_root)
+                _aros_genmodule_header_check_output("${_public}" "${CMAKE_BINARY_DIR}" "${GM_MMAKE_ID}")
+            endif()
             list(APPEND _published_headers "${_public}")
             list(APPEND _publish_commands
                 COMMAND "${CMAKE_COMMAND}" -E copy_if_different
@@ -4576,7 +4599,9 @@ function(_aros_generate_module_support out_prefix)
         # these paths from a same-named, non-ABI config.  Remove only the outputs
         # this exact declaration owns; Ninja will now require the rule below and
         # cannot consume the transient wrong arosx headers.
-        file(REMOVE ${_published_headers})
+        if(_published_headers)
+            file(REMOVE ${_published_headers})
+        endif()
         add_custom_command(
             OUTPUT ${_private_headers} ${_published_headers}
             COMMAND "${CMAKE_COMMAND}" -E make_directory
@@ -4589,7 +4614,7 @@ function(_aros_generate_module_support out_prefix)
             COMMENT "Generating exact ${GM_TARGET}.${GM_MODTYPE} ABI headers"
             VERBATIM)
         set(_includes_target "${GM_MMAKE_ID}-includes-generated")
-        add_custom_target("${_includes_target}" DEPENDS ${_published_headers})
+        add_custom_target("${_includes_target}" DEPENDS ${_private_headers} ${_published_headers})
         # The bootstrap copies were removed above, so these exist only once
         # the build ran. Record the owner of each for configure-time consumers
         # that need to name a header before it is written (AHI).
@@ -4632,7 +4657,6 @@ function(_aros_generate_module_support out_prefix)
     # no such broad output and therefore resolve directly to the reference.
     # Check both the declaration directory and the config directory: MetaMake
     # permits those to differ, and the broad scanner owns the latter.
-    aros_arch_path_matches(_audit_arch_ok "${_module_dir}")
     if(_audit_arch_ok)
         get_filename_component(_conf_dir "${_conf}" DIRECTORY)
         file(RELATIVE_PATH _conf_rel "${AROS_SOURCE_DIR}" "${_conf_dir}")
@@ -5189,6 +5213,32 @@ function(aros_add_module_headers)
     _aros_register_genmodule_public_includes("${_gm_INCLUDES_TARGET}")
 endfunction()
 
+# A renamed client archive can share its secondary name with an explicitly
+# linked static implementation. Native ar updates that second archive with
+# both sets of members. Keep one writer, and keep the primary stub-only.
+function(_aros_publish_client_archive owner directory name suffix libraries uses)
+    set(_provider "linklibs-${name}")
+    if("${name}" IN_LIST uses AND "${_provider}" IN_LIST libraries AND TARGET "${_provider}")
+        get_target_property(_implementation "${_provider}" AROS_DEFAULT_ARCHIVE)
+        if(_implementation STREQUAL name AND "${suffix}" STREQUAL "")
+            # The implementation already depends on the client (the native
+            # linklibs alias). Reuse its compiled objects without a reverse
+            # dependency or a second archive writer.
+            _aros_claim_linklib_archive("${_provider}" "${directory}" "${name}")
+            target_sources("${_provider}" PRIVATE "$<TARGET_OBJECTS:${owner}>")
+            set_target_properties("${_provider}" PROPERTIES
+                OUTPUT_NAME "${name}" ARCHIVE_OUTPUT_DIRECTORY "${directory}")
+            return()
+        endif()
+    endif()
+    _aros_claim_linklib_archive("${owner}" "${directory}" "${name}${suffix}")
+    set(_output "${directory}/lib${name}${suffix}.a")
+    add_custom_command(TARGET "${owner}" POST_BUILD
+        BYPRODUCTS "${_output}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:${owner}>" "${_output}"
+        COMMENT "Publishing ${name} client link library" VERBATIM)
+endfunction()
+
 # Macro: aros_add_library
 function(_aros_publish_library_client_aliases owner target linklib_name includes_target)
     _aros_genmodule_alias("includes-${target}" "${owner}-includes")
@@ -5659,17 +5709,9 @@ function(aros_add_library)
         # variant. Never suppress the module spelling to conceal a collision.
         if(NOT _client_archive_name_lower STREQUAL _client_module_name_lower)
             if(_normal_client_has_archive)
-            _aros_claim_linklib_archive("${ARG_MMAKE_ID}-linklib"
-                "${_client_archive_dir}" "${ARG_TARGET}${_client_libsuffix}")
-            set(_linklib_alias
-                "${_client_archive_dir}/lib${ARG_TARGET}${_client_libsuffix}.a")
-            add_custom_command(TARGET "${ARG_MMAKE_ID}-linklib" POST_BUILD
-                BYPRODUCTS "${_linklib_alias}"
-                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                    "$<TARGET_FILE:${ARG_MMAKE_ID}-linklib>"
-                    "${_linklib_alias}"
-                COMMENT "Publishing ${ARG_TARGET} client link library"
-                VERBATIM)
+                _aros_publish_client_archive(
+                    "${ARG_MMAKE_ID}-linklib" "${_client_archive_dir}" "${ARG_TARGET}"
+                    "${_client_libsuffix}" "${ARG_LIBS}" "${ARG_USELIBS}")
             endif()
             if(_relative_client_has_archive)
                 _aros_claim_linklib_archive("${ARG_MMAKE_ID}-linklib-rel"
@@ -6492,6 +6534,9 @@ function(aros_add_linklib)
                 "${ARG_MMAKE_ID}" "${_private_output_dir}" "${ARG_TARGET}")
         endif()
         add_library(${ARG_MMAKE_ID} STATIC ${RESOLVED_SOURCES})
+        if(NOT ARG_VARIANT_32BIT AND NOT _private_output_dir AND NOT ARG_CANONICAL_OUTPUT)
+            set_property(TARGET "${ARG_MMAKE_ID}" PROPERTY AROS_DEFAULT_ARCHIVE "${ARG_TARGET}")
+        endif()
         set_target_properties(${ARG_MMAKE_ID} PROPERTIES LINKER_LANGUAGE C)
         if(ARG_VARIANT_32BIT)
             aros_apply_32bit_isa("${ARG_MMAKE_ID}")

@@ -329,6 +329,27 @@ pub(super) fn emit_lane_declarations(
         }
     }
 
+    let mut private_headers: Vec<_> = graph
+        .targets
+        .iter()
+        .filter_map(|(id, target)| {
+            target
+                .module_include_dir
+                .as_ref()
+                .map(|directory| (id, directory))
+        })
+        .collect();
+    private_headers.sort();
+    for (id, directory) in private_headers {
+        writeln!(
+            out,
+            "aros_set_module_include_directory({} {})",
+            cmake_arg(id),
+            cmake_arg(directory)
+        )
+        .unwrap();
+    }
+
     // The genmodule config a declaration names with `conffile=`. Declared
     // before every target, because the module builders consult it while they
     // are read.

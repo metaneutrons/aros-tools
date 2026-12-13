@@ -121,7 +121,7 @@ clean:
         file(SHA256 "${AROS_SOURCE_DIR}/${_relative}" _hash)
         list(APPEND _proof "${_relative}|${_hash}")
     endforeach()
-    file(WRITE "${_owned}/tools/sfdc/sfdc-host.inputs" "${_manifest}")
+    file(CONFIGURE OUTPUT "${_owned}/tools/sfdc/sfdc-host.inputs" CONTENT "${_manifest}" @ONLY)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
         "${AROS_SOURCE_DIR}/tools/sfdc/Makefile"
         "${AROS_SOURCE_DIR}/tools/sfdc/configure.in")
