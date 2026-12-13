@@ -45,10 +45,13 @@ use coverage_io::{
     find_mmakefiles, read_optional_coverage_source, CoverageReadError, CoverageReadPhase,
     CoverageReadResult,
 };
+mod extensions;
 mod genmf;
 pub mod genmf_cache;
 mod native_core;
 mod native_residency;
+mod parity;
+mod shared_programs;
 use genmf::{expand_all, ExpansionFailure};
 #[cfg(test)]
 mod genmf_cache_tests;
@@ -63,6 +66,8 @@ use genmf::{genmf_dependency_files, timestamps_are_fresh};
     after_help = "OBSERVABILITY:\n  --diagnostic-format human|json\n  --log-level off|error|warn|info|debug|trace\n  --log-format human|jsonl\n  --log-file PATH\n\nThe same settings are available through AROS_VERIFY_DIAGNOSTIC_FORMAT,\nAROS_VERIFY_LOG_LEVEL, AROS_VERIFY_LOG_FORMAT, and AROS_VERIFY_LOG_FILE.\nLogging is off by default. A selected file without a selected level uses info;\nexplicit off creates no sink, and a non-off level requires a local file."
 )]
 struct Args {
+    #[command(flatten)]
+    parity: parity::Inputs,
     /// Source tree root.
     #[arg(long, default_value = ".")]
     source: PathBuf,
@@ -374,13 +379,12 @@ struct Declaration {
 }
 
 const LLVM_PROVISIONING_FILE: &str = "tools/crosstools/llvm/mmakefile.src";
-const GCC_PROVISIONING_FILE: &str = "tools/crosstools/gnu/mmakefile.src";
-const GCC_LIBATOMIC_ARGUMENTS: &str = "mmake=tools-crosstools-gcc-libatomic srcdir=\"$(LIBATOMIC_SRCDIR)\" targetincludes=\"sdk-includes-$(AROS_TOOLCHAIN_RELEASE)\" targetlinklibs=\"gnu-libatomic-linklibs-$(AROS_TOOLCHAIN_RELEASE)\" basedir= gendir=\"$(LIBATOMIC_OBJDIR)\" extraoptions=\"$(LIBATOMIC_OPTS)\" install_env=\"$(LIBATOMIC_ENV)\"";
 const LEGACY_GRUB_FILE: &str = "arch/all-pc/boot/grub/mmakefile.src";
 const LEGACY_GRUB_ARGUMENTS: &str = "mmake=grub compiler=kernel install_target= srcdir=$(ARCHSRCDIR) extraoptions=\"$(GRUBOPTS)\" extracflags=\"$(GRUBCFLAGS)\"";
 
-/// Exact legacy declarations that provision the compiler installation used as
-/// an input by the modern CMake build.  They are not target-tree products.
+/// Exact declarations whose outputs are installed into the LLVM compiler
+/// prefix used by the modern CMake build, rather than emitted as ordinary
+/// source-tree targets.
 ///
 /// The declaration contract is only one layer of the check. The structural
 /// boundary below also verifies the few facts that make this classification
@@ -391,32 +395,16 @@ const LLVM_PROVISIONING_DECLARATIONS: &[(&str, &str)] = &[
         "mmake=crosstools-libunwind package=libunwind srcdir=$(LIBUNWIND_BUILDBASE) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_LIBUNWIND_CMAKEOPTIONS)\" compiler=host usecppflags=no",
     ),
     (
-        "crosstools-libunwind-release",
-        "mmake=crosstools-libunwind-release package=libunwind-release srcdir=$(LIBUNWIND_BUILDBASE) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_LIBUNWIND_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
-    ),
-    (
         "crosstools-llvm-runtimes",
         "mmake=crosstools-llvm-runtimes package=runtimes srcdir=$(LLVM_RUNTIMES_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_RUNTIMES_CMAKEOPTIONS)\" compiler=host usecppflags=no",
-    ),
-    (
-        "crosstools-llvm-runtimes-release",
-        "mmake=crosstools-llvm-runtimes-release package=runtimes-release srcdir=$(MONOTREE_BUILDBASE)/runtimes prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_RUNTIMES_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
     ),
     (
         "crosstools-compiler-rt",
         "mmake=crosstools-compiler-rt package=compiler-rt srcdir=$(COMPILER_RT_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT_CMAKEOPTIONS)\" compiler=host usecppflags=no",
     ),
     (
-        "crosstools-compiler-rt-release",
-        "mmake=crosstools-compiler-rt-release package=compiler-rt-release srcdir=$(COMPILER_RT_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
-    ),
-    (
         "crosstools-compiler-rt32",
         "mmake=crosstools-compiler-rt32 package=compiler-rt32 srcdir=$(COMPILER_RT_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT32_CMAKEOPTIONS)\" compiler=host usecppflags=no",
-    ),
-    (
-        "crosstools-compiler-rt32-release",
-        "mmake=crosstools-compiler-rt32-release package=compiler-rt32-release srcdir=$(COMPILER_RT_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT32_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
     ),
     (
         "crosstools-llvm-toolchain",
@@ -427,7 +415,6 @@ const LLVM_PROVISIONING_DECLARATIONS: &[(&str, &str)] = &[
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct ToolchainProvisioningContext {
     llvm: bool,
-    gcc_libatomic: bool,
 }
 
 // Upstream routes LLVM 23 umbrella runtimes through the target source cache,
@@ -484,6 +471,41 @@ fn canonical_make_semantics(content: &str) -> String {
         .join("\n")
 }
 
+const LLVM_DEFAULT_SYSROOT_OPTION: &str = "-DDEFAULT_SYSROOT=\"$(AROS_DEVELOPER)\"";
+
+fn llvm_default_sysroot_matches(semantics: &str) -> bool {
+    let assignments: Vec<_> = semantics
+        .lines()
+        .filter_map(|line| {
+            let (left, _) = line.split_once('=')?;
+            let left = left.trim();
+            left.split_whitespace()
+                .any(|token| token.trim_end_matches([':', '?', '!', '+']) == "LLVM_CMAKEOPTIONS")
+                .then_some((line, left))
+        })
+        .collect();
+    let base_assignments = assignments
+        .iter()
+        .filter(|(_, left)| *left == "LLVM_CMAKEOPTIONS :")
+        .count();
+    let only_default_or_append_assignments = assignments.iter().all(|(_, left)| {
+        matches!(
+            *left,
+            "LLVM_CMAKEOPTIONS :" | "LLVM_CMAKEOPTIONS +" | "LLVM_CMAKEOPTIONS+"
+        )
+    });
+    let no_definition_or_undefinition = !semantics.lines().any(|line| {
+        line == "undefine LLVM_CMAKEOPTIONS" || line.starts_with("define LLVM_CMAKEOPTIONS")
+    });
+    base_assignments == 1
+        && only_default_or_append_assignments
+        && no_definition_or_undefinition
+        && assignments.iter().any(|(line, left)| {
+            *left == "LLVM_CMAKEOPTIONS :" && line.matches(LLVM_DEFAULT_SYSROOT_OPTION).count() == 1
+        })
+        && semantics.matches("-DDEFAULT_SYSROOT").count() == 1
+}
+
 /// CMake chooses the compiler before `project()`, making the toolchain an
 /// input to every target profile.  Fingerprint precisely that preamble rather
 /// than the rest of the independently evolving target build.
@@ -536,7 +558,7 @@ fn llvm_provisioning_context_matches_sources(
 
     llvm_lines.contains("LLVM_BUILD_BINDIR:=$(CROSSTOOLSDIR)/bin")
         && llvm_runtime_source_selectors_match(&llvm_semantics)
-        && llvm_lines.contains("AROS_TOOLCHAIN_DEFAULT_SYSROOT ?= $(AROS_DEVELOPER)")
+        && llvm_default_sysroot_matches(&llvm_semantics)
         && crosstools_placeholders == ["CROSSTOOLSDIR := @AROS_CROSSTOOLSDIR@"]
         && !cmake_lists.contains("CROSSTOOLSDIR")
         && cmake_lines.contains("set(CMAKE_SYSTEM_NAME Generic)")
@@ -560,40 +582,21 @@ fn detect_toolchain_provisioning_context(
         .is_some_and(|((mmake, make_config), cmake_lists)| {
             llvm_provisioning_context_matches_sources(&mmake, &make_config, cmake_lists)
         });
-    let gcc_libatomic = read(GCC_PROVISIONING_FILE)?.is_some_and(|gnu_mmake| {
-        let semantics = canonical_make_semantics(&gnu_mmake);
-        let lines: BTreeSet<&str> = semantics.lines().collect();
-        lines.contains(
-            "LIBATOMIC_OBJDIR := $(HOSTGENDIR)/$(CURDIR)/gcc/$(AROS_TARGET_CPU)-aros/libatomic",
-        ) && lines.contains(
-            "LIBATOMIC_SRCDIR := $(HOSTDIR)/Ports/host/gcc/gcc-$(GCC_VERSION)/libatomic",
-        ) && lines.contains(
-            "#MM tools-crosstools-gcc-libatomic : crosstools-gcc--fetch tools-crosstools-autolibs gnu-libatomic-cpu-linklibs-$(AROS_TOOLCHAIN_RELEASE)",
-        )
-    });
-    Ok(ToolchainProvisioningContext {
-        llvm,
-        gcc_libatomic,
-    })
+    Ok(ToolchainProvisioningContext { llvm })
 }
 
 fn is_toolchain_provisioning_declaration(
     declaration: &Declaration,
     context: ToolchainProvisioningContext,
 ) -> bool {
-    (context.llvm
+    context.llvm
         && declaration.file == LLVM_PROVISIONING_FILE
         && declaration.macro_name == "build_with_cmake"
         && LLVM_PROVISIONING_DECLARATIONS
             .iter()
             .any(|(mmake, arguments)| {
                 declaration.mmake == *mmake && declaration.arguments == *arguments
-            }))
-        || (context.gcc_libatomic
-            && declaration.file == GCC_PROVISIONING_FILE
-            && declaration.macro_name == "build_with_configure"
-            && declaration.mmake == "tools-crosstools-gcc-libatomic"
-            && declaration.arguments == GCC_LIBATOMIC_ARGUMENTS)
+            })
 }
 
 fn split_toolchain_provisioning<'a>(
@@ -867,6 +870,7 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
         )
     })?;
 
+    parity::invalidate(&report_dir).map_err(|error| report_failure(&report_dir, &error))?;
     let mmakefiles = find_mmakefiles(&root).map_err(coverage_read_failure)?;
     if mmakefiles.is_empty() {
         return Err(VerifyFailure::at_path(
@@ -959,6 +963,7 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
         )
     })?;
     let ours = collect_ours(&generated);
+    let split = shared_programs::check(&scoped_declarations, &shapes, &generated);
 
     // ---- Coverage -------------------------------------------------------
 
@@ -989,9 +994,42 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
     // Generated output is target-agnostic, and an undeclared id has no source
     // path from which an architecture can be inferred. Keep this global
     // integrity error in every profile rather than guessing it away.
+    let extension_required = scoped_declarations.iter().any(|d| {
+        d.mmake == "host-adflib"
+            && d.macro_name == "build_with_cmake"
+            && d.file == "tools/ADFlib/mmakefile.src"
+    });
+    let extension_valid = extension_required
+        && !all_declared.contains(extensions::TARGET)
+        && extensions::validate_pair(&generated);
+    let extension_failure = extension_required && !extension_valid;
+    write_named_inventory_report(
+        &report_dir.join("tools-extensions.txt"),
+        if extension_valid {
+            vec![extensions::TARGET.to_owned()]
+        } else {
+            vec![]
+        },
+        "tools-only target declarations",
+    )
+    .map_err(|error| report_failure(&report_dir, &error))?;
+    write_failure_report(
+        &report_dir.join("invalid-extensions.txt"),
+        if extension_failure {
+            vec![format!(
+                "{} requires matching host and target providers",
+                extensions::TARGET
+            )]
+        } else {
+            vec![]
+        },
+        "invalid tools-only target declarations",
+    )
+    .map_err(|error| report_failure(&report_dir, &error))?;
     let undeclared: Vec<&String> = ours
         .keys()
-        .filter(|k| !all_declared.contains(k.as_str()))
+        .filter(|k| !extension_valid || k.as_str() != extensions::TARGET)
+        .filter(|k| !all_declared.contains(k.as_str()) && !split.children.contains_key(k.as_str()))
         .collect();
     let emitted: Vec<&String> = ours
         .keys()
@@ -1062,8 +1100,11 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
 
     // ---- Shape ----------------------------------------------------------
 
-    let mut wrong_name = Vec::new();
+    let mut wrong_name = split.errors;
     for (mmake, target) in &ours {
+        if split.children.values().any(|owner| owner == mmake) {
+            continue;
+        }
         if architecture.is_some() && !declared.contains(mmake.as_str()) {
             continue;
         }
@@ -1226,7 +1267,17 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
         }
     }
 
-    let failed = !missing.is_empty()
+    let differences = args.parity.check(&report_dir).map_err(|error| {
+        VerifyFailure::at_path(
+            DiagnosticCode::VerifyInput,
+            DiagnosticStage::GraphValidation,
+            format!("invalid comparison evidence: {error:#}"),
+            &report_dir,
+        )
+    })?;
+    let failed = differences
+        || extension_failure
+        || !missing.is_empty()
         || !undeclared.is_empty()
         || !wrong_name.is_empty()
         || !unrealised.is_empty()

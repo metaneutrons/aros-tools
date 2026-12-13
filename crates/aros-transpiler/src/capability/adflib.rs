@@ -8,39 +8,6 @@ use std::path::Path;
 
 pub const DIR: &str = "tools/ADFlib";
 const PATCH: &str = "adflib-0.10.7-aros.diff";
-const HEADERS: &[&str] = &[
-    "adf_bitm.h",
-    "adf_blk.h",
-    "adf_blk_hd.h",
-    "adf_cache.h",
-    "adf_dev.h",
-    "adf_dev_driver.h",
-    "adf_dev_driver_dump.h",
-    "adf_dev_driver_nativ.h",
-    "adf_dev_driver_ramdisk.h",
-    "adf_dev_drivers.h",
-    "adf_dev_flop.h",
-    "adf_dev_hd.h",
-    "adf_dev_hdfile.h",
-    "adf_dev_type.h",
-    "adf_dir.h",
-    "adf_env.h",
-    "adf_err.h",
-    "adf_file.h",
-    "adf_file_block.h",
-    "adf_file_util.h",
-    "adf_limits.h",
-    "adf_prefix.h",
-    "adf_raw.h",
-    "adf_salv.h",
-    "adf_str.h",
-    "adf_types.h",
-    "adf_vector.h",
-    "adf_version.h",
-    "adf_vol.h",
-    "adflib.h",
-];
-
 pub fn fetch(root: &Path) -> Result<FetchDecl, String> {
     for (name, key) in [("mmakefile.src", "adflib-recipe"), (PATCH, "adflib-patch")] {
         require_file_fingerprint(
@@ -98,7 +65,7 @@ pub fn builds(
             provided_library: "adf".into(),
             provider_target: format!("{owner}-external-adf"),
             library_products: vec![format!("{prefix}/lib/libadf.a")],
-            header_products: HEADERS
+            header_products: aros_common::ADFLIB_HEADERS
                 .iter()
                 .map(|name| format!("{prefix}/include/adf/{name}"))
                 .collect(),
