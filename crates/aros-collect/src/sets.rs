@@ -33,6 +33,8 @@ use std::fmt::Write as _;
 
 use aros_common::elf::Class;
 
+const EM_ARM: u16 = 40;
+
 /// A section-name prefix that denotes a set, and where the set's name starts
 /// inside it.
 ///
@@ -190,7 +192,7 @@ pub fn discover(sections: &[String]) -> (Vec<SymbolSet>, Vec<String>) {
 /// the first loaded hunk, so the startup code must precede the set arrays in
 /// section-header order. The arrays remain in their own allocatable section
 /// rather than being folded into `.rodata` by this partial-link script.
-pub fn script(sets: &[SymbolSet], class: Class, libreq: &str) -> String {
+pub fn script(sets: &[SymbolSet], class: Class, machine: u16, libreq: &str) -> String {
     let word = class.pointer_directive();
     let width = class.pointer_bytes();
     let mut out = String::new();
@@ -226,12 +228,21 @@ pub fn script(sets: &[SymbolSet], class: Class, libreq: &str) -> String {
     // The version markers follow the sets inside the same output section, which
     // is the order collect-aros.c:390 emits them in.
     out.push_str(libreq);
+    out.push_str("  }\n");
+
+    // The final relocatable link uses this script instead of BFD's default
+    // ARM script. Keep the EHABI bounds relative to the unwind index.
+    if machine == EM_ARM {
+        out.push_str(
+            "  .ARM.exidx : {\n    PROVIDE_HIDDEN(__exidx_start = .);\n    *(.ARM.exidx* .gnu.linkonce.armexidx.*)\n    PROVIDE_HIDDEN(__exidx_end = .);\n  }\n",
+        );
+    }
     // compiler/autoinit/initexitsets.c registers each program's unwind table
     // through __eh_frame_start. The reference collect-aros linker script
     // provides both boundaries around .eh_frame; without them the AROS ELF
     // loader reports an undefined symbol for every ordinary program.
     out.push_str(
-        "  }\n  .eh_frame : {\n    PROVIDE(__eh_frame_start = .);\n    KEEP(*(.eh_frame))\n    PROVIDE(__eh_frame_end = .);\n  }\n}\n",
+        "  .eh_frame : {\n    PROVIDE(__eh_frame_start = .);\n    KEEP(*(.eh_frame))\n    PROVIDE(__eh_frame_end = .);\n  }\n}\n",
     );
     out
 }
@@ -304,7 +315,7 @@ mod tests {
     #[test]
     fn the_script_states_the_count_and_the_terminator() {
         let (sets, _) = discover(&names(&[".aros.set.INITLIB.10", ".aros.set.INITLIB.-1"]));
-        let text = script(&sets, Class::Elf64, "");
+        let text = script(&sets, Class::Elf64, 62, "");
         assert!(text.contains("EXTERN(__INITLIB__symbol_set_handler_missing)"));
         assert!(text.contains("__INITLIB_LIST__ = .;"));
         assert!(text.contains("QUAD((__INITLIB_END__ - __INITLIB_LIST__) / 8 - 2)"));
@@ -324,7 +335,13 @@ mod tests {
     #[test]
     fn a_32_bit_object_gets_32_bit_entries() {
         let (sets, _) = discover(&names(&[".aros.set.INITLIB.0"]));
-        let text = script(&sets, Class::Elf32, "");
+        let text = script(&sets, Class::Elf32, 3, "");
         assert!(text.contains("LONG((__INITLIB_END__ - __INITLIB_LIST__) / 4 - 2)"));
+        assert!(!text.contains(".ARM.exidx"));
+
+        let arm = script(&sets, Class::Elf32, EM_ARM, "");
+        assert!(arm.contains(
+            "PROVIDE_HIDDEN(__exidx_start = .);\n    *(.ARM.exidx* .gnu.linkonce.armexidx.*)\n    PROVIDE_HIDDEN(__exidx_end = .);"
+        ));
     }
 }
