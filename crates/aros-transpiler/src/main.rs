@@ -243,6 +243,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         make_variables: std::collections::BTreeMap::new(),
         make_include_bindings: std::collections::BTreeMap::new(),
         native_producer_dir: None,
+        native_link_contract: None,
         native_configuration_inputs: std::collections::BTreeMap::new(),
         generated_make_templates: std::collections::BTreeMap::new(),
         cpu: args.cpu.clone(),
@@ -263,6 +264,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         load_native_selection(args, target.as_ref()).map_err(native_selection_input_error)?;
     if let (Some(contract), Some(target)) = (&native_contract, &mut target) {
         dirs.bind_native_target_tool_roles();
+        target.native_link_contract = contract.build_contract().cloned().map(std::sync::Arc::new);
         if let native_selection::LoadedNativeSelection::SdkConsumer(loaded) = contract {
             dirs.bind_sdk_companion_roles(&loaded.contract.companion_roles);
         }
@@ -776,6 +778,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
                     .map(|error| format!("native graph coverage: {}", error.message)),
             );
         }
+        graph.embedded_links.extend(parsed.embedded_link);
         graph.directory_setups.extend(parsed.directory_setups);
         graph
             .genmodule_header_rules

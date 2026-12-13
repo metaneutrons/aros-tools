@@ -980,7 +980,21 @@ if(AROS_NATIVE_BUILD_CONTRACT)
             NM "${CMAKE_NM}" OBJCOPY "${CMAKE_OBJCOPY}"
             LIBDIR "${AROS_DEVELOPER_LIB_DIR}")
     endforeach()
+    set(_binary_args "")
+    if(AROS_NATIVE_BUILD_MEDIA_APPLICATION_SLOTS)
+        set(_binary_target "native-binary-${AROS_TARGET_PROFILE}")
+        aros_add_native_binary_object(
+            NAME "${_binary_target}" PRODUCER "${AROS_NATIVE_BUILD_PACKAGE_TARGET}"
+            PACKAGE "${AROS_CORE_BINARY_PACKAGE}" OUTPUT "${AROS_CORE_BINARY_OBJECT}"
+            OBJCOPY "${CMAKE_OBJCOPY}" FORMAT "${AROS_CORE_BINARY_FORMAT}"
+            ARCH "${AROS_CORE_BINARY_ARCH}" SECTION "${AROS_CORE_BINARY_SECTION}"
+            RECIPE "${AROS_SOURCE_DIR}/${AROS_NATIVE_BUILD_CORE_RECIPE}")
+        set(_binary_args BINARY_TARGET "${_binary_target}")
+    elseif(DEFINED AROS_CORE_BINARY_OBJECT)
+        message(FATAL_ERROR "Unexpected binary input for a split native core")
+    endif()
     aros_add_native_core(
+        ${_binary_args}
         NAME "native-core-link-${AROS_TARGET_PROFILE}"
         OUTPUT "${AROS_BOOT_ARCH_DIR}/core.elf"
         LINKER_SCRIPT "${AROS_SOURCE_DIR}/${AROS_NATIVE_BUILD_CORE_LINKER_SCRIPT}"

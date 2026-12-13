@@ -29,6 +29,7 @@ fn selected_source_context() -> (PathBuf, TargetContext) {
         .make_variables_for_host(aros_common::target::native_host_key().unwrap_or(""))
         .unwrap();
     let target = TargetContext {
+        native_link_contract: Some(std::sync::Arc::new(loaded.contract.clone())),
         cpu: Some(loaded.contract.abi.source_cpu),
         platform: Some(profile.platform.clone()),
         family: Some(selectors.family.clone()),
@@ -338,3 +339,34 @@ fn selected_source_gallium_projects_headers_without_runtime_or_client_archive() 
 
 #[path = "../../aros-common/tests/support/guition.rs"]
 mod guition;
+
+#[test]
+#[ignore = "requires a pinned native producer"]
+fn selected_p4_embedded_link() {
+    let (root, target) = selected_source_context();
+    let contract = target.native_link_contract.as_ref().unwrap();
+    let kernel = parse_native_file(&root.join(&contract.core.recipe), &root, &target);
+    let package = parse_native_file(&root.join(&contract.package.recipe), &root, &target);
+    let link = kernel
+        .embedded_link
+        .unwrap_or_else(|| panic!("{:?}", kernel.native_graph_errors));
+    let producers: Vec<_> = package
+        .packages
+        .iter()
+        .filter(|p| p.mmake == contract.package.target)
+        .collect();
+    assert_eq!(producers.len(), 1);
+    assert_eq!(link.package, producers[0].output);
+    assert_eq!(link.object, "${AROS_BUILD_DIR}/gen/rom/boot/ota-bsp.o");
+    assert_eq!(link.format, "elf32-littleriscv");
+    assert_eq!(link.architecture, "riscv");
+    assert_eq!(
+        link.rename,
+        ".data=.p4_bsp,alloc,load,readonly,data,contents"
+    );
+    let mut graph = DependencyGraph::new();
+    graph.embedded_links.push(link);
+    let output = aros_transpiler::generate_cmake(&graph);
+    assert!(output
+        .contains("set(AROS_CORE_BINARY_OBJECT \"${AROS_BUILD_DIR}/gen/rom/boot/ota-bsp.o\")"));
+}

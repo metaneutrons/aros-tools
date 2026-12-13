@@ -170,7 +170,7 @@ fn misc_path_is_concrete(path: &str) -> bool {
 /// declaration. Local assignments take precedence over build-directory
 /// mappings, and unresolved conditional values are rejected rather than
 /// selected by their textual order.
-fn render_output(raw: &str, scope: &VarScope, line: usize) -> Result<String, String> {
+pub(crate) fn render_output(raw: &str, scope: &VarScope, line: usize) -> Result<String, String> {
     render_output_inner(raw, scope, line, 8, &mut Vec::new())
 }
 

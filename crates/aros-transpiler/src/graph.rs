@@ -106,6 +106,7 @@ pub struct DependencyGraph {
     pub source_literal_text_rules: Vec<crate::source_literal_text_rules::SourceLiteralTextRuleDecl>,
     pub sdk_file_copies: Vec<crate::sdk_file_copies::SdkFileCopyDecl>,
     pub sdk_object_groups: Vec<crate::sdk_objects::SdkObjectGroupDecl>,
+    pub embedded_links: Vec<crate::literal_objects::EmbeddedLink>,
     pub literal_object_groups: Vec<crate::literal_objects::LiteralObjectGroupDecl>,
     /// Diagnostic/source provenance only; these are intentionally absent from
     /// native provider registries until all file prerequisites are bound.

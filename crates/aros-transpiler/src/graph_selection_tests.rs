@@ -2034,3 +2034,75 @@ fn archive_members_stop_at_real_producers_and_follow_only_selected_edges() {
     assert!(!graph.targets["internal"].canonical_linklib_output);
     assert!(!graph.targets["other"].canonical_linklib_output);
 }
+
+#[test]
+fn binary_object_requires_exact_producer_and_ordered_native_link() {
+    use crate::{dirs::DirVars, literal_objects::collect_from_snapshot, make_vars::collect_vars};
+    use aros_common::native_build_contract::NativeMediaLayout;
+    let mut policy = native_contract_with_link_libraries(&[]);
+    policy
+        .make_variables
+        .insert("TARGET_GCC_VER".into(), "9".into());
+    policy.media.layout = NativeMediaLayout::Embedded {
+        application_slots: ["one".into(), "two".into()],
+        ota_metadata: "meta".into(),
+        recovery_partition: "backup".into(),
+        bsp_section: ".assets".into(),
+        flash_bytes: 1,
+        partition_table_offset: 0,
+        image_limit_bytes: 1,
+    };
+    let source = r#"DATA := $(GENDIR)/misc/picture.o
+$(DATA): $(TARGETDIR)/fixture.pkg $(SRCDIR)/kernel/makefile.src
+	%mkdirs_q $(GENDIR)/misc
+	@$(TARGET_OBJCOPY) -I binary -O elf32-littleriscv -B riscv --rename-section .data=.assets,alloc,load,readonly,data,contents "$<" "$@"
+$(GENDIR)/misc/start.elf: $(DATA) $(SRCDIR)/kernel/linker.lds $(SRCDIR)/kernel/check.sh
+	%mkdirs_q $(GENDIR)/misc
+	@$(KERNEL_LD) -Map $(GENDIR)/misc/start.map -T $(SRCDIR)/kernel/linker.lds -o $@ $(filter %.o,$^) -L$(AROS_LIB) -L$(CROSSTOOLSDIR)/lib/gcc/riscv-aros/9 -lgcc
+	@$(SHELL) $(SRCDIR)/kernel/check.sh "$(TARGET_OBJDUMP)" "$@"
+"#;
+    let dirs =
+        DirVars::from_config_text("GENDIR := $(TARGETDIR)/gen\nAROS_LIB := $(TARGETDIR)/lib\n");
+    let parse = |text: &str| {
+        let mut link = None;
+        let (_, errors) = collect_from_snapshot(
+            &collect_vars(text),
+            &dirs,
+            std::path::Path::new("."),
+            std::path::Path::new("kernel"),
+            None,
+            text,
+            Some((&policy, &mut link)),
+        );
+        link.ok_or(errors)
+    };
+    let mut graph = DependencyGraph::new();
+    add_empty_native_package(&mut graph);
+    graph.embedded_links.push(parse(source).unwrap());
+    graph
+        .native_contract_roots(&policy, &native_context())
+        .unwrap();
+    graph.packages[0].output.push_str(".other");
+    assert!(graph
+        .native_contract_roots(&policy, &native_context())
+        .is_err());
+    for (from, to) in [
+        ("-I binary", "-I elf"),
+        ("elf32-littleriscv", "elf64-littleriscv"),
+        ("start.elf", "../start.elf"),
+        ("DATA :=", "KERNEL_LD := other\nDATA :="),
+        (".assets", ".wrong"),
+        ("readonly,", ""),
+        ("-lgcc", "-lother"),
+        ("$(filter %.o,$^)", "$^"),
+        ("check.sh", "extra.sh"),
+        ("$(DATA) $(SRCDIR)", "$(DATA) $(DATA) $(SRCDIR)"),
+        ("picture.o", "../picture.o"),
+        ("$(KERNEL_LD)", "$(LD)"),
+        ("-o $@", "-o $@ ; true"),
+        ("$(SHELL)", "$(NOP)"),
+    ] {
+        assert!(source.contains(from));
+        assert!(parse(&source.replace(from, to)).is_err(), "accepted {to}");
+    }
+}

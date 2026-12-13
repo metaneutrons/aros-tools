@@ -257,7 +257,7 @@ pub fn check_sram_residency(
                     reason: "duplicate or misplaced GNU objdump file-format banner",
                 });
             }
-            if format != "elf32-littleriscv" {
+            if format != aros_common::native_build_contract::NativeResidencyPolicy::OBJECT_FORMAT {
                 return Err(ResidencyError::UnsupportedFileFormat {
                     line_number,
                     line: original.to_owned(),

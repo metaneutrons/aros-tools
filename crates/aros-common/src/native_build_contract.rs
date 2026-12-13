@@ -356,6 +356,9 @@ pub struct NativeResidencyPolicy {
 }
 
 impl NativeResidencyPolicy {
+    /// BFD format for the supported RV32 XIP policy, shared by objcopy and objdump.
+    pub const OBJECT_FORMAT: &'static str = "elf32-littleriscv";
+
     /// Reject unsupported algorithms, ambiguous sections or invalid geometry.
     ///
     /// # Errors

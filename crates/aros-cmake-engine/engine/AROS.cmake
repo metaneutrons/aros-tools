@@ -7170,6 +7170,7 @@ function(aros_make_package)
         add_custom_target(${ARG_NAME} DEPENDS "${ARG_OUTPUT}")
     endif()
 
+    set_property(TARGET "${ARG_NAME}" PROPERTY AROS_PACKAGE_OUTPUT "${ARG_OUTPUT}")
     get_property(_pkgs GLOBAL PROPERTY AROS_PACKAGE_TARGETS)
     list(APPEND _pkgs ${ARG_NAME})
     set_property(GLOBAL PROPERTY AROS_PACKAGE_TARGETS "${_pkgs}")

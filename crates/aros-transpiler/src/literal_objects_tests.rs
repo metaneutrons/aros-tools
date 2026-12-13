@@ -40,6 +40,7 @@ fn fixture(
         Path::new("compiler/libinit"),
         None,
         &joined,
+        None,
     )
 }
 
@@ -270,6 +271,7 @@ fn define_bodies_and_false_conditionals_are_inert() {
         Path::new("compiler/libinit"),
         Some(&states),
         &joined,
+        None,
     );
     assert_eq!(groups.len(), 1, "{groups:#?}\n{rejections:#?}");
     assert!(rejections.is_empty(), "{rejections:#?}");

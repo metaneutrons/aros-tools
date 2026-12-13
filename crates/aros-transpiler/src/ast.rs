@@ -696,6 +696,7 @@ pub struct ParsedMmakefile {
     pub sdk_program_outputs: Vec<crate::graph::SdkProgramOutput>,
     /// Finite source-owned compilation and Developer-library object staging.
     pub sdk_object_groups: Vec<crate::sdk_objects::SdkObjectGroupDecl>,
+    pub embedded_link: Option<crate::literal_objects::EmbeddedLink>,
     /// Literal compile-only objects, without Developer-library staging.
     pub literal_object_groups: Vec<crate::literal_objects::LiteralObjectGroupDecl>,
     /// Partial source projections, not executable providers. Archive members

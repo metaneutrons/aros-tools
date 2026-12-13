@@ -694,6 +694,35 @@ impl DependencyGraph {
                 "native package requires one exact source declaration",
             ));
         };
+        if matches!(
+            contract.media.layout,
+            aros_common::native_build_contract::NativeMediaLayout::Embedded { .. }
+        ) {
+            let [link] = self.embedded_links.as_slice() else {
+                return Err(failure(
+                    "native core requires one source-proven binary object link",
+                ));
+            };
+            if package.is_kickstart
+                || package.file != contract.package.recipe
+                || package.output != link.package
+                || self
+                    .packages
+                    .iter()
+                    .filter(|p| p.output.eq_ignore_ascii_case(&link.package))
+                    .count()
+                    != 1
+                || self
+                    .literal_object_groups
+                    .iter()
+                    .flat_map(|group| &group.objects)
+                    .any(|object| object.output.eq_ignore_ascii_case(&link.object))
+            {
+                return Err(failure(
+                    "native binary object requires a unique matching package and output",
+                ));
+            }
+        }
         let expected: BTreeSet<_> = package
             .members
             .iter()

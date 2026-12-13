@@ -602,6 +602,9 @@ pub struct TargetContext {
     /// include -> replacement source-relative Make fragment. The CLI fills
     /// this only from the validated source contract; no implicit discovery.
     pub make_include_bindings: std::collections::BTreeMap<String, String>,
+    /// Bound build policy for source-derived final links. Absent for SDK-only scans.
+    pub native_link_contract:
+        Option<std::sync::Arc<aros_common::native_build_contract::NativeBuildContract>>,
     /// Hashes of exact source configuration inputs from the loaded native
     /// contract. Source options never borrow a filesystem-discovered seal.
     pub native_configuration_inputs: std::collections::BTreeMap<String, String>,

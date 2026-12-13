@@ -15,7 +15,10 @@ use std::path::{Component, Path, PathBuf};
 
 #[path = "literal_object_dependencies.rs"]
 mod dependencies;
+#[path = "embedded_link.rs"]
+mod embedded;
 pub use dependencies::LiteralDependencyDecl;
+pub use embedded::EmbeddedLink;
 
 const BUILD_GENERATED_ROOT: &str = "${AROS_BUILD_DIR}/gen";
 const SOURCE_ROOT_ALIAS: &str = "${AROS_SOURCE_DIR}";
@@ -138,6 +141,10 @@ pub(crate) fn collect_from_snapshot(
     rel_dir: &Path,
     line_states: Option<&[ConditionalTruth]>,
     source_snapshot: &str,
+    binding: Option<(
+        &aros_common::native_build_contract::NativeBuildContract,
+        &mut Option<EmbeddedLink>,
+    )>,
 ) -> (Vec<LiteralObjectGroupDecl>, Vec<LiteralObjectRejection>) {
     let file = match source_file_name(rel_dir) {
         Ok(file) => file,
@@ -167,7 +174,7 @@ pub(crate) fn collect_from_snapshot(
 
     let lines = source_snapshot.lines().collect::<Vec<_>>();
     let controls = scan_source_controls(&lines);
-    let (rules, target_assignments) = parse_rules(&lines, &controls, line_states);
+    let (mut rules, target_assignments) = parse_rules(&lines, &controls, line_states);
     if rules.len() > MAX_RULES {
         return (
             Vec::new(),
@@ -220,6 +227,28 @@ pub(crate) fn collect_from_snapshot(
         }
     };
 
+    if let Some((contract, output)) = binding {
+        let context = embedded::Context {
+            scope,
+            dirs,
+            root,
+            rel_dir,
+            contract,
+        };
+        match context.prove(&rules, &target_assignments) {
+            Ok((index, link)) => {
+                // Only this exact producer now belongs to the final link.
+                rules.remove(index);
+                *output = Some(link);
+            }
+            Err((line, reason)) => {
+                return (
+                    Vec::new(),
+                    vec![rejection("<unknown>", &file, line, reason)],
+                )
+            }
+        }
+    }
     let driver_issue = driver_binding_issue(&lines, &controls, line_states, dirs);
     let mut candidates = Vec::new();
     for rule in &rules {

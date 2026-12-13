@@ -135,8 +135,19 @@ Run the opt-in `p4_source_consumer`, `sdk_smp_header` and
 For the physical media test supply `AROS_TEST_NATIVE_MEDIA_SD` for the
 distribution in addition to the bootloader, vendor table, app and BSP.
 
-The linker keeps
-the package input section `.p4_bsp` between `__p4_bsp_start` and
+For embedded layouts the transpiler resolves the active Make rules for
+the package, binary object and ELF link. The package path must match one
+registered producer. The object follows the ordered KOBJs and precedes
+the resolved archives and compiler runtime. Changing the package, recipe
+or objcopy tool invalidates the object. The link still requires the source
+linker script and the native verifier still checks SRAM residency.
+
+Run the opt-in `selected_p4_embedded_link` test with each digest pair.
+`engine/tests/NativeCoreTest.cmake` exercises package replacement and a
+no-change rebuild with a synthetic ELF. Provide clang, ld.lld and an
+ELF-capable llvm-objcopy or GNU objcopy on PATH.
+
+The linker keeps the package input section `.p4_bsp` between `__p4_bsp_start` and
 `__p4_bsp_end`. Check this interval against the original package, verify
 the embedded bytes and the application hash with ESP-IDF tools, and
 compare the table digest with the IDF partition generator at offset

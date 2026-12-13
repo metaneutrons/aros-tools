@@ -868,6 +868,16 @@ pub(super) fn parse_mmakefile_impl(
             copy_scan.decls.push(declaration);
         }
     }
+    let mut embedded_link = None;
+    let link_policy = target
+        .and_then(|t| t.native_link_contract.as_deref())
+        .filter(|c| {
+            relative_path == Path::new(&c.core.recipe)
+                && matches!(
+                    c.media.layout,
+                    aros_common::native_build_contract::NativeMediaLayout::Embedded { .. }
+                )
+        });
     let (mut literal_object_groups, literal_object_rejections) =
         crate::literal_objects::collect_from_snapshot(
             &literal_scope,
@@ -876,6 +886,7 @@ pub(super) fn parse_mmakefile_impl(
             &rel_dir,
             Some(&literal_states),
             &literal_joined,
+            link_policy.map(|contract| (contract, &mut embedded_link)),
         );
     let (macro_objects, macro_object_rejections) =
         crate::compile_multi::collect(&content, &relative_path, root, dirs, target);
@@ -1778,6 +1789,7 @@ pub(super) fn parse_mmakefile_impl(
         sdk_asset_rules,
         sdk_program_outputs,
         sdk_object_groups,
+        embedded_link,
         literal_object_groups,
         source_archive_projections,
         source_archive_commands,
