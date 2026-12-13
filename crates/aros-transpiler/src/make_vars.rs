@@ -63,6 +63,7 @@ fn initial_make_configuration(
 pub struct VarScope {
     /// Source tree in which file tests may inspect literal source paths.
     condition_source_root: Option<PathBuf>,
+    condition_ports_root: Option<PathBuf>,
     /// Literal source configuration loaded before this file, not command-line
     /// overrides. Local assignment history shadows these defaults.
     configuration: std::collections::BTreeMap<String, String>,
@@ -852,7 +853,39 @@ fn expand_condition_function(
         "wildcard" if scope.condition_source_root.is_some() => {
             evaluate_condition_expression(&format!("$({body})"), scope, context, line)
         }
+        "wildcard" if scope.condition_ports_root.is_some() => {
+            let dirs = crate::dirs::DirVars::from_config_text("");
+            let pattern = evaluate_with_dirs(args, scope, context, line, &dirs)?;
+            port_file_test(scope.condition_ports_root.as_deref()?, &pattern)
+        }
         "shell" => numeric_test_exit_status(args, scope, context, line),
+        _ => None,
+    }
+}
+
+// A missing literal file is evidence only inside a materialized directory.
+// Never infer that a cold port selected a fallback inventory.
+fn port_file_test(root: &Path, pattern: &str) -> Option<String> {
+    let relative = pattern.strip_prefix("${AROS_PORTS_DIR}/")?;
+    if relative.contains(['*', '?', '[', '$', '\\'])
+        || relative.contains(char::is_whitespace)
+        || relative
+            .split('/')
+            .any(|part| matches!(part, "" | "." | ".."))
+    {
+        return None;
+    }
+    let mut path = root.canonicalize().ok()?;
+    for component in Path::new(relative).parent()?.components() {
+        path.push(component);
+        if !path.symlink_metadata().ok()?.is_dir() {
+            return None;
+        }
+    }
+    path.push(Path::new(relative).file_name()?);
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() || meta.is_dir() => Some(pattern.to_owned()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Some(String::new()),
         _ => None,
     }
 }
@@ -895,7 +928,16 @@ fn evaluate_condition_expression(
     context: &TargetContext,
     line: usize,
 ) -> Option<String> {
-    let dirs = crate::dirs::DirVars::default();
+    evaluate_with_dirs(raw, scope, context, line, &crate::dirs::DirVars::default())
+}
+
+fn evaluate_with_dirs(
+    raw: &str,
+    scope: &VarScope,
+    context: &TargetContext,
+    line: usize,
+    dirs: &crate::dirs::DirVars,
+) -> Option<String> {
     let empty_path = Path::new("");
     let lookup = |name: &str| {
         scope
@@ -910,7 +952,7 @@ fn evaluate_condition_expression(
     };
     let root = scope.condition_source_root.as_deref();
     let expression =
-        crate::MakeExprContext::new(scope, &dirs, line, root.unwrap_or(empty_path), empty_path)
+        crate::MakeExprContext::new(scope, dirs, line, root.unwrap_or(empty_path), empty_path)
             .with_lookup(&lookup)
             .with_guard(&guard);
     let expression = if root.is_some() {
@@ -1092,7 +1134,7 @@ pub(crate) fn collect_vars_with_source(
     context: Option<&TargetContext>,
     source: &Path,
 ) -> (VarScope, Vec<ConditionalTruth>) {
-    collect_vars_in_scope(joined, context, false, Some(source))
+    collect_vars_in_scope(joined, context, false, Some(source), None)
 }
 
 #[derive(Clone, Debug)]
@@ -1191,7 +1233,21 @@ pub(crate) fn collect_vars_impl_with_forward_locals(
     context: Option<&TargetContext>,
     forward_locals: bool,
 ) -> (VarScope, Vec<ConditionalTruth>) {
-    collect_vars_in_scope(joined, context, forward_locals, None)
+    collect_vars_in_scope(joined, context, forward_locals, None, None)
+}
+
+pub(crate) fn collect_port_scope(
+    joined: &str,
+    target: &TargetContext,
+    dirs: &crate::dirs::DirVars,
+) -> (VarScope, Vec<ConditionalTruth>) {
+    collect_vars_in_scope(
+        joined,
+        Some(target),
+        true,
+        None,
+        dirs.materialized_path("AROS_PORTS_DIR"),
+    )
 }
 
 fn collect_vars_in_scope(
@@ -1199,9 +1255,11 @@ fn collect_vars_in_scope(
     context: Option<&TargetContext>,
     forward_locals: bool,
     source: Option<&Path>,
+    ports: Option<&Path>,
 ) -> (VarScope, Vec<ConditionalTruth>) {
     let mut scope = VarScope {
         condition_source_root: source.map(Path::to_owned),
+        condition_ports_root: ports.map(Path::to_owned),
         configuration: initial_make_configuration(context),
         assignments: HashMap::new(),
         raw: HashMap::new(),

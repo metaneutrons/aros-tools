@@ -102,6 +102,8 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             Ok(false)
         } else {
             apply_mesa_compile_contract(
+                root,
+                dirs,
                 rel_dir,
                 &mmake_name,
                 target,

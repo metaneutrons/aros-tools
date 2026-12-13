@@ -22,6 +22,7 @@ fn util_consumer_contract_is_absent_outside_mesa26() {
         // into the Mesa 20 or unselected context.
         let output = super::parse_mesautil(
             Path::new("unused-source-root"),
+            &dirs(),
             Path::new("workbench/libs/mesa/libmesautil"),
             target,
             &[],
@@ -628,6 +629,52 @@ fn mesautil_python_capability_rejects_current_source_fetch_and_profile_drift() {
         )
         .unwrap(),
     );
+    // Make selects the new source layout by the absence of the old
+    // inventory inside the already materialized utility directory.
+    let ports = tempfile::tempdir().unwrap();
+    let mut warm = dirs();
+    fs::create_dir_all(ports.path().join("mesa/mesa-26.3.0/src/util")).unwrap();
+    warm.set_materialized_path("AROS_PORTS_DIR", ports.path().to_owned());
+    let warm_graph = parse_mmakefile_with_dirs_and_context_and_fetches(
+        &root.join(relative_dir).join("mmakefile.src"),
+        &root,
+        &warm,
+        &profile,
+        &central_fetches,
+    )
+    .unwrap();
+    for owner in ["mesa3d-linklib-mesautil", "mesa3d-linklib-mesadevutil"] {
+        let declaration = warm_graph
+            .targets
+            .iter()
+            .find(|item| item.mmake_name == owner)
+            .unwrap();
+        assert!(declaration
+            .defines
+            .iter()
+            .any(|value| value == "HAVE_SC_PHYS_PAGES=1"));
+        assert!(declaration
+            .compile_options
+            .iter()
+            .any(|value| value
+                == "$<$<COMPILE_LANGUAGE:C>:-Wno-error=implicit-function-declaration>"));
+    }
+    let mut altered = warm_graph.targets;
+    let item = altered
+        .iter_mut()
+        .find(|item| item.mmake_name == "mesa3d-linklib-mesadevutil")
+        .unwrap();
+    item.defines.retain(|value| value != "HAVE_SC_PHYS_PAGES=1");
+    assert!(parse_mesautil(
+        &root,
+        &warm,
+        relative_dir,
+        Some(&profile),
+        &altered,
+        &central_fetches
+    )
+    .unwrap_err()
+    .contains("differs from its audited"));
     let parsed = parse_mmakefile_with_dirs_and_context_and_fetches(
         &root.join(relative_dir).join("mmakefile.src"),
         &root,
@@ -639,6 +686,7 @@ fn mesautil_python_capability_rejects_current_source_fetch_and_profile_drift() {
     assert_eq!(
         parse_mesautil(
             &root,
+            &dirs(),
             relative_dir,
             Some(&profile),
             &parsed.targets,
@@ -652,7 +700,15 @@ fn mesautil_python_capability_rejects_current_source_fetch_and_profile_drift() {
     let parse = |targets: &[crate::ast::TargetDefinition],
                  fetches: &[crate::fetch::FetchDecl],
                  profile: &TargetContext| {
-        parse_mesautil(&root, relative_dir, Some(profile), targets, fetches).unwrap_err()
+        parse_mesautil(
+            &root,
+            &dirs(),
+            relative_dir,
+            Some(profile),
+            targets,
+            fetches,
+        )
+        .unwrap_err()
     };
 
     let mut changed_targets = parsed.targets.clone();

@@ -20,10 +20,7 @@ use crate::local_make_includes::{
 };
 use crate::make_expr::{evaluate_make_expr, MakeExprContext};
 use crate::make_opts::collect_make_opts;
-use crate::make_vars::{
-    collect_vars, collect_vars_impl, collect_vars_impl_with_forward_locals, ConditionalTruth,
-    VarScope,
-};
+use crate::make_vars::{collect_vars, collect_vars_impl, ConditionalTruth, VarScope};
 use crate::module_paths::{
     implicit_module_meta_rules, is_explicit_genmodule_only, resolve_module_suffix,
     resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
@@ -232,13 +229,16 @@ fn declaration_flags_at(
 }
 
 fn apply_mesa_compile_contract(
+    root: &Path,
+    dirs: &crate::dirs::DirVars,
     rel_dir: &Path,
     mmake: &str,
     target: Option<&TargetContext>,
     flags: &mut FlagSet,
     includes: &mut crate::includes::IncludeSet,
 ) -> std::result::Result<bool, String> {
-    let Some(contract) = mesa26::compile_contract(rel_dir, mmake, target)? else {
+    let Some(contract) = mesa26::source_compile_contract(root, dirs, rel_dir, mmake, target)?
+    else {
         return Ok(false);
     };
     flags.defines = contract.defines;

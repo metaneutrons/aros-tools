@@ -168,6 +168,8 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         };
         let nouveau_gallium_capability_active = nouveau_gallium_capability_sources.is_some();
         if let Err(reason) = apply_mesa_compile_contract(
+            root,
+            dirs,
             rel_dir,
             &mmake_name,
             target,

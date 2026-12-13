@@ -529,6 +529,52 @@ pub(crate) fn glapi_compile_contract(
     }))
 }
 
+/// Include proven declaration-local flags from the same materialized port
+/// layout in both the emitted target and the independent archive check.
+pub(crate) fn source_compile_contract(
+    root: &Path,
+    dirs: &crate::dirs::DirVars,
+    relative_dir: &Path,
+    mmake: &str,
+    target: Option<&TargetContext>,
+) -> Result<Option<CompileContract>, String> {
+    let Some(mut contract) = compile_contract(relative_dir, mmake, target)? else {
+        return Ok(None);
+    };
+    if matches!(
+        target_identity(relative_dir, mmake),
+        Some(Mesa26Target::MesaUtilLibrary | Mesa26Target::MesaDevUtilLibrary)
+    ) {
+        if let Some(selected) =
+            target.filter(|_| dirs.materialized_path("AROS_PORTS_DIR").is_some())
+        {
+            let flags = crate::collector::port_declaration_flags(
+                root,
+                dirs,
+                relative_dir,
+                mmake,
+                selected,
+            )?;
+            for define in flags.defines {
+                if !contract.defines.contains(&define) {
+                    contract.defines.push(define);
+                }
+            }
+            for option in flags
+                .compile_options
+                .into_iter()
+                .filter(|option| option.starts_with("-W"))
+            {
+                let scoped = format!("$<$<COMPILE_LANGUAGE:C>:{option}>");
+                if !contract.options.contains(&scoped) {
+                    contract.options.push(scoped);
+                }
+            }
+        }
+    }
+    Ok(Some(contract))
+}
+
 pub(crate) fn compile_contract(
     relative_dir: &Path,
     mmake: &str,
@@ -949,6 +995,7 @@ pub(crate) fn parse_glapi(
 
 pub(crate) fn parse_mesautil(
     root: &Path,
+    dirs: &crate::dirs::DirVars,
     relative_dir: &Path,
     target: Option<&TargetContext>,
     targets: &[TargetDefinition],
@@ -974,7 +1021,7 @@ pub(crate) fn parse_mesautil(
         };
         let expected_sources = archive_sources(root, relative_dir, mmake, target)?
             .ok_or_else(|| format!("Mesa 26 util source contract absent for {mmake}"))?;
-        let contract = compile_contract(relative_dir, mmake, target)?
+        let contract = source_compile_contract(root, dirs, relative_dir, mmake, target)?
             .ok_or_else(|| format!("Mesa 26 util lacks compile contract for {mmake}"))?;
         let defines_match = declaration.defines == contract.defines;
         let includes_match = declaration.include_dirs == contract.includes;

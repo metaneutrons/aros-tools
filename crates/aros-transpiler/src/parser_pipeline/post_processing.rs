@@ -9,6 +9,7 @@ use crate::parser::{join_mm_continuations, META_RULE_RE};
 
 pub(super) struct PythonOutputContext<'a> {
     pub(super) root: &'a Path,
+    pub(super) dirs: &'a crate::dirs::DirVars,
     pub(super) rel_dir: &'a Path,
     pub(super) relative_path: &'a Path,
     pub(super) target: Option<&'a TargetContext>,
@@ -24,6 +25,7 @@ pub(super) fn collect_python_outputs(
 ) -> Vec<crate::ast::PythonOutputsDecl> {
     let PythonOutputContext {
         root,
+        dirs,
         rel_dir,
         relative_path,
         target,
@@ -69,7 +71,7 @@ pub(super) fn collect_python_outputs(
             ));
         }
     }
-    match mesa26::parse_mesautil(root, rel_dir, target, targets, ownership_fetches) {
+    match mesa26::parse_mesautil(root, dirs, rel_dir, target, targets, ownership_fetches) {
         Ok(Some(declaration)) => python_outputs.push(declaration),
         Ok(None) => {}
         Err(reason) => {

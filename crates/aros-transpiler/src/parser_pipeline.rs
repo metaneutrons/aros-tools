@@ -5,14 +5,13 @@ use super::{
     capability_diagnostic_for_target, capability_diagnostics_for_targets, collect_arch_decls,
     collect_arch_sources, collect_copy_includes_with_scope, collect_flags,
     collect_flexcat_source_rules, collect_ilbm_sources, collect_includes, collect_includes_at,
-    collect_make_opts, collect_source_fetches, collect_vars, collect_vars_impl,
-    collect_vars_impl_with_forward_locals, copy_directories, declaration_flags_at,
-    declaration_global_link_options, declaration_owned_port_scope, evaluate_linklib_list,
-    evaluate_macro_sources, evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
-    evaluate_output_directory, exact_mmake_target, expand_file_list, external_cmake,
-    implicit_module_meta_rules, inline_local_make_includes, is_concrete_build_invocation,
-    is_explicit_genmodule_only, join_continuations, literal_defines, macro_arg,
-    map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
+    collect_make_opts, collect_source_fetches, collect_vars, collect_vars_impl, copy_directories,
+    declaration_flags_at, declaration_global_link_options, declaration_owned_port_scope,
+    evaluate_linklib_list, evaluate_macro_sources, evaluate_macro_sources_with_files,
+    evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
+    expand_file_list, external_cmake, implicit_module_meta_rules, inline_local_make_includes,
+    is_concrete_build_invocation, is_explicit_genmodule_only, join_continuations, literal_defines,
+    macro_arg, map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
     read_genmodule_linklib_config_files, read_source, record_partial_source_lists,
     render_meta_token, resolve_generated_linklib_sources, resolve_module_suffix,
     resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
@@ -209,7 +208,7 @@ pub(super) fn parse_mmakefile_impl(
         || (collect_vars(&joined), None),
         |target| {
             let (scope, states) = if port_scope_adopted {
-                collect_vars_impl_with_forward_locals(&joined, Some(target), true)
+                crate::make_vars::collect_port_scope(&joined, target, dirs)
             } else {
                 collect_vars_impl(&joined, Some(target))
             };
@@ -1525,6 +1524,7 @@ pub(super) fn parse_mmakefile_impl(
     let python_outputs =
         post_processing::collect_python_outputs(post_processing::PythonOutputContext {
             root,
+            dirs,
             rel_dir: &rel_dir,
             relative_path: &relative_path,
             target,

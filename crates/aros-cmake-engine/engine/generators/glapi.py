@@ -72,9 +72,16 @@ def main() -> None:
         manifest = local_root / "public_glapi_required_symbols.txt"
         if not manifest.is_file():
             fail(f"required symbol manifest is absent: {manifest}")
-        awk = shutil.which("awk")
+        # The source script uses the capture array argument of match().
+        awk = shutil.which("gawk") or shutil.which("awk")
         if awk is None:
-            fail("POSIX awk is unavailable")
+            fail("awk with match capture arrays is unavailable")
+        probe = subprocess.run(
+            [awk, 'BEGIN { exit !(match("x", /(x)/, m) && m[1] == "x") }'],
+            capture_output=True, check=False,
+        )
+        if probe.returncode:
+            fail("wrapper generation requires awk with match capture arrays (GNU awk)")
         with tempfile.TemporaryDirectory(prefix="mesa26-glapi-", dir=shared) as temp:
             output = Path(temp) / "public_glapi_wrappers.c"
             result = subprocess.run(

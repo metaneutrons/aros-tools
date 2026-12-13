@@ -888,3 +888,30 @@ fn numeric_shell_condition_uses_make_values_without_executing_commands() {
         );
     }
 }
+
+#[test]
+fn literal_port_file_tests_distinguish_cold_missing_and_materialized() {
+    use ConditionalTruth::{False, True, Unknown};
+    let ports = tempfile::tempdir().unwrap();
+    let mut dirs = DirVars::default();
+    dirs.set_materialized_path("AROS_PORTS_DIR", ports.path().to_owned());
+    let selected = || {
+        let input = "BASE = $(PORTSDIR)/pkg\nifneq ($(wildcard $(BASE)/inventory.mk),)\nFILES = supplied\nelse\nFILES = fallback\nendif\n";
+        let (_, states) = collect_port_scope(input, &TargetContext::default(), &dirs);
+        (states[2], states[4])
+    };
+    assert_eq!(selected(), (Unknown, Unknown));
+    std::fs::create_dir(ports.path().join("pkg")).unwrap();
+    assert_eq!(selected(), (False, True));
+    std::fs::write(ports.path().join("pkg/inventory.mk"), b"").unwrap();
+    assert_eq!(selected(), (True, False));
+    for path in [
+        "../escape",
+        "pkg/*",
+        "pkg/../escape",
+        "/absolute",
+        "pkg/a b",
+    ] {
+        assert!(port_file_test(ports.path(), &format!("${{AROS_PORTS_DIR}}/{path}")).is_none());
+    }
+}

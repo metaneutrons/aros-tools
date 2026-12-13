@@ -168,6 +168,51 @@ pub(crate) fn all_sources_are_fetch_owned(
             .all(|source| owns_fetched_source(source, fetches))
 }
 
+/// Replay a single literal owner in the bounded variable-only projection.
+/// The caller separately verifies the archive recipe and its source inventory.
+pub(crate) fn port_declaration_flags(
+    root: &Path,
+    dirs: &crate::dirs::DirVars,
+    rel_dir: &Path,
+    owner: &str,
+    target: &TargetContext,
+) -> Result<crate::flags::FlagSet, String> {
+    use crate::local_make_includes::{
+        inline_make_includes, LocalMakeFragmentPolicy, LocalMakeIncludeLimits,
+    };
+    let relative = rel_dir.join("mmakefile.src");
+    let text = read_source(&root.join(&relative)).map_err(|error| error.to_string())?;
+    let scan = inline_make_includes(
+        &text,
+        root,
+        &relative,
+        LocalMakeIncludeLimits::default(),
+        LocalMakeFragmentPolicy::SafeVariableScopes,
+        &std::collections::BTreeMap::new(),
+        &std::collections::BTreeMap::new(),
+        Some(target),
+    );
+    if let Some(issue) = scan.issues.first() {
+        return Err(issue.to_string());
+    }
+    let joined = join_continuations(&scan.expanded);
+    let (scope, states) = crate::make_vars::collect_port_scope(&joined, target, dirs);
+    let mut skipped = Vec::new();
+    let mut declarations = select_target_invocations(&joined, Some(&states), rel_dir, &mut skipped)
+        .into_iter()
+        .filter(|inv| {
+            is_concrete_build_invocation(&inv.name)
+                && crate::parser::macro_arg(&inv.args, "mmake").as_deref() == Some(owner)
+        });
+    let declaration = declarations
+        .next()
+        .ok_or_else(|| format!("no active declaration for {owner}"))?;
+    if declarations.next().is_some() {
+        return Err(format!("ambiguous flag owner {owner}"));
+    }
+    Ok(crate::flags::collect_flags_at(&scope, declaration.line))
+}
+
 pub(crate) fn declaration_owned_port_scope(
     plain: &LocalMakeIncludeScan,
     candidate: &LocalMakeIncludeScan,
@@ -192,7 +237,7 @@ pub(crate) fn declaration_owned_port_scope(
     let (plain_scope, plain_states) =
         collect_vars_impl_with_forward_locals(&plain_joined, Some(target), true);
     let (candidate_scope, candidate_states) =
-        collect_vars_impl_with_forward_locals(&candidate_joined, Some(target), true);
+        crate::make_vars::collect_port_scope(&candidate_joined, target, dirs);
     let mut ignored = Vec::new();
     let plain_invocations =
         select_target_invocations(&plain_joined, Some(&plain_states), rel_dir, &mut ignored)
