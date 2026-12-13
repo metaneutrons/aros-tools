@@ -153,6 +153,10 @@ if(AROS_ARCHIVE_PROBE)
             GENMODULE_LINKLIBS
             LINKLIB_NAME "${_explicit_name}"
             SOURCES "${_tiff_source}")
+        get_target_property(_archive_deps archive-explicit-linklib MANUALLY_ADDED_DEPENDENCIES)
+        if(NOT "archive-explicit-linklib-rel" IN_LIST _archive_deps)
+            message(FATAL_ERROR "The module linklib endpoint must also build the declared relative archive")
+        endif()
         foreach(_suffix "" "-rel")
             if(_suffix STREQUAL "-rel")
                 set(_archive_suffix _rel)

@@ -2265,6 +2265,9 @@ function(aros_bind_c_startup_target target_name)
         aros_add_target_dependency(aros-c-detach-objects "${_include_target}")
     endforeach()
     aros_add_target_dependency("${target_name}" "${AROS_C_STARTUP_TARGET}")
+    # The startup aggregate publishes detach.o even for builds without
+    # detached programs. Only detached programs link this object.
+    aros_add_target_dependency("${target_name}" "${AROS_C_DETACH_TARGET}")
 endfunction()
 
 function(aros_attach_program_startup target_name no_startup)
@@ -5704,6 +5707,13 @@ function(aros_add_library)
             add_dependencies("${_client_target}"
                 "${ARG_MMAKE_ID}-includes" "${_gm_GENMODFILES_TARGET}")
         endforeach()
+
+        # Classic <mmake>-linklib builds both LINKLIB and RELLINKLIB.
+        # Keep the second archive an ordering dependency only. Never pass it
+        # to a normal client link or manufacture a suppressed variant.
+        if(_normal_client_has_archive AND _relative_client_has_archive)
+            add_dependencies("${ARG_MMAKE_ID}-linklib" "${ARG_MMAKE_ID}-linklib-rel")
+        endif()
 
         # Both required source spellings share one compilation owner per
         # variant. Never suppress the module spelling to conceal a collision.

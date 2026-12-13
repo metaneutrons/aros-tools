@@ -191,6 +191,17 @@ if(TEST_LOCKED_TOOLCHAIN)
     if(NOT TEST_NATIVE_SDK_OBJECTS)
         set_property(TARGET aros-cxx-startup-objects PROPERTY COMPILE_OPTIONS "")
     endif()
+    if(NOT TEST_NATIVE_SDK_OBJECTS AND NOT TEST_NATIVE_CONSUMER)
+        foreach(_headers IN ITEMS compiler-stdc-includes compiler-posixc-includes
+                kernel-task-includes kernel-dos-includes)
+            add_custom_target("${_headers}")
+        endforeach()
+        aros_bind_c_startup_target(linklibs-startup)
+        get_target_property(_startup_dependencies linklibs-startup MANUALLY_ADDED_DEPENDENCIES)
+        if(NOT "aros-c-detach" IN_LIST _startup_dependencies)
+            message(FATAL_ERROR "startup aggregate lost detach.o")
+        endif()
+    endif()
     aros_bind_cxx_startup_target("linklibs-startup")
     # Every link goes through aros-collect, which runs the prefix-owned ld.lld
     # twice; the second pass is what turns the .aros.set.* sections into the
