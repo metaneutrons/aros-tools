@@ -2,7 +2,8 @@
 //! Ordinary CI never silently imports a maintainer checkout.
 
 use aros_common::native_build_contract::load_bound_native_build_contract;
-use aros_common::TargetProfile;
+#[path = "support/guition.rs"]
+mod guition;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -12,13 +13,9 @@ fn selected_p4_export_binds_every_actual_source_input() {
     let root = PathBuf::from(
         std::env::var_os("AROS_TEST_P4_SOURCE").expect("set isolated P4 source root"),
     );
-    let profiles = TargetProfile::load_from_file(&root.join("aros-targets.toml")).unwrap();
-    let profile = profiles
-        .iter()
-        .find(|profile| profile.name == "esp32p4-d1001")
-        .unwrap();
+    let (selected, loaded) = guition::load(&root);
+    let profile = &selected;
     let relative = Path::new(profile.native_build_contract.as_deref().unwrap());
-    let loaded = load_bound_native_build_contract(&root, relative, profile).unwrap();
     // The caller pins the actual selected export, rather than silently
     // reusing an earlier qualification's contract digest.
     let expected = aros_common::Sha256Digest::parse(
@@ -27,9 +24,9 @@ fn selected_p4_export_binds_every_actual_source_input() {
     )
     .unwrap();
     let generate = |root: &Path| {
-        aros_common::esp_partition::encode_bound_native_partition_table(
+        aros_common::esp_partition::encode_producer_native_partition_table(
             root,
-            relative,
+            &loaded.path,
             profile,
             &expected,
             0x8000,
@@ -38,7 +35,12 @@ fn selected_p4_export_binds_every_actual_source_input() {
     };
     let artifact = generate(&root).unwrap();
     let resolve = |root: &Path| {
-        aros_common::native_media::resolve_bound_native_media(root, relative, profile, &expected)
+        aros_common::native_media::resolve_producer_native_media(
+            root,
+            &loaded.path,
+            profile,
+            &expected,
+        )
     };
     let media = resolve(&root).unwrap();
     assert_eq!(media.partition.artifact, artifact.artifact);
@@ -91,7 +93,7 @@ fn selected_p4_export_binds_every_actual_source_input() {
     assert_eq!(artifact.artifact.bytes.len(), 3072);
     assert_eq!(
         loaded.contract.source_baseline,
-        "763a536f26a5e94176c821d48cedbcbff03b4189"
+        std::env::var("AROS_TEST_P4_SOURCE_EXPECTED_HEAD").expect("pin exact next revision")
     );
     for required in [
         "arch/riscv-esp32p4/bootloader/project/CMakeLists.txt",

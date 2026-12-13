@@ -448,3 +448,22 @@ fn consumer_rejects_hardlinked_and_oversized_inputs() {
     .unwrap();
     assert!(load(directory.path(), &profile, &document).is_err());
 }
+
+#[test]
+fn external_consumer_seals_profile_and_checkout_separately() {
+    let (producer, profile, document) = fixture();
+    let source = tempfile::tempdir().unwrap();
+    let root = source.path();
+    let producer = producer.path();
+    let pin = load(producer, &profile, &document).unwrap().sha256;
+    let check = |digest: &crate::Sha256Digest| {
+        load_producer_native_consumer_contract(root, producer, &profile, digest)
+    };
+    assert!(check(&pin).is_err());
+    fs::write(root.join("policy.json"), "{}").unwrap();
+    assert!(check(&crate::sha256_bytes(b"bad pin")).is_err());
+    assert_eq!(check(&pin).unwrap().sha256, pin);
+    fs::write(root.join("aros-targets.toml"), PROFILE).unwrap();
+    fs::write(producer.join("aros-targets.toml"), format!("{PROFILE}\n")).unwrap();
+    assert!(check(&pin).is_err());
+}

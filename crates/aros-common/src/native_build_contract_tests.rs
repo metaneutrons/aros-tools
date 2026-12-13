@@ -390,6 +390,31 @@ fn resolve_media(
 }
 
 #[test]
+fn producer_media_revalidates_both_export_and_source_inputs() {
+    let (fixture, _) = media_fixture();
+    let native = resolve_media(&fixture).unwrap();
+    let producer = tempfile::tempdir().unwrap();
+    let path = producer.path().join("contract.json");
+    let source = fixture.root().join(CONTRACT_PATH);
+    std::fs::rename(&source, &path).unwrap();
+    let resolve = || {
+        crate::native_media::resolve_producer_native_media(
+            &fixture.root(),
+            &path,
+            &fixture.profile,
+            &native.binding.layout.source_contract_sha256,
+        )
+    };
+    assert_eq!(resolve().unwrap(), native);
+    let original = std::fs::read(&path).unwrap();
+    std::fs::write(&path, [original.as_slice(), b" "].concat()).unwrap();
+    assert!(resolve().is_err());
+    std::fs::write(&path, original).unwrap();
+    std::fs::write(fixture.root().join("boot/geometry.json"), b"{}").unwrap();
+    assert!(resolve().is_err());
+}
+
+#[test]
 fn native_media_geometry_uses_only_source_numbers_and_revalidates_every_input() {
     let (fixture, _) = media_fixture();
     let resolved = resolve_media(&fixture).unwrap();

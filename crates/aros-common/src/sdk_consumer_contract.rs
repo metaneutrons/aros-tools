@@ -159,7 +159,10 @@ fn load_checked(
     let root = root
         .canonicalize()
         .map_err(|_| invalid("contract", "cannot resolve source root"))?;
-    let path = crate::canonical_source_file(producer, relative)?;
+    let producer = producer
+        .canonicalize()
+        .map_err(|_| invalid("contract", "cannot resolve producer root"))?;
+    let path = producer.join(relative);
     let (_, bytes) = crate::measure_regular_file_bounded(&path, MAX_BYTES)?
         .ok_or_else(|| invalid("contract", "source contract is absent"))?;
     let sha256 = crate::sha256_bytes(&bytes);
@@ -168,7 +171,7 @@ fn load_checked(
     }
     let contract: SdkConsumerContract = serde_json::from_slice(&bytes)
         .map_err(|_| invalid("contract", "invalid closed JSON document"))?;
-    validate_contract(&root, &contract, profile)?;
+    validate_contract(&root, &producer, &contract, profile)?;
     Ok(LoadedSdkConsumerContract {
         path,
         sha256,
@@ -178,6 +181,7 @@ fn load_checked(
 
 fn validate_contract(
     root: &Path,
+    producer: &Path,
     contract: &SdkConsumerContract,
     profile: &TargetProfile,
 ) -> Result<()> {
@@ -192,6 +196,7 @@ fn validate_contract(
         .map_err(|reason| invalid("companion_roles", &reason))?;
     validate_native_consumer_graph(
         root,
+        producer,
         profile,
         NativeConsumerGraphView {
             contract_profile: &contract.profile,

@@ -193,6 +193,12 @@ fn generic_sdk_contract_binds_four_source_owned_target_families() {
                 pin,
             )
         };
+        assert!(exported(&loaded.sha256).is_err());
+        fs::rename(
+            fixture.directory.path().join("aros-targets.toml"),
+            external.path().join("aros-targets.toml"),
+        )
+        .unwrap();
         assert!(exported(&crate::sha256_bytes(b"incorrect")).is_err());
         assert_eq!(exported(&loaded.sha256).unwrap().contract, loaded.contract);
         assert_eq!(loaded.contract.schema, SDK_CONSUMER_CONTRACT_SCHEMA);

@@ -204,5 +204,5 @@ fn selected_p4_zstd_cold_inventory_and_optional_warm_archive_endpoint() {
     );
 }
 
-#[path = "common/guition.rs"]
+#[path = "../../aros-common/tests/support/guition.rs"]
 mod guition;

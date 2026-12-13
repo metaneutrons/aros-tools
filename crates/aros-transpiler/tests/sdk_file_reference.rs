@@ -351,5 +351,5 @@ fn require_success(output: &Output, what: &str) {
     );
 }
 
-#[path = "common/guition.rs"]
+#[path = "../../aros-common/tests/support/guition.rs"]
 mod guition;

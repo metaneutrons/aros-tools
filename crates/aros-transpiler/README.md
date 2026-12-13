@@ -99,3 +99,15 @@ Run the Guition checks once per SMP board. Select `jc1060p470c-v1` or
 `AROS_TEST_NATIVE_CONTRACT_SHA256`. The ARM SoftFloat SDK comparison reads
 the `arm-raspi` consumer export and `AROS_TEST_ARM_CONTRACT_SHA256`. The
 independent little-endian and big-endian comparisons still run separately.
+
+The common and media tests use the same Guition selection. Set
+`AROS_TEST_P4_SOURCE` and `AROS_TEST_NATIVE_MEDIA_SOURCE` to the verified
+checkout, and `AROS_TEST_P4_SOURCE_EXPECTED_HEAD` to the independently
+checked fork revision. Supply the consumer digest in
+`AROS_TEST_NATIVE_CONSUMER_SHA256` and the media input digest in
+`AROS_TEST_NATIVE_MEDIA_CONTRACT_SHA256`. The latter must match the selected
+build contract. The media tests additionally require the fresh vendor
+bootloader, its independent digest, and the vendor partition table.
+Only the profile and contract documents belong to the producer directory.
+Source inputs, including the partition CSV and geometry, are measured in
+the checkout. An export alone cannot qualify a board.

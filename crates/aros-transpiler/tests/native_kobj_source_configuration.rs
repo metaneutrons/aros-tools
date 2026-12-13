@@ -328,5 +328,5 @@ fn selected_source_gallium_projects_headers_without_runtime_or_client_archive() 
     }
 }
 
-#[path = "common/guition.rs"]
+#[path = "../../aros-common/tests/support/guition.rs"]
 mod guition;

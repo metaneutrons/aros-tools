@@ -164,6 +164,34 @@ pub fn load_bound_native_consumer_contract(
     relative: &Path,
     profile: &TargetProfile,
 ) -> Result<LoadedNativeConsumerContract> {
+    load_checked(root, root, relative, profile, None)
+}
+
+/// Read an independently pinned native consumer declaration and its profile
+/// from the producer. All AROS build inputs remain bound to the checkout.
+///
+/// # Errors
+/// Rejects unsafe paths, mismatched pins, profile drift and changed inputs.
+pub fn load_producer_native_consumer_contract(
+    root: &Path,
+    producer: &Path,
+    profile: &TargetProfile,
+    expected: &crate::Sha256Digest,
+) -> Result<LoadedNativeConsumerContract> {
+    let relative = profile
+        .native_consumer_contract
+        .as_deref()
+        .ok_or_else(|| invalid("contract", "missing producer declaration"))?;
+    load_checked(root, producer, Path::new(relative), profile, Some(expected))
+}
+
+fn load_checked(
+    root: &Path,
+    producer: &Path,
+    relative: &Path,
+    profile: &TargetProfile,
+    pin: Option<&crate::Sha256Digest>,
+) -> Result<LoadedNativeConsumerContract> {
     let relative_text = relative
         .to_str()
         .ok_or_else(|| invalid("contract", "path is not UTF-8"))?;
@@ -181,21 +209,29 @@ pub fn load_bound_native_consumer_contract(
     let root = root
         .canonicalize()
         .map_err(|_| invalid("contract", "cannot resolve source root"))?;
-    let path = root.join(relative);
+    let producer = producer
+        .canonicalize()
+        .map_err(|_| invalid("contract", "cannot resolve producer root"))?;
+    let path = producer.join(relative);
     let (_, bytes) = crate::measure_regular_file_bounded(&path, MAX_BYTES)?
         .ok_or_else(|| invalid("contract", "source contract is absent"))?;
+    let sha256 = crate::sha256_bytes(&bytes);
+    if pin.is_some_and(|expected| expected != &sha256) {
+        return Err(invalid("contract", "producer contract SHA-256 mismatch"));
+    }
     let contract: NativeConsumerContract = serde_json::from_slice(&bytes)
         .map_err(|_| invalid("contract", "invalid closed JSON document"))?;
-    validate_contract(&root, &contract, profile)?;
+    validate_contract(&root, &producer, &contract, profile)?;
     Ok(LoadedNativeConsumerContract {
         path,
-        sha256: crate::sha256_bytes(&bytes),
+        sha256,
         contract,
     })
 }
 
 fn validate_contract(
     root: &Path,
+    producer: &Path,
     contract: &NativeConsumerContract,
     profile: &TargetProfile,
 ) -> Result<()> {
@@ -224,6 +260,7 @@ fn validate_contract(
     }
     validate_native_consumer_graph(
         root,
+        producer,
         profile,
         NativeConsumerGraphView {
             contract_profile: &contract.profile,

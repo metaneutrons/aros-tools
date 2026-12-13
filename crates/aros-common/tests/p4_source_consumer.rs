@@ -2,7 +2,10 @@
 //! Contract validation is not native build, package, media or boot evidence.
 
 use aros_common::native_consumer_contract::load_bound_native_consumer_contract;
-use aros_common::TargetProfile;
+#[path = "support/board.rs"]
+mod board;
+#[path = "support/producer.rs"]
+mod producer;
 use std::{fs, path::Path};
 
 #[test]
@@ -11,17 +14,19 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
     let source = std::env::var_os("AROS_TEST_P4_SOURCE")
         .expect("AROS_TEST_P4_SOURCE selects the source checkout");
     let root = Path::new(&source);
-    let profile_text = fs::read_to_string(root.join("aros-targets.toml")).unwrap();
-    let profiles = TargetProfile::parse_config(&profile_text, "aros-targets.toml").unwrap();
-    let selected = profiles
-        .targets
-        .iter()
-        .filter(|profile| profile.name == "esp32p4-riscv-gnu")
-        .collect::<Vec<_>>();
-    assert_eq!(selected.len(), 1, "P4 SDK profile must be unique");
-    let profile = selected[0];
+    let board = board::selected();
+    let (producer, selected) = producer::select(root, &format!("esp32p4-{board}"));
+    let profile = &selected;
+    assert_eq!(profile.transpiler.as_ref().unwrap().variant, "smp");
     let relative = Path::new(profile.native_consumer_contract.as_deref().unwrap());
-    let binding = load_bound_native_consumer_contract(root, relative, profile).unwrap();
+    let pin = std::env::var("AROS_TEST_NATIVE_CONSUMER_SHA256")
+        .expect("pin native consumer contract")
+        .parse()
+        .unwrap();
+    let binding = aros_common::native_consumer_contract::load_producer_native_consumer_contract(
+        root, &producer, profile, &pin,
+    )
+    .unwrap();
     let contract = &binding.contract;
     assert_eq!(contract.roots, ["core-linklibs", "includes", "linklibs"]);
     let probes = contract.require_native_sdk_link_probes().unwrap();
@@ -71,11 +76,16 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
     for input in &contract.inputs {
         let destination = isolated.path().join(&input.path);
         fs::create_dir_all(destination.parent().unwrap()).unwrap();
-        fs::copy(root.join(&input.path), destination).unwrap();
+        let owner = if input.path == "aros-targets.toml" {
+            producer.as_path()
+        } else {
+            root
+        };
+        fs::copy(owner.join(&input.path), destination).unwrap();
     }
     let contract_path = isolated.path().join(relative);
     fs::create_dir_all(contract_path.parent().unwrap()).unwrap();
-    let original = fs::read(root.join(relative)).unwrap();
+    let original = fs::read(&binding.path).unwrap();
     fs::write(&contract_path, &original).unwrap();
     load_bound_native_consumer_contract(isolated.path(), relative, profile).unwrap();
 

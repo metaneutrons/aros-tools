@@ -148,5 +148,5 @@ pub fn dirs() -> DirVars {
     DirVars::load(&root())
 }
 
-#[path = "../tests/common/guition.rs"]
+#[path = "../../aros-common/tests/support/guition.rs"]
 pub(crate) mod guition;

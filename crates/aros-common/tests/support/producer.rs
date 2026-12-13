@@ -12,10 +12,10 @@ pub fn select(root: &Path, name: &str) -> (PathBuf, TargetProfile) {
         aros_common::canonical_source_file(&producer, Path::new("aros-targets.toml")).unwrap();
     assert!(config.is_file());
     let profiles = TargetProfile::load_config(&config).unwrap();
-    let profile = profiles
-        .targets
-        .into_iter()
-        .find(|p| p.name == name)
+    let mut selected = profiles.targets.into_iter().filter(|p| p.name == name);
+    let profile = selected
+        .next()
         .unwrap_or_else(|| panic!("missing profile {name}"));
+    assert!(selected.next().is_none(), "ambiguous profile {name}");
     (producer, profile)
 }

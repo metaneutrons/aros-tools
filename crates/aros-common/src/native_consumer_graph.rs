@@ -37,6 +37,7 @@ pub struct NativeConsumerGraphView<'a> {
 /// `namespace` only selects diagnostic attribution; it does not change policy.
 pub fn validate_native_consumer_graph(
     root: &Path,
+    producer: &Path,
     profile: &TargetProfile,
     graph: NativeConsumerGraphView<'_>,
     namespace: &str,
@@ -47,7 +48,7 @@ pub fn validate_native_consumer_graph(
     };
 
     let (_, profile_bytes) =
-        crate::measure_regular_file_bounded(&root.join("aros-targets.toml"), MAX_BYTES)?
+        crate::measure_regular_file_bounded(&producer.join("aros-targets.toml"), MAX_BYTES)?
             .ok_or_else(|| invalid("profile", "source profile document is absent"))?;
     let profile_text = std::str::from_utf8(&profile_bytes)
         .map_err(|_| invalid("profile", "source profile document is not UTF-8"))?;
@@ -107,7 +108,7 @@ pub fn validate_native_consumer_graph(
             "requires the selected source profile document",
         ));
     }
-    validate_nofollow_inputs(root, graph.inputs, &invalid)?;
+    validate_nofollow_inputs(root, producer, graph.inputs, &invalid)?;
     if let Some(probes) = graph.native_sdk_link_probes {
         validate_native_sdk_link_probes(probes, graph.inputs, &invalid)?;
     }
@@ -115,6 +116,7 @@ pub fn validate_native_consumer_graph(
     let reject = |message: String| invalid("configuration", &message);
     native_build_contract::validate_native_invocation_configuration(
         root,
+        producer,
         NativeInvocationConfiguration {
             inputs: graph.inputs,
             make_variables: graph.make_variables,
@@ -199,6 +201,7 @@ fn validate_native_sdk_link_probe(
 
 fn validate_nofollow_inputs(
     root: &Path,
+    producer: &Path,
     inputs: &[NativeBuildInput],
     invalid: &impl Fn(&str, &str) -> ArosError,
 ) -> Result<()> {
@@ -212,8 +215,9 @@ fn validate_nofollow_inputs(
     for input in inputs {
         let relative = native_build_contract::validate_source_relative_path(&input.path)
             .map_err(|reason| invalid("inputs", reason))?;
+        let owner = native_build_contract::input_owner(root, producer, &input.path);
         let (identity, bytes) =
-            crate::measure_regular_file_bounded(&root.join(relative), MAX_INPUT_BYTES)?
+            crate::measure_regular_file_bounded(&owner.join(relative), MAX_INPUT_BYTES)?
                 .ok_or_else(|| invalid("inputs", "declared source input is absent"))?;
         if !identities.insert((identity.device(), identity.inode())) {
             return Err(invalid(

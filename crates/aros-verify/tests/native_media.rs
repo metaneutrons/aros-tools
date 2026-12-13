@@ -4,9 +4,12 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use aros_common::{open_regular_file_nofollow, Sha256Digest, TargetProfile};
+use aros_common::{open_regular_file_nofollow, Sha256Digest};
 use aros_verify::esp_image::{verify_esp_image, EspImagePolicy};
 use aros_verify::esp_partition::verify_esp_partition_table;
+
+#[path = "../../aros-common/tests/support/guition.rs"]
+mod guition;
 
 fn explicit_path(variable: &str) -> PathBuf {
     std::env::var_os(variable).map_or_else(|| panic!("set {variable}"), PathBuf::from)
@@ -56,15 +59,12 @@ fn source_resolved_geometry_verifies_actual_external_bootloader_and_both_tables(
         std::env::var("AROS_TEST_NATIVE_MEDIA_CONTRACT_SHA256"),
     )
     .expect("explicit native media contract pin is a valid SHA-256");
-    let profiles = TargetProfile::load_from_file(&root.join("aros-targets.toml")).unwrap();
-    let profile = profiles
-        .iter()
-        .find(|profile| profile.name == "esp32p4-d1001")
-        .unwrap();
-    let media = aros_common::native_media::resolve_bound_native_media(
+    let (profile, loaded) = guition::load(&root);
+    assert_eq!(loaded.sha256, expected_contract_sha256);
+    let media = aros_common::native_media::resolve_producer_native_media(
         &root,
-        Path::new(profile.native_build_contract.as_deref().unwrap()),
-        profile,
+        &loaded.path,
+        &profile,
         &expected_contract_sha256,
     )
     .unwrap();

@@ -1,7 +1,7 @@
 //! Read-only parity of a real source recipe with GNU Make. This is a header
 //! producer test, not native SDK or runtime ABI qualification.
 
-#[path = "common/producer.rs"]
+#[path = "../../aros-common/tests/support/producer.rs"]
 mod producer;
 use aros_transpiler::{
     generate_cmake, parse_mmakefile_with_context, DependencyGraph, TargetContext,

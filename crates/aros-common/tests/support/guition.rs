@@ -8,11 +8,7 @@ use aros_common::{
 use std::path::Path;
 
 pub fn load(root: &Path) -> (TargetProfile, LoadedNativeBuildContract) {
-    let board = match std::env::var("AROS_TEST_P4_BOARD").as_deref() {
-        Ok("jc1060p470c-v1") => "jc1060p470c-v1",
-        Ok("jc1060p470c-v2") | Err(std::env::VarError::NotPresent) => "jc1060p470c-v2",
-        other => panic!("unsupported Guition board selection {other:?}"),
-    };
+    let board = board::selected();
     let name = format!("esp32p4-{board}");
     let (producer, profile) = producer::select(root, &name);
     assert_eq!(profile.transpiler.as_ref().unwrap().variant, "smp");
@@ -33,3 +29,6 @@ pub fn load(root: &Path) -> (TargetProfile, LoadedNativeBuildContract) {
     assert_eq!(vars.get("P4_BOARD").map(String::as_str), Some(board));
     (profile, loaded)
 }
+
+#[path = "board.rs"]
+mod board;

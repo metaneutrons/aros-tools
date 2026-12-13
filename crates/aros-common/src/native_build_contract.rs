@@ -640,6 +640,7 @@ fn validate_contract(
     }
     validate_native_invocation_configuration(
         root,
+        root,
         NativeInvocationConfiguration {
             inputs: &contract.inputs,
             make_variables: &contract.make_variables,
@@ -678,8 +679,17 @@ fn validate_contract(
 
 /// Validate the source inputs and invocation-only configuration shared by
 /// native consumers that do not load full build/package/media policy.
+pub(crate) fn input_owner<'a>(root: &'a Path, producer: &'a Path, name: &str) -> &'a Path {
+    if name == "aros-targets.toml" {
+        producer
+    } else {
+        root
+    }
+}
+
 pub(crate) fn validate_native_invocation_configuration(
     root: &Path,
+    producer: &Path,
     configuration: NativeInvocationConfiguration<'_>,
     invalid: &impl Fn(String) -> ArosError,
 ) -> Result<()> {
@@ -768,12 +778,15 @@ pub(crate) fn validate_native_invocation_configuration(
                 input.path
             )));
         }
-        let resolved = crate::canonical_source_file(root, &path).map_err(|error| {
-            invalid(format!(
+        let resolved =
+            crate::canonical_source_file(input_owner(root, producer, &input.path), &path).map_err(
+                |error| {
+                    invalid(format!(
                 "inputs[{index}].path {:?} is not a regular source file below the root: {error}",
                 input.path
             ))
-        })?;
+                },
+            )?;
         if !resolved_paths.insert(resolved.clone()) {
             return Err(invalid(format!(
                 "inputs[{index}].path {:?} resolves to a file already declared by another input",

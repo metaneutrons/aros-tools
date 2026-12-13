@@ -159,5 +159,5 @@ aros_extract_source_value({block})
     );
 }
 
-#[path = "common/guition.rs"]
+#[path = "../../aros-common/tests/support/guition.rs"]
 mod guition;
