@@ -117,6 +117,34 @@ pub fn load_bound_sdk_consumer_contract(
     relative: &Path,
     profile: &TargetProfile,
 ) -> Result<LoadedSdkConsumerContract> {
+    load_checked(root, root, relative, profile, None)
+}
+
+/// Bind a separately published consumer contract to the selected source checkout.
+///
+/// # Errors
+/// Rejects unpinned exports, path escapes, invalid ABI declarations and
+/// mismatched checkout inputs under the same rules as source-owned contracts.
+pub fn load_producer_sdk_consumer_contract(
+    root: &Path,
+    producer: &Path,
+    profile: &TargetProfile,
+    pin: &Sha256Digest,
+) -> Result<LoadedSdkConsumerContract> {
+    let relative = profile
+        .sdk_consumer_contract
+        .as_deref()
+        .ok_or_else(|| invalid("contract", "missing producer declaration"))?;
+    load_checked(root, producer, Path::new(relative), profile, Some(pin))
+}
+
+fn load_checked(
+    root: &Path,
+    producer: &Path,
+    relative: &Path,
+    profile: &TargetProfile,
+    pin: Option<&Sha256Digest>,
+) -> Result<LoadedSdkConsumerContract> {
     let relative_text = relative
         .to_str()
         .ok_or_else(|| invalid("contract", "path is not UTF-8"))?;
@@ -131,15 +159,19 @@ pub fn load_bound_sdk_consumer_contract(
     let root = root
         .canonicalize()
         .map_err(|_| invalid("contract", "cannot resolve source root"))?;
-    let path = root.join(relative);
+    let path = crate::canonical_source_file(producer, relative)?;
     let (_, bytes) = crate::measure_regular_file_bounded(&path, MAX_BYTES)?
         .ok_or_else(|| invalid("contract", "source contract is absent"))?;
+    let sha256 = crate::sha256_bytes(&bytes);
+    if pin.is_some_and(|expected| expected != &sha256) {
+        return Err(invalid("contract", "producer contract SHA-256 mismatch"));
+    }
     let contract: SdkConsumerContract = serde_json::from_slice(&bytes)
         .map_err(|_| invalid("contract", "invalid closed JSON document"))?;
     validate_contract(&root, &contract, profile)?;
     Ok(LoadedSdkConsumerContract {
         path,
-        sha256: crate::sha256_bytes(&bytes),
+        sha256,
         contract,
     })
 }

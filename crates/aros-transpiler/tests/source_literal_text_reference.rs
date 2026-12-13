@@ -1,6 +1,8 @@
 //! Read-only parity of a real source recipe with GNU Make. This is a header
 //! producer test, not native SDK or runtime ABI qualification.
 
+#[path = "common/producer.rs"]
+mod producer;
 use aros_transpiler::{
     generate_cmake, parse_mmakefile_with_context, DependencyGraph, TargetContext,
 };
@@ -42,18 +44,26 @@ fn softfloat_header_matches_make_with_native_sdk_bindings() {
     let source = PathBuf::from(std::env::var_os("AROS_TEST_SOURCE_ROOT").unwrap())
         .canonicalize()
         .unwrap();
-    let contract: aros_common::sdk_consumer_contract::SdkConsumerContract = serde_json::from_slice(
-        &fs::read(source.join("compiler/sdk/arm-raspi/consumer-v1.json")).unwrap(),
+    let (export, profile) = producer::select(&source, "arm-raspi");
+    let pin = std::env::var("AROS_TEST_ARM_CONTRACT_SHA256")
+        .expect("pin ARM SDK consumer bytes")
+        .parse()
+        .unwrap();
+    let contract = aros_common::sdk_consumer_contract::load_producer_sdk_consumer_contract(
+        &source, &export, &profile, &pin,
     )
-    .unwrap();
+    .unwrap()
+    .contract;
+    assert!(contract
+        .make_include_bindings
+        .contains_key("config/aros.cfg"));
     check_endian_variants(
         &source,
         &TargetContext {
-            make_variables: contract.make_variables,
-            make_include_bindings: BTreeMap::from([(
-                "config/aros.cfg".into(),
-                "compiler/sdk/config-common.mk".into(),
-            )]),
+            make_variables: contract
+                .make_variables_for_host(aros_common::target::native_host_key().unwrap())
+                .unwrap(),
+            make_include_bindings: contract.make_include_bindings,
             ..TargetContext::default()
         },
     );

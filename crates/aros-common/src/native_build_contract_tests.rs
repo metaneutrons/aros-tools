@@ -1394,3 +1394,20 @@ fn source_make_include_bindings_reject_symlinked_original_or_replacement() {
         );
     }
 }
+
+#[test]
+fn external_producer_requires_a_pin_and_validates_actual_checkout_inputs() {
+    let fixture = new_fixture();
+    let export = tempfile::tempdir().unwrap();
+    let path = export.path().join(CONTRACT_PATH);
+    let bytes = fs::read(fixture.root().join(CONTRACT_PATH)).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let load = |pin: &Sha256Digest| {
+        load_producer_native_build_contract(&fixture.root(), &path, &fixture.profile, pin)
+    };
+    let pin = crate::sha256_bytes(&bytes);
+    assert_eq!(load(&pin).unwrap().contract, fixture.load().unwrap());
+    assert!(load(&crate::sha256_bytes(b"other")).is_err());
+    fs::write(fixture.root().join("configure.in"), "changed").unwrap();
+    assert!(load(&pin).is_err());
+}

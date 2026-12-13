@@ -183,6 +183,18 @@ fn generic_sdk_contract_binds_four_source_owned_target_families() {
         let loaded = load(&fixture, &fixture.document).unwrap_or_else(|error| {
             panic!("{name} source-owned SDK descriptor should validate: {error}")
         });
+        let external = tempfile::tempdir().unwrap();
+        fs::copy(&loaded.path, external.path().join("sdk-consumer.json")).unwrap();
+        let exported = |pin: &Sha256Digest| {
+            load_producer_sdk_consumer_contract(
+                fixture.directory.path(),
+                external.path(),
+                &fixture.profile,
+                pin,
+            )
+        };
+        assert!(exported(&crate::sha256_bytes(b"incorrect")).is_err());
+        assert_eq!(exported(&loaded.sha256).unwrap().contract, loaded.contract);
         assert_eq!(loaded.contract.schema, SDK_CONSUMER_CONTRACT_SCHEMA);
         assert_eq!(loaded.contract.target.target_triple, triple);
         assert_eq!(

@@ -1,6 +1,8 @@
 //! One pinned producer contract per Guition test invocation.
+#[path = "producer.rs"]
+mod producer;
 use aros_common::{
-    native_build_contract::{load_bound_native_build_contract, LoadedNativeBuildContract},
+    native_build_contract::{load_producer_native_build_contract, LoadedNativeBuildContract},
     TargetProfile,
 };
 use std::path::Path;
@@ -12,23 +14,18 @@ pub fn load(root: &Path) -> (TargetProfile, LoadedNativeBuildContract) {
         other => panic!("unsupported Guition board selection {other:?}"),
     };
     let name = format!("esp32p4-{board}");
-    let profiles = TargetProfile::load_config_or_builtin(&root.join("aros-targets.toml")).unwrap();
-    let profile = profiles
-        .targets
-        .into_iter()
-        .find(|p| p.name == name)
-        .unwrap_or_else(|| panic!("missing profile {name}"));
+    let (producer, profile) = producer::select(root, &name);
     assert_eq!(profile.transpiler.as_ref().unwrap().variant, "smp");
-    let loaded = load_bound_native_build_contract(
-        root,
+    let contract = aros_common::canonical_source_file(
+        &producer,
         Path::new(profile.native_build_contract.as_deref().unwrap()),
-        &profile,
     )
     .unwrap();
-    assert_eq!(
-        loaded.sha256.as_str(),
-        std::env::var("AROS_TEST_NATIVE_CONTRACT_SHA256").expect("pin Guition contract bytes")
-    );
+    let pin = std::env::var("AROS_TEST_NATIVE_CONTRACT_SHA256")
+        .expect("pin Guition contract bytes")
+        .parse()
+        .unwrap();
+    let loaded = load_producer_native_build_contract(root, &contract, &profile, &pin).unwrap();
     let vars = loaded
         .contract
         .make_variables_for_host(aros_common::target::native_host_key().unwrap_or(""))

@@ -503,13 +503,51 @@ pub fn load_bound_native_build_contract(
             "contract exceeds the 1048576-byte size limit",
         ));
     }
+    decode_contract(root, contract_path, bytes, profile, None)
+}
+
+/// Read an independently pinned producer export. Only the JSON lives outside
+/// the checkout. All Make inputs and board facts are verified against root.
+///
+/// # Errors
+/// Returns an error for an unreadable or oversized export, a mismatched pin,
+/// an invalid profile or contract, or any mismatch in the measured inputs.
+pub fn load_producer_native_build_contract(
+    root: &Path,
+    path: &Path,
+    profile: &TargetProfile,
+    expected: &Sha256Digest,
+) -> Result<LoadedNativeBuildContract> {
+    let label = path.display().to_string();
+    let (_, bytes) = crate::measure_regular_file_bounded(path, MAX_NATIVE_BUILD_CONTRACT_BYTES)
+        .map_err(|error| {
+            configuration_error(&label, &format!("cannot read producer contract: {error}"))
+        })?
+        .ok_or_else(|| configuration_error(&label, "missing producer contract"))?;
+    decode_contract(root, path.to_owned(), bytes, profile, Some(expected))
+}
+
+fn decode_contract(
+    root: &Path,
+    contract_path: PathBuf,
+    bytes: Vec<u8>,
+    profile: &TargetProfile,
+    expected: Option<&Sha256Digest>,
+) -> Result<LoadedNativeBuildContract> {
+    let label = contract_path.display().to_string();
     let sha256 = crate::sha256_bytes(&bytes);
+    if expected.is_some_and(|pin| pin != &sha256) {
+        return Err(configuration_error(
+            &label,
+            "producer contract SHA-256 mismatch",
+        ));
+    }
     let content = String::from_utf8(bytes)
         .map_err(|error| configuration_error(&label, &format!("contract is not UTF-8: {error}")))?;
     let contract: NativeBuildContract = serde_json::from_str(&content)
         .map_err(|error| configuration_error(&label, &format!("invalid JSON contract: {error}")))?;
 
-    validate_contract(root, relative, &contract, profile)?;
+    validate_contract(root, &contract_path, &contract, profile)?;
     Ok(LoadedNativeBuildContract {
         path: contract_path,
         sha256,
