@@ -1791,22 +1791,11 @@ $(OBJDIR)/%.o : %.c\n\
     #[test]
     #[ignore = "requires AROS_P4_SOURCE_ROOT to point at the selected, source-bound P4 checkout"]
     fn actual_p4_six_hidd_and_openurl_projection_probe() {
-        use aros_common::{native_build_contract::load_bound_native_build_contract, TargetProfile};
         use std::path::PathBuf;
 
         let root =
             PathBuf::from(std::env::var_os("AROS_P4_SOURCE_ROOT").expect("set P4 source root"));
-        let profiles = TargetProfile::load_from_file(&root.join("aros-targets.toml")).unwrap();
-        let profile = profiles
-            .iter()
-            .find(|profile| profile.name == "esp32p4-d1001")
-            .unwrap();
-        let binding = load_bound_native_build_contract(
-            &root,
-            Path::new(profile.native_build_contract.as_deref().unwrap()),
-            profile,
-        )
-        .unwrap();
+        let (profile, binding) = crate::testing::guition::load(&root);
         let selectors = profile.transpiler.as_ref().unwrap();
         let target = TargetContext {
             cpu: Some(binding.contract.abi.source_cpu),

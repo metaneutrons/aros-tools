@@ -1043,7 +1043,6 @@ mod tests {
     use crate::make_vars::collect_vars_impl;
     use crate::parser::{join_continuations, TargetContext};
     use crate::testing::TempTree;
-    use aros_common::native_build_contract::load_bound_native_build_contract;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -1314,17 +1313,7 @@ mod tests {
         let source_root = PathBuf::from(source_root).canonicalize().unwrap();
         let relative_dir = Path::new("compiler/include");
         let raw = fs::read_to_string(source_root.join(relative_dir).join("mmakefile.src")).unwrap();
-        let profiles =
-            aros_common::TargetProfile::load_from_file(&source_root.join("aros-targets.toml"))
-                .unwrap();
-        let profile = profiles
-            .iter()
-            .find(|profile| profile.name == "esp32p4-d1001")
-            .unwrap();
-        let contract_path = profile.native_build_contract.as_deref().unwrap();
-        let loaded =
-            load_bound_native_build_contract(&source_root, Path::new(contract_path), profile)
-                .unwrap();
+        let (profile, loaded) = crate::testing::guition::load(&source_root);
         let selectors = profile.transpiler.as_ref().unwrap();
         let generated_make_templates =
             aros_common::native_make_template::resolve_generated_make_templates(

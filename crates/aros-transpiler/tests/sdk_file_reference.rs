@@ -22,24 +22,8 @@ const FILE_NAME: &str = "codesets_lib.fd";
 #[test]
 #[ignore = "requires explicit isolated P4 source and native contract digest"]
 fn actual_p4_autoinit_specs_copy_matches_source_bytes_and_repairs_missing_output() {
-    use aros_common::{native_build_contract::load_bound_native_build_contract, TargetProfile};
-
     let root = required_directory("AROS_TEST_P4_SOURCE_ROOT");
-    let profiles = TargetProfile::load_from_file(&root.join("aros-targets.toml")).unwrap();
-    let profile = profiles
-        .iter()
-        .find(|profile| profile.name == "esp32p4-d1001")
-        .unwrap();
-    let loaded = load_bound_native_build_contract(
-        &root,
-        Path::new(profile.native_build_contract.as_deref().unwrap()),
-        profile,
-    )
-    .unwrap();
-    assert_eq!(
-        loaded.sha256.as_str(),
-        std::env::var("AROS_TEST_NATIVE_CONTRACT_SHA256").unwrap()
-    );
+    let (profile, loaded) = guition::load(&root);
     for path in ["compiler/autoinit/auto", "compiler/autoinit/mmakefile.src"] {
         assert!(loaded
             .contract
@@ -366,3 +350,6 @@ fn require_success(output: &Output, what: &str) {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[path = "common/guition.rs"]
+mod guition;

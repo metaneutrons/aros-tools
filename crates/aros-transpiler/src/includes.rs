@@ -917,6 +917,59 @@ USER_CFLAGS := -I$(SRCDIR)/later\n";
         );
     }
 
+    #[test]
+    fn guition_kernel_defines_match_native_make_for_both_panels() {
+        let root = std::path::PathBuf::from(std::env::var_os("AROS_TEST_SOURCE_ROOT").unwrap());
+        let arch = root.join("arch/riscv-esp32p4");
+        let board = std::fs::read_to_string(arch.join("board/board.mk")).unwrap();
+        let kernel = std::fs::read_to_string(arch.join("kernel/mmakefile.src")).unwrap();
+        let include = "include $(SRCDIR)/arch/riscv-esp32p4/board/board.mk";
+        assert_eq!(kernel.matches(include).count(), 1);
+        let joined = crate::parser::join_continuations(&kernel.replace(include, &board));
+        for panel in ["v1", "v2"] {
+            let name = format!("jc1060p470c-{panel}");
+            let output = std::process::Command::new("make")
+                .current_dir(&arch)
+                .args([
+                    "-s",
+                    "-f",
+                    "board/board.mk",
+                    "--eval=probe:;@echo $(P4_BOARD_CPPFLAGS)",
+                    "probe",
+                ])
+                .arg(format!("P4_BOARD={name}"))
+                .args(["P4_FLASH_LAYOUT=factory", "P4_BOARD_FLASH_MIB=16", "TOP="])
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let expected = String::from_utf8(output.stdout)
+                .unwrap()
+                .split_whitespace()
+                .map(|arg| arg.strip_prefix("-D").unwrap().to_owned())
+                .collect::<Vec<_>>();
+            assert!(expected.contains(&format!("P4_JC1060_PANEL_{}=1", panel.to_uppercase())));
+            let context = crate::TargetContext {
+                variant: Some("smp".into()),
+                make_variables: [
+                    ("P4_BOARD".into(), name),
+                    ("P4_FLASH_LAYOUT".into(), "factory".into()),
+                    ("P4_BOARD_FLASH_MIB".into(), "16".into()),
+                ]
+                .into(),
+                ..crate::TargetContext::default()
+            };
+            let (scope, _) = crate::make_vars::collect_vars_impl(&joined, Some(&context));
+            let (decls, unresolved) = collect_arch_flag_decls(&joined, &scope);
+            assert!(unresolved.is_empty(), "{unresolved:?}");
+            assert_eq!(decls.len(), 1);
+            assert_eq!(decls[0].defines, expected);
+        }
+    }
+
     const BOARD_DECLARATION: &str = r#"
 P4_BOARD ?= d1001
 ifeq ($(P4_BOARD),d1001)

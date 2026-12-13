@@ -147,3 +147,6 @@ pub fn target_context(cpu: &str, platform: &str, float_abi: &str) -> TargetConte
 pub fn dirs() -> DirVars {
     DirVars::load(&root())
 }
+
+#[path = "../tests/common/guition.rs"]
+pub(crate) mod guition;

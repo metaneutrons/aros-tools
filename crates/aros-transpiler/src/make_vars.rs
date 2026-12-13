@@ -835,7 +835,7 @@ fn expand_condition_function(
                     .join(" "),
             )
         }
-        "if" | "word" | "subst" => {
+        "if" | "word" | "words" | "subst" => {
             evaluate_condition_expression(&format!("$({body})"), scope, context, line)
         }
         "wildcard" if scope.condition_source_root.is_some() => {

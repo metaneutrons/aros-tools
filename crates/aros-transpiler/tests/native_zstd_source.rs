@@ -1,30 +1,16 @@
 //! Explicit local zstd source probe; does not fetch ports or scan the full tree.
 
-use aros_common::{native_build_contract::load_bound_native_build_contract, TargetProfile};
 use aros_transpiler::{
     dirs::DirVars, parse_mmakefile_with_context, parse_mmakefile_with_dirs_and_context,
     DependencyGraph, ModuleType, TargetContext,
 };
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn selected_source_context() -> (PathBuf, TargetContext) {
     let root =
         PathBuf::from(std::env::var_os("AROS_TEST_P4_SOURCE").expect("select isolated source"));
-    let expected =
-        std::env::var("AROS_TEST_NATIVE_CONTRACT_SHA256").expect("pin native contract bytes");
-    let profiles = TargetProfile::load_from_file(&root.join("aros-targets.toml")).unwrap();
-    let profile = profiles
-        .iter()
-        .find(|profile| profile.name == "esp32p4-d1001")
-        .unwrap();
-    let loaded = load_bound_native_build_contract(
-        &root,
-        Path::new(profile.native_build_contract.as_deref().unwrap()),
-        profile,
-    )
-    .unwrap();
-    assert_eq!(loaded.sha256.as_str(), expected);
+    let (profile, loaded) = guition::load(&root);
     let selectors = profile.transpiler.as_ref().unwrap();
     let make_variables = loaded
         .contract
@@ -217,3 +203,6 @@ fn selected_p4_zstd_cold_inventory_and_optional_warm_archive_endpoint() {
         "library runtime endpoint absent: {closure:#?}"
     );
 }
+
+#[path = "common/guition.rs"]
+mod guition;

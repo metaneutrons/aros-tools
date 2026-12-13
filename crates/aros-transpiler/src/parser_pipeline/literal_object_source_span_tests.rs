@@ -315,16 +315,15 @@ fn included_configuration_lines_keep_fragment_and_parent_origins() {
 
 #[test]
 #[ignore = "requires AROS_P4_SOURCE_ROOT to point at the P4 source checkout"]
-fn actual_p4_sifive_rule_maps_to_its_physical_source_line() {
+fn actual_guition_libinit_rules_map_to_their_physical_source_lines() {
     let root = std::path::PathBuf::from(
         std::env::var_os("AROS_P4_SOURCE_ROOT").expect("set P4 source root"),
     );
-    let source = Path::new("arch/riscv-native/sifive_u/boot/mmakefile.src");
+    let source = Path::new("compiler/libinit/mmakefile.src");
     let text = std::fs::read_to_string(root.join(source)).unwrap();
-    let bindings = BTreeMap::from([(
-        "config/aros.cfg".to_owned(),
-        "arch/riscv-esp32p4/native-kobj-config.mk".to_owned(),
-    )]);
+    let (_, loaded) = crate::testing::guition::load(&root);
+    let bindings = loaded.contract.make_include_bindings;
+    assert!(bindings.contains_key("config/aros.cfg"));
     let scan = inline_native_make_configuration(
         &text,
         &root,
@@ -336,13 +335,16 @@ fn actual_p4_sifive_rule_maps_to_its_physical_source_line() {
     let joined = join_continuations(&scan.expanded);
     let anchors = literal_object_source_anchors(&root, source, &text, &scan, &joined)
         .expect("actual P4 source must reconstruct exactly");
-    let matching = joined
-        .lines()
-        .enumerate()
-        .filter(|(_, line)| line.contains("$(TARGETDIR)/core.bin.o:"))
-        .collect::<Vec<_>>();
-    assert_eq!(matching.len(), 1);
-    let anchor = anchors[matching[0].0].as_ref().unwrap();
-    assert_eq!(anchor.source, source);
-    assert_eq!(anchor.line, 61);
+    for (object, line_number) in [("kickentry", 16), ("libentry", 24)] {
+        let rule = format!("$(GENDIR)/$(CURDIR)/{object}.o :");
+        let matching = joined
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.starts_with(&rule))
+            .collect::<Vec<_>>();
+        assert_eq!(matching.len(), 1);
+        let anchor = anchors[matching[0].0].as_ref().unwrap();
+        assert_eq!(anchor.source, source);
+        assert_eq!(anchor.line, line_number);
+    }
 }

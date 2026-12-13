@@ -1,6 +1,6 @@
 //! Explicit local source probe, not a full graph or P4 payload qualification.
 
-use aros_common::{native_build_contract::load_bound_native_build_contract, TargetProfile};
+use aros_transpiler::source_header_pipeline::SourceHeaderPipelineStep;
 use aros_transpiler::{
     ast::ParsedMmakefile, dirs::DirVars, kobj_scoped_inputs::ScopedMakeWords,
     parse_mmakefile_with_dirs_and_context, DependencyGraph, ModuleType, TargetContext,
@@ -10,19 +10,7 @@ use std::path::{Path, PathBuf};
 fn selected_source_context() -> (PathBuf, TargetContext) {
     let root =
         PathBuf::from(std::env::var_os("AROS_TEST_P4_SOURCE").expect("select isolated source"));
-    let expected = std::env::var("AROS_TEST_NATIVE_CONTRACT_SHA256").expect("pin contract bytes");
-    let profiles = TargetProfile::load_from_file(&root.join("aros-targets.toml")).unwrap();
-    let profile = profiles
-        .iter()
-        .find(|profile| profile.name == "esp32p4-d1001")
-        .unwrap();
-    let loaded = load_bound_native_build_contract(
-        &root,
-        Path::new(profile.native_build_contract.as_deref().unwrap()),
-        profile,
-    )
-    .unwrap();
-    assert_eq!(loaded.sha256.as_str(), expected);
+    let (profile, loaded) = guition::load(&root);
     let generated_make_templates =
         aros_common::native_make_template::resolve_generated_make_templates(
             &root,
@@ -67,7 +55,7 @@ fn parse_native_file(path: &Path, root: &Path, target: &TargetContext) -> Parsed
 
 #[test]
 #[ignore = "requires an explicitly selected isolated P4 source and contract digest"]
-fn selected_p4_execbase_header_has_a_complete_non_smp_source_pipeline() {
+fn selected_p4_execbase_header_has_a_complete_smp_source_pipeline() {
     let (root, target) = selected_source_context();
     let parsed = parse_native_file(&root.join("compiler/include/mmakefile.src"), &root, &target);
     let pipeline = parsed
@@ -75,7 +63,29 @@ fn selected_p4_execbase_header_has_a_complete_non_smp_source_pipeline() {
         .iter()
         .find(|pipeline| pipeline.owner == "includes-execbase_h")
         .unwrap_or_else(|| panic!("missing execbase pipeline: {parsed:#?}"));
-    assert_eq!(pipeline.steps.len(), 2);
+    assert_eq!(pipeline.steps.len(), 7);
+    let substitutions = pipeline.steps[1..6]
+        .iter()
+        .map(|step| match step {
+            SourceHeaderPipelineStep::ReplaceWholeLineInPlace {
+                token, replacement, ..
+            } => (token.as_str(), replacement.as_str()),
+            other @ SourceHeaderPipelineStep::Copy { .. } => {
+                panic!("expected in-place SED operation, got {other:?}");
+            }
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        substitutions,
+        [
+            ("ThisTask;", "    IPTR         SMPPrivate1;"),
+            ("Quantum;", "    WORD         SMPPrivate2;"),
+            ("Elapsed;", "    WORD         SMPPrivate3;"),
+            ("IDNestCnt;", "    UBYTE        SMPPrivate4;"),
+            ("TDNestCnt;", "    UBYTE        SMPPrivate5;"),
+        ]
+    );
+
     assert_eq!(
         pipeline.source_prerequisite,
         "${AROS_SOURCE_DIR}/compiler/include/exec/execbase.inc"
@@ -317,3 +327,6 @@ fn selected_source_gallium_projects_headers_without_runtime_or_client_archive() 
         }
     }
 }
+
+#[path = "common/guition.rs"]
+mod guition;

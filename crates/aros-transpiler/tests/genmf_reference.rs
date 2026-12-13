@@ -76,7 +76,7 @@ fn explicit_classic_genmf_corpus_matches_current_crate_expansion() {
         .expect("pin reference pair-list bytes");
     let expected_outputs = std::env::var("AROS_TEST_GENMF_REFERENCE_OUTPUTS_SHA256")
         .expect("pin independently measured decoded reference output identity");
-    let before = LocalSourceIdentity::capture(&source, "esp32p4-d1001").unwrap();
+    let before = LocalSourceIdentity::capture(&source, "esp32p4-jc1060p470c-v2").unwrap();
     let manifest = bounded(&references.join("reference-inputs.txt"), 8 * 1024 * 1024);
     assert_eq!(sha256_bytes(&manifest).as_str(), expected_manifest);
     let manifest = std::str::from_utf8(&manifest).unwrap();
@@ -109,7 +109,11 @@ fn explicit_classic_genmf_corpus_matches_current_crate_expansion() {
             references.join(relative.with_extension("reference.txt"))
         );
         let expanded =
-            expand_files(input, &source.join("config/make.tmpl"), Limits::default()).unwrap();
+            // This oracle compares every output byte. Use the same origin
+            // selection as native graph admission and retain all resource limits.
+            expand_files(input, &source.join("config/make.tmpl"), Limits {
+                metadata_provenance_only: true, ..Limits::default()
+            }).unwrap_or_else(|err|panic!("{}: {err}",input.display()));
         for snapshot in expanded.template_snapshots {
             assert!(snapshot.path.starts_with(&source));
             let digest = sha256_bytes(&snapshot.bytes);
@@ -131,6 +135,6 @@ fn explicit_classic_genmf_corpus_matches_current_crate_expansion() {
     }
     assert!(count > 0, "empty corpus is not evidence");
     assert_eq!(sha256_bytes(&output_identity).as_str(), expected_outputs);
-    before.verify(&source, "esp32p4-d1001").unwrap();
+    before.verify(&source, "esp32p4-jc1060p470c-v2").unwrap();
     eprintln!("reference text equality: {count} inputs, {total_bytes} UTF-8 bytes, {} stable imports; not graph admission", imports.len());
 }

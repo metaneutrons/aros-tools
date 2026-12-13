@@ -1,8 +1,6 @@
 //! Read-only comparison of a selected source value recipe with GNU sed.
 //! No P4 payload, SDK or hardware qualification is implied.
 
-use aros_common::native_build_contract::load_bound_native_build_contract;
-use aros_common::TargetProfile;
 use aros_transpiler::{parse_mmakefile_with_context, DependencyGraph, TargetContext};
 use std::fs;
 use std::io::Write;
@@ -26,19 +24,8 @@ fn actual_p4_abi_value_matches_independent_gnu_sed_without_a_constant() {
     let source = PathBuf::from(std::env::var_os("AROS_TEST_P4_SOURCE").unwrap())
         .canonicalize()
         .unwrap();
-    let expected = std::env::var("AROS_TEST_NATIVE_CONTRACT_SHA256").unwrap();
-    let profiles = TargetProfile::load_from_file(&source.join("aros-targets.toml")).unwrap();
-    let profile = profiles
-        .iter()
-        .find(|profile| profile.name == "esp32p4-d1001")
-        .unwrap();
-    let binding = load_bound_native_build_contract(
-        &source,
-        Path::new(profile.native_build_contract.as_deref().unwrap()),
-        profile,
-    )
-    .unwrap();
-    assert_eq!(binding.sha256.as_str(), expected);
+    let (profile, binding) = guition::load(&source);
+    let expected = binding.sha256.as_str();
     let selectors = profile.transpiler.as_ref().unwrap();
     let make_variables = binding
         .contract
@@ -171,3 +158,6 @@ aros_extract_source_value({block})
         root.display()
     );
 }
+
+#[path = "common/guition.rs"]
+mod guition;
