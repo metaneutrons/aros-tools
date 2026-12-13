@@ -969,6 +969,7 @@ fn zlib_sources_and_transformed_header_have_direct_fetch_edges() {
     assert_eq!(
         transform.consumers,
         [
+            "linklibs-minizip-static",
             "linklibs-z-nogzip-static",
             "linklibs-z-static",
             "workbench-libs-z",

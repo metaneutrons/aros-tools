@@ -163,3 +163,34 @@ pub(super) fn assert_bound_regular(
     }
     Ok(())
 }
+
+pub(super) fn is_local_candidate(path: &str) -> bool {
+    let has_source = path.contains("$(SRCDIR)") || path.contains("${SRCDIR}");
+    let has_curdir = path.contains("$(CURDIR)") || path.contains("${CURDIR}");
+    // Local make.opts files already have a target-tagged collector which also
+    // propagates their flags and include directories. Treating them as source
+    // inventory would duplicate that ownership and manufacture skip noise.
+    let owned_make_opts = path.trim().ends_with("/make.opts");
+    if has_source && has_curdir && !owned_make_opts {
+        return true;
+    }
+
+    // Shared, literal configuration fragments such as Mesa's mesa.cfg are
+    // just as local and bounded as a CURDIR-relative inventory. Admit only a
+    // single source-root path with no remaining Make expansion. The global
+    // config/aros.cfg is deliberately left to DirVars and the existing
+    // collectors; attempting to inline it in every mmakefile would duplicate
+    // the build-wide configuration scope.
+    let trimmed = path.trim();
+    let relative = trimmed
+        .strip_prefix("$(SRCDIR)/")
+        .or_else(|| trimmed.strip_prefix("${SRCDIR}/"));
+    relative.is_some_and(|relative| {
+        Path::new(relative)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("cfg"))
+            && !relative.starts_with("config/")
+            && !relative.contains('$')
+            && !relative.contains(char::is_whitespace)
+    })
+}

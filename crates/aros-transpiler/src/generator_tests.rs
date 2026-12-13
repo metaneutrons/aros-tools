@@ -1067,12 +1067,7 @@ fn zlib_emits_positional_flags_outputs_provider_and_header_transform() {
         "{module}"
     );
     // Twenty source entries plus the one declaration-local include path.
-    assert_eq!(
-        module
-            .matches("${AROS_PORTS_DIR}/zlib/chromium-2b1b62fed03e8b8a")
-            .count(),
-        21
-    );
+    assert_eq!(module.matches("${AROS_PORTS_DIR}/zlib/zlib").count(), 21);
 
     for target in ["z.static", "z-nogzip.static"] {
         let at = cmake
@@ -1179,7 +1174,9 @@ fn atheros_define_header_is_a_real_owner_after_both_compile_consumers() {
 #[test]
 fn sourceful_and_sourceless_full_modules_keep_their_exact_cmake_contracts() {
     let root = root();
-    let dirs = DirVars::load(&root);
+    let mut dirs = DirVars::load(&root);
+    let ports = crate::testing::zstd_1_6_0_ports();
+    dirs.set_materialized_path("AROS_PORTS_DIR", ports.0.clone());
     let target = crate::TargetContext {
         cpu: Some("x86_64".to_owned()),
         platform: Some("pc".to_owned()),
@@ -1232,7 +1229,7 @@ fn sourceful_and_sourceless_full_modules_keep_their_exact_cmake_contracts() {
     let static_decl = &cmake[static_at..static_end];
     assert!(static_decl.contains("    CANONICAL_OUTPUT"));
     assert!(static_decl.contains("    DEFINES \"ZSTD_NO_TRACE\""));
-    assert_eq!(static_decl.matches("/zstd/zstd-1.5.7/").count(), 30);
+    assert_eq!(static_decl.matches("/zstd/zstd-1.6.0/").count(), 31);
 
     let module_at = cmake
         .find("aros_add_library(\n    TARGET zstd\n    MMAKE_ID workbench-libs-zstd-library")
@@ -1243,10 +1240,13 @@ fn sourceful_and_sourceless_full_modules_keep_their_exact_cmake_contracts() {
         static_at < module_at,
         "the real colliding target must exist first"
     );
-    assert!(module.contains("    LINKLIB_NAME \"zstd\""));
+    // Upstream dropped `linklibname=zstd`; MetaMake and the engine both
+    // default the client archive to the module name, which is still zstd.
+    assert!(!module.contains("LINKLIB_NAME"));
     assert!(module.contains("    GENMODULE_LINKLIBS"));
     assert!(module.contains("    DEFINES \"ZSTD_NO_TRACE\""));
-    assert_eq!(module.matches("/zstd/zstd-1.5.7/").count(), 30);
+    // Thirty sources plus the `-idirafter` include directory.
+    assert_eq!(module.matches("/zstd/zstd-1.6.0/").count(), 31);
 
     let version_at = cmake
         .find("aros_add_library(\n    TARGET version\n    MMAKE_ID workbench-libs-version")

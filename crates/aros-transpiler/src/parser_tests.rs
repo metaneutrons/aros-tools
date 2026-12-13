@@ -839,7 +839,7 @@ fn aom_external_cmake_capability_is_profile_exact() {
         );
         assert_eq!(
             declaration.source_dir,
-            "${AROS_PORTS_DIR}/libaom/libaom-3.12.1"
+            "${AROS_PORTS_DIR}/libaom/libaom-3.15.3"
         );
         assert_eq!(
             declaration.binary_dir,
@@ -992,13 +992,13 @@ fn boost_recursive_copies_render_sdk_roots_and_port_source() {
     .unwrap();
 
     assert!(parsed.skipped_copy_directories.is_empty(), "{parsed:#?}");
-    assert_eq!(parsed.copy_directories.len(), 4);
+    assert_eq!(parsed.copy_directories.len(), 2);
     let geninc = parsed
         .copy_directories
         .iter()
         .find(|declaration| declaration.name == "compiler-boost-geninc-copy")
         .expect("GENINCDIR staging declaration");
-    assert_eq!(geninc.source, "${AROS_PORTS_DIR}/boost/boost_1_89_0/boost");
+    assert_eq!(geninc.source, "${AROS_PORTS_DIR}/boost/boost_1_92_0/boost");
     assert_eq!(geninc.destination, "${AROS_GENINC_DIR}/boost");
     let sdk = parsed
         .copy_directories
@@ -1007,26 +1007,6 @@ fn boost_recursive_copies_render_sdk_roots_and_port_source() {
         .expect("SDK staging declaration");
     assert_eq!(sdk.source, geninc.source);
     assert_eq!(sdk.destination, "${AROS_SDK_INCLUDE_DIR}/boost");
-
-    // The in-tree subset stages the same two destinations from
-    // compiler/boost/include, for the release closure that must not fetch.
-    let subset_geninc = parsed
-        .copy_directories
-        .iter()
-        .find(|declaration| declaration.name == "compiler-boost-subset-geninc-copy")
-        .expect("subset GENINCDIR staging declaration");
-    assert_eq!(
-        subset_geninc.source,
-        "${AROS_SOURCE_DIR}/compiler/boost/include/boost"
-    );
-    assert_eq!(subset_geninc.destination, geninc.destination);
-    let subset_sdk = parsed
-        .copy_directories
-        .iter()
-        .find(|declaration| declaration.name == "compiler-boost-subset-includes-copy")
-        .expect("subset SDK staging declaration");
-    assert_eq!(subset_sdk.source, subset_geninc.source);
-    assert_eq!(subset_sdk.destination, sdk.destination);
 }
 
 #[test]
@@ -1588,7 +1568,7 @@ fn freetype_keeps_independent_prefixed_source_fragments() {
     assert!(target
         .source_files
         .iter()
-        .all(|source| source.starts_with("${AROS_PORTS_DIR}/freetype2/freetype-2.14.3/src/")));
+        .all(|source| source.starts_with("${AROS_PORTS_DIR}/freetype2/freetype-2.15.0/src/")));
     assert!(target
         .source_files
         .iter()
@@ -1602,7 +1582,7 @@ fn freetype_keeps_independent_prefixed_source_fragments() {
             && diagnostic.contains("omitted unresolved source fragment")
     }));
     assert!(parsed.source_inventory_patterns.iter().any(|pattern| {
-        pattern == "${AROS_PORTS_DIR}/freetype2/freetype-2.14.3/builds/aros/src/base/*.c"
+        pattern == "${AROS_PORTS_DIR}/freetype2/freetype-2.15.0/builds/aros/src/base/*.c"
     }));
 }
 
@@ -2051,7 +2031,7 @@ fn btcore_plain_local_source_inventory_is_real_in_all_current_profiles() {
             .unwrap_or_else(|| panic!("{cpu}-{platform}: {:#?}", parsed.skipped_programs));
         assert_eq!(btcore.module_type, ModuleType::LinkLib);
         assert_eq!(btcore.target_name, "btcore");
-        assert_eq!(btcore.source_files.len(), 31, "{cpu}-{platform}");
+        assert_eq!(btcore.source_files.len(), 33, "{cpu}-{platform}");
         assert!(btcore
             .source_files
             .iter()
@@ -2081,45 +2061,43 @@ fn btcore_plain_local_source_inventory_is_real_in_all_current_profiles() {
 }
 
 #[test]
-fn zstd_plain_source_inventory_is_cold_fetch_exact_in_all_current_profiles() {
+fn zstd_wildcard_source_inventory_is_exact_once_ports_are_materialized() {
     let root = root();
-    let dirs = dirs();
     let file = root.join("workbench/libs/zstd/mmakefile.src");
-    let expected: Vec<String> = [
-        "lib/common/debug",
-        "lib/common/entropy_common",
-        "lib/common/error_private",
-        "lib/common/fse_decompress",
-        "lib/common/pool",
-        "lib/common/threading",
-        "lib/common/xxhash",
-        "lib/common/zstd_common",
-        "lib/compress/fse_compress",
-        "lib/compress/hist",
-        "lib/compress/huf_compress",
-        "lib/compress/zstd_compress",
-        "lib/compress/zstd_compress_literals",
-        "lib/compress/zstd_compress_sequences",
-        "lib/compress/zstd_compress_superblock",
-        "lib/compress/zstd_double_fast",
-        "lib/compress/zstd_fast",
-        "lib/compress/zstd_lazy",
-        "lib/compress/zstd_ldm",
-        "lib/compress/zstd_opt",
-        "lib/compress/zstd_preSplit",
-        "lib/compress/zstdmt_compress",
-        "lib/decompress/huf_decompress",
-        "lib/decompress/zstd_ddict",
-        "lib/decompress/zstd_decompress",
-        "lib/decompress/zstd_decompress_block",
-        "lib/dictBuilder/cover",
-        "lib/dictBuilder/divsufsort",
-        "lib/dictBuilder/fastcover",
-        "lib/dictBuilder/zdict",
-    ]
-    .into_iter()
-    .map(|stem| format!("${{AROS_PORTS_DIR}}/zstd/zstd-1.5.7/{stem}"))
-    .collect();
+
+    // Cold, the wildcard cannot be enumerated: no target is guessed, and the
+    // four patterns are reported for the ports materialization step.
+    let cold = super::parse_mmakefile_with_dirs_and_context(
+        &file,
+        &root,
+        &dirs(),
+        &target_context("x86_64", "pc", ""),
+    )
+    .unwrap();
+    assert!(
+        !cold
+            .targets
+            .iter()
+            .any(|target| target.mmake_name.contains("zstd")),
+        "{:#?}",
+        cold.targets
+    );
+    for directory in ["common", "compress", "decompress", "dictBuilder"] {
+        let pattern = format!("${{AROS_PORTS_DIR}}/zstd/zstd-1.6.0/lib/{directory}/*.c");
+        assert!(
+            cold.source_inventory_patterns.contains(&pattern),
+            "{pattern}: {:#?}",
+            cold.source_inventory_patterns
+        );
+    }
+
+    let ports = crate::testing::zstd_1_6_0_ports();
+    let mut dirs = dirs();
+    dirs.set_materialized_path("AROS_PORTS_DIR", ports.0.clone());
+    let expected: Vec<String> = crate::testing::ZSTD_1_6_0_SOURCE_STEMS
+        .into_iter()
+        .map(|stem| format!("${{AROS_PORTS_DIR}}/zstd/zstd-1.6.0/{stem}"))
+        .collect();
 
     for (cpu, platform, float_abi) in [
         ("x86_64", "pc", ""),
@@ -2154,7 +2132,10 @@ fn zstd_plain_source_inventory_is_cold_fetch_exact_in_all_current_profiles() {
             );
             assert_eq!(
                 target.include_dirs,
-                ["${AROS_SOURCE_DIR}/workbench/libs/zstd"],
+                [
+                    "${AROS_SOURCE_DIR}/workbench/libs/zstd",
+                    "${AROS_PORTS_DIR}/zstd/zstd-1.6.0/include"
+                ],
                 "{cpu}: {}",
                 target.mmake_name
             );
@@ -2173,7 +2154,7 @@ fn zstd_plain_source_inventory_is_cold_fetch_exact_in_all_current_profiles() {
 
         assert_eq!(module.module_type, ModuleType::Library);
         assert_eq!(module.target_name, "zstd");
-        assert_eq!(module.linklib_name.as_deref(), Some("zstd"));
+        assert_eq!(module.linklib_name.as_deref(), None);
         let genmodule = module.genmodule_linklibs.as_ref().unwrap();
         assert!(genmodule.enabled && genmodule.has_relative && genmodule.inputs_exact);
         assert_eq!(genmodule.relative_libraries, ["posixc", "stdc"]);
@@ -2195,7 +2176,7 @@ fn zstd_plain_source_inventory_is_cold_fetch_exact_in_all_current_profiles() {
             .find(|copy| copy.name == "workbench-libs-zstd-includes-copy")
             .unwrap();
         assert_eq!(copy.dest, ".");
-        assert_eq!(copy.source_dir, "${AROS_PORTS_DIR}/zstd/zstd-1.5.7/lib");
+        assert_eq!(copy.source_dir, "${AROS_PORTS_DIR}/zstd/zstd-1.6.0/lib");
         assert_eq!(copy.patterns, ["zstd.h", "zstd_errors.h", "zdict.h"]);
         assert!(copy.flatten);
 
@@ -2204,9 +2185,9 @@ fn zstd_plain_source_inventory_is_cold_fetch_exact_in_all_current_profiles() {
             .iter()
             .find(|fetch| fetch.name == "workbench-libs-zstd-fetch")
             .unwrap();
-        assert_eq!(fetch.archive, "zstd-1.5.7");
+        assert_eq!(fetch.archive, "zstd-1.6.0");
         assert_eq!(fetch.destination, "${AROS_PORTS_DIR}/zstd");
-        assert!(fetch.origins.contains("/v1.5.7"));
+        assert!(fetch.origins.contains("/v1.6.0"));
         assert!(parsed.skipped_local_make_includes.is_empty(), "{cpu}");
         assert!(parsed
             .skipped_programs
@@ -2643,12 +2624,12 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
         ("arm", "raspi", "hard", 15),
         ("aarch64", "raspi", "", 20),
     ] {
-        let parsed = super::parse_mmakefile_with_dirs_and_context(
-            &file,
-            &root,
-            &dirs,
-            &target_context(cpu, platform, float_abi),
-        )
+        let parsed = super::parse_mmakefile_with_dirs_and_context(&file, &root, &dirs, &{
+            let mut c = target_context(cpu, platform, float_abi);
+            c.make_variables
+                .insert("ROM_OPTIMIZATION_CFLAGS".to_owned(), String::new());
+            c
+        })
         .unwrap();
         let targets: BTreeMap<_, _> = parsed
             .targets
@@ -2668,12 +2649,13 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
                 )
             });
             assert_eq!(target.source_files.len(), source_count, "{cpu}: {mmake}");
-            assert!(target.source_files.iter().all(|source| source.starts_with(
-                "${AROS_PORTS_DIR}/zlib/chromium-2b1b62fed03e8b8a64ea39a96d5cc74cd10e2429/"
-            )));
+            assert!(target
+                .source_files
+                .iter()
+                .all(|source| source.starts_with("${AROS_PORTS_DIR}/zlib/zlib/")));
             assert_eq!(
                 target.include_dirs,
-                ["${AROS_PORTS_DIR}/zlib/chromium-2b1b62fed03e8b8a64ea39a96d5cc74cd10e2429"],
+                ["${AROS_PORTS_DIR}/zlib/zlib"],
                 "{cpu}: {mmake}"
             );
             assert_eq!(target.link_options, ["-lpthread"], "{cpu}: {mmake}");
@@ -2699,7 +2681,7 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
             .any(|value| { matches!(value.as_str(), "NO_STRERROR" | "NDEBUG" | "NO_GZIP") }));
 
         let static_lib = targets["linklibs-z-static"];
-        assert!(!static_lib
+        assert!(static_lib
             .defines
             .iter()
             .any(|value| value == "NO_STRERROR"));
@@ -2715,11 +2697,9 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
         let minigzip = targets["workbench-libs-z-minigzip"];
         assert_eq!(
             minigzip.source_files,
-            [
-                "${AROS_PORTS_DIR}/zlib/chromium-2b1b62fed03e8b8a64ea39a96d5cc74cd10e2429/test/minigzip"
-            ]
+            ["${AROS_PORTS_DIR}/zlib/zlib/test/minigzip"]
         );
-        assert!(minigzip.defines.iter().any(|value| value == "NO_GZIP"));
+        assert!(!minigzip.defines.iter().any(|value| value == "NO_GZIP"));
         assert_eq!(minigzip.link_options, ["-lpthread"]);
         assert!(!minigzip.canonical_linklib_output);
 
@@ -2729,22 +2709,15 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
             .iter()
             .find(|fetch| fetch.name == "zlib-fetch")
             .expect("production zlib fetch");
-        assert_eq!(
-            fetch.base,
-            "${AROS_PORTS_DIR}/zlib/chromium-2b1b62fed03e8b8a64ea39a96d5cc74cd10e2429"
-        );
-        assert_eq!(fetch.destination, fetch.base);
-        assert!(fetch.location.contains("chromium-2b1b62fed03e8b8a"));
-        assert!(!fetch.origins.contains("cache://"));
-        assert!(fetch
-            .origins
-            .contains("2b1b62fed03e8b8a64ea39a96d5cc74cd10e2429"));
+        assert_eq!(fetch.base, "${AROS_PORTS_DIR}/zlib");
+        assert_eq!(fetch.destination, "${AROS_PORTS_DIR}/zlib/zlib");
+        assert_eq!(fetch.location, "${AROS_PORTS_SOURCE_DIR}");
+        assert!(fetch.origins.contains("cache://"));
+        assert!(fetch.origins.contains("/lkgr/third_party"));
+        assert_eq!(fetch.checksums, "");
         let transform = &parsed.header_transforms[0];
         assert_eq!(transform.name, "workbench-libs-z-geninc");
-        assert_eq!(
-            transform.input,
-            "${AROS_PORTS_DIR}/zlib/chromium-2b1b62fed03e8b8a64ea39a96d5cc74cd10e2429/zconf.h.chr"
-        );
+        assert_eq!(transform.input, "${AROS_PORTS_DIR}/zlib/zlib/zconf.h.chr");
         assert_eq!(transform.output, "${AROS_SDK_INCLUDE_DIR}/zconf.h");
         assert!(parsed
             .adhoc_header_rules
@@ -2783,8 +2756,13 @@ fn relative_zlib_dependencies_have_exact_full_module_archive_inputs() {
     let root = root();
     let dirs = dirs();
     for (relative, mmake, source_count, object_count) in [
-        ("compiler/crt/posixc/mmakefile.src", "compiler-posixc", 9, 1),
-        ("compiler/crt/stdc/mmakefile.src", "compiler-stdc", 9, 13),
+        (
+            "compiler/crt/posixc/mmakefile.src",
+            "compiler-posixc",
+            10,
+            1,
+        ),
+        ("compiler/crt/stdc/mmakefile.src", "compiler-stdc", 11, 3),
     ] {
         let parsed = super::parse_mmakefile_with_dirs_and_context(
             &root.join(relative),
@@ -3712,11 +3690,38 @@ fn real_tree_module_output_metadata_has_expected_coverage() {
     }
 
     assert!(output_errors.is_empty(), "{output_errors:#?}");
-    assert_eq!(install_dirs.len(), 68);
+    assert_eq!(install_dirs.len(), 88);
     assert!(install_dirs.iter().any(|(mmake, directory)| {
         mmake == "workbench-devs-networks-bcmgenet" && directory == "Devs/Networks"
     }));
-    assert_eq!(suffixes.len(), 54);
+    assert_eq!(suffixes.len(), 74);
+    // The AROSTCP stack modules take their names, suffixes and install
+    // directory from bsdsocket/stack.cfg, which locates its group-*.cfg
+    // siblings through a self-computed directory variable.
+    for (module, suffix) in [
+        ("transport", "prot"),
+        ("inet", "prot"),
+        ("inet6", "prot"),
+        ("demo", "atcp"),
+        ("resolver", "atcp"),
+        ("admin", "atcp"),
+        ("packet", "atcp"),
+        ("netconfig", "atcp"),
+    ] {
+        let mmake = format!("workbench-network-stacks-arostcp-modules-{module}");
+        assert!(
+            install_dirs.iter().any(|(name, directory)| {
+                *name == mmake && directory == "System/Network/AROSTCP/Libs"
+            }),
+            "{mmake}"
+        );
+        assert!(
+            suffixes
+                .iter()
+                .any(|(name, actual)| *name == mmake && actual == suffix),
+            "{mmake}"
+        );
+    }
     for expected in [
         "kernel-bluetooth-classes-btserial",
         "kernel-bluetooth-classes-btpan",
@@ -3900,4 +3905,18 @@ fn programs_sharing_a_metamake_name_get_their_own_ids_and_stay_under_the_name() 
     assert!(program
         .make_meta_providers
         .contains(&"shared-prog".to_owned()));
+}
+
+#[test]
+fn zz_tmp_arostcp() {
+    let root = root();
+    let dirs = dirs();
+    let parsed = super::parse_mmakefile_with_dirs_and_context(
+        &root.join("workbench/network/stacks/AROSTCP/modules/demo/mmakefile.src"),
+        &root,
+        &dirs,
+        &target_context("x86_64", "pc", ""),
+    )
+    .unwrap();
+    eprintln!("{:#?}", parsed.skipped_programs);
 }

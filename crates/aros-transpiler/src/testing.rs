@@ -45,6 +45,60 @@ impl Drop for TempTree {
     }
 }
 
+/// The 30 C sources zstd 1.6.0 ships under `lib/{common,compress,decompress,
+/// dictBuilder}`, as listed by the upstream release archive.
+pub const ZSTD_1_6_0_SOURCE_STEMS: [&str; 30] = [
+    "lib/common/debug",
+    "lib/common/entropy_common",
+    "lib/common/error_private",
+    "lib/common/fse_decompress",
+    "lib/common/pool",
+    "lib/common/threading",
+    "lib/common/xxhash",
+    "lib/common/zstd_common",
+    "lib/compress/fse_compress",
+    "lib/compress/hist",
+    "lib/compress/huf_compress",
+    "lib/compress/zstd_compress",
+    "lib/compress/zstd_compress_literals",
+    "lib/compress/zstd_compress_sequences",
+    "lib/compress/zstd_compress_superblock",
+    "lib/compress/zstd_double_fast",
+    "lib/compress/zstd_fast",
+    "lib/compress/zstd_lazy",
+    "lib/compress/zstd_ldm",
+    "lib/compress/zstd_opt",
+    "lib/compress/zstd_preSplit",
+    "lib/compress/zstdmt_compress",
+    "lib/decompress/huf_decompress",
+    "lib/decompress/zstd_ddict",
+    "lib/decompress/zstd_decompress",
+    "lib/decompress/zstd_decompress_block",
+    "lib/dictBuilder/cover",
+    "lib/dictBuilder/divsufsort",
+    "lib/dictBuilder/fastcover",
+    "lib/dictBuilder/zdict",
+];
+
+/// A materialized ports tree with empty stand-ins for the zstd 1.6.0 sources.
+///
+/// Upstream selects them with `$(wildcard)`, so the transpiler needs the
+/// fetched tree to enumerate them; the content is irrelevant to the parse.
+///
+/// # Panics
+///
+/// Panics when the stand-in files cannot be written.
+#[must_use]
+pub fn zstd_1_6_0_ports() -> TempTree {
+    let tree = TempTree::new();
+    for stem in ZSTD_1_6_0_SOURCE_STEMS {
+        let path = tree.0.join("zstd/zstd-1.6.0").join(format!("{stem}.c"));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+    }
+    tree
+}
+
 /// The explicitly selected AROS source tree used by contract tests.
 ///
 /// The tools repository is deliberately independent of an AROS checkout, so
