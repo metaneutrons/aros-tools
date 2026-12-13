@@ -5247,7 +5247,14 @@ function(_aros_publish_client_archive owner directory name suffix libraries uses
     set(_provider "linklibs-${name}")
     if("${name}" IN_LIST uses AND "${_provider}" IN_LIST libraries AND TARGET "${_provider}")
         get_target_property(_implementation "${_provider}" AROS_DEFAULT_ARCHIVE)
-        if(_implementation STREQUAL name AND "${suffix}" STREQUAL "")
+        if(_implementation STREQUAL name AND "${suffix}" STREQUAL "" AND
+           "${directory}" STREQUAL "${AROS_DEVELOPER_LIB_DIR}")
+            get_property(_client TARGET "${_provider}" PROPERTY AROS_SECONDARY_ARCHIVE_CLIENT)
+            if(_client)
+                message(FATAL_ERROR
+                    "${owner}: secondary archive of ${_provider} is already owned by ${_client}")
+            endif()
+            set_property(TARGET "${_provider}" PROPERTY AROS_SECONDARY_ARCHIVE_CLIENT "${owner}")
             # The implementation already depends on the client (the native
             # linklibs alias). Reuse its compiled objects without a reverse
             # dependency or a second archive writer.
@@ -6591,7 +6598,10 @@ function(aros_add_linklib)
                 break()
             endif()
         endforeach()
-        if(NOT ARG_VARIANT_32BIT AND NOT _private_output_dir AND NOT ARG_CANONICAL_OUTPUT)
+        # Both default and explicitly canonical implementations can own
+        # the SDK archive shared with a renamed client. Private and lib32
+        # implementations must never be redirected to it.
+        if(NOT ARG_VARIANT_32BIT AND NOT _private_output_dir)
             set_property(TARGET "${ARG_MMAKE_ID}" PROPERTY AROS_DEFAULT_ARCHIVE "${ARG_TARGET}")
         endif()
         set_target_properties(${ARG_MMAKE_ID} PROPERTIES LINKER_LANGUAGE C)

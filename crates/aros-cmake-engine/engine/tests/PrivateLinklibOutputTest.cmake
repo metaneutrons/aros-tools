@@ -175,6 +175,32 @@ foreach(_case generated-missing generated-stale generated-owned)
 endforeach()
 
 _configure(collision FALSE "is already owned by first-provider")
+# A renamed client keeps a stub-only primary and contributes its object
+# exactly once to the implementation archive under the module spelling.
+foreach(_case secondary-default secondary-canonical)
+    _configure(${_case} TRUE "")
+    set(_dir "${_root}/${_case}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${_dir}" --target linklibs-sample
+        COMMAND_ERROR_IS_FATAL ANY)
+    foreach(_name sample-shared sample)
+        execute_process(COMMAND "${_archiver}" t "${_dir}/SYS/Developer/lib/lib${_name}.a"
+            OUTPUT_VARIABLE _members OUTPUT_STRIP_TRAILING_WHITESPACE
+            COMMAND_ERROR_IS_FATAL ANY)
+        string(REPLACE "\n" ";" _members "${_members}")
+        list(SORT _members)
+        set(_expected stub.c.obj)
+        if(_name STREQUAL "sample")
+            list(APPEND _expected unit.c.obj)
+        endif()
+        if(NOT "${_members}" STREQUAL "${_expected}")
+            message(FATAL_ERROR "${_case}: unexpected members of ${_name}: ${_members}")
+        endif()
+    endforeach()
+endforeach()
+_configure(secondary-no-provider FALSE "already owned by linklibs-sample")
+_configure(secondary-no-use FALSE "already owned by linklibs-sample")
+_configure(secondary-duplicate FALSE "already owned by client")
+
 _configure(escape FALSE "private linklib output escapes the build tree")
 _configure(conflicting-modes FALSE "CANONICAL_OUTPUT and OUTPUT_DIR")
 _configure(empty-with-sources FALSE "EMPTY_ARCHIVE cannot carry source inputs")
