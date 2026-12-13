@@ -1150,6 +1150,22 @@ pub(super) fn parse_mmakefile_impl(
         .iter()
         .filter(|invocation| invocation.name == "build_with_cmake")
     {
+        if rel_dir == Path::new(crate::capability::adflib::DIR) {
+            match crate::capability::adflib::builds(root, target, &fetches) {
+                Ok(products) => external_cmake.extend(products),
+                Err(message) => {
+                    for owner in ["host-adflib", "linklib-adflib"] {
+                        capability_errors.push(capability_diagnostic_with_owner(
+                            &relative_path,
+                            Some(invocation.line + 1),
+                            Some(owner),
+                            format!("ADFlib {owner}: {message}"),
+                        ));
+                    }
+                }
+            }
+            continue;
+        }
         if llvm_capability.is_some()
             && macro_arg(&invocation.args, "mmake").as_deref()
                 == Some(crate::capability::llvm::OWNER)
@@ -1523,6 +1539,7 @@ pub(super) fn parse_mmakefile_impl(
     let ilbm_scan = collect_ilbm_sources(&content, root, &rel_dir, &scope, dirs);
 
     let mut make_meta_providers = Vec::new();
+    meta_rules.extend(mesa26::generated_order(&targets, target));
     let implicit_meta_rule_count = meta_rules.len();
     native_graph_errors.extend(post_processing::collect_meta_rules_and_apply_llvm(
         &content,

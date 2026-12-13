@@ -16,7 +16,7 @@ use std::{
 
 const OWNER: &str = "workbench-libs-freetype-genincludes";
 const FETCH: &str = "freetype2-fetch";
-const VERSION: &str = "2.14.3";
+const VERSION: &str = "2.15.0";
 
 #[test]
 #[ignore = "requires explicit P4 source and cached FreeType input roots"]
@@ -86,7 +86,7 @@ fn actual_p4_freetype_source_text_matches_independent_gnu_sed() {
     assert_eq!(option_header.mode, None);
     assert_eq!(
         config_script.output,
-        "${AROS_BUILD_DIR}/hosttools/${AROS_TARGET_CPU}-${AROS_TARGET_PLATFORM}/freetype-config"
+        "${AROS_BUILD_DIR}/hosttools/riscv-esp32p4/freetype-config"
     );
     assert_eq!(
         config_script.input,

@@ -23,11 +23,43 @@ fn checked(command: &mut Command) -> Output {
 }
 
 #[test]
-#[ignore = "requires an explicit current LLVM SDK source with its native configuration"]
 fn real_softfloat_header_matches_independent_make_for_both_endian_selections() {
     let source = PathBuf::from(std::env::var_os("AROS_TEST_SOURCE_ROOT").unwrap())
         .canonicalize()
         .unwrap();
+    check_endian_variants(
+        &source,
+        &TargetContext {
+            make_variables: BTreeMap::from([("ECHO".to_owned(), "echo".into())]),
+            ..TargetContext::default()
+        },
+    );
+}
+
+#[test]
+#[ignore = "requires an explicit current LLVM SDK source with its native configuration"]
+fn softfloat_header_matches_make_with_native_sdk_bindings() {
+    let source = PathBuf::from(std::env::var_os("AROS_TEST_SOURCE_ROOT").unwrap())
+        .canonicalize()
+        .unwrap();
+    let contract: aros_common::sdk_consumer_contract::SdkConsumerContract = serde_json::from_slice(
+        &fs::read(source.join("compiler/sdk/arm-raspi/consumer-v1.json")).unwrap(),
+    )
+    .unwrap();
+    check_endian_variants(
+        &source,
+        &TargetContext {
+            make_variables: contract.make_variables,
+            make_include_bindings: BTreeMap::from([(
+                "config/aros.cfg".into(),
+                "compiler/sdk/config-common.mk".into(),
+            )]),
+            ..TargetContext::default()
+        },
+    );
+}
+
+fn check_endian_variants(source: &Path, bindings: &TargetContext) {
     let make = "make";
     assert!(
         String::from_utf8_lossy(&checked(Command::new(make).arg("--version")).stdout)
@@ -60,17 +92,11 @@ fn real_softfloat_header_matches_independent_make_for_both_endian_selections() {
         .join("../aros-cmake-engine/engine")
         .canonicalize()
         .unwrap();
-    let source_contract: aros_common::sdk_consumer_contract::SdkConsumerContract =
-        serde_json::from_slice(
-            &fs::read(source.join("compiler/sdk/arm-raspi/consumer-v1.json")).unwrap(),
-        )
-        .unwrap();
+    // Bind exactly the command selected in the independent Make prelude.
+    let echo = "echo";
     assert_eq!(
-        source_contract
-            .make_variables
-            .get("ECHO")
-            .map(String::as_str),
-        Some("echo")
+        bindings.make_variables.get("ECHO").map(String::as_str),
+        Some(echo)
     );
     for (variant, endian) in [("", "1"), ("be", "0")] {
         let context = TargetContext {
@@ -78,14 +104,9 @@ fn real_softfloat_header_matches_independent_make_for_both_endian_selections() {
             platform: Some("raspi".into()),
             family: Some(String::new()),
             variant: Some(variant.into()),
-            make_variables: source_contract.make_variables.clone(),
-            make_include_bindings: BTreeMap::from([(
-                "config/aros.cfg".into(),
-                "compiler/sdk/config-common.mk".into(),
-            )]),
-            ..TargetContext::default()
+            ..bindings.clone()
         };
-        let parsed = parse_mmakefile_with_context(&file, &source, &context).unwrap();
+        let parsed = parse_mmakefile_with_context(&file, source, &context).unwrap();
         let [declaration] = parsed.source_literal_text_rules.as_slice() else {
             panic!("{:#?}", parsed.native_graph_errors);
         };
@@ -128,7 +149,7 @@ fn real_softfloat_header_matches_independent_make_for_both_endian_selections() {
 
         let makefile = reference.join("Makefile");
         fs::write(&makefile, format!(
-            "SRCDIR := {}\nGENDIR := {}/gen\nCURDIR := compiler/softfloat\nAROS_TARGET_CPU := arm\nAROS_TARGET_VARIANT := {variant}\nECHO := echo\n{prelude}\n{reference_recipe}\n",
+            "SRCDIR := {}\nGENDIR := {}/gen\nCURDIR := compiler/softfloat\nAROS_TARGET_CPU := arm\nAROS_TARGET_VARIANT := {variant}\nECHO := {echo}\n{prelude}\n{reference_recipe}\n",
             source.display(), reference.display())).unwrap();
         let reference_output = reference.join("gen/compiler/softfloat/platform.h");
         checked(

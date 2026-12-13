@@ -596,8 +596,44 @@ fn strict_tree_inventory_enables_only_audited_plain_source_fragments() {
         accepted,
         [
             "rom/bluetooth/stack/mmakefile.src -> rom/bluetooth/stack/core.files",
-            "workbench/hidds/nouveau/mmakefile.src -> workbench/hidds/nouveau/nouveau-libdrm.sources",
+            "workbench/hidds/amdgpu/mmakefile.src -> workbench/hidds/amdgpu/sources.drm.mak",
+            "workbench/hidds/nvgfx/mmakefile.src -> workbench/hidds/nvgfx/sources.drm.mak",
             "workbench/libs/zstd/mmakefile.src -> workbench/libs/zstd/zstd-1.5.7.files",
-        ].into_iter().filter(|edge|root.join(edge.split_once(" -> ").unwrap().1).is_file()).collect::<Vec<_>>()
+        ]
+        .into_iter()
+        .filter(|edge| root.join(edge.split_once(" -> ").unwrap().1).is_file())
+        .collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn grouped_source_lists_require_complete_local_ownership() {
+    let tree = TempDir::new().unwrap();
+    let root = tree.path();
+    for file in ["mod/a.c", "mod/sub/b.c", "outside.c"] {
+        write(&root.join(file), "");
+    }
+    let input = "include $(SRCDIR)/$(CURDIR)/items.mk\n";
+    for (second, accepted) in [
+        ("B_SOURCES = sub/b", true),
+        ("B_SOURCES = missing", false),
+        ("B_SOURCES = ../outside", false),
+        ("B_SOURCES = $(OTHER)", false),
+        ("B_SOURCES += sub/b", false),
+        ("B_SOURCES = sub/b\nA_SOURCES = a", false),
+        ("CFLAGS = a", false),
+        ("B_SOURCES = sub/b\ninclude hidden.mk", false),
+    ] {
+        write(
+            &root.join("mod/items.mk"),
+            &format!("A_SOURCES = a\n{second}\n"),
+        );
+        let result = scan(root, "mod/mmakefile.src", input);
+        assert_eq!(
+            result.expanded.contains("A_SOURCES = a"),
+            accepted,
+            "{second}"
+        );
+        assert_eq!(result.issues.is_empty(), accepted, "{second}");
+    }
 }

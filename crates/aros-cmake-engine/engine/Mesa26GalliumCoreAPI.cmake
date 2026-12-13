@@ -61,14 +61,13 @@ function(aros_build_mesa26_gallium_core_api)
     set(_source_script
         "${AROS_SOURCE_DIR}/workbench/libs/mesa/galliumglue.py")
     set(_source_patch
-        "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.2.5-aros.diff")
+        "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.3.0-aros.diff")
     foreach(_source IN ITEMS "${_source_script}" "${_source_patch}")
         if(NOT EXISTS "${_source}" OR IS_DIRECTORY "${_source}")
             message(FATAL_ERROR "Mesa 26 GalliumCoreAPI input is missing: ${_source}")
         endif()
     endforeach()
-    # Both digests are the upstream AROS revision 994fc8c9df80, the last
-    # upstream tree that ships the Mesa 26.2.5 patch.
+    # The generator and the Mesa 26.3.0 patch were checked at AROS c3f2849267.
     file(SHA256 "${_source_script}" _script_sha)
     if(NOT _script_sha STREQUAL
        "3dfe0d28d5b60437e84dd93643d73444f39f8fe23af895d04c3e58d5f0197f98")
@@ -76,7 +75,7 @@ function(aros_build_mesa26_gallium_core_api)
     endif()
     file(SHA256 "${_source_patch}" _patch_sha)
     if(NOT _patch_sha STREQUAL
-       "bbfb69aad61d3b134459e2e510fc58c43cef0abbe95d32ddaacd10cecc9c6581")
+       "abbbc696df305deb548abe5a781dacf0e39e3c9f488684341dced729c146d575")
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI ABI patch changed without review")
     endif()
 
@@ -133,9 +132,9 @@ function(aros_build_mesa26_gallium_core_api)
         list(APPEND _consumer_paths "$<TARGET_FILE:${_target}>")
     endforeach()
 
-    set(_generated "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/galliumcoreapi")
+    set(_generated "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/galliumcoreapi")
     set(_generation_stamp "${_generated}/generation.stamp")
-    set(_libdir "${AROS_BUILD_DIR}/gen/lib/mesa26.2.5")
+    set(_libdir "${AROS_BUILD_DIR}/gen/lib/mesa26.3.0")
     set(_outputs
         "${_generated}/gallium_core_api.h"
         "${_generated}/gca_table.c"
@@ -155,7 +154,7 @@ function(aros_build_mesa26_gallium_core_api)
                 _util_cpu_caps_state glsl_type_builtin_int
                 glsl_type_builtin_uint glsl_type_builtin_vec4
                 util_dynarray_is_data_stack_allocated
-            --mesa-version 26.2.5 --arch "${AROS_TARGET_CPU}"
+            --mesa-version 26.3.0 --arch "${AROS_TARGET_CPU}"
             "--abi-flags=${_abi_flags}"
             --abi-files "${_source_patch}" --outdir "${_generated}"
         COMMAND "${CMAKE_COMMAND}" -E touch "${_generation_stamp}"

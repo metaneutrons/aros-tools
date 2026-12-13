@@ -350,6 +350,7 @@ impl DependencyGraph {
         for (name, owner, archive) in self
             .external_cmake
             .iter()
+            .filter(|d| !d.host_build)
             .map(|d| (&d.provided_library, &d.mmake_name, &d.provider_target))
             .chain(self.configure_builds.iter().filter_map(|d| {
                 d.provided_library

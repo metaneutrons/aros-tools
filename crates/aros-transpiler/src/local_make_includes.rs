@@ -55,7 +55,7 @@ pub struct LocalMakeIncludeLimits {
 /// Which proven-safe fragment shapes a caller wants to insert.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LocalMakeFragmentPolicy {
-    /// Accept exactly one plain source-list variable, with no nested references
+    /// Accept one plain list or independent, materialized C inventories, with no nested references
     /// or fragment-local conditionals.
     ///
     /// This intentionally small first tranche covers sibling inventories such
@@ -171,7 +171,7 @@ pub struct IncludedLocalMakeFragment {
     /// silently opting a large conditional configuration fragment into target
     /// generation.
     pub has_conditionals: bool,
-    /// Whether this is exactly one plain, self-contained list assignment.
+    /// Whether this is a self-contained literal inventory.
     pub plain_source_list: bool,
     /// Whether the fragment passed the complete literal-define-header grammar.
     pub literal_define_header: bool,
@@ -830,7 +830,7 @@ fn expand_one_fragment(
         .strip_prefix(&state.root)
         .unwrap_or(&path)
         .to_path_buf();
-    let safety = if state.policy == LocalMakeFragmentPolicy::LiteralDefineHeader {
+    let mut safety = if state.policy == LocalMakeFragmentPolicy::LiteralDefineHeader {
         validate_literal_define_header_fragment(&body, &relative)?
     } else {
         validate_fragment(
@@ -839,6 +839,11 @@ fn expand_one_fragment(
             state.policy == LocalMakeFragmentPolicy::NativeConfiguration,
         )?
     };
+    if state.policy == LocalMakeFragmentPolicy::PlainSourceLists && !safety.plain_source_list {
+        safety.plain_source_list = path
+            .parent()
+            .is_some_and(|dir| materialized_c_inventories(&body, dir, &safety));
+    }
     if state.policy == LocalMakeFragmentPolicy::PlainSourceLists && !safety.plain_source_list {
         return Err(vec![issue(
             included_from,
@@ -1865,6 +1870,43 @@ fn assignment(line: &str) -> Option<(&str, &str)> {
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'));
     valid.then(|| (name, line[at + width..].trim()))
+}
+
+// Grouped inventories must prove that every list consists solely of
+// source stems owned by this directory. Never import configuration,
+// conditionals, reassignment, optional sources or computed Make words.
+fn materialized_c_inventories(body: &str, dir: &Path, safety: &FragmentSafety) -> bool {
+    if safety.has_conditionals || safety.assigned_variables.len() < 2 {
+        return false;
+    }
+    let mut names = BTreeSet::new();
+    for line in logical_lines(body) {
+        let text = strip_make_comment(&line.text).trim();
+        if text.is_empty() {
+            continue;
+        }
+        let Some((name, value)) = assignment(text) else {
+            return false;
+        };
+        if !name.ends_with("_SOURCES")
+            || !names.insert(name.to_owned())
+            || !text[name.len()..].trim_start().starts_with('=')
+            || !is_plain_source_list(value)
+        {
+            return false;
+        }
+        for stem in value.split_whitespace() {
+            if stem.split('/').any(|part| matches!(part, "" | "." | ".."))
+                || !dir
+                    .join(format!("{stem}.c"))
+                    .canonicalize()
+                    .is_ok_and(|path| path.starts_with(dir) && path.is_file())
+            {
+                return false;
+            }
+        }
+    }
+    names.len() == safety.assigned_variables.len()
 }
 
 fn is_plain_source_list(value: &str) -> bool {

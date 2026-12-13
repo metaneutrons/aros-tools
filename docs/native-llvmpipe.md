@@ -1,6 +1,6 @@
 # Native PC llvmpipe development
 
-The development probe targets `pc-x86_64` with LLVM 23.1.0 and Mesa 26.2.5.
+The development probe targets `pc-x86_64` with LLVM 23.1.0 and Mesa 26.3.0.
 The LLVM 23.1.0 guest run is pending qualification. The AROS source must contain the
 reviewed Gallivm inventory and genuine LLVM RTTI references; zero-valued RTTI
 substitutes are rejected.
@@ -28,7 +28,7 @@ archive and the tessellator have real producer edges. The HIDD retains the
 complete Gallivm archive and links the Target-LLVM interface. Runtime filenames
 use the source module identity, so the loader can open `llvmpipe.hidd`.
 The ISO/probe dependency closure also includes `gl.library`,
-`mesa3dgl26-0.library` and its source-selected `SYS/GL.default` setting.
+`mesa3dgl26-3.library` and its source-selected `SYS/GL.default` setting.
 
 Source-owned `rellib` directives are consumer requirements for datatypes,
 devices and libraries, independent of client-archive production. The link

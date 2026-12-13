@@ -3437,25 +3437,30 @@ fn real_tree_retains_exactly_three_abi_skeletons_and_zero_source_version() {
             ));
     }
 
-    let arosx = super::parse_mmakefile_with_dirs(
-        &root.join("rom/usb/classes/arosx/mmakefile.src"),
+    let class = if root.join("rom/usb/classes/xbid/mmakefile.src").is_file() {
+        "xbid"
+    } else {
+        "arosx"
+    };
+    let usb = super::parse_mmakefile_with_dirs(
+        &root.join(format!("rom/usb/classes/{class}/mmakefile.src")),
         &root,
         &dirs,
     )
     .unwrap();
-    let arosx_class = arosx
+    let usb_class = usb
         .targets
         .iter()
-        .find(|target| target.mmake_name == "kernel-usb-classes-arosx")
-        .expect("arosx.class must remain a sourceful USB class");
-    assert_eq!(arosx_class.target_name, "arosx");
-    assert_eq!(arosx_class.module_type, ModuleType::Custom);
-    assert_eq!(arosx_class.declared_mod_type.as_deref(), Some("usbclass"));
-    assert_eq!(arosx_class.mod_suffix.as_deref(), Some("class"));
-    assert!(!arosx_class.genmodule_only);
-    assert!(!arosx_class.source_files.is_empty());
+        .find(|target| target.mmake_name == format!("kernel-usb-classes-{class}"))
+        .expect("controller must remain a sourceful USB class");
+    assert_eq!(usb_class.target_name, class);
+    assert_eq!(usb_class.module_type, ModuleType::Custom);
+    assert_eq!(usb_class.declared_mod_type.as_deref(), Some("usbclass"));
+    assert_eq!(usb_class.mod_suffix.as_deref(), Some("class"));
+    assert!(!usb_class.genmodule_only);
+    assert!(!usb_class.source_files.is_empty());
     assert!(!root
-        .join("rom/usb/classes/arosx/include/mmakefile.src")
+        .join(format!("rom/usb/classes/{class}/include/mmakefile.src"))
         .exists());
 
     let parsed = super::parse_mmakefile_with_dirs(
@@ -3615,7 +3620,27 @@ fn real_tree_module_output_metadata_has_expected_coverage() {
     }
 
     assert!(output_errors.is_empty(), "{output_errors:#?}");
-    assert_eq!(install_dirs.len(), 88);
+    let additions = [
+        ("kernel-hidd-dwspi", "${AROS_BOOT_ARCH_DIR}/Devs/Drivers"),
+        ("kernel-esphosted-device", "Devs/Networks"),
+        ("kernel-esphostedbthci-device", "Devs/Bluetooth"),
+        ("workbench-devs-networks-cxgb-normal", "Devs/Networks"),
+    ];
+    let expanded = root.join("rom/hidds/dwspi/mmakefile.src").is_file();
+    if expanded {
+        for (name, dir) in additions {
+            assert!(
+                install_dirs
+                    .iter()
+                    .any(|(id, path)| id == name && path == dir),
+                "{name}"
+            );
+        }
+    }
+    assert_eq!(
+        install_dirs.len(),
+        88 + if expanded { additions.len() } else { 0 }
+    );
     assert!(install_dirs.iter().any(|(mmake, directory)| {
         mmake == "workbench-devs-networks-bcmgenet" && directory == "Devs/Networks"
     }));
@@ -3670,7 +3695,7 @@ fn real_tree_module_output_metadata_has_expected_coverage() {
             .iter()
             .filter(|(_, directory)| directory.starts_with("${AROS_BOOT_ARCH_DIR}/"))
             .count(),
-        12
+        if expanded { 14 } else { 12 }
     );
 }
 

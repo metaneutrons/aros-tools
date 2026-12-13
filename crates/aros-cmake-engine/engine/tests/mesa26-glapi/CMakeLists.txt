@@ -34,7 +34,7 @@ if(DEFINED MESA26_TEST_PYTHON_ROOT)
     endforeach()
 endif()
 
-set(_build_root "${CMAKE_BINARY_DIR}/gen/workbench/libs/mesa/26.0.0")
+set(_build_root "${CMAKE_BINARY_DIR}/gen/workbench/libs/mesa/26.3.0")
 set(_local_root "${AROS_SOURCE_DIR}/workbench/libs/mesa/libglapi")
 aros_generate_python_outputs(
     OWNER mesa3d-linklib-glapi-generate

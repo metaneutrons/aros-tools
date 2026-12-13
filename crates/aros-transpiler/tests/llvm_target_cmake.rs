@@ -13,7 +13,7 @@ fn context() -> TargetContext {
         cpu32: Some("i386".to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         target_llvm_ver: Some("23.1.0".to_owned()),
         ..TargetContext::default()
     }
@@ -282,5 +282,39 @@ fn raspi_target_llvm_rejects_unqualified_version_and_selector_substitutions() {
             .external_cmake
             .iter()
             .any(|item| item.provided_library == "LLVM"));
+    }
+}
+
+#[test]
+fn target_llvm_rejects_drift_in_included_version_logic_and_patch() {
+    let source = common::source_root();
+    let recipe = "workbench/libs/llvm/mmakefile.src";
+    let config = "workbench/libs/llvm/llvm-version.cfg";
+    let patch = "tools/crosstools/llvm/llvm-23.1.0.src-aros.diff";
+    for changed in [config, patch] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        for path in [recipe, config, patch] {
+            let dest = root.join(path);
+            std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+            let mut data = std::fs::read(source.join(path)).unwrap();
+            if path == changed {
+                data.extend_from_slice(b"\n# drift\n");
+            }
+            std::fs::write(dest, data).unwrap();
+        }
+        let parsed = parse_mmakefile_with_dirs_and_context(
+            &root.join(recipe),
+            root,
+            &DirVars::load(root),
+            &context(),
+        )
+        .unwrap();
+        assert!(parsed.external_cmake.is_empty());
+        assert!(parsed
+            .capability_errors
+            .iter()
+            .any(|e| e.message.contains(changed)
+                && e.message.contains("unsupported upstream recipe drift")));
     }
 }

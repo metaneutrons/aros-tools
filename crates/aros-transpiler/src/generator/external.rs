@@ -98,6 +98,12 @@ pub(super) fn emit_external_cmake(out: &mut String, graph: &DependencyGraph) {
         declarations.sort_by(|left, right| left.mmake_name.cmp(&right.mmake_name));
         for declaration in declarations {
             writeln!(out, "aros_build_external_cmake(").unwrap();
+            if declaration.host_build {
+                writeln!(out, "    HOST_BUILD").unwrap();
+            }
+            if let Some(subdir) = &declaration.install_subdir {
+                writeln!(out, "    INSTALL_SUBDIR {}", cmake_arg(subdir)).unwrap();
+            }
             // MMAKE identities have already passed the strict capability
             // profile's target-name validation. Keep the canonical unquoted
             // spelling used by every other generated declaration so

@@ -24,6 +24,15 @@ pub(crate) fn require_supported_version(target: &TargetContext) -> Result<(), St
     }
 }
 
+pub(super) fn check_version_config(root: &Path) -> Result<(), String> {
+    require_file_fingerprint(
+        root,
+        "workbench/libs/llvm/llvm-version.cfg",
+        fingerprint("llvm-version-config")?,
+        "LLVM target version selection",
+    )
+}
+
 pub(crate) fn admit(
     root: &Path,
     relative: &Path,
@@ -53,9 +62,10 @@ pub(crate) fn admit(
     require_file_fingerprint(
         root,
         "workbench/libs/llvm/mmakefile.src",
-        fingerprint("llvm-target-recipe-with-llvm23-default")?,
+        fingerprint("llvm-target-recipe")?,
         "LLVM 23 static target MCJIT",
     )?;
+    check_version_config(root)?;
     let archive = format!("llvm-project-{LLVM_VERSION}.src");
     let patch_name = format!("llvm-{LLVM_VERSION}.src-aros.diff");
     let patch = format!("tools/crosstools/llvm/{patch_name}");
@@ -75,6 +85,12 @@ pub(crate) fn admit(
     if !metadata.file_type().is_file() {
         return Err("LLVM target patch must be a regular source file".to_owned());
     }
+    require_file_fingerprint(
+        root,
+        &patch,
+        fingerprint("llvm-target-patch")?,
+        "LLVM target patch",
+    )?;
     let components = manifest
         .lines()
         .map(str::trim)
@@ -166,6 +182,8 @@ pub(crate) fn admit(
         auxiliary_products: Vec::new(),
         public_include_dirs: vec![format!("{prefix}/include")],
         options,
+        host_build: false,
+        install_subdir: None,
         build_targets: components,
         install_components: vec!["llvm-headers".to_owned()],
         library_group: true,

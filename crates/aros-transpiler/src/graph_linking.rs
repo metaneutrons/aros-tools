@@ -195,7 +195,7 @@ impl DependencyGraph {
                 }
             }
         }
-        for declaration in &self.external_cmake {
+        for declaration in self.external_cmake.iter().filter(|build| !build.host_build) {
             by_name
                 .entry(declaration.provided_library.clone())
                 .or_default()

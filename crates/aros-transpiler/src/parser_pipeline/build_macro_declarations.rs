@@ -191,7 +191,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             ));
             continue;
         }
-        match crate::capability::nouveau::drm_compile_contract(rel_dir, &mmake_name, target) {
+        match crate::capability::nouveau::drm_compile_contract(root, rel_dir, &mmake_name, target) {
             Ok(Some(contract)) => {
                 declaration_flags.defines = contract.defines;
                 declaration_flags.undefines.clear();
@@ -250,7 +250,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             }
         }
         let mesa26_empty_sse41 = mmake_name == mesa26::SSE41_MMAKE
-            && target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5")
+            && target.and_then(|profile| profile.mesa_version.as_deref()) == Some(mesa26::VERSION)
             && mesa26_archive_active;
         if mesa26_empty_sse41 {
             let Ok(Some(contract)) = mesa26::compile_contract(rel_dir, &mmake_name, target) else {
@@ -523,7 +523,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 || nouveau_drm_capability_active
                 || nouveau_gallium_capability_active);
         let nouveau26_gallium_archive = nouveau_gallium_capability_active
-            && target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5");
+            && target.and_then(|profile| profile.mesa_version.as_deref()) == Some(mesa26::VERSION);
         let linklib_output_dir = if mesa26_archive_active || nouveau26_gallium_archive {
             Some(mesa26::PRIVATE_LIBDIR.to_owned())
         } else if matches!(module_type, ModuleType::LinkLib) {

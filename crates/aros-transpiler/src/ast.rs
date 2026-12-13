@@ -421,6 +421,13 @@ pub struct DefineHeaderDecl {
 /// outside the supported capability profiles remain reported as skipped.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExternalCMakeDecl {
+    /// A native host product may never satisfy a target link dependency.
+    #[serde(default)]
+    pub host_build: bool,
+    /// Build a selected library and publish its declared files from a
+    /// private subdirectory install, without installing sibling programs.
+    #[serde(default)]
+    pub install_subdir: Option<String>,
     /// MetaMake workflow identity used by #MM dependencies.
     pub mmake_name: String,
     /// Configured upstream source tree.

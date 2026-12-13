@@ -214,6 +214,8 @@ impl Library {
             public_include_dirs: vec![format!("{install_prefix}/include")],
             install_prefix,
             options,
+            host_build: false,
+            install_subdir: None,
             build_targets: Vec::new(),
             install_components: Vec::new(),
             library_group: false,

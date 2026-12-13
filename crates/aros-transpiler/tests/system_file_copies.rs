@@ -359,7 +359,6 @@ fn counter_probe_a_wildcard_does_not_stage_a_subdirectory_or_a_hidden_file() {
 /// Source-coupled: the unmodified upstream recipe that installs the AROSTCP
 /// `db` directory must be staged without any edit to the AROS tree.
 #[test]
-#[ignore = "requires AROS_TEST_SOURCE_ROOT"]
 fn upstream_arostcp_db_recipe_stages_its_data_files() {
     let root = std::env::var_os("AROS_TEST_SOURCE_ROOT")
         .map(std::path::PathBuf::from)

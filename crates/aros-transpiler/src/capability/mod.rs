@@ -14,6 +14,7 @@
 //! what the decomposition is taking apart; this module holds what more than one
 //! family needs.
 
+pub(crate) mod adflib;
 pub mod ahi;
 pub mod configure;
 pub mod external_cmake;
@@ -142,7 +143,11 @@ pub(crate) fn manifest_inventory(
     let path = root.join(relative);
     let content =
         read_source(&path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let joined = join_continuations(&content);
+    parse_inventory(&content, relative, variable)
+}
+
+fn parse_inventory(content: &str, relative: &str, variable: &str) -> Result<Vec<String>, String> {
+    let joined = join_continuations(content);
     let scope = collect_vars(&joined);
     let values = scope
         .snapshot(usize::MAX)

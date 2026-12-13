@@ -15,6 +15,7 @@
 //! and they were incomplete: the base package was missing dos64, both
 //! filesystem handlers, all five base hidds and debug.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::dirs::DirVars;
@@ -289,9 +290,25 @@ pub(crate) fn collect_packages_with_scope(
             ConditionalTruth::False => continue,
             ConditionalTruth::Unknown => {
                 let mmake = arg(trimmed, "mmake").unwrap_or_default();
-                skipped.push(format!(
+                // A possible $(error) also leaves all later lines unresolved.
+                // Keep the member-list diagnostics without evaluating that branch.
+                let mut reason = format!(
                     "{file}:{line_display}: {mmake} is guarded by an unresolved Make conditional"
-                ));
+                );
+                for (key, _) in CATEGORIES {
+                    let Some(raw) = arg(trimmed, key) else {
+                        continue;
+                    };
+                    for name in raw
+                        .split_whitespace()
+                        .filter_map(|word| word.strip_prefix("$(")?.strip_suffix(')'))
+                    {
+                        if scope.conditionally_assigned_before(name, line_number) {
+                            write!(reason,", {key} depends on {name} assigned inside an unevaluated Make conditional").unwrap();
+                        }
+                    }
+                }
+                skipped.push(reason);
                 continue;
             }
             ConditionalTruth::True => {}

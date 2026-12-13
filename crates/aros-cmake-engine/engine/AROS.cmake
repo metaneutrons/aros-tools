@@ -2994,10 +2994,10 @@ endfunction()
 # output tree. External consumers share the generated public SDK header barrier.
 function(aros_build_external_cmake)
     set(oneValueArgs MMAKE_ID SOURCE_DIR BINARY_DIR INSTALL_PREFIX
-        FETCH_TARGET PROVIDED_LIBRARY)
+        FETCH_TARGET PROVIDED_LIBRARY INSTALL_SUBDIR)
     set(multiValueArgs OPTIONS LIBRARY_PRODUCTS HEADER_PRODUCTS
         AUXILIARY_PRODUCTS PUBLIC_INCLUDE_DIRS BUILD_TARGETS INSTALL_COMPONENTS HOST_TOOLS COMPILE_DEFINES)
-    cmake_parse_arguments(PARSE_ARGV 0 EC "LIBRARY_GROUP" "${oneValueArgs}" "${multiValueArgs}")
+    cmake_parse_arguments(PARSE_ARGV 0 EC "LIBRARY_GROUP;HOST_BUILD" "${oneValueArgs}" "${multiValueArgs}")
 
     if(EC_UNPARSED_ARGUMENTS OR EC_KEYWORDS_MISSING_VALUES)
         message(FATAL_ERROR
@@ -3154,7 +3154,12 @@ function(aros_build_external_cmake)
     if(EC_LIBRARY_GROUP AND NOT EC_BUILD_TARGETS)
         message(FATAL_ERROR "${EC_MMAKE_ID}: component library group requires explicit build targets")
     endif()
-    if(EC_BUILD_TARGETS AND NOT EC_INSTALL_COMPONENTS)
+    if(EC_INSTALL_SUBDIR)
+        if(NOT EC_INSTALL_SUBDIR MATCHES "^[A-Za-z0-9_][A-Za-z0-9_-]*$" OR
+           NOT EC_BUILD_TARGETS OR EC_INSTALL_COMPONENTS OR EC_LIBRARY_GROUP)
+            message(FATAL_ERROR "${EC_MMAKE_ID}: invalid staged subdirectory install")
+        endif()
+    elseif(EC_BUILD_TARGETS AND NOT EC_INSTALL_COMPONENTS)
         message(FATAL_ERROR "${EC_MMAKE_ID}: selective build requires explicit install components")
     endif()
     foreach(_component IN LISTS EC_BUILD_TARGETS EC_INSTALL_COMPONENTS)
@@ -3331,6 +3336,18 @@ function(aros_build_external_cmake)
         "-DCMAKE_C_FLAGS=${_C_flags}"
         "-DCMAKE_CXX_FLAGS=${_CXX_flags}"
         "-DCMAKE_ASM_FLAGS=${_ASM_flags}")
+    if(EC_HOST_BUILD)
+        if(EC_HOST_TOOLS OR EC_COMPILE_DEFINES OR EC_LIBRARY_GROUP)
+            message(FATAL_ERROR "${EC_MMAKE_ID}: host library cannot consume target options")
+        endif()
+        if(AROS_HOST_CC)
+            set(_native_cc "${AROS_HOST_CC}")
+        else()
+            find_program(_native_cc NAMES cc REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+        endif()
+        set(_forced_options "-DCMAKE_C_COMPILER=${_native_cc}"
+            "-DBUILD_SHARED_LIBS=OFF" "-DCMAKE_INSTALL_PREFIX=${_prefix}")
+    endif()
     set(_host_inputs "")
     set(_host_keys "")
     foreach(_binding IN LISTS EC_HOST_TOOLS)
@@ -3381,7 +3398,9 @@ function(aros_build_external_cmake)
     # including additions/deletions, and change this shared byproduct only
     # when its contents change. Reconfiguring alone must not rebuild LLVM.
     set(_sdk_contract "${CMAKE_BINARY_DIR}/gen/external-cmake/sdk.contract")
-    if(NOT TARGET aros-external-sdk-contract)
+    if(EC_HOST_BUILD)
+        set(_sdk_contract "")
+    elseif(NOT TARGET aros-external-sdk-contract)
         add_custom_target(aros-external-sdk-contract
             COMMAND "${CMAKE_COMMAND}"
                 "-DSDK_ROOT=${AROS_SDK_INCLUDE_DIR}"
@@ -3397,7 +3416,23 @@ function(aros_build_external_cmake)
     set(_stamp "${_binary}/.aros-${EC_MMAKE_ID}-installed")
     set(_build_command "${CMAKE_COMMAND}" --build "${_binary}")
     set(_install_commands "")
-    if(EC_BUILD_TARGETS)
+    if(EC_INSTALL_SUBDIR)
+        # Isolate incidental upstream installs (private headers, examples).
+        # Only the products bound to this provider may enter the public prefix.
+        set(_stage "${_binary}/install")
+        list(REMOVE_ITEM _forced_options "-DCMAKE_INSTALL_PREFIX=${_prefix}")
+        list(APPEND _forced_options "-DCMAKE_INSTALL_PREFIX=${_stage}")
+        list(APPEND _build_command --target ${EC_BUILD_TARGETS})
+        list(APPEND _install_commands COMMAND "${CMAKE_COMMAND}" --install
+            "${_binary}/${EC_INSTALL_SUBDIR}")
+        foreach(_product IN LISTS _products)
+            cmake_path(RELATIVE_PATH _product BASE_DIRECTORY "${_prefix}" OUTPUT_VARIABLE _relative)
+            cmake_path(GET _product PARENT_PATH _parent)
+            list(APPEND _install_commands
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${_parent}"
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_stage}/${_relative}" "${_product}")
+        endforeach()
+    elseif(EC_BUILD_TARGETS)
         list(APPEND _build_command --target ${EC_BUILD_TARGETS})
         foreach(_component IN LISTS EC_INSTALL_COMPONENTS)
             list(APPEND _install_commands COMMAND "${CMAKE_COMMAND}" --install "${_binary}" --component "${_component}")
@@ -3441,6 +3476,9 @@ function(aros_build_external_cmake)
     add_custom_target("${EC_MMAKE_ID}"
         DEPENDS "${_stamp}" ${_products})
 
+    if(EC_HOST_BUILD)
+        return()
+    endif()
     add_library("${_interface_target}" INTERFACE)
     add_dependencies("${_interface_target}" "${EC_MMAKE_ID}")
     if(EC_LIBRARY_GROUP)

@@ -156,7 +156,7 @@ _test_manifest(posixc_lfa
 _test_manifest(zstd
     "${_source_root}/workbench/libs/zstd/zstd.conf" zstd 143 67 1)
 _test_manifest(mesa_override
-    "${_source_root}/workbench/libs/gl/gl.conf" mesa3dgl26-0 935 463 1
+    "${_source_root}/workbench/libs/gl/gl.conf" mesa3dgl26-3 935 463 1
     "${_source_root}/workbench/libs/mesa/mesa3dgl.conf")
 
 aros_genmodule_writefiles_manifest(_resource_auto_on
@@ -304,7 +304,7 @@ endif()
 aros_genmodule_writefiles_manifest(_mesa_override
     CONFIG "${_source_root}/workbench/libs/gl/gl.conf"
     CONFIG_OVERRIDE "${_source_root}/workbench/libs/mesa/mesa3dgl.conf"
-    MODULE mesa3dgl26-0
+    MODULE mesa3dgl26-3
     MODTYPE library
     GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/genmodule-manifest-mesa-facts/gen"
     STUB_DIR "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/genmodule-manifest-mesa-facts/stubs")

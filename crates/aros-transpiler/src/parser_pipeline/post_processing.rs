@@ -320,7 +320,7 @@ pub(super) fn collect_meta_rules_and_apply_llvm(
                 // helper archive. Preserve that semantics without importing
                 // its unresolved SDK LLVM wildcard or Make shell expansion.
                 declaration.link_options = [
-                    "-L${AROS_BUILD_DIR}/gen/lib/mesa26.2.5",
+                    "-L${AROS_BUILD_DIR}/gen/lib/mesa26.3.0",
                     "--whole-archive",
                     "-lgalliumvm",
                     "--no-whole-archive",

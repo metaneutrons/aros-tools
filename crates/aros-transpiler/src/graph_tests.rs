@@ -379,6 +379,8 @@ fn inventory_external_archives_require_typed_uselibs_not_raw_link_options() {
                 auxiliary_products: Vec::new(),
                 public_include_dirs: Vec::new(),
                 options: Vec::new(),
+                host_build: false,
+                install_subdir: None,
                 build_targets: Vec::new(),
                 install_components: Vec::new(),
                 library_group: false,
@@ -1848,7 +1850,7 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
         skipped_packages
             .iter()
             .any(|reason| reason.contains("kernel-package-esp32p4-riscv")
-                && reason.contains("PKG_DEVS"))
+                && reason.contains("is guarded by an unresolved Make conditional"))
     );
     let sbi = root.join("arch/riscv64-sbi/boot/mmakefile.src").is_file();
     assert_eq!(packages.len(), if sbi { 14 } else { 15 });
@@ -1859,8 +1861,38 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
             .map(|package| package.resolved.len())
             .sum::<usize>(),
         // The upstream SBI tree and the port-series tree have different BSPs.
-        if sbi { 376 } else { 407 }
+        if sbi {
+            if p4 {
+                381
+            } else {
+                376
+            }
+        } else {
+            407
+        }
     );
+    if root.join("rom/hidds/dwspi/mmakefile.src").is_file() {
+        let pkg = packages
+            .iter()
+            .find(|p| p.mmake == "kernel-package-raspi-aarch64")
+            .unwrap();
+        for name in [
+            "bcm7271bt.resource",
+            "spi.hidd",
+            "spi-bcm2708.hidd",
+            "dwi2c.hidd",
+            "dwspi.hidd",
+        ] {
+            assert!(
+                pkg.resolved.iter().any(|m| m.runtime_name == name),
+                "{name}: {:?}",
+                pkg.resolved
+                    .iter()
+                    .map(|m| &m.runtime_name)
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
     for (package_name, expected_members) in [
         ("kernel-package-fs", &["pfs3-handler"][..]),
         ("kernel-package-raspi-aarch64", &["battclock.resource"][..]),

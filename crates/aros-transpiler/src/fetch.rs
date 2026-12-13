@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// One `%fetch` declaration.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FetchDecl {
     /// `mmake=`: the target name.
     pub name: String,
@@ -118,7 +118,19 @@ pub(crate) fn collect_source_fetches(
         target,
         Some((root, states.as_slice())),
     );
-    (fetches, skipped, scope)
+    if relative_dir == Path::new(crate::capability::adflib::DIR)
+        && content.contains("%build_with_cmake")
+    {
+        return match crate::capability::adflib::fetch(root) {
+            Ok(input) => (vec![input], Vec::new(), scope),
+            Err(reason) => (Vec::new(), vec![reason], scope),
+        };
+    }
+    match crate::capability::mesa::mesa26::reviewed_fetches(root, relative_dir, target) {
+        Ok(Some(locked)) => (locked, Vec::new(), scope),
+        Ok(None) => (fetches, skipped, scope),
+        Err(error) => (Vec::new(), vec![error], scope),
+    }
 }
 
 /// Resolve an explicit target selector when Make has not assigned it locally.

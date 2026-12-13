@@ -18,8 +18,7 @@ const ADFLIB_CONFIGURE_DIR: &str = "tools/ADFlib";
 const ADFLIB_CONFIGURE_MANIFEST: &str = "tools/ADFlib/adflib-configure.inputs";
 const WIRELESS_CONFIGURE_DIR: &str = "workbench/network/WirelessManager/wpa_supplicant";
 const WIRELESS_CONFIGURE_SOURCE_ROOT: &str = "workbench/network/WirelessManager";
-const WIRELESS_CONFIGURE_MANIFEST: &str =
-    "workbench/network/WirelessManager/wirelessmanager-configure.inputs";
+const WIRELESS_CONFIGURE_MANIFEST: &str = "manifests/wirelessmanager-configure.inputs";
 
 const ADFLIB_PUBLIC_HEADERS: &[&str] = &[
     "adf_defs.h",
@@ -53,11 +52,40 @@ fn validate_configure_input_manifest(
     source_dir: &str,
     manifest: &str,
 ) -> std::result::Result<(), String> {
-    let manifest_path = root.join(manifest);
-    let bytes = fs::read(&manifest_path)
-        .map_err(|reason| format!("cannot read input manifest {manifest}: {reason}"))?;
-    let body = std::str::from_utf8(&bytes)
-        .map_err(|_| format!("input manifest {manifest} is not UTF-8"))?;
+    let local;
+    let body = if manifest == WIRELESS_CONFIGURE_MANIFEST {
+        for (file, key) in [
+            (
+                "workbench/network/WirelessManager/wpa_supplicant/mmakefile.src",
+                "wireless-recipe",
+            ),
+            (
+                "workbench/network/WirelessManager/wpa_supplicant/Makefile",
+                "wireless-makefile",
+            ),
+            (
+                "workbench/network/WirelessManager/wpa_supplicant/configure",
+                "wireless-configure",
+            ),
+            (
+                "workbench/network/WirelessManager/wpa_supplicant/.config",
+                "wireless-options",
+            ),
+        ] {
+            super::require_file_fingerprint(
+                root,
+                file,
+                crate::fingerprints::fingerprint(key)?,
+                "WirelessManager configure",
+            )?;
+        }
+        aros_cmake_engine::file(manifest)
+            .ok_or_else(|| format!("missing embedded input manifest {manifest}"))?
+    } else {
+        local = fs::read_to_string(root.join(manifest))
+            .map_err(|reason| format!("cannot read input manifest {manifest}: {reason}"))?;
+        &local
+    };
     let source_root = root.join(source_dir);
     let mut paths = HashSet::new();
     let mut count = 0usize;
@@ -88,7 +116,7 @@ fn validate_configure_input_manifest(
             ));
         }
         let input = source_root.join(path);
-        let metadata = fs::metadata(&input).map_err(|reason| {
+        let metadata = fs::symlink_metadata(&input).map_err(|reason| {
             format!(
                 "input manifest {manifest}:{} cannot read {relative}: {reason}",
                 index + 1
@@ -258,11 +286,10 @@ pub(crate) fn parse(
         return Ok(ConfigureBuildDecl {
             mmake_name: mmake,
             mode: "wirelessmanager".to_owned(),
-            source_dir:
-                "${AROS_SOURCE_DIR}/workbench/network/WirelessManager".to_owned(),
+            source_dir: "${AROS_SOURCE_DIR}/workbench/network/WirelessManager".to_owned(),
             binary_dir,
             install_prefix: "${AROS_BUILD_DIR}/SYS".to_owned(),
-            input_manifest: "${AROS_SOURCE_DIR}/workbench/network/WirelessManager/wirelessmanager-configure.inputs".to_owned(),
+            input_manifest: format!("${{AROS_CMAKE_ENGINE_DIR}}/{WIRELESS_CONFIGURE_MANIFEST}"),
             private_products: ["wpa_supplicant", "wpa_passphrase", "wpa_cli"]
                 .into_iter()
                 .map(|product| format!("{private_root}/{product}"))

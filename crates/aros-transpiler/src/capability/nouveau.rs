@@ -1,7 +1,7 @@
 //! The Nouveau DRM and Gallium lanes.
 //!
 //! Two `%build_module` declarations whose source lists are Make manifests of
-//! 825 and 105 files, read rather than globbed, plus a compile contract whose
+//! 840 and 109 files, read rather than globbed, plus a compile contract whose
 //! flags and includes the mmakefile decides. Both inventories are parsed and
 //! checked semantically, including their source counts and materializability.
 
@@ -17,19 +17,19 @@ use crate::parser::TargetContext;
 use crate::sources::EvaluatedSources;
 use std::path::Path;
 
-const NOUVEAU_DRM_DIR: &str = "workbench/hidds/nouveau";
-pub(crate) const DRM_MMAKE: &str = "hidd-nouveau-drm";
-const NOUVEAU_DRM_SOURCE_MANIFEST: &str = "workbench/hidds/nouveau/sources.drm.mak";
-const NOUVEAU_DRM_CORE_SOURCE_COUNT: usize = 67;
-const NOUVEAU_DRM_NVIDIA_SOURCE_COUNT: usize = 758;
+const NOUVEAU_DRM_DIR: &str = "workbench/hidds/nvgfx";
+pub(crate) const DRM_MMAKE: &str = "hidd-nvgfx-drm";
+const NOUVEAU_DRM_SOURCE_MANIFEST: &str = "workbench/hidds/nvgfx/sources.drm.mak";
+const NOUVEAU_DRM_CORE_SOURCE_COUNT: usize = 79;
+const NOUVEAU_DRM_NVIDIA_SOURCE_COUNT: usize = 761;
 const NOUVEAU_DRM_TOTAL_SOURCE_COUNT: usize =
     NOUVEAU_DRM_CORE_SOURCE_COUNT + NOUVEAU_DRM_NVIDIA_SOURCE_COUNT;
-const NOUVEAU_DRM_SOURCE_PREFIX: &str = "${AROS_SOURCE_DIR}/workbench/hidds/nouveau";
-pub(crate) const GALLIUM_MMAKE: &str = "hidd-nouveau-gallium";
+const NOUVEAU_DRM_SOURCE_PREFIX: &str = "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx";
+pub(crate) const GALLIUM_MMAKE: &str = "hidd-nvgfx-gallium";
 const NOUVEAU26_GALLIUM_C_SOURCE_COUNT: usize = 83;
 const NOUVEAU26_GALLIUM_CXX_SOURCE_COUNT: usize = 26;
 const NOUVEAU26_GALLIUM_SOURCE_PREFIX: &str =
-    "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/drivers/nouveau";
+    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/nouveau";
 
 /// Selects the three profiles for which the DRM-side Nouveau source snapshot
 /// was audited.  The archive has no architecture-specific source lane, but a
@@ -43,6 +43,21 @@ fn nouveau_current_profile(
     };
     super::profile::LlvmAbi::require(profile, "Nouveau archive capability")
         .map(super::profile::LlvmAbi::cpu)
+}
+
+fn verify_recipe(root: &Path) -> Result<(), String> {
+    for (path, key) in [
+        ("workbench/hidds/nvgfx/mmakefile.src", "nvgfx-recipe"),
+        (NOUVEAU_DRM_SOURCE_MANIFEST, "nvgfx-drm-inventory"),
+    ] {
+        super::require_file_fingerprint(
+            root,
+            path,
+            crate::fingerprints::fingerprint(key)?,
+            "Nouveau",
+        )?;
+    }
+    Ok(())
 }
 
 /// Loads the two literal source inventories kept with the Nouveau DRM port.
@@ -103,7 +118,7 @@ pub(crate) struct NouveauDrmCompileContract {
     pub(crate) options: Vec<String>,
 }
 
-/// The compile inputs of the legacy `hidd-nouveau-drm` target, written as an
+/// The compile inputs of the legacy `hidd-nvgfx-drm` target, written as an
 /// explicit CMake contract so each source can be materialised on a cold tree.
 ///
 /// The legacy target inherits the LLVM toolchain's normal-build `-O2` through
@@ -111,35 +126,66 @@ pub(crate) struct NouveauDrmCompileContract {
 /// `drm_edid.c` uses an `__always_inline` table lookup in a `BUILD_BUG_ON`,
 /// which Clang cannot reduce at `-O0`.
 pub(crate) fn drm_compile_contract(
+    root: &Path,
     relative_dir: &Path,
     mmake: &str,
     target: Option<&TargetContext>,
 ) -> std::result::Result<Option<NouveauDrmCompileContract>, String> {
-    if relative_dir != Path::new(NOUVEAU_DRM_DIR) || mmake != DRM_MMAKE {
+    if relative_dir != Path::new(NOUVEAU_DRM_DIR)
+        || !matches!(mmake, DRM_MMAKE | "hidd-nvgfx-libdrm")
+    {
         return Ok(None);
     }
-    nouveau_current_profile(target)?;
+    verify_recipe(root)?;
+    let cpu = nouveau_current_profile(target)?;
+    if target
+        .and_then(|t| t.make_variables.get("NVGFX_ACPI"))
+        .is_some_and(|v| v != "no")
+    {
+        return Err("unreviewed NVGFX_ACPI setting".to_owned());
+    }
+    if mmake == "hidd-nvgfx-libdrm" {
+        return Ok(Some(NouveauDrmCompileContract {
+            defines: vec!["NOUVEAU_USE_UTIL_LIST".into()],
+            includes: [
+                "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
+                "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/uapi",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/include",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/libdrm/nouveau",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/libdrm",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            options: Vec::new(),
+        }));
+    }
+    let mut defines = [
+        "__KERNEL__",
+        "CONFIG_NOUVEAU_DEBUG=5",
+        "CONFIG_NOUVEAU_DEBUG_DEFAULT=3",
+        "CONFIG_DRM_NOUVEAU_GSP_DEFAULT=1",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    if cpu == "x86_64" {
+        defines.push("CONFIG_X86".into());
+    }
     Ok(Some(NouveauDrmCompileContract {
-        defines: [
-            "__KERNEL__",
-            "CONFIG_NOUVEAU_DEBUG=5",
-            "CONFIG_NOUVEAU_DEBUG_DEFAULT=3",
-            "CONFIG_DRM_NOUVEAU_GSP_DEFAULT=1",
-        ]
-        .into_iter()
-        .map(str::to_owned)
-        .collect(),
+        defines,
         includes: [
             "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
             "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/uapi",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau/include",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau/include/nvkm",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau/nvkm",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau/nvkm/subdev/gsp",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/uapi",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/include",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/include/nvkm",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/nvkm",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/nvkm/subdev/gsp",
         ]
         .into_iter()
         .map(str::to_owned)
@@ -172,7 +218,7 @@ pub(crate) fn validate_drm(
     }
     let expected_sources = drm_sources(root, relative_dir, DRM_MMAKE, target)?
         .ok_or_else(|| format!("missing source capability for {DRM_MMAKE}"))?;
-    let expected_flags = drm_compile_contract(relative_dir, DRM_MMAKE, target)?
+    let expected_flags = drm_compile_contract(root, relative_dir, DRM_MMAKE, target)?
         .ok_or_else(|| format!("missing compile capability for {DRM_MMAKE}"))?;
     let matching = targets
         .iter()
@@ -245,17 +291,18 @@ pub(crate) fn gallium_sources(
     if target.and_then(|profile| profile.mesa_version.as_deref()) != Some(mesa26::VERSION) {
         return Ok(None);
     }
-    let c = manifest_inventory(root, "workbench/hidds/nouveau/mmakefile.src", "C_SOURCES")?;
+    verify_recipe(root)?;
+    let c = manifest_inventory(root, "workbench/hidds/nvgfx/mmakefile.src", "C_SOURCES")?;
     let cxx = manifest_inventory(
         root,
-        "workbench/hidds/nouveau/mmakefile.src",
+        "workbench/hidds/nvgfx/mmakefile.src",
         "NV50_CODEGEN_SOURCES",
     )?;
     if c.len() != NOUVEAU26_GALLIUM_C_SOURCE_COUNT
         || cxx.len() != NOUVEAU26_GALLIUM_CXX_SOURCE_COUNT
     {
         return Err(format!(
-            "Mesa 26.2.5 Nouveau inventory has {} C and {} C++ entries, expected {NOUVEAU26_GALLIUM_C_SOURCE_COUNT} and {NOUVEAU26_GALLIUM_CXX_SOURCE_COUNT}",
+            "Mesa 26.3.0 Nouveau inventory has {} C and {} C++ entries, expected {NOUVEAU26_GALLIUM_C_SOURCE_COUNT} and {NOUVEAU26_GALLIUM_CXX_SOURCE_COUNT}",
             c.len(),
             cxx.len()
         ));
@@ -269,7 +316,7 @@ pub(crate) fn gallium_sources(
                     .map(|stem| format!("{NOUVEAU26_GALLIUM_SOURCE_PREFIX}/{stem}"))
                     .ok_or_else(|| {
                         format!(
-                            "Mesa 26.2.5 Nouveau {language} inventory entry lacks {suffix}: {source}"
+                            "Mesa 26.3.0 Nouveau {language} inventory entry lacks {suffix}: {source}"
                         )
                     })
             })
@@ -301,37 +348,37 @@ pub(crate) fn gallium_compile_contract(
         return Ok(None);
     }
     let mut defines = mesa26::common_defines(profile);
-    defines.extend(["PACKAGE_VERSION=\"26.2.5\"", "NOUVEAU_USE_UTIL_LIST"].map(str::to_owned));
+    defines.extend(["PACKAGE_VERSION=\"26.3.0\"", "NOUVEAU_USE_UTIL_LIST"].map(str::to_owned));
     Ok(Some(CompileContract {
         defines,
         undefines: Vec::new(),
         includes: [
             "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
             "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/include",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/auxiliary",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/include",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/mesa",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/drivers/nouveau",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/compiler/nir",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/drivers/nouveau/codegen",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/mesa/main",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/compiler",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/compiler/glsl",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/util",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5/src/util/format",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/compiler",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/compiler/nir",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/include",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/nouveau",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/nir",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/nouveau/codegen",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/mesa/main",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/glsl",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/util",
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/util/format",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/nir",
             "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/src/compiler/nir",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/nouveau/headers",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/uapi",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/libdrm/nouveau",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/libdrm",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/libdrm/nouveau",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/uapi/drm",
-            "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include",
+            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/nouveau/headers",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/uapi",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/libdrm/nouveau",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/libdrm",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/libdrm/nouveau",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/uapi/drm",
+            "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include",
         ]
         .into_iter()
         .map(str::to_owned)

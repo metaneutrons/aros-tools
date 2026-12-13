@@ -84,7 +84,7 @@ endfunction()
 
 _source_inventory("${_source}" _source_before)
 
-_configure(positive 26.0.0 gl.library mesa3dgl26-0.library TRUE "")
+_configure(positive 26.3.0 gl.library mesa3dgl26-3.library TRUE "")
 set(_positive_build "${_build}")
 set(_positive_sys_dir "${_sys_dir}")
 execute_process(
@@ -103,7 +103,7 @@ if(NOT EXISTS "${_selection}")
     message(FATAL_ERROR "Mesa26 runtime selection was not materialized at ${_selection}")
 endif()
 file(READ "${_selection}" _selection_content)
-if(NOT _selection_content STREQUAL "mesa3dgl26-0\n")
+if(NOT _selection_content STREQUAL "mesa3dgl26-3\n")
     message(FATAL_ERROR "Mesa26 runtime selection has wrong bytes: '${_selection_content}'")
 endif()
 file(REMOVE "${_selection}")
@@ -122,39 +122,39 @@ if(NOT EXISTS "${_selection}")
     message(FATAL_ERROR "Mesa26 runtime selection deletion was not repaired")
 endif()
 file(READ "${_selection}" _repaired_content)
-if(NOT _repaired_content STREQUAL "mesa3dgl26-0\n")
+if(NOT _repaired_content STREQUAL "mesa3dgl26-3\n")
     message(FATAL_ERROR "Repaired Mesa26 runtime selection has wrong bytes")
 endif()
 
-_configure(wrong-loader 26.0.0 not-gl.library mesa3dgl26-0.library FALSE
-    "Mesa26 runtime identity mismatch: not-gl.library, mesa3dgl26-0.library")
-_configure(wrong-provider 26.0.0 gl.library not-mesa.library FALSE
+_configure(wrong-loader 26.3.0 not-gl.library mesa3dgl26-3.library FALSE
+    "Mesa26 runtime identity mismatch: not-gl.library, mesa3dgl26-3.library")
+_configure(wrong-provider 26.3.0 gl.library not-mesa.library FALSE
     "Mesa26 runtime identity mismatch: gl.library, not-mesa.library")
-_configure(missing-provider 26.0.0 gl.library mesa3dgl26-0.library FALSE
+_configure(missing-provider 26.3.0 gl.library mesa3dgl26-3.library FALSE
     "Mesa26 GL loader requires its source-selected implementation")
 
 # A source-bound SDK consumer can expose the GL loader without selecting the
 # source-owned Mesa runtime implementation. Exercise both shapes of the SDK
 # graph, including a missing implementation target.
-_configure(consumer-missing-provider 26.0.0 gl.library mesa3dgl26-0.library TRUE "")
+_configure(consumer-missing-provider 26.3.0 gl.library mesa3dgl26-3.library TRUE "")
 _assert_consumer_loader_build(consumer-missing-provider)
-_configure(consumer-present-provider 26.0.0 gl.library mesa3dgl26-0.library TRUE "")
+_configure(consumer-present-provider 26.3.0 gl.library mesa3dgl26-3.library TRUE "")
 _assert_consumer_loader_build(consumer-present-provider)
 
 # A cache flag cannot manufacture configure-process validation. Current
 # bindings also reject a changed contract digest or changed target selector.
-_configure(consumer-cached-flag 26.0.0 gl.library mesa3dgl26-0.library FALSE
+_configure(consumer-cached-flag 26.3.0 gl.library mesa3dgl26-3.library FALSE
     "requires fresh validation")
-_configure(consumer-changed-digest 26.0.0 gl.library mesa3dgl26-0.library FALSE
+_configure(consumer-changed-digest 26.3.0 gl.library mesa3dgl26-3.library FALSE
     "configuration changed after validation")
-_configure(consumer-changed-selector 26.0.0 gl.library mesa3dgl26-0.library FALSE
+_configure(consumer-changed-selector 26.3.0 gl.library mesa3dgl26-3.library FALSE
     "AROS_TARGET_PLATFORM changed after validation")
-_configure(consumer-changed-contract-bytes 26.0.0 gl.library mesa3dgl26-0.library FALSE
+_configure(consumer-changed-contract-bytes 26.3.0 gl.library mesa3dgl26-3.library FALSE
     "contract changed after validation")
-_configure(consumer-and-build-contract 26.0.0 gl.library mesa3dgl26-0.library FALSE
+_configure(consumer-and-build-contract 26.3.0 gl.library mesa3dgl26-3.library FALSE
     "build and consumer selections")
 
-_configure(non26 25.3.0 gl.library mesa3dgl26-0.library TRUE "")
+_configure(non26 25.3.0 gl.library mesa3dgl26-3.library TRUE "")
 set(_non26_build "${_build}")
 set(_non26_sys_dir "${_sys_dir}")
 execute_process(

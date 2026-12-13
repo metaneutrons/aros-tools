@@ -42,7 +42,7 @@ fn runtime_identity_rejects_changed_source_module_names() {
         cpu32: Some("i386".to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     assert_eq!(
@@ -55,7 +55,7 @@ fn runtime_identity_rejects_changed_source_module_names() {
         )
         .unwrap()
         .as_deref(),
-        Some("mesa3dgl26-0")
+        Some("mesa3dgl26-3")
     );
     for raw_name in ["different$(MESAGLBUILD)", "mesa3dgl$(MESAGLVERSION)"] {
         assert!(super::runtime_module_name(
@@ -85,7 +85,7 @@ fn opensbi_riscv64_mesa26_profile() -> TargetContext {
         cpu32: Some(String::new()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     }
 }
@@ -128,7 +128,7 @@ fn mesa26_profile_validation_is_scoped_to_exact_capability_targets() {
         .err()
         .expect("recognized Mesa compile contract rejects unsupported RISC-V");
     assert!(compile_error.contains(
-        "Mesa 26.2.5 capability does not support target profile cpu=riscv64 platform=opensbi"
+        "Mesa 26.3.0 capability does not support target profile cpu=riscv64 platform=opensbi"
     ));
 
     let archive_error = archive_sources(
@@ -139,7 +139,7 @@ fn mesa26_profile_validation_is_scoped_to_exact_capability_targets() {
     )
     .expect_err("recognized Mesa archive capability rejects unsupported RISC-V");
     assert!(archive_error.contains(
-        "Mesa 26.2.5 capability does not support target profile cpu=riscv64 platform=opensbi"
+        "Mesa 26.3.0 capability does not support target profile cpu=riscv64 platform=opensbi"
     ));
 }
 
@@ -152,7 +152,7 @@ fn public_gallium_library_uses_the_selected_mesa26_pipe_headers() {
         cpu32: Some(String::new()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some("hard".to_owned()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     let relative = Path::new("workbench/libs/gallium");
@@ -162,7 +162,7 @@ fn public_gallium_library_uses_the_selected_mesa26_pipe_headers() {
     assert!(contract
         .includes
         .iter()
-        .any(|path| { path == "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/include" }));
+        .any(|path| { path == "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include" }));
     assert!(!contract
         .includes
         .iter()
@@ -189,7 +189,7 @@ fn egl_archive_is_versioned_and_rejects_recipe_drift() {
         cpu32: Some(String::new()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     let relative = Path::new("workbench/libs/egl");
@@ -208,7 +208,7 @@ fn egl_archive_is_versioned_and_rejects_recipe_drift() {
         .unwrap();
     assert!(compile
         .includes
-        .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/egl/main".to_owned()));
+        .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/egl/main".to_owned()));
     assert!(compile.defines.contains(&"HAVE_AROS_BACKEND".to_owned()));
 
     let temporary = tempfile::tempdir().unwrap();
@@ -246,7 +246,7 @@ fn v3d_archive_admits_only_the_reviewed_device_tree_recipe() {
         cpu32: Some(String::new()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     let relative = Path::new("arch/arm-native/soc/broadcom/2708/hidd/v3d");
@@ -265,7 +265,7 @@ fn v3d_archive_admits_only_the_reviewed_device_tree_recipe() {
         cpu32: Some("i386".to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     assert!(
@@ -277,7 +277,6 @@ fn v3d_archive_admits_only_the_reviewed_device_tree_recipe() {
     let temporary = tempfile::tempdir().unwrap();
     for path in [
         "arch/arm-native/soc/broadcom/2708/hidd/v3d/mmakefile.src",
-        "arch/arm-native/soc/broadcom/2708/hidd/v3d/v3d-26.2.5.sources",
         "workbench/libs/mesa/mesa.cfg",
     ] {
         let destination = temporary.path().join(path);
@@ -357,7 +356,7 @@ fn changed_glapi_recipe_is_rejected_before_source_override() {
         cpu32: Some("i386".to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     let relative = Path::new(GLAPI_DIR);
@@ -390,14 +389,14 @@ fn mesa26_archives_use_only_reviewed_inventories() {
         cpu32: Some("i386".to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     for (relative, mmake, c_count, cxx_count) in [
         (
             "workbench/libs/mesa/libcompiler",
             "mesa3d-linklib-compiler",
-            276,
+            279,
             51,
         ),
         ("workbench/libs/mesa/libmesa", "mesa3d-linklib-mesa", 217, 4),
@@ -427,7 +426,6 @@ fn mesa26_archives_use_only_reviewed_inventories() {
     for relative in [
         "workbench/libs/mesa/mesa.cfg",
         "workbench/libs/mesa/libmesa/mmakefile.src",
-        "workbench/libs/mesa/libmesa/mesa-26.2.5.sources",
     ] {
         let output = temporary.path().join(relative);
         fs::create_dir_all(output.parent().unwrap()).unwrap();
@@ -435,8 +433,10 @@ fn mesa26_archives_use_only_reviewed_inventories() {
     }
     let manifest = temporary
         .path()
-        .join("workbench/libs/mesa/libmesa/mesa-26.2.5.sources");
-    let mut contents = fs::read_to_string(&manifest).unwrap();
+        .join("workbench/libs/mesa/libmesa/mesa-26.3.0.sources");
+    let mut contents = super::super::embedded("workbench/libs/mesa/libmesa/mesa-26.3.0.sources")
+        .unwrap()
+        .to_owned();
     contents.push_str("\n# unreviewed inventory drift\n");
     fs::write(&manifest, contents).unwrap();
     let error = archive_sources(
@@ -473,7 +473,7 @@ fn galliumaux_admits_only_the_reviewed_llvmpipe_only_recipe() {
         cpu32: Some(String::new()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     let relative = Path::new("workbench/libs/mesa/libgalliumaux");
@@ -492,7 +492,6 @@ fn galliumaux_admits_only_the_reviewed_llvmpipe_only_recipe() {
     let temporary = tempfile::tempdir().unwrap();
     for path in [
         "workbench/libs/mesa/libgalliumaux/mmakefile.src",
-        "workbench/libs/mesa/libgalliumaux/galliumaux-26.2.5.sources",
         "workbench/libs/mesa/mesa.cfg",
     ] {
         let destination = temporary.path().join(path);
@@ -551,7 +550,7 @@ fn glapi_python_capability_rejects_current_source_fetch_and_profile_drift() {
     let root = root();
     let relative_dir = Path::new("workbench/libs/mesa/libglapi");
     let mut profile = target_context("x86_64", "pc", "");
-    profile.mesa_version = Some("26.2.5".to_owned());
+    profile.mesa_version = Some("26.3.0".to_owned());
     let central_fetches = collect_mmakefile_fetches_with_context(
         &root.join("workbench/libs/mesa/mmakefile.src"),
         &root,
@@ -598,7 +597,7 @@ fn glapi_python_capability_rejects_current_source_fetch_and_profile_drift() {
         .iter_mut()
         .find(|fetch| fetch.name == "mesa3d-fetch")
         .unwrap();
-    mesa_fetch.patches = "mesa-26.2.5-unreviewed.diff:mesa-26.2.5:-p1".to_owned();
+    mesa_fetch.patches = "mesa-26.3.0-unreviewed.diff:mesa-26.3.0:-p1".to_owned();
     assert!(parse(&parsed.targets, &changed_fetches, &profile)
         .contains("audited source/patch contract"));
     assert!(parse(&parsed.targets, &[], &profile).contains("one central mesa3d-fetch"));
@@ -614,7 +613,7 @@ fn mesautil_python_capability_rejects_current_source_fetch_and_profile_drift() {
     let root = root();
     let relative_dir = Path::new("workbench/libs/mesa/libmesautil");
     let mut profile = target_context("x86_64", "pc", "");
-    profile.mesa_version = Some("26.2.5".to_owned());
+    profile.mesa_version = Some("26.3.0".to_owned());
     let mut central_fetches = collect_mmakefile_fetches_with_context(
         &root.join("workbench/libs/mesa/mmakefile.src"),
         &root,
@@ -679,7 +678,7 @@ fn mesautil_python_capability_rejects_current_source_fetch_and_profile_drift() {
         .iter_mut()
         .find(|fetch| fetch.name == "mesa3d-fetch")
         .unwrap();
-    mesa_fetch.patches = "mesa-26.2.5-unreviewed.diff:mesa-26.2.5:-p1".to_owned();
+    mesa_fetch.patches = "mesa-26.3.0-unreviewed.diff:mesa-26.3.0:-p1".to_owned();
     assert!(parse(&parsed.targets, &changed_fetches, &profile)
         .contains("audited source/patch contract"));
     assert!(parse(&parsed.targets, &[], &profile).contains("one central mesa3d-fetch"));
