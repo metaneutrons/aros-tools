@@ -124,6 +124,19 @@ function(aros_generate_python_outputs)
             OUTPUT_VARIABLE _driver)
         cmake_path(IS_PREFIX _repository_root "${_driver}" NORMALIZE
             _driver_is_owned)
+        # Bundled adapters are part of the engine identity. Only these
+        # exact files may live outside the selected source checkout.
+        file(REAL_PATH "${_driver}" _driver_real)
+        cmake_path(IS_PREFIX _repository_real_root "${_driver_real}" NORMALIZE _driver_source_owned)
+        set(_engine_drivers
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/generators/mesa.py"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/generators/glapi.py")
+        if(_driver IN_LIST _engine_drivers AND NOT IS_SYMLINK "${_driver}")
+            file(REAL_PATH "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" _engine_root)
+            cmake_path(IS_PREFIX _engine_root "${_driver_real}" NORMALIZE _driver_is_owned)
+        elseif(NOT _driver_source_owned)
+            set(_driver_is_owned FALSE)
+        endif()
         if(NOT _driver_is_owned OR _driver STREQUAL _repository_root OR
            NOT EXISTS "${_driver}" OR IS_DIRECTORY "${_driver}")
             message(FATAL_ERROR

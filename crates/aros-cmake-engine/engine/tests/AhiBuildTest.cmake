@@ -69,7 +69,7 @@ endfunction()
 
 file(SHA256 "${_repo}/workbench/devs/AHI/configure" _configure_before)
 file(TIMESTAMP "${_repo}/workbench/devs/AHI/configure" _configure_time_before UTC)
-file(SHA256 "${_repo}/workbench/devs/AHI/ahi-build.inputs" _manifest_before)
+file(SHA256 "${AROS_TEST_ENGINE_DIR}/manifests/ahi-build.inputs" _manifest_before)
 foreach(_mode IN ITEMS x86_64 arm aarch64)
     _ahi_configure("${_mode}" "" TRUE "")
     set(_build "${AHI_BUILD}")
@@ -247,7 +247,7 @@ _ahi_configure("x86_64" "engine-symlink-parent-manifest" FALSE
     "source, engine, build, install or host-SFDC identity differs")
 file(SHA256 "${_repo}/workbench/devs/AHI/configure" _configure_after)
 file(TIMESTAMP "${_repo}/workbench/devs/AHI/configure" _configure_time_after UTC)
-file(SHA256 "${_repo}/workbench/devs/AHI/ahi-build.inputs" _manifest_after)
+file(SHA256 "${AROS_TEST_ENGINE_DIR}/manifests/ahi-build.inputs" _manifest_after)
 if(NOT _configure_before STREQUAL _configure_after OR
    NOT _configure_time_before STREQUAL _configure_time_after OR
    NOT _manifest_before STREQUAL _manifest_after)

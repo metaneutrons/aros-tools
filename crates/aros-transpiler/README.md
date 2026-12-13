@@ -85,3 +85,17 @@ Levels are `off`, `error`, `warn`, `info`, `debug`, and `trace`; formats are
 `AROS_TRANSPILER_LOG_FILE`. JSONL records use `aros-transpiler-log-v1` and omit
 ambient timestamps and host identity so local logs remain explicit
 observations, not inputs to deterministic artifacts.
+
+## Producer-bound source tests
+
+The native checkout supplies source files. A separate producer export directory
+supplies `aros-targets.toml` and the relative contract paths declared by each
+profile. Set `AROS_TEST_NATIVE_PRODUCER` to that directory. The loader checks
+the export against the independently pinned digest, selected ABI and actual
+checkout inputs. Missing exports fail the corresponding qualification tests.
+
+Run the Guition checks once per SMP board. Select `jc1060p470c-v1` or
+`jc1060p470c-v2` with `AROS_TEST_P4_BOARD` and use the matching
+`AROS_TEST_NATIVE_CONTRACT_SHA256`. The ARM SoftFloat SDK comparison reads
+the `arm-raspi` consumer export and `AROS_TEST_ARM_CONTRACT_SHA256`. The
+independent little-endian and big-endian comparisons still run separately.
