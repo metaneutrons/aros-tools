@@ -63,6 +63,75 @@ impl<'a> ImportedPaths<'a> {
         Some((&self.scope, *self.lines.get(&line)?, self.owners))
     }
 
+    /// Admit only a resolved private -L operand. The order and identities
+    /// of all other link arguments must still match the original declaration.
+    pub(crate) fn resolve_link_directory(
+        &self,
+        flags: &mut crate::flags::FlagSet,
+        plain: &VarScope,
+        line: usize,
+        rel_dir: &Path,
+    ) {
+        let Some(&at) = self.lines.get(&line) else {
+            return;
+        };
+        let name = "USER_LDFLAGS";
+        let Some(raw) = plain.raw_at(name, line) else {
+            return;
+        };
+        let Some(expanded) = self.scope.raw_at(name, at) else {
+            return;
+        };
+        let mut left = raw.split_whitespace();
+        let mut right = expanded.split_whitespace();
+        let mut changed = false;
+        loop {
+            match (left.next(), right.next()) {
+                (None, None) => break,
+                (Some(a), Some(b)) if a == b => {}
+                (Some(a), Some(b))
+                    if !changed
+                        && a.starts_with("-L$(")
+                        && b.starts_with("-L$(GENDIR)/")
+                        && self.matches_alias(&a[2..], &b[2..])
+                        && self.permitted(&b[2..], rel_dir) =>
+                {
+                    changed = true;
+                }
+                _ => return,
+            }
+        }
+        if !changed {
+            return;
+        }
+        let collect = |scope: &VarScope, line| {
+            crate::flags::collect_named_link_flags_at(scope, line, name, Some(rel_dir))
+        };
+        let original = collect(plain, line);
+        let imported = collect(&self.scope, at);
+        let private = |s: &String| s.starts_with("-L${AROS_BUILD_DIR}/gen/");
+        if original.link_options.is_empty()
+            || !flags.link_options.starts_with(&original.link_options)
+            || original.spec_switches != imported.spec_switches
+            || imported
+                .skipped
+                .iter()
+                .any(|s| !original.skipped.contains(s))
+            || original.link_options.iter().any(private)
+            || imported.link_options.iter().filter(|s| private(s)).count() != 1
+            || !imported
+                .link_options
+                .iter()
+                .filter(|s| !private(s))
+                .eq(&original.link_options)
+        {
+            return;
+        }
+        flags
+            .link_options
+            .splice(..original.link_options.len(), imported.link_options);
+    }
+
     pub(super) fn resolve(
         &self,
         tokens: &mut Vec<String>,
@@ -218,10 +287,17 @@ mod tests {
     use std::fs;
 
     fn translate(config: &str, input: &str) -> Vec<Vec<String>> {
+        declarations(config, input)
+            .into_iter()
+            .map(|t| t.include_dirs)
+            .collect()
+    }
+    fn declarations(config: &str, input: &str) -> Vec<crate::ast::TargetDefinition> {
         let tree = TempTree::new();
         let directory = tree.0.join("fixture");
         fs::create_dir_all(&directory).unwrap();
         fs::write(directory.join("paths.cfg"), config).unwrap();
+        fs::write(directory.join("demo.c"), "int demo;").unwrap();
         let file = directory.join("mmakefile.src");
         fs::write(&file, input).unwrap();
         let parsed = parse_mmakefile_with_dirs_and_context(
@@ -231,7 +307,35 @@ mod tests {
             &target_context("x86_64", "pc", ""),
         )
         .unwrap();
-        parsed.targets.into_iter().map(|t| t.include_dirs).collect()
+        assert!(!parsed.targets.is_empty(), "{:?}", parsed.skipped_programs);
+        parsed.targets
+    }
+
+    #[test]
+    fn link_search_import_may_only_fill_the_local_private_directory() {
+        let input = r#"include $(SRCDIR)/$(CURDIR)/paths.cfg
+USER_LDFLAGS := -L$(private) -Wl,--whole-archive -lx -Wl,--no-whole-archive
+%build_module mmake=demo modname=demo modtype=library files="demo"
+"#;
+        let options = |cfg: &str| declarations(cfg, input).remove(0).link_options;
+        assert_eq!(
+            options("private := $(GENDIR)/lib/project\n"),
+            [
+                "-L${AROS_BUILD_DIR}/gen/lib/project",
+                "--whole-archive",
+                "-lx",
+                "--no-whole-archive"
+            ]
+        );
+        for bad in [
+            "private := $(GENDIR)/../bad\n",
+            "private := $(GENDIR)/lib -ly\n",
+            "private := /outside\n",
+        ] {
+            assert!(options(bad)
+                .iter()
+                .all(|w| !w.starts_with("-L") && w != "-ly"));
+        }
     }
 
     #[test]

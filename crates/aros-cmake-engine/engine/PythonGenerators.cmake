@@ -569,6 +569,14 @@ function(aros_generate_python_outputs)
             endforeach()
         endif()
 
+        set(_host_generator "")
+        if(PJ_ARGUMENTS MATCHES "^cbindgen;")
+            find_program(AROS_CBINDGEN_EXECUTABLE NAMES cbindgen)
+            if(AROS_CBINDGEN_EXECUTABLE)
+                set(_host_generator "${AROS_CBINDGEN_EXECUTABLE}")
+                list(APPEND _job_dependencies "${_host_generator}")
+            endif()
+        endif()
         add_custom_command(
             OUTPUT "${_output}"
             COMMAND "${CMAKE_COMMAND}"
@@ -580,6 +588,7 @@ function(aros_generate_python_outputs)
                 "-DREQUIRE_FLEX_BISON=${PG_REQUIRE_FLEX_BISON}"
                 "-DFLEX_EXECUTABLE=${_python_generator_flex}"
                 "-DBISON_EXECUTABLE=${_python_generator_bison}"
+                "-DCBINDGEN_EXECUTABLE=${_host_generator}"
                 "-DGENERATOR_SCRIPT=${_script}"
                 "-DLOCAL_SCRIPT=${PJ_LOCAL_SCRIPT}"
                 "-DREPOSITORY_ROOT=${_repository_root}"

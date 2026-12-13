@@ -15,6 +15,7 @@ use crate::sources::EvaluatedSources;
 use std::path::Path;
 
 mod archive;
+pub(crate) mod vulkan;
 
 pub(crate) const VERSION: &str = "26.3.0";
 pub(crate) const SOURCE_ROOT: &str = "${AROS_PORTS_DIR}/mesa/mesa-26.3.0";

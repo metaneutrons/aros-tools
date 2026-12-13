@@ -92,6 +92,9 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             opts_link_options,
             opts_spec_switches,
         );
+        if let Some(paths) = inputs.imported_paths {
+            paths.resolve_link_directory(&mut declaration_flags, scope, inv.line, rel_dir);
+        }
         let mut declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);

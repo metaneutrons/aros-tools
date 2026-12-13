@@ -99,6 +99,38 @@ def main() -> None:
                 fail("python-stdout arguments contain an output marker")
             data = run([sys.executable, "-B", str(generator), *arguments], source_root)
 
+        elif mode == "python-products":
+            # A generator can write more than two siblings. Each Ninja rule
+            # publishes only its own product, from a private staging directory.
+            names = [
+                safe_basename(arg.removeprefix("@PRODUCT:"), "product")
+                for arg in arguments if arg.startswith("@PRODUCT:")
+            ]
+            if len(names) != len(set(names)) or output.name not in names:
+                fail("missing or duplicate named product")
+            staged = {f"@PRODUCT:{name}": str(work / name) for name in names}
+            command_arguments = [staged.get(arg, arg) for arg in arguments]
+            run([sys.executable, "-B", str(generator), *command_arguments], source_root)
+            for name in names:
+                product = work / name
+                if product.is_symlink() or not product.is_file() or not product.stat().st_size:
+                    fail(f"generator did not create regular product {name}")
+            data = (work / output.name).read_bytes()
+
+        elif mode == "cbindgen":
+            if len(arguments) != 1 or generator.name != "lib.rs":
+                fail("cbindgen requires a version and crate root")
+            executable = os.environ.get("AROS_CBINDGEN_EXECUTABLE")
+            if not executable or not Path(executable).is_absolute():
+                fail("no host cbindgen available")
+            version = run([executable, "--version"], source_root).decode().strip()
+            if version != f"cbindgen {arguments[0]}":
+                fail(f"expected cbindgen {arguments[0]}, found {version}")
+            config = child_path(source_root, str(generator.with_name("cbindgen.toml")),
+                                "cbindgen configuration", must_exist=True)
+            data = run([executable, "-q", "--config", str(config), "--lang", "c",
+                        "--", str(generator)], source_root)
+
         elif mode == "python-output":
             staged = work / output.name
             command_arguments = replace_once(arguments, "@OUTPUT@", str(staged))

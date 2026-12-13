@@ -8,6 +8,7 @@ use crate::capability::mesa::mesa26;
 use crate::parser::{join_mm_continuations, META_RULE_RE};
 
 pub(super) struct PythonOutputContext<'a> {
+    pub(super) port_scope: Option<(&'a crate::make_vars::VarScope, &'a str)>,
     pub(super) root: &'a Path,
     pub(super) dirs: &'a crate::dirs::DirVars,
     pub(super) rel_dir: &'a Path,
@@ -24,6 +25,7 @@ pub(super) fn collect_python_outputs(
     context: PythonOutputContext<'_>,
 ) -> Vec<crate::ast::PythonOutputsDecl> {
     let PythonOutputContext {
+        port_scope,
         root,
         dirs,
         rel_dir,
@@ -52,6 +54,22 @@ pub(super) fn collect_python_outputs(
             ));
         }
         return python_outputs;
+    }
+    if let (Some((scope, joined)), Some(recipe)) = (port_scope, mesa26::vulkan::recipe(rel_dir)) {
+        let ctx = crate::make_expr::MakeExprContext::new(scope, dirs, usize::MAX, root, rel_dir)
+            .without_filesystem();
+        match recipe.outputs(&ctx, joined, root, targets, ownership_fetches, target) {
+            Ok(group) => python_outputs.push(group),
+            Err(reason) => {
+                capability_errors.extend(capability_diagnostics_for_targets(
+                    relative_path,
+                    None,
+                    vec![recipe.consumer.to_owned()],
+                    reason.clone(),
+                ));
+                skipped_programs.push(format!("{}: {reason}", rel_dir.display()));
+            }
+        }
     }
     match mesa26::parse_glapi(rel_dir, target, targets, ownership_fetches) {
         Ok(Some(declaration)) => python_outputs.push(declaration),

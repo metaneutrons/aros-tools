@@ -380,25 +380,34 @@ impl Inventory<'_> {
                 return None;
             }
             let args = words.collect::<Vec<_>>();
-            for pair in args.windows(4) {
-                let [c_opt, c, h_opt, h] = pair else {
+            for (index, pair) in args.windows(2).enumerate() {
+                let [c_opt, c] = pair else { continue };
+                let header_option = if *c_opt == "--out-c" {
+                    "--out-h".to_owned()
+                } else if let Some(key) = c_opt
+                    .strip_prefix("--")
+                    .and_then(|v| v.strip_suffix("-src"))
+                    .filter(|k| !k.is_empty())
+                {
+                    format!("--{key}-hdr")
+                } else {
                     continue;
                 };
-                let paired = (*c_opt == "--out-c" && *h_opt == "--out-h")
-                    || c_opt
-                        .strip_prefix("--")
-                        .and_then(|v| v.strip_suffix("-src"))
-                        .is_some_and(|key| !key.is_empty() && *h_opt == format!("--{key}-hdr"));
-                if !paired || !c.ends_with(".c\"") || !h.ends_with(".h\"") {
-                    continue;
-                }
                 let expand = |s: &str| {
                     crate::evaluate_make_expr(s.strip_prefix('"')?.strip_suffix('"')?, &ctx).ok()
                 };
                 let file = expand(c)?;
-                if file.strip_suffix(".c")? != expand(h)?.strip_suffix(".h")?
-                    || outputs.insert(file, owner.to_owned()).is_some()
-                {
+                let stem = file.strip_suffix(".c")?;
+                if let Some(position) = args.iter().position(|v| *v == header_option) {
+                    if position != index + 2
+                        || expand(args.get(position + 1)?)?.strip_suffix(".h")? != stem
+                    {
+                        return None;
+                    }
+                } else if *c_opt != "--out-c" || args.iter().any(|a| a.ends_with(".h\"")) {
+                    return None;
+                }
+                if outputs.insert(file, owner.to_owned()).is_some() {
                     return None;
                 }
             }

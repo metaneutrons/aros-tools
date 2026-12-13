@@ -772,8 +772,15 @@ pub(crate) fn collect_named_link_flags_at(
         set.skipped.push(format!("$({name})"));
     } else if let Some(raw) = scope.raw_at(name, line) {
         let expanded = expand_scoped(&raw, scope, line, name, 8);
-        let mut tokens = split_flags(&expanded).into_iter().peekable();
+        let words = split_flags(&expanded);
+        // Keep only a closed group of distinct, literal archive operands.
+        let group = whole_archive_range(&words);
+        let mut tokens = words.into_iter().peekable();
         while let Some(tok) = tokens.next() {
+            if group && matches!(tok, "-Wl,--whole-archive" | "-Wl,--no-whole-archive") {
+                set.link_options.push(tok[4..].to_owned());
+                continue;
+            }
             if tok == "-L" {
                 if let Some(directory) = tokens
                     .peek()
@@ -791,6 +798,38 @@ pub(crate) fn collect_named_link_flags_at(
     set.spec_switches.dedup();
     set.skipped.dedup();
     set
+}
+
+fn literal_library(tok: &str) -> bool {
+    tok.strip_prefix("-l").is_some_and(|name| {
+        !name.is_empty()
+            && name.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.' | '+')
+            })
+    })
+}
+
+fn whole_archive_range(words: &[&str]) -> bool {
+    let mut controls = words
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, w)| w.contains("whole-archive"));
+    let (Some((start, "-Wl,--whole-archive")), Some((end, "-Wl,--no-whole-archive")), None) =
+        (controls.next(), controls.next(), controls.next())
+    else {
+        return false;
+    };
+    let members = &words[start + 1..end];
+    if members.is_empty() || !members.iter().all(|w| literal_library(w)) {
+        return false;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let repeated = words
+        .iter()
+        .filter(|w| !seen.insert(**w))
+        .collect::<std::collections::BTreeSet<_>>();
+    members.iter().all(|w| !repeated.contains(w))
 }
 
 /// Whether an unresolved conditional can replace, rather than merely extend,
@@ -1093,16 +1132,10 @@ fn classify_link(tok: &str, set: &mut FlagSet, directory: Option<&std::path::Pat
         );
         return;
     }
-    let valid_library = tok.strip_prefix("-l").is_some_and(|name| {
-        !name.is_empty()
-            && name.chars().all(|character| {
-                character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.' | '+')
-            })
-    });
     // The generated AROS rules invoke ld.lld directly. `-pthread` is a
     // compiler-driver switch and must never reach that command; an explicit
     // `-lpthread` is an ordinary linker library and is safe here.
-    if valid_library {
+    if literal_library(tok) {
         push_unique(&mut set.link_options, tok.to_owned());
     } else if let Some(raw_directory) = tok.strip_prefix("-L") {
         match safe_link_directory(raw_directory, directory) {
@@ -1214,6 +1247,30 @@ mod tests {
             },
         );
         collect_flags_at(&scope, usize::MAX)
+    }
+
+    #[test]
+    fn only_a_closed_literal_archive_range_reaches_the_direct_linker() {
+        let flags = |s: &str| collect_flags(&format!("USER_LDFLAGS := {s}\n")).link_options;
+        assert_eq!(
+            flags("-lfirst -Wl,--whole-archive -lx -ly -Wl,--no-whole-archive -llast"),
+            [
+                "-lfirst",
+                "--whole-archive",
+                "-lx",
+                "-ly",
+                "--no-whole-archive",
+                "-llast"
+            ]
+        );
+        for rejected in [
+            "-Wl,--whole-archive -lx",
+            "-Wl,--no-whole-archive -lx",
+            "-Wl,--whole-archive -lx -lx -Wl,--no-whole-archive",
+            "-Wl,--whole-archive -lx $(UNKNOWN) -Wl,--no-whole-archive",
+        ] {
+            assert!(flags(rejected).iter().all(|w| !w.contains("whole-archive")));
+        }
     }
 
     #[test]

@@ -1563,6 +1563,7 @@ pub(super) fn parse_mmakefile_impl(
 
     let python_outputs =
         post_processing::collect_python_outputs(post_processing::PythonOutputContext {
+            port_scope: port_scope_adopted.then_some((&scope, joined.as_str())),
             root,
             dirs,
             rel_dir: &rel_dir,
