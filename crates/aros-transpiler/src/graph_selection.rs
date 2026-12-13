@@ -560,6 +560,7 @@ pub fn endpoint(raw: &str, context: &TargetContext) -> Result<String> {
         ("AROS_TARGET_FAMILY", context.family.as_deref()),
         ("AROS_TARGET_VARIANT", context.variant.as_deref()),
         ("AROS_TARGET_CPU32", context.cpu32.as_deref()),
+        ("AROS_TOOLCHAIN", context.toolchain.as_deref()),
     ] {
         let expression = format!("${{{name}}}");
         if value.contains(&expression) {

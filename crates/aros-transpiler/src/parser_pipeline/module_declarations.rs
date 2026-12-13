@@ -379,7 +379,11 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             let raw = raw.trim().trim_matches('"');
             match evaluate_make_expr(raw, &expression_context) {
                 Ok(value) => {
-                    let value = value.trim().trim_matches('"').to_owned();
+                    let value = value
+                        .trim()
+                        .trim_matches('"')
+                        .trim_start_matches("./")
+                        .to_owned();
                     if value.is_empty() || value.contains(char::is_whitespace) {
                         skipped_programs.push(format!(
                             "{}: %{} mmake={mmake_raw} conffile={raw} is not one path",
@@ -411,12 +415,21 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         if headers_projection && config_arg.is_some() && config_file.is_none() {
             continue;
         }
-        let config_override_arg = macro_arg(&inv.args, "confoverride");
+        let config_override_arg = macro_arg(&inv.args, "confoverride").filter(|arg| {
+            !arg.trim_matches('"')
+                .strip_prefix("$(")
+                .and_then(|value| value.strip_suffix(')'))
+                .is_some_and(|name| scope.inactive_local_before(name, inv.line))
+        });
         let config_override_file = config_override_arg.as_ref().and_then(|raw| {
             let raw = raw.trim().trim_matches('"');
             match evaluate_make_expr(raw, &expression_context) {
                 Ok(value) => {
-                    let value = value.trim().trim_matches('"').to_owned();
+                    let value = value
+                        .trim()
+                        .trim_matches('"')
+                        .trim_start_matches("./")
+                        .to_owned();
                     if value.is_empty() || value.contains(char::is_whitespace) {
                         skipped_programs.push(format!(
                             "{}: %{} mmake={mmake_raw} confoverride={raw} is not one path",

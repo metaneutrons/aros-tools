@@ -1972,3 +1972,64 @@ fn profile_excludes_only_unreferenced_foreign_operations() {
         .to_string();
     assert!(error.contains("root -> middle -> foreign-tool"), "{error}");
 }
+
+#[test]
+fn explicit_sdk_aggregate_promotes_only_unique_default_archives() {
+    for (root, eligible, duplicate, expected) in [
+        ("linklibs", true, false, true),
+        ("core-linklibs", true, false, true),
+        ("private", true, false, false),
+        ("linklibs", false, false, false),
+        ("linklibs", true, true, false),
+    ] {
+        let mut graph = DependencyGraph::new();
+        for name in if duplicate {
+            vec!["one", "two"]
+        } else {
+            vec!["one"]
+        } {
+            let mut item = target(name, ModuleType::LinkLib);
+            item.target_name = "sample".into();
+            item.canonical_linklib_eligible = eligible;
+            item.source_files = vec!["input".into()];
+            graph.targets.insert(name.into(), item);
+        }
+        graph
+            .explicit_meta_edges
+            .insert((root.into(), "one".into()));
+        let _ = graph.resolve_use_libs();
+        assert_eq!(
+            graph.targets["one"].canonical_linklib_output, expected,
+            "{root}, {eligible}, {duplicate}"
+        );
+    }
+}
+
+#[test]
+fn archive_members_stop_at_real_producers_and_follow_only_selected_edges() {
+    let mut graph = DependencyGraph::new();
+    for id in ["selected", "other", "internal"] {
+        let mut item = target(id, ModuleType::LinkLib);
+        item.target_name = id.into();
+        item.canonical_linklib_eligible = true;
+        item.source_files = vec!["unit".into()];
+        graph.targets.insert(id.into(), item);
+    }
+    for (a, b) in [
+        ("core-linklibs", "lane-${AROS_TOOLCHAIN}"),
+        ("lane-llvm", "core-linklibs"),
+        ("lane-llvm", "selected"),
+        ("lane-gnu", "other"),
+        ("selected", "internal"),
+    ] {
+        graph.explicit_meta_edges.insert((a.into(), b.into()));
+    }
+    graph.bind_explicit_meta_provenance(&crate::TargetContext {
+        toolchain: Some("llvm".into()),
+        ..Default::default()
+    });
+    let _ = graph.resolve_use_libs();
+    assert!(graph.targets["selected"].canonical_linklib_output);
+    assert!(!graph.targets["internal"].canonical_linklib_output);
+    assert!(!graph.targets["other"].canonical_linklib_output);
+}

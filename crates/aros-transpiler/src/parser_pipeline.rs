@@ -120,12 +120,15 @@ pub(super) fn parse_mmakefile_impl(
         LocalMakeIncludeLimits::default(),
         LocalMakeFragmentPolicy::PlainSourceLists,
     );
-    let port_scope_candidate = inline_local_make_includes(
+    let port_scope_candidate = crate::local_make_includes::inline_make_includes(
         &content,
         root,
         &relative_path,
         LocalMakeIncludeLimits::default(),
         LocalMakeFragmentPolicy::SafeVariableScopes,
+        &std::collections::BTreeMap::new(),
+        &std::collections::BTreeMap::new(),
+        target,
     );
     let port_scope_adopted = declaration_owned_port_scope(
         &plain_local_make_scan,

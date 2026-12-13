@@ -3625,6 +3625,9 @@ fn real_tree_module_output_metadata_has_expected_coverage() {
         ("kernel-esphosted-device", "Devs/Networks"),
         ("kernel-esphostedbthci-device", "Devs/Bluetooth"),
         ("workbench-devs-networks-cxgb-normal", "Devs/Networks"),
+        // DWMAC_CONF_OVERRIDE is defined only for the P4. Its absence
+        // must not drop the module or its install path on the PC.
+        ("workbench-devs-networks-dwmac", "Devs/Networks"),
     ];
     let expanded = root.join("rom/hidds/dwspi/mmakefile.src").is_file();
     if expanded {

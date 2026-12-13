@@ -69,12 +69,7 @@ pub struct IncludeSet {
 fn map_known_var(name: &str) -> Option<&'static str> {
     match name {
         "AROS_INCLUDES" => Some("${AROS_SDK_INCLUDE_DIR}"),
-        // Target parameters are passed through as CMake variables so the
-        // transpiler stays target-agnostic.
-        "CPU" => Some("${AROS_TARGET_CPU}"),
-        "ARCH" => Some("${AROS_TARGET_PLATFORM}"),
-        "FAMILY" => Some("${AROS_TARGET_FAMILY}"),
-        _ => crate::dirs::build_location(name),
+        _ => crate::dirs::target_parameter(name).or_else(|| crate::dirs::build_location(name)),
     }
 }
 
@@ -894,10 +889,10 @@ USER_CFLAGS := -I$(SRCDIR)/later\n";
 
     #[test]
     fn reports_unresolved_variables_instead_of_guessing() {
-        let src = "USER_INCLUDES := -I$(AROS_CONTRIB_INCLUDES) -I$(SRCDIR)/rom/ok\n";
+        let src = "USER_INCLUDES := -I$(UNKNOWN_EXTERNAL_INCLUDES) -I$(SRCDIR)/rom/ok\n";
         let set = collect_includes(src, &dir("x"));
         assert_eq!(set.dirs, vec!["${AROS_SOURCE_DIR}/rom/ok"]);
-        assert_eq!(set.unresolved, vec!["$(AROS_CONTRIB_INCLUDES)"]);
+        assert_eq!(set.unresolved, vec!["$(UNKNOWN_EXTERNAL_INCLUDES)"]);
     }
 
     #[test]
@@ -915,6 +910,19 @@ USER_CFLAGS := -I$(SRCDIR)/later\n";
             set.dirs,
             vec!["${AROS_SOURCE_DIR}/arch/${AROS_TARGET_CPU}-${AROS_TARGET_PLATFORM}/include"]
         );
+    }
+
+    #[test]
+    fn resolves_all_supported_target_parameters_in_include_paths() {
+        let src = "USER_INCLUDES := -I$(SRCDIR)/arch/$(AROS_TARGET_ARCH)-$(AROS_TARGET_VARIANT)-$(AROS_TARGET_CPU32)-$(AROS_TARGET_ICONSET)\n";
+        let set = collect_includes(src, &dir("x"));
+        assert_eq!(
+            set.dirs,
+            [
+                "${AROS_SOURCE_DIR}/arch/${AROS_TARGET_PLATFORM}-${AROS_TARGET_VARIANT}-${AROS_TARGET_CPU32}-${AROS_TARGET_ICONSET}"
+            ]
+        );
+        assert!(set.unresolved.is_empty());
     }
 
     #[test]
@@ -1043,4 +1051,20 @@ endif
             .iter()
             .all(|item| item.contains("modname=kernel")));
     }
+}
+
+#[test]
+fn configured_developer_paths_preserve_search_order() {
+    let set = collect_includes(
+        "USER_INCLUDES := -I$(AROS_CONTRIB_INCLUDES) -I$(AROS_DEVELOPER)/include\n",
+        Path::new("x"),
+    );
+    assert_eq!(
+        set.dirs,
+        [
+            "${AROS_DEVELOPER_SDK_DIR}/Extras/include",
+            "${AROS_DEVELOPER_DIR}/include"
+        ]
+    );
+    assert!(set.unresolved.is_empty());
 }

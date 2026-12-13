@@ -9,21 +9,21 @@
 //! `#if defined(__OOP_NOMETHODBASES__)`. Without the define, every use of those
 //! fields fails to compile.
 //!
-//! Scope is deliberately narrow. Flags can change code generation, so only two
-//! classes are propagated:
+//! Scope is deliberately narrow. Flags can change code generation, so the
+//! collector preserves only forms with explicit, portable Make semantics:
 //!
 //! * `-D` / `-U` in their simple forms, i.e. a plain identifier with an
 //!   optional unquoted value. These carry meaning the source cannot do without.
-//! * A small allowlist of codegen flags reached through well-known Make
-//!   variables, currently `$(CFLAGS_GENERAL_REGS_ONLY)`, which `rom/exec` needs
-//!   on x86_64 so interrupt paths avoid SSE registers.
+//! * Explicit source language modes, C++ exception/RTTI modes, supported
+//!   instruction-set switches, and lexically safe literal warning options.
+//! * A small map of well-known Make variables with stable meanings, such as
+//!   `$(CFLAGS_GENERAL_REGS_ONLY)` for x86_64 interrupt code.
 //!
-//! Everything else is skipped and reported: warning-suppression bundles
-//! (`$(NOWARN_FLAGS)`, `$(PARANOIA_CFLAGS)`) do not affect whether code
-//! compiles and hiding warnings during a bring-up is the wrong trade; defines
-//! built with `$(shell ...)` would make output non-reproducible; and quoted
-//! values are frequently not compiler defines at all but arguments for a nested
-//! CMake build.
+//! Everything else is skipped and reported. Aggregate warning variables
+//! (`$(NOWARN_FLAGS)`, `$(PARANOIA_CFLAGS)`) are not imported wholesale;
+//! defines built with `$(shell ...)` would make output non-reproducible; and
+//! quoted values are frequently not compiler defines at all but arguments for
+//! a nested CMake build.
 //!
 //! Assignments are read file-globally, with a later `:=` replacing an earlier
 //! one and `+=` appending. That matches Make for the common layout, where the
@@ -95,12 +95,11 @@ fn condition_tag(line: &str) -> Option<String> {
 /// Make variables usable inside a define name or value.
 fn map_var(name: &str) -> Option<&'static str> {
     match name {
-        // AROS calls the platform ARCH and the processor CPU.
-        "ARCH" => Some("${AROS_TARGET_PLATFORM}"),
-        "AROS_TARGET_PLATFORM" => Some("${AROS_TARGET_LEGACY_PLATFORM}"),
-        "CPU" | "AROS_TARGET_CPU" => Some("${AROS_TARGET_CPU}"),
-        "FAMILY" => Some("${AROS_TARGET_FAMILY}"),
-        _ => None,
+        // config/make.cfg.in composes this relative path from the fixed
+        // `boot` directory and the target architecture. The supported target
+        // contract keeps AROS_TARGET_SUFFIX empty.
+        "AROS_DIR_BOOTARCH" => Some("boot/${AROS_TARGET_PLATFORM}"),
+        _ => crate::dirs::target_parameter(name),
     }
 }
 
@@ -110,10 +109,18 @@ fn map_flag_var(name: &str) -> Option<&'static str> {
         // rom/exec needs this on x86_64: interrupt-context code must not touch
         // SSE registers.
         "CFLAGS_GENERAL_REGS_ONLY" => Some("-mgeneral-regs-only"),
-        // Current upstream spells Mesa's audited C language baseline through
-        // config/compiler.cfg.in instead of repeating the literal flag. Keep
-        // the semantic result stable without reading host-generated config.
+        // config/compiler.cfg.in exposes each supported C language mode as a
+        // named Make variable. These names have direct, toolchain-independent
+        // spellings, so retain the requested mode without reading generated
+        // host configuration.
+        "CFLAGS_C89" => Some("-std=c89"),
+        "CFLAGS_GNU89" => Some("-std=gnu89"),
+        "CFLAGS_C99" => Some("-std=c99"),
+        "CFLAGS_GNU99" => Some("-std=gnu99"),
+        "CFLAGS_C11" => Some("-std=c11"),
         "CFLAGS_GNU11" => Some("-std=gnu11"),
+        "CFLAGS_C17" => Some("-std=c17"),
+        "CFLAGS_GNU17" => Some("-std=gnu17"),
         // Mesa deliberately relies on type-punning. Keep the build-system
         // spelling instead of trusting a declaration-local reassignment of
         // this global toolchain variable.
@@ -124,11 +131,29 @@ fn map_flag_var(name: &str) -> Option<&'static str> {
 
 fn map_cxx_flag_var(name: &str) -> Option<&'static str> {
     match name {
-        // config/aros.cfg derives this from the selected compiler. The
-        // declaration is the stable semantic contract; importing the host or
-        // configure-time spelling would make the result toolchain-dependent.
+        // config/compiler.cfg.in exposes these standard modes as named Make
+        // variables. Preserve the requested mode and scope it to C++ below.
+        "CXXFLAGS_CXX98" => Some("-std=c++98"),
+        "CXXFLAGS_GNU98" => Some("-std=gnu++98"),
+        "CXXFLAGS_CXX03" => Some("-std=c++03"),
+        "CXXFLAGS_GNU03" => Some("-std=gnu++03"),
+        "CXXFLAGS_CXX11" => Some("-std=c++11"),
+        "CXXFLAGS_GNU11" => Some("-std=gnu++11"),
+        "CXXFLAGS_CXX14" => Some("-std=c++14"),
+        "CXXFLAGS_GNU14" => Some("-std=gnu++14"),
+        "CXXFLAGS_CXX17" => Some("-std=c++17"),
+        "CXXFLAGS_GNU17" => Some("-std=gnu++17"),
         "CXXFLAGS_GNU20" => Some("-std=gnu++20"),
         "CXXFLAGS_CXX20" => Some("-std=c++20"),
+        "CXXFLAGS_CXX23" => Some("-std=c++23"),
+        "CXXFLAGS_GNU23" => Some("-std=gnu++23"),
+        // These feature variables are tested by configure and have a shared
+        // GCC/Clang spelling. In C++ flags they preserve the declaration's
+        // exception and RTTI mode.
+        "CFLAGS_EXCEPTIONS" => Some("-fexceptions"),
+        "CFLAGS_NO_EXCEPTIONS" => Some("-fno-exceptions"),
+        "CFLAGS_RTTI" => Some("-frtti"),
+        "CFLAGS_NO_RTTI" => Some("-fno-rtti"),
         // Moira requires this exact compatibility diagnostic policy with
         // current Clang while its integer if-constexpr conditions remain.
         "NOWARN_NARROWING" => Some("-Wno-c++11-narrowing"),
@@ -160,6 +185,9 @@ fn safe_warning_option(option: &str) -> bool {
 /// smuggling an arbitrary host directory into the generated link command.
 fn map_link_dir_var(name: &str) -> Option<&'static str> {
     match name {
+        "AROS_LIB" | "AROS_CONTRIB_LIB" | "AROS_DEVELOPER" | "AROS_DIR_DEVELOPER" => {
+            crate::dirs::build_location(name)
+        }
         "TOP" | "TARGETDIR" => Some("${AROS_BUILD_DIR}"),
         "GENDIR" => Some("${AROS_BUILD_DIR}/gen"),
         _ => None,
@@ -287,7 +315,11 @@ fn is_identifier_shaped(name: &str) -> bool {
         .replace("${AROS_TARGET_PLATFORM}", "x")
         .replace("${AROS_TARGET_LEGACY_PLATFORM}", "x")
         .replace("${AROS_TARGET_CPU}", "x")
+        .replace("${AROS_TARGET_CPU32}", "x")
         .replace("${AROS_TARGET_FAMILY}", "x");
+    let bare = bare
+        .replace("${AROS_TARGET_VARIANT}", "x")
+        .replace("${AROS_TARGET_ICONSET}", "x");
     !bare.is_empty()
         && bare.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         && !bare.starts_with(|c: char| c.is_ascii_digit())
@@ -377,7 +409,10 @@ fn simple_define(body: &str) -> Option<String> {
                 .replace("${AROS_TARGET_PLATFORM}", "x")
                 .replace("${AROS_TARGET_LEGACY_PLATFORM}", "x")
                 .replace("${AROS_TARGET_CPU}", "x")
+                .replace("${AROS_TARGET_CPU32}", "x")
                 .replace("${AROS_TARGET_FAMILY}", "x")
+                .replace("${AROS_TARGET_VARIANT}", "x")
+                .replace("${AROS_TARGET_ICONSET}", "x")
                 .replace("${AROS_BUILD_DATE_DMY}", "x")
                 .replace("${AROS_BUILD_DATE_ISO}", "x");
             if probe.contains(['"', '\\', ';', '$', '`'])
@@ -410,12 +445,16 @@ fn simple_define(body: &str) -> Option<String> {
                 .replace("${AROS_TARGET_PLATFORM}", "x")
                 .replace("${AROS_TARGET_LEGACY_PLATFORM}", "x")
                 .replace("${AROS_TARGET_CPU}", "x")
-                .replace("${AROS_TARGET_FAMILY}", "x");
-            if probe.is_empty()
-                || !probe.chars().all(|c| {
-                    c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '+' | ':' | '=')
-                })
-            {
+                .replace("${AROS_TARGET_CPU32}", "x")
+                .replace("${AROS_TARGET_FAMILY}", "x")
+                .replace("${AROS_TARGET_VARIANT}", "x")
+                .replace("${AROS_TARGET_ICONSET}", "x");
+            // An empty replacement is a valid object-like macro (`-DNAME=`),
+            // used by AROS to make optional calling-convention annotations
+            // disappear on targets that do not need them.
+            if !probe.chars().all(|c| {
+                c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '+' | ':' | '=')
+            }) {
                 return None;
             }
             Some(format!("{name}={v}"))
@@ -760,6 +799,7 @@ fn expand_scoped(
             || name.contains(' ')
             || map_var(name).is_some()
             || map_flag_var(name).is_some()
+            || map_cxx_flag_var(name).is_some()
             || map_link_dir_var(name).is_some()
             || conditionally_replaced_before(scope, name, line)
         {
@@ -840,6 +880,29 @@ fn classify(tok: &str, set: &mut FlagSet) {
         return;
     }
 
+    // Explicit, portable driver switches. Configure-selected aliases can be
+    // empty for an individual toolchain and must be resolved separately.
+    if matches!(
+        tok,
+        "-ffreestanding"
+            | "-fhosted"
+            | "-fno-builtin"
+            | "-fbuiltin"
+            | "-fno-common"
+            | "-fcommon"
+            | "-fno-delete-null-pointer-checks"
+            | "-fno-math-errno"
+            | "-fomit-frame-pointer"
+            | "-fno-omit-frame-pointer"
+            | "-fstrict-aliasing"
+            | "-fno-strict-aliasing"
+            | "-Os"
+            | "-g3"
+    ) {
+        push_unique(&mut set.compile_options, tok.to_owned());
+        return;
+    }
+
     // Architecture selection materially changes which intrinsics are legal.
     // Keep the plain driver spelling, but reject quoting, variables and other
     // shell syntax rather than forwarding an arbitrary command fragment.
@@ -903,10 +966,20 @@ fn classify(tok: &str, set: &mut FlagSet) {
         return;
     }
 
-    // These remaining options are semantic inputs to Mesa's C compilation.
-    // Keep only the exact audited spellings; near matches remain visible in
-    // the skipped-flags report.
-    if matches!(tok, "-std=gnu11" | "-fno-strict-aliasing") {
+    // The Make declaration selects a C language mode explicitly. Preserve the
+    // standard as written; unknown and C++ standards still fail closed.
+    if matches!(
+        tok,
+        "-std=c89"
+            | "-std=gnu89"
+            | "-std=c99"
+            | "-std=gnu99"
+            | "-std=c11"
+            | "-std=gnu11"
+            | "-std=c17"
+            | "-std=gnu17"
+    ) || tok == "-fno-strict-aliasing"
+    {
         push_unique(&mut set.compile_options, tok.to_owned());
         return;
     }
@@ -930,13 +1003,29 @@ fn classify_cxx(tok: &str, set: &mut FlagSet) {
     if matches!(
         tok,
         "-std=c++11"
+            | "-std=c++98"
+            | "-std=c++03"
             | "-std=c++14"
             | "-std=c++17"
             | "-std=c++20"
+            | "-std=c++23"
+            | "-std=gnu++98"
+            | "-std=gnu++03"
             | "-std=gnu++11"
             | "-std=gnu++14"
             | "-std=gnu++17"
             | "-std=gnu++20"
+            | "-std=gnu++23"
+    ) {
+        push_unique(&mut set.compile_options, cxx_only(tok));
+        return;
+    }
+
+    // Keep the requested C++ exception and RTTI policy local to C++ sources.
+    // These options have the same meaning and spelling in GCC and Clang.
+    if matches!(
+        tok,
+        "-fexceptions" | "-fno-exceptions" | "-frtti" | "-fno-rtti"
     ) {
         push_unique(&mut set.compile_options, cxx_only(tok));
         return;
@@ -1149,7 +1238,7 @@ mod tests {
     }
 
     #[test]
-    fn mesa_keeps_only_the_audited_semantic_compile_options() {
+    fn mapped_c_standard_variables_keep_their_declared_mode() {
         let flags = collect_flags(
             "CFLAGS_NO_STRICT_ALIASING := -fstrict-aliasing\n\
              CFLAGS_GNU11 := -std=gnu17\n\
@@ -1165,10 +1254,11 @@ mod tests {
                 "-Wno-unused-value",
                 "-Wno-unused-variable",
                 "-Wno-strict-aliasing",
+                "-std=gnu17",
                 "-Wno-unused-parameter"
             ]
         );
-        assert_eq!(flags.skipped, ["-std=gnu17"]);
+        assert!(flags.skipped.is_empty());
     }
 
     #[test]
@@ -1302,6 +1392,15 @@ USER_CPPFLAGS += -DINTUITION_INLINE_NEWOBJECT
     }
 
     #[test]
+    fn preserves_empty_object_like_defines() {
+        // AROS uses empty replacement macros for optional calling-convention
+        // annotations on targets that do not need them.
+        let flags = collect_flags("USER_CPPFLAGS := -DADDR_FASTCALL= -DKEEP\n");
+        assert_eq!(flags.defines, ["ADDR_FASTCALL=", "KEEP"]);
+        assert!(flags.skipped.is_empty());
+    }
+
+    #[test]
     fn substitutes_target_variables() {
         let f = collect_flags("USER_CPPFLAGS := -DHOST_OS_$(ARCH) -DAROS_ARCH_$(CPU)\n");
         assert_eq!(
@@ -1311,6 +1410,38 @@ USER_CPPFLAGS += -DINTUITION_INLINE_NEWOBJECT
                 "AROS_ARCH_${AROS_TARGET_CPU}"
             ]
         );
+    }
+
+    #[test]
+    fn substitutes_cmake_target_parameters_in_defines() {
+        let flags = collect_flags(
+            "USER_CPPFLAGS := -DARCH_$(AROS_TARGET_ARCH) \\\n             -DVARIANT_$(AROS_TARGET_VARIANT) -DCPU32_$(AROS_TARGET_CPU32) \\\n             -DICONSET_$(AROS_TARGET_ICONSET)\n",
+        );
+        assert_eq!(
+            flags.defines,
+            [
+                "ARCH_${AROS_TARGET_PLATFORM}",
+                "VARIANT_${AROS_TARGET_VARIANT}",
+                "CPU32_${AROS_TARGET_CPU32}",
+                "ICONSET_${AROS_TARGET_ICONSET}",
+            ]
+        );
+        assert!(flags.skipped.is_empty());
+
+        let bootarch = collect_flags("USER_CPPFLAGS := -DARCH=\"\\\"$(AROS_DIR_BOOTARCH)\\\"\"\n");
+        assert_eq!(bootarch.defines, ["ARCH=\"boot/${AROS_TARGET_PLATFORM}\""]);
+        assert!(bootarch.skipped.is_empty());
+    }
+
+    #[test]
+    fn retains_requested_c_standard_modes() {
+        let flags =
+            collect_flags("USER_CFLAGS := $(CFLAGS_C89) $(CFLAGS_GNU99) -std=c17 -std=gnu17\n");
+        assert_eq!(
+            flags.compile_options,
+            ["-std=c89", "-std=gnu99", "-std=c17", "-std=gnu17"]
+        );
+        assert!(flags.skipped.is_empty());
     }
 
     #[test]
@@ -1409,6 +1540,25 @@ USER_CPPFLAGS += -DINTUITION_INLINE_NEWOBJECT
             [
                 "$<$<COMPILE_LANGUAGE:CXX>:-std=c++20>",
                 "$<$<COMPILE_LANGUAGE:CXX>:-Wno-c++11-narrowing>",
+            ]
+        );
+        assert!(flags.skipped.is_empty());
+    }
+
+    #[test]
+    fn retains_requested_cxx_standards_and_feature_modes() {
+        let flags = collect_flags(
+            "CFLAGS_NO_RTTI := -frtti\n\
+             USER_CXXFLAGS := $(CXXFLAGS_CXX03) $(CXXFLAGS_GNU23) \\\n                 $(CFLAGS_NO_EXCEPTIONS) $(CFLAGS_RTTI) -fno-rtti\n",
+        );
+        assert_eq!(
+            flags.compile_options,
+            [
+                "$<$<COMPILE_LANGUAGE:CXX>:-std=c++03>",
+                "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++23>",
+                "$<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>",
+                "$<$<COMPILE_LANGUAGE:CXX>:-frtti>",
+                "$<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>",
             ]
         );
         assert!(flags.skipped.is_empty());
@@ -1613,4 +1763,22 @@ fn public_assignment_semantics() {
     assert!(collect_flags("USER_CPPFLAGS :=\nUSER_CPPFLAGS ?= -DNO")
         .defines
         .is_empty());
+}
+
+#[test]
+fn explicit_compile_switches_do_not_enable_unverified_aliases() {
+    let flags = collect_flags(
+        "USER_CFLAGS := -ffreestanding -fno-builtin -fno-common -Os -g3 -funknown-mode\n",
+    );
+    assert_eq!(
+        flags.compile_options,
+        [
+            "-ffreestanding",
+            "-fno-builtin",
+            "-fno-common",
+            "-Os",
+            "-g3"
+        ]
+    );
+    assert_eq!(flags.skipped, ["-funknown-mode"]);
 }

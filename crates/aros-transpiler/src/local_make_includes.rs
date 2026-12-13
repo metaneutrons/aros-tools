@@ -384,7 +384,7 @@ pub fn inline_native_make_configuration_for_selection(
     clippy::too_many_arguments,
     reason = "explicit include policy and source bindings are independent inputs"
 )]
-fn inline_make_includes(
+pub(crate) fn inline_make_includes(
     content: &str,
     source_root: &Path,
     mmake_relative_path: &Path,
@@ -458,7 +458,12 @@ fn inline_make_includes(
         active: Vec::new(),
         bindings: bindings.clone(),
         templates: templates.clone(),
-        native_context: selected.cloned(),
+        native_context: selected
+            .filter(|_| policy == LocalMakeFragmentPolicy::NativeConfiguration)
+            .cloned(),
+        port_context: selected
+            .filter(|_| policy == LocalMakeFragmentPolicy::SafeVariableScopes)
+            .cloned(),
         native_dirs: None,
         native_prefix: String::new(),
         option_directives: 0,
@@ -478,6 +483,7 @@ struct ExpansionState {
     options_scope_required: bool,
     option_directives: usize,
     native_context: Option<crate::TargetContext>,
+    port_context: Option<crate::TargetContext>,
     native_prefix: String,
     root: PathBuf,
     /// GNU Make's `CURDIR` remains the declaring mmakefile directory while an
@@ -830,6 +836,12 @@ fn expand_one_fragment(
         .strip_prefix(&state.root)
         .unwrap_or(&path)
         .to_path_buf();
+    let body = match &state.port_context {
+        Some(target) if body.contains("$(shell") => {
+            omit_inactive_shell_assignments(&state.native_prefix, &body, target)
+        }
+        _ => body,
+    };
     let mut safety = if state.policy == LocalMakeFragmentPolicy::LiteralDefineHeader {
         validate_literal_define_header_fragment(&body, &relative)?
     } else {
@@ -1318,6 +1330,39 @@ fn paths_overlap(left: &str, right: &str) -> bool {
         || right
             .strip_prefix(&left)
             .is_some_and(|suffix| suffix.starts_with('/'))
+}
+
+// A configured selector may make a shell-based default unreachable.
+// Evaluate the actual prefix, retaining physical line positions. Never
+// execute a command or discard an unknown guard or a recipe.
+fn omit_inactive_shell_assignments(
+    prefix: &str,
+    body: &str,
+    target: &crate::TargetContext,
+) -> String {
+    use crate::make_vars::{collect_vars_impl_with_forward_locals, ConditionalTruth};
+    let text = format!("{prefix}\n{body}");
+    let (joined, origins) = crate::parser::join_continuations_with_origins(&text);
+    let (_, states) = collect_vars_impl_with_forward_locals(&joined, Some(target), true);
+    let offset = prefix.matches('\n').count() + 1;
+    let mut output = String::new();
+    for (index, line) in body.split_inclusive('\n').enumerate() {
+        let physical = offset + index;
+        let inactive = origins.binary_search(&physical).is_ok_and(|at| {
+            states.get(at) == Some(&ConditionalTruth::False)
+                && origins.get(at + 1).is_none_or(|next| *next == physical + 1)
+        });
+        if inactive
+            && !line.starts_with('\t')
+            && !line.trim_end().ends_with('\\')
+            && assignment(line.trim()).is_some_and(|(_, rhs)| rhs.contains("$(shell "))
+        {
+            output.push_str("# Inactive Make assignment\n");
+        } else {
+            output.push_str(line);
+        }
+    }
+    output
 }
 
 fn validate_fragment(
@@ -2023,3 +2068,21 @@ fn issue(
 #[cfg(test)]
 #[path = "local_make_includes_tests.rs"]
 mod tests;
+
+#[test]
+fn shell_defaults_require_a_proven_inactive_branch() {
+    let target = crate::testing::target_context("x86_64", "pc", "");
+    let body = "ifeq ($(AROS_TARGET_CPU),arm)\nVALUE := $(shell cat $(DIR)/default)\nendif\n";
+    let filtered = omit_inactive_shell_assignments("# comment\n", body, &target);
+    assert_eq!(filtered.lines().count(), body.lines().count());
+    assert!(!filtered.contains("$(shell"));
+    for active_or_unknown in [
+        body.replace("arm", "x86_64"),
+        body.replace("AROS_TARGET_CPU", "UNKNOWN"),
+    ] {
+        assert_eq!(
+            omit_inactive_shell_assignments("", &active_or_unknown, &target),
+            active_or_unknown
+        );
+    }
+}

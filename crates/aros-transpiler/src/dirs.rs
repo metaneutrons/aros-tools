@@ -1637,6 +1637,12 @@ fn make_expansion_names(raw: &str) -> Option<BTreeSet<String>> {
 
 pub(crate) fn build_location(name: &str) -> Option<&'static str> {
     match name {
+        "AROS_DEVELOPER" => Some("${AROS_DEVELOPER_DIR}"),
+        "AROS_DIR_DEVELOPER" => Some("Developer"),
+        "AROS_DIR_INCLUDE" => Some("include"),
+        "AROS_LIB" => Some("${AROS_DEVELOPER_LIB_DIR}"),
+        "AROS_CONTRIB_INCLUDES" => Some("${AROS_DEVELOPER_SDK_DIR}/Extras/include"),
+        "AROS_CONTRIB_LIB" => Some("${AROS_DEVELOPER_SDK_DIR}/Extras/lib"),
         "SRCDIR" => Some("${AROS_SOURCE_DIR}"),
         "TOP" => Some("${AROS_BUILD_DIR}"),
         "PORTSDIR" => Some("${AROS_PORTS_DIR}"),
@@ -1655,6 +1661,23 @@ pub(crate) fn object_directory(relative: &str) -> String {
         base.to_owned()
     } else {
         format!("{base}/{relative}")
+    }
+}
+
+/// Make and CMake use different names for the target platform. Both
+/// compiler definitions and include paths use this exact translation.
+pub(crate) fn target_parameter(name: &str) -> Option<&'static str> {
+    match name {
+        // Target parameters are passed through as CMake variables so the
+        // transpiler stays target-agnostic.
+        "CPU" | "AROS_TARGET_CPU" => Some("${AROS_TARGET_CPU}"),
+        "ARCH" | "AROS_TARGET_ARCH" => Some("${AROS_TARGET_PLATFORM}"),
+        "AROS_TARGET_PLATFORM" => Some("${AROS_TARGET_LEGACY_PLATFORM}"),
+        "FAMILY" | "AROS_TARGET_FAMILY" => Some("${AROS_TARGET_FAMILY}"),
+        "AROS_TARGET_CPU32" => Some("${AROS_TARGET_CPU32}"),
+        "AROS_TARGET_VARIANT" => Some("${AROS_TARGET_VARIANT}"),
+        "AROS_TARGET_ICONSET" => Some("${AROS_TARGET_ICONSET}"),
+        _ => None,
     }
 }
 

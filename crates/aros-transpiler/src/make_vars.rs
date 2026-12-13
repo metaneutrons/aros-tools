@@ -110,6 +110,7 @@ pub struct VarScope {
     /// ordinary empty value. Names never introduced by the file remain unknown
     /// because they may come from an included configuration fragment.
     local_names: HashSet<String>,
+    inactive_assignments: HashMap<String, usize>,
 }
 
 impl VarScope {
@@ -163,6 +164,16 @@ impl VarScope {
                         .any(|(at, _)| *at < line && reset.is_none_or(|reset| *at > reset))
                 })
             || self.has_uncertain_path_value_before(name, line)
+    }
+
+    /// Optional macro arguments may be omitted only when an earlier
+    /// assignment was explicitly excluded and no other definition is possible.
+    pub(crate) fn inactive_local_before(&self, name: &str, line: usize) -> bool {
+        self.inactive_assignments
+            .get(name)
+            .is_some_and(|at| *at < line)
+            && !self.is_defined_before(name, line)
+            && !self.path_is_conditional_at(name, line)
     }
 
     pub(crate) fn is_known_local(&self, name: &str) -> bool {
@@ -1203,6 +1214,7 @@ fn collect_vars_in_scope(
         path_replacements: HashMap::new(),
         uncertain_path_values: HashMap::new(),
         local_names: HashSet::new(),
+        inactive_assignments: HashMap::new(),
     };
     let lines = joined.lines().collect::<Vec<_>>();
     let define_scan = scan_define_bodies(&lines);
@@ -1366,6 +1378,12 @@ fn collect_vars_in_scope(
             continue;
         };
         scope.local_names.insert(var_name.to_owned());
+        if branch_state == ConditionalTruth::False && kind != AssignmentKind::Undefine {
+            scope
+                .inactive_assignments
+                .entry(var_name.to_owned())
+                .or_insert(line_no);
+        }
 
         if branch_state == ConditionalTruth::Unknown {
             scope
