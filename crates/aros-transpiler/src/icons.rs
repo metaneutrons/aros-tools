@@ -240,6 +240,7 @@ fn collect_icons_with_scope(
 ) -> (Vec<IconSet>, Vec<String>) {
     let mut out = Vec::new();
     let mut skipped = Vec::new();
+    let curdir = slash_path(rel_dir);
 
     for invocation in icon_invocations(joined) {
         let line = invocation.line;
@@ -259,7 +260,7 @@ fn collect_icons_with_scope(
             ));
             continue;
         };
-        let dir = match expand_scoped(&dir_raw, scope, dirs, line) {
+        let dir = match expand_scoped(&dir_raw, scope, dirs, line, &curdir) {
             Ok(value) if !value.trim().is_empty() => value,
             Ok(_) => {
                 skipped.push(format!(
@@ -279,7 +280,7 @@ fn collect_icons_with_scope(
 
         let srcdir = match arg(&invocation.args, "srcdir") {
             None => slash_path(rel_dir),
-            Some(raw) => match expand_scoped(&raw, scope, dirs, line) {
+            Some(raw) => match expand_scoped(&raw, scope, dirs, line, &curdir) {
                 Ok(value) if !value.trim().is_empty() => value,
                 Ok(_) => {
                     skipped.push(format!(
@@ -305,7 +306,7 @@ fn collect_icons_with_scope(
             ));
             continue;
         };
-        let icons = match expand_list(&icons_raw, scope, dirs, line) {
+        let icons = match expand_list(&icons_raw, scope, dirs, line, &curdir) {
             Ok(icons) => icons,
             Err(reason) => {
                 skipped.push(format!(
@@ -318,7 +319,7 @@ fn collect_icons_with_scope(
 
         let images = match arg(&invocation.args, "image") {
             None => Vec::new(),
-            Some(raw) => match expand_list(&raw, scope, dirs, line) {
+            Some(raw) => match expand_list(&raw, scope, dirs, line, &curdir) {
                 Ok(images) if images.len() <= 2 => images,
                 Ok(images) => {
                     skipped.push(format!(
@@ -340,7 +341,7 @@ fn collect_icons_with_scope(
 
         let fmt = match arg(&invocation.args, "fmt") {
             None => "png".to_owned(),
-            Some(raw) => match expand_scoped(&raw, scope, dirs, line) {
+            Some(raw) => match expand_scoped(&raw, scope, dirs, line, &curdir) {
                 Ok(value) => {
                     let words = make_words(&value);
                     match words.as_slice() {
@@ -524,6 +525,9 @@ enum ExpansionEnvironment<'a> {
         scope: &'a VarScope,
         dirs: &'a DirVars,
         line: usize,
+        /// The declaring directory relative to the source root, which is what
+        /// MetaMake binds `CURDIR` to.
+        curdir: &'a str,
     },
     Target(&'a IconTargetScenario),
 }
@@ -534,9 +538,19 @@ struct MakeExpander<'a> {
 }
 
 impl<'a> MakeExpander<'a> {
-    const fn for_scope(scope: &'a VarScope, dirs: &'a DirVars, line: usize) -> Self {
+    const fn for_scope(
+        scope: &'a VarScope,
+        dirs: &'a DirVars,
+        line: usize,
+        curdir: &'a str,
+    ) -> Self {
         Self {
-            environment: ExpansionEnvironment::Scoped { scope, dirs, line },
+            environment: ExpansionEnvironment::Scoped {
+                scope,
+                dirs,
+                line,
+                curdir,
+            },
             stack: Vec::new(),
         }
     }
@@ -625,6 +639,9 @@ impl<'a> MakeExpander<'a> {
                 "AROS_TARGET_CPU" => Some(context.cpu.to_owned()),
                 _ => None,
             },
+            ExpansionEnvironment::Scoped { curdir, .. } if name == "CURDIR" => {
+                Some((*curdir).to_owned())
+            }
             ExpansionEnvironment::Scoped { scope, line, .. } => scope.raw_at(name, *line),
         };
 
@@ -637,7 +654,9 @@ impl<'a> MakeExpander<'a> {
 
         match &self.environment {
             ExpansionEnvironment::Target(_) => Err(format!("undefined Make variable `{name}`")),
-            ExpansionEnvironment::Scoped { scope, dirs, line } => {
+            ExpansionEnvironment::Scoped {
+                scope, dirs, line, ..
+            } => {
                 let local = |local_name: &str| scope.raw_at(local_name, *line);
                 dirs.expand_with(&format!("$({name})"), &local)
                     .map_err(|missing| {
@@ -653,8 +672,9 @@ fn expand_scoped(
     scope: &VarScope,
     dirs: &DirVars,
     line: usize,
+    curdir: &str,
 ) -> Result<String, String> {
-    MakeExpander::for_scope(scope, dirs, line).expand(raw)
+    MakeExpander::for_scope(scope, dirs, line, curdir).expand(raw)
 }
 
 /// Expands a complete expression before splitting. The `Result` distinguishes
@@ -664,8 +684,9 @@ fn expand_list(
     scope: &VarScope,
     dirs: &DirVars,
     line: usize,
+    curdir: &str,
 ) -> Result<Vec<String>, String> {
-    expand_scoped(raw, scope, dirs, line).map(|value| make_words(&value))
+    expand_scoped(raw, scope, dirs, line, curdir).map(|value| make_words(&value))
 }
 
 fn make_words(value: &str) -> Vec<String> {
@@ -1023,7 +1044,21 @@ ICONS := A
     }
 
     #[test]
-    fn real_tree_has_all_183_declarations_and_180_identities() {
+    fn curdir_expands_to_the_declaring_directory() {
+        let src =
+            "%build_icons mmake=x-icon icons=X dir=$(AROSDIR) srcdir=$(SRCDIR)/$(CURDIR)/icons\n";
+        let joined = join_continuations(src);
+        let scan = collect_icons_all(&joined, &dirs(), Path::new("workbench/tools/X"));
+        assert!(scan.skipped.is_empty(), "{:?}", scan.skipped);
+        assert_eq!(scan.sets.len(), 1);
+        assert_eq!(
+            scan.sets[0].srcdir,
+            "${AROS_SOURCE_DIR}/workbench/tools/X/icons"
+        );
+    }
+
+    #[test]
+    fn real_tree_has_all_182_declarations_and_179_identities() {
         let root = root();
         let dirs = dirs();
         let mut targets = Vec::new();
@@ -1046,14 +1081,25 @@ ICONS := A
             skipped.extend(scan.skipped);
         }
 
-        assert_eq!(targets.len(), 183);
+        assert_eq!(targets.len(), 182);
         let ids: HashSet<_> = targets.iter().map(|target| target.mmake.as_str()).collect();
-        assert_eq!(ids.len(), 180);
+        assert_eq!(ids.len(), 179);
         assert_eq!(skipped.len(), 1, "{skipped:#?}");
         assert!(skipped[0].contains("AROS_DIR__TOOLS"));
-        // 182 resolvable declarations plus ten conditional variants across
+        // 181 resolvable declarations plus ten conditional variants across
         // the Medium and Small monitor and raspi WiFi preference files.
-        assert_eq!(sets.len(), 192);
+        assert_eq!(sets.len(), 191);
+
+        // `srcdir=$(SRCDIR)/$(CURDIR)/icons` binds CURDIR to the declaring
+        // directory rather than dropping the declaration.
+        let printqueue = sets
+            .iter()
+            .find(|set| set.mmake == "workbench-tools-printqueue-icon")
+            .expect("PrintQueue icon declaration");
+        assert_eq!(
+            printqueue.srcdir,
+            "${AROS_SOURCE_DIR}/workbench/tools/PrintQueue/icons"
+        );
 
         let env_sets: Vec<_> = sets
             .iter()

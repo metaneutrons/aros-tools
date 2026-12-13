@@ -49,6 +49,7 @@ pub struct MakeExprContext<'a> {
     lookup: Option<&'a MakeVariableLookup<'a>>,
     guard: Option<&'a MakeVariableGuard<'a>>,
     filesystem_enabled: bool,
+    literal_source_wildcards: bool,
 }
 
 impl<'a> MakeExprContext<'a> {
@@ -74,6 +75,7 @@ impl<'a> MakeExprContext<'a> {
             lookup: None,
             guard: None,
             filesystem_enabled: true,
+            literal_source_wildcards: false,
         }
     }
 
@@ -109,6 +111,12 @@ impl<'a> MakeExprContext<'a> {
     #[must_use]
     pub const fn without_filesystem(mut self) -> Self {
         self.filesystem_enabled = false;
+        self
+    }
+
+    /// Limits wildcard lookups to one literal path anchored in the source tree.
+    pub(crate) const fn with_literal_source_wildcards(mut self) -> Self {
+        self.literal_source_wildcards = true;
         self
     }
 
@@ -281,6 +289,7 @@ struct Evaluator<'a> {
     lookup: Option<&'a MakeVariableLookup<'a>>,
     guard: Option<&'a MakeVariableGuard<'a>>,
     filesystem_enabled: bool,
+    literal_source_wildcards: bool,
     expansion_chain: Vec<String>,
     /// Innermost-last bindings of `$(foreach var,...)` loop variables. Make
     /// gives the loop variable a temporary value that shadows any global of
@@ -321,6 +330,7 @@ impl<'a> Evaluator<'a> {
             lookup: context.lookup,
             guard: context.guard,
             filesystem_enabled: context.filesystem_enabled,
+            literal_source_wildcards: context.literal_source_wildcards,
             expansion_chain: Vec::new(),
             loop_vars: Vec::new(),
             budget: EvaluationBudget::default(),
@@ -1167,6 +1177,49 @@ impl<'a> Evaluator<'a> {
         }
     }
 
+    fn literal_source_wildcard(
+        &self,
+        patterns: &[String],
+        regular_files_only: bool,
+    ) -> Result<Vec<String>, MakeExprError> {
+        let [pattern] = patterns else {
+            return Err(MakeExprError::DeferredWildcard {
+                pattern: bounded_preview(&patterns.join(" ")),
+            });
+        };
+        let unresolved = || MakeExprError::DeferredWildcard {
+            pattern: bounded_preview(pattern),
+        };
+        let suffix = pattern
+            .strip_prefix("${AROS_SOURCE_DIR}/")
+            .ok_or_else(unresolved)?;
+        let relative = Path::new(suffix);
+        if suffix.is_empty()
+            || suffix.contains(['*', '?', '[', '$'])
+            || relative.is_absolute()
+            || relative
+                .components()
+                .any(|part| part == std::path::Component::ParentDir)
+        {
+            return Err(unresolved());
+        }
+
+        let source_root = Path::new(&self.source_text)
+            .canonicalize()
+            .map_err(|_| unresolved())?;
+        match source_root.join(relative).canonicalize() {
+            Ok(path) if path.starts_with(&source_root) => {
+                if regular_files_only && !path.is_file() {
+                    Ok(Vec::new())
+                } else {
+                    Ok(patterns.to_vec())
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            _ => Err(unresolved()),
+        }
+    }
+
     fn wildcard(
         &mut self,
         expanded_patterns: &str,
@@ -1184,6 +1237,9 @@ impl<'a> Evaluator<'a> {
         self.charge_scanned(expanded_patterns.len())?;
         reject_unsupported_references(expanded_patterns)?;
         let patterns = self.make_words(expanded_patterns)?;
+        if self.literal_source_wildcards {
+            return self.literal_source_wildcard(&patterns, regular_files_only);
+        }
         let options = MatchOptions {
             case_sensitive: true,
             require_literal_separator: true,

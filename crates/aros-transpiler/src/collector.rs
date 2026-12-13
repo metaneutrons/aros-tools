@@ -29,7 +29,7 @@ use crate::sources::{evaluate_macro_sources, EvaluatedSources};
 use aros_common::read_source;
 use std::collections::HashSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 /// Inlines source-tree Make includes for collector variable evaluation.
 ///
@@ -183,7 +183,6 @@ pub(crate) fn declaration_owned_port_scope(
     if candidate.expanded == plain.expanded
         || candidate.fragments.is_empty()
         || !candidate.issues.is_empty()
-        || fetches.is_empty()
     {
         return false;
     }
@@ -259,17 +258,19 @@ pub(crate) fn declaration_owned_port_scope(
                 if !owns_fetched_source(source, fetches) {
                     return false;
                 }
-                let existed = plain_sources.as_ref().is_some_and(|sources| {
-                    sources
-                        .c
-                        .iter()
-                        .chain(&sources.cxx)
-                        .chain(&sources.objc)
-                        .chain(&sources.asm)
-                        .any(|plain| plain == source)
-                });
-                newly_resolved |= !existed;
+            } else if !is_existing_in_tree_source(source, root, rel_dir) {
+                return false;
             }
+            let existed = plain_sources.as_ref().is_some_and(|sources| {
+                sources
+                    .c
+                    .iter()
+                    .chain(&sources.cxx)
+                    .chain(&sources.objc)
+                    .chain(&sources.asm)
+                    .any(|plain| plain == source)
+            });
+            newly_resolved |= !existed;
         }
 
         let candidate_includes = collect_includes_at(
@@ -293,4 +294,89 @@ pub(crate) fn declaration_owned_port_scope(
         }
     }
     newly_resolved
+}
+
+/// Source extensions an evaluated stem may name in the source tree.
+const IN_TREE_SOURCE_EXTENSIONS: [&str; 7] = ["c", "cpp", "cc", "cxx", "m", "s", "S"];
+
+/// Whether an evaluated source names a regular file inside the source tree.
+///
+/// An in-tree source needs no owning `%fetch`: the tree itself is the
+/// modelled owner. It must still exist, so a variable fragment cannot make a
+/// declaration concrete with a guessed or generated input. Stems are accepted
+/// with any compiled source extension, the way the build macros look them up.
+fn is_existing_in_tree_source(source: &str, root: &Path, rel_dir: &Path) -> bool {
+    let relative = if let Some(rest) = source.strip_prefix("${AROS_SOURCE_DIR}/") {
+        PathBuf::from(rest)
+    } else if source.contains("$(") || source.contains("${") || Path::new(source).is_absolute() {
+        return false;
+    } else {
+        rel_dir.join(source)
+    };
+    let mut normalized = PathBuf::new();
+    for component in relative.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !normalized.pop() {
+                    return false;
+                }
+            }
+            Component::Normal(part) => normalized.push(part),
+            Component::RootDir | Component::Prefix(_) => return false,
+        }
+    }
+    let path = root.join(&normalized);
+    let is_regular = |candidate: &Path| {
+        std::fs::symlink_metadata(candidate).is_ok_and(|metadata| metadata.file_type().is_file())
+    };
+    is_regular(&path)
+        || IN_TREE_SOURCE_EXTENSIONS.iter().any(|extension| {
+            let mut with_extension = path.clone().into_os_string();
+            with_extension.push(".");
+            with_extension.push(extension);
+            is_regular(Path::new(&with_extension))
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_existing_in_tree_source;
+    use crate::testing::TempTree;
+    use std::fs;
+    use std::path::Path;
+
+    #[test]
+    fn in_tree_sources_must_exist_inside_the_tree() {
+        let tree = TempTree::new();
+        fs::create_dir_all(tree.0.join("net/stack/bsdsocket/net")).unwrap();
+        fs::create_dir_all(tree.0.join("net/stack/modules/demo")).unwrap();
+        fs::write(tree.0.join("net/stack/modules/demo/demo.c"), "").unwrap();
+        fs::write(tree.0.join("net/stack/bsdsocket/net/glue.c"), "").unwrap();
+        let rel_dir = Path::new("net/stack/modules/demo");
+
+        assert!(is_existing_in_tree_source("demo", &tree.0, rel_dir));
+        assert!(is_existing_in_tree_source(
+            "../../bsdsocket/net/glue",
+            &tree.0,
+            rel_dir
+        ));
+        assert!(is_existing_in_tree_source(
+            "${AROS_SOURCE_DIR}/net/stack/bsdsocket/net/glue",
+            &tree.0,
+            rel_dir
+        ));
+        for absent in [
+            "missing",
+            "../../../../../etc/passwd",
+            "${AROS_BUILD_DIR}/gen/demo",
+            "$(GENDIR)/demo",
+            "/etc/passwd",
+        ] {
+            assert!(
+                !is_existing_in_tree_source(absent, &tree.0, rel_dir),
+                "{absent}"
+            );
+        }
+    }
 }
