@@ -233,6 +233,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     .then(|| TargetContext {
         shared_program_mmake_names: std::collections::BTreeSet::new(),
         native_arch_lane_alias_endpoints: std::collections::BTreeSet::new(),
+        native_include_routes: std::collections::BTreeMap::new(),
         native_arch_include_effects: Vec::new(),
         native_arch_include_errors: Vec::new(),
         native_arch_include_catalog_closed: false,
@@ -791,6 +792,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
                 .host_header_aggregates
                 .extend(parsed.host_header_aggregates);
         }
+        graph.archive_guards.extend(parsed.archive_guards);
         graph.sdk_text_rules.extend(parsed.sdk_text_rules);
         graph.sfd_header_rules.extend(parsed.sfd_header_rules);
         graph.source_text_rules.extend(parsed.source_text_rules);

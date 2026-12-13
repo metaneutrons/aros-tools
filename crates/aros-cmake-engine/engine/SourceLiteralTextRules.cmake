@@ -24,6 +24,28 @@ function(aros_write_source_literal_text)
         endif()
         list(APPEND _seen "${_key}")
     endforeach()
+    _aros_materialize_literal_text("" "" "")
+endfunction()
+
+# Only the SDK form may write directly into the configured pkgconfig directory.
+# The declaring source and fetch stamp remain rebuild prerequisites.
+function(aros_write_sdk_literal_text)
+    cmake_parse_arguments(PARSE_ARGV 0 LT "" "NAME;OUTPUT;FILE;FILE_SHA256;FETCH;TEXT" "")
+    if(NOT ARGC EQUAL 12 OR LT_UNPARSED_ARGUMENTS OR LT_KEYWORDS_MISSING_VALUES OR
+       NOT LT_FETCH MATCHES "^[A-Za-z0-9][A-Za-z0-9_.+-]*$" OR NOT TARGET "${LT_FETCH}" OR
+       NOT AROS_DEVELOPER_LIB_DIR)
+        message(FATAL_ERROR "SDK literal requires one source, output and fetch declaration")
+    endif()
+    get_property(_stamp TARGET "${LT_FETCH}" PROPERTY AROS_FETCH_COMPLETION_STAMP)
+    get_property(_destination TARGET "${LT_FETCH}" PROPERTY AROS_FETCH_DESTINATION)
+    if(NOT _stamp OR NOT _destination)
+        message(FATAL_ERROR "SDK literal requires a bound fetch target")
+    endif()
+    _aros_source_value_validate_absolute_path("SDK lib root" "${AROS_DEVELOPER_LIB_DIR}" _lib)
+    _aros_materialize_literal_text("${_lib}/pkgconfig" "${_stamp}" "${LT_FETCH}")
+endfunction()
+
+function(_aros_materialize_literal_text pkg_root stamp fetch)
     if(NOT LT_NAME MATCHES "^[A-Za-z0-9][A-Za-z0-9_.+-]*$" OR TARGET "${LT_NAME}")
         message(FATAL_ERROR "literal text NAME must be a unique safe target")
     endif()
@@ -34,11 +56,19 @@ function(aros_write_source_literal_text)
     _aros_source_value_canonical_root("source root" "${AROS_SOURCE_DIR}" _source_root)
     _aros_source_value_canonical_root("binary root" "${CMAKE_BINARY_DIR}" _binary_root)
     _aros_literal_text_source_output("${_source_root}" "${LT_FILE}" "${LT_FILE_SHA256}"
-        "${_binary_root}" "${LT_OUTPUT}" _source_file _output)
+        "${_binary_root}" "${LT_OUTPUT}" _source_file _output "${pkg_root}")
     string(SHA256 _key "${_output}")
     get_property(_previous GLOBAL PROPERTY "AROS_LITERAL_TEXT_OUTPUT_${_key}")
     if(_previous)
         message(FATAL_ERROR "literal text output already belongs to ${_previous}")
+    endif()
+    if(NOT "${pkg_root}" STREQUAL "")
+        get_property(_owner GLOBAL PROPERTY "AROS_SDK_TEXT_OUTPUT_${_key}")
+        if(_owner)
+            message(FATAL_ERROR "SDK text output already belongs to ${_owner}")
+        endif()
+        set_property(GLOBAL PROPERTY "AROS_SDK_TEXT_OUTPUT_${_key}" "${LT_NAME}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_source_file}")
     endif()
     set(_private "${_binary_root}/.aros-source-literal-rules")
     _aros_source_value_check_components("literal payload root" "${_private}" "${_binary_root}")
@@ -47,23 +77,26 @@ function(aros_write_source_literal_text)
     _aros_literal_text_publish("${_payload}" "${LT_TEXT}" "${_binary_root}")
     file(SHA256 "${_payload}" _payload_hash)
     _aros_literal_text_source_output("${_source_root}" "${LT_FILE}" "${LT_FILE_SHA256}"
-        "${_binary_root}" "${LT_OUTPUT}" _source_file _output)
+        "${_binary_root}" "${LT_OUTPUT}" _source_file _output "${pkg_root}")
     set(_runner "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/RunSourceLiteralTextRule.cmake")
     add_custom_command(OUTPUT "${_output}"
         COMMAND "${CMAKE_COMMAND}"
             "-DBINARY_ROOT=${_binary_root}" "-DSOURCE_ROOT=${_source_root}"
             "-DFILE=${LT_FILE}" "-DFILE_SHA256=${LT_FILE_SHA256}"
-            "-DOUTPUT=${_output}" "-DPAYLOAD=${_payload}" "-DPAYLOAD_SHA256=${_payload_hash}"
+            "-DPKG_ROOT=${pkg_root}" "-DOUTPUT=${_output}" "-DPAYLOAD=${_payload}" "-DPAYLOAD_SHA256=${_payload_hash}"
             -P "${_runner}"
-        DEPENDS "${_source_file}" "${_payload}" "${_runner}"
+        DEPENDS "${_source_file}" ${stamp} "${_payload}" "${_runner}"
             "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/SourceValueRules.cmake"
         VERBATIM)
     add_custom_target("${LT_NAME}" DEPENDS "${_output}")
+    if(NOT "${fetch}" STREQUAL "")
+        add_dependencies("${LT_NAME}" "${fetch}")
+    endif()
     set_property(GLOBAL PROPERTY "AROS_LITERAL_TEXT_OUTPUT_${_key}" "${LT_NAME}")
 endfunction()
 
-function(_aros_literal_text_source_output source_root file file_sha binary_root output out_file out_output)
+function(_aros_literal_text_source_output source_root file file_sha binary_root output out_file out_output pkg_root)
     _aros_source_value_validate_relative_path("literal declaring file" "${file}" _relative)
     get_filename_component(_basename "${_relative}" NAME)
     if(NOT _basename STREQUAL "mmakefile.src")
@@ -79,6 +112,13 @@ function(_aros_literal_text_source_output source_root file file_sha binary_root 
     _aros_source_value_validate_absolute_path("literal output" "${output}" _output)
     get_filename_component(_parent "${_output}" DIRECTORY)
     get_filename_component(_output_name "${_output}" NAME)
+    if(NOT "${pkg_root}" STREQUAL "")
+        _aros_source_value_validate_absolute_path("SDK pkgconfig root" "${pkg_root}" _output_root)
+        _aros_source_value_require_descendant("SDK pkgconfig root" "${_output_root}" "${binary_root}")
+        if(NOT _output_root MATCHES "/pkgconfig$" OR NOT _output_name MATCHES "[.]pc$")
+            message(FATAL_ERROR "SDK literal requires a direct pkgconfig .pc file")
+        endif()
+    endif()
     if(NOT _parent STREQUAL _output_root OR
        NOT _output_name MATCHES "^[A-Za-z0-9][A-Za-z0-9_.+-]*$")
         message(FATAL_ERROR "literal output must be one direct file below its declaring generated directory")

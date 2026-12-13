@@ -562,6 +562,9 @@ pub struct TargetContext {
     /// Original object endpoints selected through opaque, source-verified
     /// handwritten lane routes. This never implies a companion compiler ABI.
     pub native_arch_lane_alias_endpoints: std::collections::BTreeSet<String>,
+    /// Original include endpoint to its selected tag, proved by a direct
+    /// virtual source edge. It never selects an object or linklib lane.
+    pub native_include_routes: std::collections::BTreeMap<String, String>,
     /// Source-derived architecture flag files for native header compilation.
     /// The native owner projection independently seals and replays these;
     /// neither generated flag files nor environment values are admitted.

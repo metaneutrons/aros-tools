@@ -681,6 +681,7 @@ pub struct ParsedMmakefile {
     pub host_header_rules: Vec<crate::host_header_rules::HostHeaderRuleDecl>,
     /// Source-derived SDK text products with ordered literal operations.
     pub sdk_text_rules: Vec<crate::sdk_text_rules::SdkTextRuleDecl>,
+    pub archive_guards: Vec<crate::archive_guards::ArchiveGuard>,
     /// Source-owned SDK headers generated from local SFD descriptions.
     pub sfd_header_rules: Vec<crate::sfd_header_rules::SfdHeaderRuleDecl>,
     /// Complete multi-output source text producers, including SDK/host tools.

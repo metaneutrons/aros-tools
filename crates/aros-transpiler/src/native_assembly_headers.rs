@@ -16,6 +16,7 @@ impl NativeOwnerProjection {
         };
         self.verify(root)?;
         let mut context = self.architecture_context.clone();
+        context.native_include_routes.clear();
         context.native_arch_include_effects.clear();
         context.native_arch_include_errors.clear();
         context.native_arch_include_catalog_closed = false;
@@ -88,12 +89,36 @@ impl NativeOwnerProjection {
                     ));
                 }
             }
-            for effect in scan.effects.into_iter().filter(|effect| {
-                matches!(effect.data, ArchEndpointEffectData::SetArchIncludes { .. })
-                    && effect.applies_to(&self.architecture_context)
-            }) {
+            for effect in scan.effects {
+                let ArchEndpointEffectData::SetArchIncludes { mainmmake, .. } = &effect.data else {
+                    continue;
+                };
+                let route = if effect.applies_to(&self.architecture_context) {
+                    None
+                } else {
+                    let Some(tag) =
+                        self.verified_include_route(root, mainmmake, &effect.endpoint)?
+                    else {
+                        continue;
+                    };
+                    Some(tag)
+                };
                 match self.verify_arch_endpoint_effects(root, std::slice::from_ref(&effect)) {
-                    Ok(()) => context.native_arch_include_effects.push(effect),
+                    Ok(()) => {
+                        if let Some(tag) = route {
+                            if context
+                                .native_include_routes
+                                .insert(effect.endpoint.clone(), tag)
+                                .is_some()
+                            {
+                                return Err(format!(
+                                    "duplicate include provider {}",
+                                    effect.endpoint
+                                ));
+                            }
+                        }
+                        context.native_arch_include_effects.push(effect);
+                    }
                     Err(reason) => context
                         .native_arch_include_errors
                         .push(format!("{}:{}: {reason}", effect.recipe, effect.line)),

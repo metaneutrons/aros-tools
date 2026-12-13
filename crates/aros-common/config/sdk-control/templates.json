@@ -99,11 +99,14 @@
         "AROS_TARGET_TOOLCHAIN": "yes",
         "AROS_TOOLCHAIN_RELEASE": "0",
         "CROSSTOOLS_PORTS_INCLUDES": "ports-includes",
+        "ECHO": "echo",
         "FLAVOUR": "standalone",
+        "INCLUDE_FILES": "",
         "JPEGXL_TOOLCHAINSUPPORT": "",
         "NOUVEAU_TOOLCHAINSUPPORT": "",
         "OBJC_TARGET": "no-objc",
         "PCI_HIDD_TARGET": "",
+        "ROM_OPTIMIZATION_CFLAGS": "",
         "STARTUP_DEBUG": "0",
         "TARGET_LIBATOMIC": "yes",
         "TARGET_UNITTESTS": "no"
@@ -278,7 +281,6 @@
           "config/aros.cfg": "sdk-control/llvm/config.mk"
         },
         "make_variables": {
-          "ECHO": "echo",
           "KERNEL_TOOLCHAIN": "llvm",
           "TARGET_BINUTILS_VER": "",
           "TARGET_GCC_VER": ""

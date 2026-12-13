@@ -2628,7 +2628,7 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
         assert_eq!(minigzip.link_options, ["-lpthread"]);
         assert!(!minigzip.canonical_linklib_output);
 
-        assert_eq!(parsed.header_transforms.len(), 1, "{cpu}: transforms");
+        assert_eq!(parsed.header_transforms.len(), 6, "{cpu}: transforms");
         let fetch = parsed
             .fetches
             .iter()
@@ -2640,7 +2640,25 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
         assert!(fetch.origins.contains("cache://"));
         assert!(fetch.origins.contains("/lkgr/third_party"));
         assert_eq!(fetch.checksums, "");
-        let transform = &parsed.header_transforms[0];
+        for name in ["ioapi.h", "unzip.h", "zip.h", "crypt.h", "ints.h"] {
+            let header = parsed
+                .header_transforms
+                .iter()
+                .find(|h| h.output == format!("${{AROS_SDK_INCLUDE_DIR}}/minizip/{name}"))
+                .unwrap();
+            assert!(header.copy_only);
+            assert_eq!(header.name, "workbench-libs-minizip-includes-copy");
+            assert_eq!(
+                header.input,
+                format!("${{AROS_PORTS_DIR}}/zlib/zlib/contrib/minizip/{name}")
+            );
+            assert_eq!(header.dependencies, ["zlib-fetch"]);
+        }
+        let transform = parsed
+            .header_transforms
+            .iter()
+            .find(|h| h.name == "workbench-libs-z-geninc")
+            .unwrap();
         assert_eq!(transform.name, "workbench-libs-z-geninc");
         assert_eq!(transform.input, "${AROS_PORTS_DIR}/zlib/zlib/zconf.h.chr");
         assert_eq!(transform.output, "${AROS_SDK_INCLUDE_DIR}/zconf.h");

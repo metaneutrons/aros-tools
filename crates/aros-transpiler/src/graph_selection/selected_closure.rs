@@ -48,6 +48,16 @@ impl DependencyGraph {
             .iter()
             .filter(|rule| rule.owner == name)
             .count();
+        let guards = self
+            .archive_guards
+            .iter()
+            .filter(|g| g.owner == name)
+            .count();
+        if guards > 1 || (guards == 1 && (owners > 0 || self.non_literal_text_producer(name))) {
+            return Err(failure(format!(
+                "conflicting archive guard producers for {name}"
+            )));
+        }
         if owners > 1
             || owners == 1
                 && (self.non_literal_text_producer(name)
@@ -862,6 +872,8 @@ impl DependencyGraph {
         // Native selection admits only the source-bound aggregate capability.
         // The historical all-tree helper invents mirrors and is not native proof.
         self.host_generated_headers.clear();
+        self.archive_guards
+            .retain(|guard| is_selected(&guard.owner));
         self.sdk_text_rules
             .retain(|declaration| is_selected(&declaration.owner));
         self.source_text_rules

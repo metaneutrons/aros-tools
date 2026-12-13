@@ -112,6 +112,7 @@ pub fn collect(
         }
     }
     let contract = CompileMultiTemplateContract::read(root);
+    let has_dependency_call = invocations.iter().any(|call| call.name == "include_deps");
     let mut groups = Vec::new();
     let mut rejections = Vec::new();
     let mut object_work = 0usize;
@@ -130,7 +131,7 @@ pub fn collect(
             continue;
         }
         let mut owner = "<unknown>".to_owned();
-        let result = (|| {
+        let result: Result<_, String> = (|| {
             if content.len() > MAX_BYTES
                 || effective.len() > MAX_BYTES
                 || !configuration.issues.is_empty()
@@ -392,12 +393,21 @@ pub fn collect(
         })();
         match result {
             Ok(group) => groups.push(group),
-            Err(reason) => rejections.push(LiteralObjectRejection {
-                owner,
-                file: recipe.to_string_lossy().into_owned(),
-                line: physical_line + 1,
-                reason,
-            }),
+            Err(mut reason) => {
+                // Flag parsing can fail before the ownership proof. Report
+                // the independent missing source requirement in that case.
+                if !has_dependency_call && !reason.contains("include-deps") {
+                    reason.push_str(
+                        "; missing physical %include_deps declaration for the phony object owner",
+                    );
+                }
+                rejections.push(LiteralObjectRejection {
+                    owner,
+                    file: recipe.to_string_lossy().into_owned(),
+                    line: physical_line + 1,
+                    reason,
+                });
+            }
         }
     }
     // A failed competing declaration cannot leave the first claimant admitted.

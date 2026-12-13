@@ -143,6 +143,7 @@ pub fn validate(
             .iter()
             .map(|rule| rule.owner.clone()),
     );
+    local_producers.extend(parsed.archive_guards.iter().map(|g| g.owner.clone()));
     local_producers.extend(parsed.sdk_file_copies.iter().map(|rule| rule.owner.clone()));
     local_producers.extend(
         parsed

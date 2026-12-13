@@ -290,6 +290,10 @@ impl DependencyGraph {
             self.sfd_header_rules.iter().map(|rule| rule.owner.as_str())
         );
         family!(
+            "archive-guard",
+            self.archive_guards.iter().map(|rule| rule.owner.as_str())
+        );
+        family!(
             "source-literal-text",
             self.source_literal_text_rules
                 .iter()

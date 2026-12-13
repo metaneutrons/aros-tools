@@ -5,6 +5,7 @@ TARGET_CC = $(NATIVE_TARGET_CC)
 TARGET_SYSROOT = --sysroot=$(AROS_DEVELOPER)
 AR = $(NATIVE_TARGET_AR) cr
 RANLIB = $(NATIVE_TARGET_RANLIB)
+RM := rm -rf
 # The SDK descriptor owns the baseline target ABI. Recipe-local ISA additions
 # still use the classic source interface, in its original flag order.
 ISA_FLAGS :=

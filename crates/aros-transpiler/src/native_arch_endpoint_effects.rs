@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 // which only selects classic Make's per-target variable namespace.
 const BUILD_ARCHSPECIFIC_SHA256: &[&str] = &[
     "ece0c04dcb5628546286f0c10600d5438bca0efc787d888bd12d664f411e8bca",
-    "f3f12399d993765cff710f8f37caba7ffb0eb240f02ca1c93a6d619a208c7db8",
+    crate::source_rule_ownership::BUILD_ARCHSPECIFIC_SHA256,
+    crate::source_rule_ownership::ARCH_WITH_DEP_INCLUDE,
 ];
 const SET_ARCHINCLUDES_SHA256: &[&str] =
     &["a74165bbdcf00f2bc38c7db885a52e036967471cfaa47e4abd3f917358f0f596"];
@@ -1139,8 +1140,10 @@ fn verify_macro_definition(
         .position(|line| line.starts_with("%end"))
         .map(|offset| start + 1 + offset)
         .ok_or_else(|| format!("{macro_name} template definition is unterminated"))?;
-    if !expected_hash
-        .contains(&aros_common::sha256_bytes(lines[start..=end].join("\n").as_bytes()).as_str())
+    let hash = aros_common::sha256_bytes(lines[start..=end].join("\n").as_bytes());
+    if !expected_hash.contains(&hash.as_str())
+        || (hash.as_str() == crate::source_rule_ownership::ARCH_WITH_DEP_INCLUDE
+            && !crate::source_rule_ownership::verified_arch_dependency_helper(template))
     {
         return Err(format!("{macro_name} template semantics are unsupported"));
     }
@@ -1385,6 +1388,30 @@ mod tests {
         ] {
             assert!(verify(unsupported).is_err(), "{unsupported}");
         }
+    }
+
+    #[test]
+    fn dependency_include_must_match_the_reviewed_architecture_macro() {
+        use super::*;
+        let template =
+            std::fs::read_to_string(crate::testing::root().join("config/make.tmpl")).unwrap();
+        let line = template
+            .lines()
+            .position(|l| l.starts_with("%define build_archspecific "))
+            .unwrap()
+            + 1;
+        let verify = |text: &str| {
+            verify_macro_definition(text, line, "build_archspecific", BUILD_ARCHSPECIFIC_SHA256)
+        };
+        verify(&template).unwrap();
+        let changed = template.replacen(
+            " -I%(incextra) -I$(SRCDIR)/$(CURDIR) %(from) -o %(to)",
+            " -I$(TOP)/$(CURDIR) -I$(SRCDIR)/$(CURDIR) %(from) -o %(to)",
+            1,
+        );
+        assert_ne!(template, changed);
+        assert!(verify(&changed).is_err());
+        assert!(verify(&format!("{template}\n%define mkdepend_q\n%end\n")).is_err());
     }
 
     #[test]

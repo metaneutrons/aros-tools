@@ -92,6 +92,7 @@ struct CandidateScanContext<'a> {
 /// source. A conditional candidate without a proven line state is rejected;
 /// false branches are ignored.
 #[must_use]
+#[cfg(test)]
 pub fn collect(
     content: &str,
     scope: &VarScope,
@@ -99,6 +100,19 @@ pub fn collect(
     root: &Path,
     relative_dir: &Path,
     line_states: Option<&[ConditionalTruth]>,
+) -> (Vec<HeaderTransformDecl>, Vec<Rejection>) {
+    collect_with_fetches(content, scope, dirs, root, relative_dir, line_states, &[])
+}
+
+mod fetched;
+pub fn collect_with_fetches(
+    content: &str,
+    scope: &VarScope,
+    dirs: &DirVars,
+    root: &Path,
+    relative_dir: &Path,
+    line_states: Option<&[ConditionalTruth]>,
+    fetches: &[crate::fetch::FetchDecl],
 ) -> (Vec<HeaderTransformDecl>, Vec<Rejection>) {
     if content.len() > MAX_MAKEFILE_BYTES {
         return (
@@ -139,7 +153,11 @@ pub fn collect(
             candidates.push(rule);
         }
     }
-    if candidates.is_empty() && ordinary_candidates.is_empty() {
+    let fetched_patterns = rules
+        .iter()
+        .filter(|r| fetched::is_candidate(r))
+        .collect::<Vec<_>>();
+    if candidates.is_empty() && ordinary_candidates.is_empty() && fetched_patterns.is_empty() {
         return (Vec::new(), Vec::new());
     }
 
@@ -195,6 +213,19 @@ pub fn collect(
         &ordinary_candidates,
         &scan_context,
     ));
+
+    if !fetched_patterns.is_empty() {
+        let dynamic = crate::sdk_text_rules::has_dynamic_ownership(content, line_states, scope);
+        for pattern in fetched_patterns {
+            results.push(fetched::scan(
+                pattern,
+                &scan_context,
+                fetches,
+                dynamic,
+                content,
+            ));
+        }
+    }
 
     let mut output_owners: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (index, result) in results.iter().enumerate() {

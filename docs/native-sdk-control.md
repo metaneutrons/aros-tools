@@ -41,6 +41,31 @@ The port to metaneutrons/AROS next changes these inputs.
 - The native RISC-V Exec recipe no longer declares the historical optional
   MetaMake edges. The template retains the recipe digest without those exemptions.
 
+## Source-owned SDK products
+
+The common profile binds ECHO and the configured empty ROM optimization
+flags. The embedded Make projections bind RM from the host configuration.
+The SDK supplies an empty initial `INCLUDE_FILES` list, matching the
+expansion of the unassigned variable under isolated GNU Make. An explicit
+list, a local assignment or an unresolved include still needs its own proof.
+
+- Architecture include flags can follow an explicit handwritten virtual edge.
+  The source effect, declaration and output keep their original identities.
+  An object route needs its own proof. A role-first lane also requires the
+  primary CPU directory and a separate matching client edge.
+- Finite fetched header lists require an unambiguous extraction directory,
+  a declared directory rule, and a literal copy command.
+- An SDK text owner can write a literal pkg-config file or derive a header
+  from its adjacent template using numeric first-match substitutions.
+  The latter needs matching order-only and MetaMake fetch prerequisites.
+- An obsolete archive member check is confined to the declaring module's
+  normal and relative client archives. The runner checks both paths before
+  removal and forces a rebuild if the literal member marker is present.
+
+The tests in `crates/aros-transpiler/tests/sdk_literal_reference.rs` use the
+selected AROS recipes with a temporary extraction tree. They compare Make
+and CMake output, exercise both archive repairs and reject symlink escapes.
+
 SDK consumer validation does not qualify firmware, boot media, runtime ABI or
 a signed release. The signed compiler pipeline still needs a separately
 authenticated producer binding before it can consume these exports.
@@ -49,9 +74,24 @@ authenticated producer binding before it can consume these exports.
 
 The inherited C generator declaration still requires the
 `compiler-stdc-genwcharsupport` target and `genctbl --emit-c`. At
-`a9ced719bbd71c82b5a7e9f723efb707499f04ba` these are absent.
+`50345a20c659506de3e3def3e09db995e73406fa` these are absent.
 The native charset recipes produce different output formats. The producer
 preserves the requirement for review and the real source admission test
 rejects this mismatch. A matching input digest cannot prove recipe semantics.
 Do not promote this candidate until that check, the complete architecture
 and SDK graphs, and the independent build checks pass.
+
+The same revision exposes the following active source requirements.
+
+- `rom/exec/mmakefile.src` selects `kernel-exec-includes-pc-x86_64`.
+  The architecture object declaration has a different name and role.
+- `compiler/atomic/mmakefile.src` selects a toolchain-specific aggregate.
+  Only the LLVM branch is declared. GCC supplies libatomic, but this fact
+  does not establish a MetaMake endpoint for GNU.
+- `workbench/libs/tiff/mmakefile.src` selects its pkg-config target with
+  the owner commented out. The file recipe alone cannot own the aggregate.
+- The standalone compile batch in `workbench/libs/libssh/mmakefile.src`
+  refers to extracted headers. A complete translation must prove their
+  fetch and generation order. The recipe also lacks the physical phony
+  object aggregate and matching dependency list required by
+  [the SDK contract](sdk-artifact-contract-v2.md).

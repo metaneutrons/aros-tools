@@ -1,9 +1,7 @@
 //! Closed model for source-declared SDK text products.
 //!
-//! This capability recognizes only a named Make owner, its one `.pc` output,
-//! one fetched template input, a unique explicit-or-path-derived fetch owner,
-//! bounded static logging and directory creation, and ordered literal sed
-//! operations. It does not execute Make or preserve arbitrary shell commands.
+//! Each named owner produces one pkg-config file or one fetched template
+//! header. Operations are ordered literals and never invoke a shell.
 
 use crate::dirs::DirVars;
 use crate::make_expr::{evaluate_make_expr, MakeExprContext};
@@ -42,9 +40,9 @@ pub struct SdkTextRuleDecl {
     pub file: String,
     /// One-based line of the file-producing rule.
     pub line: usize,
-    /// Fetch-produced template, rendered as a CMake path.
-    pub input: String,
-    /// Product under the configured AROS_LIB/pkgconfig root.
+    /// Exact source of the output bytes.
+    pub recipe: SdkTextRecipe,
+    /// Output under pkgconfig or beside the fetched header template.
     pub output: String,
     /// The unique `%fetch mmake=` target named by an explicit `#MM` edge or
     /// inferred from the input's most-specific fetch destination.
@@ -52,8 +50,27 @@ pub struct SdkTextRuleDecl {
     /// SHA-256 of the exact source snapshot that declared this rule. The
     /// parser fills this from its already-read source bytes.
     pub file_sha256: String,
-    /// Ordered, safe operations taken from the Make sed recipe.
-    pub operations: Vec<SdkTextOperation>,
+}
+
+/// Only the transformation form reads a fetched input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SdkTextRecipe {
+    /// Transform a single fetched file.
+    Transform {
+        /// CMake path below the extraction directory.
+        input: String,
+        /// Operations in source order.
+        operations: Vec<SdkTextOperation>,
+    },
+    /// Generate a sibling header in the extraction tree.
+    FetchedHeader {
+        /// Exact template path.
+        input: String,
+        /// Numeric substitutions in source order.
+        operations: Vec<SdkTextOperation>,
+    },
+    /// Fixed bytes including the final newline, with an explicit fetch edge.
+    Literal(String),
 }
 
 /// Safe operations supported by the SDK text interpreter.
@@ -167,12 +184,12 @@ struct FetchRule {
 struct Candidate {
     output: String,
     raw_output: String,
-    input: String,
+    input: Option<String>,
     source_line: usize,
     rule_index: usize,
 }
 
-/// Collects named SDK `.pc` products with their exact source and fetch owners.
+/// Collects named SDK text products with their exact source and fetch owners.
 ///
 /// `line_states` uses zero-based positions in the continuation-joined input.
 /// False branches are ignored. An unknown owner, recipe, metadata edge, or
@@ -282,6 +299,35 @@ pub(crate) fn collect_sdk_text_rules_with_physical_source(
                 continue;
             }
         };
+        if output.starts_with("${AROS_PORTS_DIR}/")
+            && Path::new(&output).extension().is_some_and(|ext| ext == "h")
+            && rule.prerequisites.trim().starts_with('|')
+            && rule.recipes.iter().any(|r| r.text.contains("sed "))
+        {
+            if rule.state != ConditionalTruth::True
+                || rule.conditional_syntax
+                || !safe_cmake_path(&output, PORTS_PATH_ROOTS)
+                || !output
+                    .strip_prefix("${AROS_PORTS_DIR}/")
+                    .is_some_and(|path| path.split('/').all(safe_target_name))
+            {
+                rejections.push(rejection(
+                    &file,
+                    owner_for_output(raw_target, &rules),
+                    rule.source_line,
+                    "unsafe or conditional fetched header".into(),
+                ));
+                continue;
+            }
+            candidates.push(Candidate {
+                input: Some(format!("{output}.cmake")),
+                output,
+                raw_output: raw_target.to_owned(),
+                source_line: rule.source_line,
+                rule_index,
+            });
+            continue;
+        }
         if !raw_target_has_pc_suffix && !has_sdk_text_path_shape(&output) {
             continue;
         }
@@ -353,7 +399,17 @@ pub(crate) fn collect_sdk_text_rules_with_physical_source(
             continue;
         }
         let prereqs = rule.prerequisites.split_whitespace().collect::<Vec<_>>();
-        if !(prereqs.len() == 1 || prereqs.len() == 2) {
+        if prereqs.is_empty() {
+            candidates.push(Candidate {
+                output,
+                raw_output: raw_target.to_owned(),
+                input: None,
+                source_line: rule.source_line,
+                rule_index,
+            });
+            continue;
+        }
+        if prereqs.len() > 2 {
             rejections.push(rejection(
                 &file,
                 owner_for_output(raw_target, &rules),
@@ -427,7 +483,7 @@ pub(crate) fn collect_sdk_text_rules_with_physical_source(
         candidates.push(Candidate {
             output,
             raw_output: raw_target.to_owned(),
-            input,
+            input: Some(input),
             source_line: rule.source_line,
             rule_index,
         });
@@ -593,71 +649,37 @@ pub(crate) fn collect_sdk_text_rules_with_physical_source(
             .iter()
             .filter(|edge| edge.owner == owner && edge.state != ConditionalTruth::False)
             .collect::<Vec<_>>();
+        let header = candidate.output.starts_with("${AROS_PORTS_DIR}/");
         let fetch_owner = match owner_meta.as_slice() {
-            [] => match infer_fetch_owner(&candidate.input, &fetch_rules, has_unresolved_fetch) {
+            [] if header => {
+                rejections.push(reject("fetched header needs an explicit fetch edge".into()));
+                continue;
+            }
+            [] => match candidate
+                .input
+                .as_deref()
+                .ok_or_else(|| "literal SDK text needs an explicit fetch edge".to_owned())
+                .and_then(|input| infer_fetch_owner(input, &fetch_rules, has_unresolved_fetch))
+            {
                 Ok(owner) => owner,
                 Err(reason) => {
                     rejections.push(reject(reason));
                     continue;
                 }
             },
-            [meta] => {
-                // A malformed local fetch could redeclare this target with an
-                // unsafe or unresolved destination. Without retaining that
-                // declaration's identity, a single parsed match is not proof
-                // that the explicit edge has one provider.
-                if has_unresolved_fetch {
-                    rejections.push(reject(
-                        "cannot validate explicit SDK text fetch ownership while a local `%fetch` declaration is unresolved".into(),
-                    ));
+            [meta] => match explicit_fetch_owner(
+                meta,
+                &fetch_rules,
+                has_unresolved_fetch,
+                &candidate,
+                header.then_some(output_rule),
+            ) {
+                Ok(name) => name,
+                Err(reason) => {
+                    rejections.push(reject(reason));
                     continue;
                 }
-                if meta.state == ConditionalTruth::Unknown || meta.conditional_syntax {
-                    rejections.push(reject(conditional_problem(
-                        meta.state,
-                        meta.conditional_syntax,
-                    )));
-                    continue;
-                }
-                if meta.prerequisites.len() != 1 || !safe_target_name(&meta.prerequisites[0]) {
-                    rejections.push(reject(
-                        "SDK text meta edge must name exactly one safe fetch target".into(),
-                    ));
-                    continue;
-                }
-                let fetch_owner = meta.prerequisites[0].clone();
-                let fetches = fetch_rules
-                    .iter()
-                    .filter(|fetch| {
-                        fetch.owner == fetch_owner && fetch.state != ConditionalTruth::False
-                    })
-                    .collect::<Vec<_>>();
-                let [fetch] = fetches.as_slice() else {
-                    rejections.push(reject(if fetches.is_empty() {
-                        format!(
-                            "`#MM` fetch prerequisite `{fetch_owner}` has no `%fetch` declaration"
-                        )
-                    } else {
-                        format!("`%fetch` target `{fetch_owner}` is declared more than once")
-                    }));
-                    continue;
-                };
-                if fetch.state == ConditionalTruth::Unknown || fetch.conditional_syntax {
-                    rejections.push(reject(conditional_problem(
-                        fetch.state,
-                        fetch.conditional_syntax,
-                    )));
-                    continue;
-                }
-                if !is_strict_descendant(&candidate.input, &fetch.destination) {
-                    rejections.push(reject(format!(
-                        "source input `{}` is not below `%fetch` destination `{}`",
-                        candidate.input, fetch.destination
-                    )));
-                    continue;
-                }
-                fetch_owner
-            }
+            },
             _ => {
                 rejections.push(reject(
                     "SDK text owner has duplicate `#MM` prerequisite edges".into(),
@@ -666,36 +688,115 @@ pub(crate) fn collect_sdk_text_rules_with_physical_source(
             }
         };
 
-        let Some(recipe) = parse_sdk_text_recipe(
-            output_rule,
-            &candidate.output,
-            source_root,
-            rel_dir,
-            scope,
-            dirs,
-        ) else {
-            rejections.push(reject(
-                "SDK text recipe is outside the exact mkdir plus literal sed subset".into(),
-            ));
-            continue;
+        let recipe = if let Some(input) = candidate.input {
+            let parse = if header {
+                recipe_parsing::parse_header
+            } else {
+                parse_sdk_text_recipe
+            };
+            let Some(operations) = parse(
+                output_rule,
+                &candidate.output,
+                source_root,
+                rel_dir,
+                scope,
+                dirs,
+            )
+            .filter(|ops| !ops.is_empty()) else {
+                rejections.push(reject(
+                    "SDK text recipe is outside the exact literal sed subset".into(),
+                ));
+                continue;
+            };
+            if header {
+                SdkTextRecipe::FetchedHeader { input, operations }
+            } else {
+                SdkTextRecipe::Transform { input, operations }
+            }
+        } else {
+            let Some(text) = recipe_parsing::literal_payload(
+                output_rule,
+                &candidate.output,
+                source_root,
+                rel_dir,
+                scope,
+                dirs,
+            ) else {
+                rejections.push(reject("SDK text recipe without input must have a guarded directory and exact literal echo writes".into()));
+                continue;
+            };
+            SdkTextRecipe::Literal(text)
         };
-        if recipe.is_empty() {
-            rejections.push(reject("SDK text recipe has no supported operations".into()));
-            continue;
-        }
         declarations.push(SdkTextRuleDecl {
             owner,
             file: file.clone(),
             line: candidate.source_line + 1,
-            input: candidate.input,
+            recipe,
             output: candidate.output,
             fetch_owner,
             file_sha256: String::new(),
-            operations: recipe,
         });
     }
 
     (declarations, rejections)
+}
+
+fn explicit_fetch_owner(
+    meta: &MetaEdge,
+    fetch_rules: &[FetchRule],
+    has_unresolved_fetch: bool,
+    candidate: &Candidate,
+    header_rule: Option<&Rule>,
+) -> Result<String, String> {
+    // A malformed local fetch could redeclare this target with an
+    // unsafe or unresolved destination. Without retaining that
+    // declaration's identity, a single parsed match is not proof
+    // that the explicit edge has one provider.
+    if has_unresolved_fetch {
+        return Err(
+            "cannot validate explicit SDK text fetch ownership while a local `%fetch` declaration is unresolved".into(),
+        );
+    }
+    if meta.state == ConditionalTruth::Unknown || meta.conditional_syntax {
+        return Err(conditional_problem(meta.state, meta.conditional_syntax));
+    }
+    if meta.prerequisites.len() != 1 || !safe_target_name(&meta.prerequisites[0]) {
+        return Err("SDK text meta edge must name exactly one safe fetch target".into());
+    }
+    let fetch_owner = meta.prerequisites[0].clone();
+    if header_rule.is_some_and(|output_rule| {
+        !output_rule
+            .prerequisites
+            .split_whitespace()
+            .eq(["|", fetch_owner.as_str()])
+    }) {
+        return Err("fetched header needs a matching order-only fetch edge".into());
+    }
+    let fetches = fetch_rules
+        .iter()
+        .filter(|fetch| fetch.owner == fetch_owner && fetch.state != ConditionalTruth::False)
+        .collect::<Vec<_>>();
+    let [fetch] = fetches.as_slice() else {
+        return Err(if fetches.is_empty() {
+            format!("`#MM` fetch prerequisite `{fetch_owner}` has no `%fetch` declaration")
+        } else {
+            format!("`%fetch` target `{fetch_owner}` is declared more than once")
+        });
+    };
+    if fetch.state == ConditionalTruth::Unknown || fetch.conditional_syntax {
+        return Err(conditional_problem(fetch.state, fetch.conditional_syntax));
+    }
+    if let Some(input) = candidate
+        .input
+        .as_ref()
+        .filter(|input| !is_strict_descendant(input, &fetch.destination))
+    {
+        return Err(format!(
+            "source input `{}` is not below `%fetch` destination `{}`",
+            input, fetch.destination
+        ));
+    }
+    Ok(fetch_owner)
 }
 
 fn owner_rules<'a>(
@@ -1121,6 +1222,15 @@ fn last_argument(arguments: &[String], key: &str) -> Option<String> {
             (name == key).then(|| value.to_owned())
         })
         .next_back()
+}
+
+pub(crate) fn has_dynamic_ownership(
+    content: &str,
+    states: Option<&[ConditionalTruth]>,
+    scope: &VarScope,
+) -> bool {
+    let mask = mask_define_bodies(content, states);
+    mask.malformed || has_active_dynamic_make_expansion(content, &mask.active, states, scope)
 }
 
 fn mask_define_bodies(content: &str, states: Option<&[ConditionalTruth]>) -> DefineMaskedLines {

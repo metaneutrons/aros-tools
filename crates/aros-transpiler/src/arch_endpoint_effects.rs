@@ -93,6 +93,12 @@ impl ArchEndpointEffect {
     /// Exact selector tags, never a CPU inferred from an endpoint spelling.
     #[must_use]
     pub fn applies_to(&self, context: &crate::TargetContext) -> bool {
+        if matches!(self.data, ArchEndpointEffectData::SetArchIncludes { .. })
+            && context.native_include_routes.contains_key(&self.endpoint)
+            && context.native_arch_include_effects.contains(self)
+        {
+            return true;
+        }
         if matches!(self.data, ArchEndpointEffectData::ArchModuleObjects { .. })
             && context
                 .native_arch_lane_alias_endpoints

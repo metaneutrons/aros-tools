@@ -94,6 +94,7 @@ pub struct DependencyGraph {
     pub host_header_rules: Vec<crate::host_header_rules::HostHeaderRuleDecl>,
     /// SDK text outputs owned by concrete source recipes and fetch inputs.
     pub sdk_text_rules: Vec<crate::sdk_text_rules::SdkTextRuleDecl>,
+    pub archive_guards: Vec<crate::archive_guards::ArchiveGuard>,
     /// Source-owned SDK headers generated from local SFD descriptions.
     pub sfd_header_rules: Vec<crate::sfd_header_rules::SfdHeaderRuleDecl>,
     /// Complete multi-output text products with source/fetch ownership.

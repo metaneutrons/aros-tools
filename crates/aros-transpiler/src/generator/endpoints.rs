@@ -35,6 +35,7 @@ pub(super) fn collect_endpoint_names(graph: &DependencyGraph) -> HashSet<String>
                     .iter()
                     .map(|rule| rule.owner.clone()),
             )
+            .chain(graph.archive_guards.iter().map(|guard| guard.owner.clone()))
             .chain(graph.sdk_file_copies.iter().map(|rule| rule.owner.clone()))
             .chain(
                 graph

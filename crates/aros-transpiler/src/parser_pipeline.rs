@@ -380,6 +380,20 @@ pub(super) fn parse_mmakefile_impl(
         crate::includes::collect_arch_flag_decls(&joined, &scope)
     };
     arch_decls.extend(arch_flag_decls);
+    // Only the consumer selection tag changes. The producer's name and
+    // generated flag file retain the original architecture spelling.
+    if let Some(context) = native_arch_context.filter(|ctx| !ctx.native_include_routes.is_empty()) {
+        for decl in &mut arch_decls {
+            let endpoint = format!("{}-{}-set-archincludes", decl.mainmmake, decl.tag);
+            if let Some(tag) = context.native_include_routes.get(&endpoint) {
+                if context.native_arch_include_effects.iter().any(|effect| {
+                    effect.endpoint == endpoint && Path::new(&effect.recipe) == relative_path
+                }) {
+                    decl.tag.clone_from(tag);
+                }
+            }
+        }
+    }
     include_set.unresolved.extend(arch_flag_unresolved);
     // Architecture option files. Their contents are tagged with the
     // architecture they belong to, so CMake can keep the ones that apply; the
@@ -532,13 +546,14 @@ pub(super) fn parse_mmakefile_impl(
         ));
     }
     let (static_header_copies, static_header_copy_rejections) =
-        crate::static_header_copies::collect(
+        crate::static_header_copies::collect_with_fetches(
             &joined,
             &scope,
             dirs,
             root,
             &rel_dir,
             copy_directory_line_states,
+            &fetches,
         );
     copy_scan.transforms.extend(static_header_copies);
     for rejection in static_header_copy_rejections {
@@ -1687,7 +1702,33 @@ pub(super) fn parse_mmakefile_impl(
         .map_or_default(|context| {
             crate::assembly_headers::collect_from_snapshot(&content, context, dirs, root, &rel_dir)
         });
+    let guards_for = |selected_scope: &crate::make_vars::VarScope| {
+        crate::archive_guards::collect(
+            &content,
+            &relative_path,
+            source_sha256.as_str(),
+            &targets,
+            selected_scope,
+        )
+    };
+    let archive_guards = if !content.contains("$(RM) $$lib") {
+        Vec::new()
+    } else if let Some(ctx) = native_arch_context {
+        // An incomplete configuration cannot prove command bindings. Leave
+        // the nonvirtual provider unresolved for native validation.
+        crate::assembly_headers::native_configuration_snapshot(
+            &content,
+            ctx,
+            dirs,
+            root,
+            &relative_path,
+        )
+        .map_or_default(|snapshot| guards_for(&collect_vars_impl(&snapshot.joined, Some(ctx)).0))
+    } else {
+        guards_for(&scope)
+    };
     let mut parsed = ParsedMmakefile {
+        archive_guards,
         assembly_headers,
         assembly_header_rejections,
         arch_endpoint_effects: effect_scan.effects,

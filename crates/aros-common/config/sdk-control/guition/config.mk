@@ -5,6 +5,7 @@ TARGET_CC = $(NATIVE_TARGET_CC)
 TARGET_SYSROOT = --sysroot=$(AROS_DEVELOPER)
 AR = $(NATIVE_TARGET_AR) cr
 RANLIB = $(NATIVE_TARGET_RANLIB)
+RM := rm -rf
 
 # configure.in's ESP32-P4 RV32 defaults and an explicit native SDK policy.
 GCC_DEFAULT_CPU := rv32imafc_zicsr_zifencei_zaamo_zalrsc

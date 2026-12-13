@@ -966,8 +966,26 @@ fn zlib_sources_and_transformed_header_have_direct_fetch_edges() {
     }
 
     assert!(graph.resolve_header_transforms().is_empty());
-    assert_eq!(graph.header_transforms.len(), 1);
-    let transform = &graph.header_transforms[0];
+    assert_eq!(graph.header_transforms.len(), 6);
+    for name in ["ioapi.h", "unzip.h", "zip.h", "crypt.h", "ints.h"] {
+        let header = graph
+            .header_transforms
+            .iter()
+            .find(|h| h.output == format!("${{AROS_SDK_INCLUDE_DIR}}/minizip/{name}"))
+            .unwrap();
+        assert!(header.copy_only);
+        assert_eq!(header.name, "workbench-libs-minizip-includes-copy");
+        assert_eq!(
+            header.input,
+            format!("${{AROS_PORTS_DIR}}/zlib/zlib/contrib/minizip/{name}")
+        );
+        assert_eq!(header.dependencies, ["zlib-fetch"]);
+    }
+    let transform = graph
+        .header_transforms
+        .iter()
+        .find(|h| h.name == "workbench-libs-z-geninc")
+        .unwrap();
     assert_eq!(transform.dependencies, ["zlib-fetch"]);
     assert_eq!(
         transform.consumers,

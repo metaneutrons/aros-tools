@@ -970,3 +970,13 @@ fn refuses_symlinked_common_make_tail_even_when_target_bytes_match() {
         "{rejected:#?}"
     );
 }
+
+#[test]
+fn missing_dependency_declaration_remains_visible_after_an_unsafe_include() {
+    let source = valid_source().split_once(".PHONY:").unwrap().0.replace(
+        "CPPFLAGS := -DCPP_ONLY=1",
+        "CPPFLAGS := -I$(PORTSDIR)/pkg/include",
+    );
+    assert_rejected(&source, "missing physical %include_deps");
+    assert_rejected(&source, "compile-multi path is not closed");
+}

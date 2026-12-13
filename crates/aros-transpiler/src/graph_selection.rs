@@ -818,6 +818,9 @@ impl DependencyGraph {
         for declaration in &self.sfd_header_rules {
             add(&mut edges, &declaration.owner, []);
         }
+        for guard in &self.archive_guards {
+            add(&mut edges, &guard.owner, []);
+        }
         for declaration in &self.sdk_text_rules {
             add(
                 &mut edges,

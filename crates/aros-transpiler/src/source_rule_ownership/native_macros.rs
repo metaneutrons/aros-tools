@@ -19,7 +19,20 @@ const BUILD_PROG_SHA256: &str = "e276e953080db3a15e844057a5d2454c0c537da800904c9
 pub(super) const COMPILE_MULTI_SHA256: &str =
     "a55875ba53ff3445e8083c15f07348e7c294cf08c42235b142caf6af9ee50bc7";
 
-pub(super) const BUILD_ARCHSPECIFIC_SHA256: &str =
+// The dependency scanner now receives the same BD_INCEXTRA as compile_q.
+// Pair these revisions so a new caller cannot silently use the old helper.
+pub const ARCH_WITH_DEP_INCLUDE: &str =
+    "176f91a0a6d5efde5c6e96c844c7cf8c6d7cc5ce18772d5ac1b7716a0ccceafb";
+const COMPILE_WITH_DEP_INCLUDE: &str =
+    "b0ac13a3deb7683015a88a0c0125705a3df6c85b9a115d1e0635a26befacf679";
+const MKDEPEND_WITH_INCLUDE: &str =
+    "94775f9dcabee8a04f11010ce85ee4b3d6b1fc7fbb680421c0d8abbcd0960716";
+
+pub fn verified_arch_dependency_helper(template: &str) -> bool {
+    verified_macro_contract(template, "mkdepend_q", MKDEPEND_WITH_INCLUDE).is_some()
+}
+
+pub const BUILD_ARCHSPECIFIC_SHA256: &str =
     "f3f12399d993765cff710f8f37caba7ffb0eb240f02ca1c93a6d619a208c7db8";
 
 const BUILDID_SHA256: &str = "687e8f395eaf67e61c8e982e3463c0ef1f4ea5560d43541fc62130aad7cd504b";
@@ -371,6 +384,9 @@ fn verified_build_archspecific(
 ) -> Result<(MacroContract, Vec<TemplateVariableEffect>), String> {
     let contract =
         verified_macro_contract(template, "build_archspecific", BUILD_ARCHSPECIFIC_SHA256)
+            .or_else(|| {
+                verified_macro_contract(template, "build_archspecific", ARCH_WITH_DEP_INCLUDE)
+            })
             .ok_or_else(|| {
                 "build_archspecific does not match the trusted source contract".to_owned()
             })?;
@@ -779,8 +795,9 @@ fn verified_macro_closure_members(
     root_name: &str,
     definitions: &NativeMacroDefinitions,
 ) -> Option<BTreeSet<String>> {
+    let paired = matches!(definitions.get("mkdepend_q").map(Vec::as_slice),Some([helper]) if helper.sha256==MKDEPEND_WITH_INCLUDE);
     let mut verifier = MacroClosureVerifier::new(definitions, |name| {
-        trusted_template_hash(name).map(str::to_owned)
+        trusted_template_hash(name, paired).map(str::to_owned)
     });
     if !verifier.visit(root_name, 0) {
         return None;
@@ -952,7 +969,24 @@ pub(super) fn native_template_names(root: &Path) -> Option<BTreeSet<String>> {
     None
 }
 
-fn trusted_template_hash(name: &str) -> Option<&'static str> {
+fn trusted_template_hash(name: &str, paired: bool) -> Option<&'static str> {
+    // All callers in a reachable closure must belong to the same reviewed
+    // dependency-include convention. The two sets are not interchangeable.
+    if paired {
+        match name {
+            "build_archspecific" => return Some(ARCH_WITH_DEP_INCLUDE),
+            "mkdepend_q" => return Some(MKDEPEND_WITH_INCLUDE),
+            "rule_compile_multi" => return Some(COMPILE_WITH_DEP_INCLUDE),
+            "rule_compile_cxx_multi" => {
+                return Some("a38a9e8af4243589f94670fccbb71c1949c5805d39c0b080c1d3951827d38730")
+            }
+            "rule_compile_objc_multi" => {
+                return Some("d3504ca49be2638c8b172057320d56a9ecfa55d9bf1912df8565be856e10eeb4")
+            }
+            _ => {}
+        }
+    }
+
     Some(match name {
         "add_compilerlinkflags" => ADD_COMPILERLINKFLAGS_SHA256,
         "assemble_q" => ASSEMBLE_Q_SHA256,
@@ -1001,7 +1035,13 @@ fn verified_macro_contract(
         + start
         + 1;
     let body = lines[start..=end].join("\n");
-    if aros_common::sha256_bytes(body.as_bytes()).as_str() != expected_sha256 {
+    let digest = aros_common::sha256_bytes(body.as_bytes());
+    if digest.as_str() != expected_sha256
+        && !(name == "rule_compile_multi"
+            && expected_sha256 == COMPILE_MULTI_SHA256
+            && digest.as_str() == COMPILE_WITH_DEP_INCLUDE
+            && verified_arch_dependency_helper(template))
+    {
         return None;
     }
     parse_macro_header(&lines, start, name)
@@ -1388,6 +1428,28 @@ mod compile_multi_contract_tests {
             .filter_map(|(index, line)| (!(start..=end).contains(&index)).then_some(*line))
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    #[test]
+    fn native_dependency_macros_preserve_include_arguments() {
+        let root = crate::testing::root();
+        let contract = CompileMultiTemplateContract::read(&root).unwrap();
+        let args = contract
+            .arguments("basenames=example.c incextra=private")
+            .unwrap();
+        assert_eq!(args["incextra"], "private");
+        let (template, definitions) = read_native_template_set(&root).unwrap();
+        verified_build_archspecific(&template, &definitions).unwrap();
+        let old = fixture();
+        let (_, mut old_definitions) = read_native_template_set(old.path()).unwrap();
+        let mut mixed = definitions;
+        mixed.insert(
+            "mkdepend_q".into(),
+            old_definitions.remove("mkdepend_q").unwrap(),
+        );
+        for name in ["rule_compile_multi", "build_archspecific"] {
+            assert!(!verified_macro_closure(name, &mixed));
+        }
     }
 
     #[test]
