@@ -164,7 +164,7 @@ pub fn rejected_inventory(
 
 /// Native output declarations are inventory evidence, never authority to
 /// execute a recipe. The CMake producer gate remains independent.
-pub(super) struct Inventory<'a> {
+pub struct Inventory<'a> {
     pub joined: &'a str,
     pub states: &'a [ConditionalTruth],
     pub scope: &'a VarScope,
@@ -180,7 +180,12 @@ impl Inventory<'_> {
             .without_filesystem()
     }
 
-    pub fn generated(&self, inv: &Invocation, sources: &EvaluatedSources) -> Option<Vec<String>> {
+    pub fn generated(
+        &self,
+        inv: &Invocation,
+        sources: &EvaluatedSources,
+        rust: Option<&crate::rust_rules::Plan>,
+    ) -> Option<Vec<String>> {
         let required: Vec<_> = sources
             .c
             .iter()
@@ -190,6 +195,10 @@ impl Inventory<'_> {
         if required.is_empty() {
             return Some(Vec::new());
         }
+        let mut fetched = sources
+            .c
+            .iter()
+            .any(|s| owns_fetched_source(s, self.fetches));
         if sources
             .cxx
             .iter()
@@ -199,10 +208,6 @@ impl Inventory<'_> {
             || inv.name != "build_linklib"
             || !sources.diagnostics.is_empty()
             || !sources.deferred_wildcards.is_empty()
-            || !sources
-                .c
-                .iter()
-                .any(|s| owns_fetched_source(s, self.fetches))
             || !sources.c.iter().all(|s| self.verify_c_stem(s))
         {
             return None;
@@ -218,6 +223,25 @@ impl Inventory<'_> {
             .flat_map(|c| c.get(2).unwrap().as_str().split_whitespace())
             .collect();
         let mut grouped = BTreeSet::new();
+        // A generated-only archive needs a validated producer with an
+        // actual fetched input and an active aggregate edge to this owner.
+        if let Some(plan) = rust {
+            for rule in &plan.rules {
+                for file in rule.outputs.iter().filter(|f| required.contains(f)) {
+                    if !rule.inputs.iter().any(|input| {
+                        owns_fetched_source(input, self.fetches) && self.verify_input(input)
+                    }) || !deps.iter().any(|dep| {
+                        plan.aggregates
+                            .get(*dep)
+                            .is_some_and(|files| files.contains(file))
+                    }) || !grouped.insert(file.clone())
+                    {
+                        return None;
+                    }
+                    fetched = true;
+                }
+            }
+        }
         let mut outputs = std::collections::BTreeMap::new();
         let mut aggregate = Vec::new();
         let lines = self.joined.lines().collect::<Vec<_>>();
@@ -258,6 +282,9 @@ impl Inventory<'_> {
                     }
                 }
             }
+        }
+        if !fetched {
+            return None;
         }
         for (file, provider) in aggregate {
             if grouped.contains(&file) && outputs.insert(file, provider.to_owned()).is_some() {
@@ -340,7 +367,7 @@ impl Inventory<'_> {
         self.verify_input(&format!("{stem}.c"))
     }
 
-    fn verify_input(&self, stem: &str) -> bool {
+    pub(crate) fn verify_input(&self, stem: &str) -> bool {
         let (base, path) = if let Some(path) = stem.strip_prefix("${AROS_PORTS_DIR}/") {
             let Some(base) = self.dirs.materialized_path("AROS_PORTS_DIR") else {
                 return false;

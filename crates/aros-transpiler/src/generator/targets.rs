@@ -16,6 +16,13 @@ pub(super) fn emit_concrete_targets(
     let mut concrete_targets: Vec<_> = graph.targets.values().collect();
     concrete_targets.sort_by(|a, b| a.mmake_name.cmp(&b.mmake_name));
     for target in concrete_targets {
+        if graph
+            .rust_plans
+            .iter()
+            .any(|p| p.archives.contains_key(&target.mmake_name))
+        {
+            continue;
+        }
         let macro_name = match target.module_type {
             ModuleType::Library => "aros_add_library",
             ModuleType::Abi => "aros_add_module_abi",

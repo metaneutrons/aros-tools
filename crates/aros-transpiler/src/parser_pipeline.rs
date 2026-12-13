@@ -249,9 +249,8 @@ pub(super) fn parse_mmakefile_impl(
     let mut arch_decls = collect_arch_decls(&content, &rel_dir);
     let mut copy_scan =
         collect_copy_includes_with_scope(&content, &rel_dir, root, dirs, &collector_scope, target);
-    copy_scan
-        .generated_files
-        .extend(port_rules.unwrap_or_default());
+    let (inventory_rules, mut rust_plan) = port_rules.unwrap_or_default();
+    copy_scan.generated_files.extend(inventory_rules);
     // USER_CPPFLAGS / USER_CFLAGS apply to every rule in the mmakefile, so the
     // same set is attached to each target parsed out of it.
     let mut flag_set = crate::flags::collect_flags_in(&content, Some(&rel_dir));
@@ -1561,6 +1560,9 @@ pub(super) fn parse_mmakefile_impl(
         }
     }
 
+    if let Some(plan) = &mut rust_plan {
+        plan.bind(&mut targets);
+    }
     let python_outputs =
         post_processing::collect_python_outputs(post_processing::PythonOutputContext {
             port_scope: port_scope_adopted.then_some((&scope, joined.as_str())),
@@ -1790,6 +1792,7 @@ pub(super) fn parse_mmakefile_impl(
         configure_builds,
         grub_builds,
         ahi_builds,
+        rust_plan,
         python_outputs,
         flexcat_sources: flexcat_scan.declarations,
         flexcat_headers: flexcat_scan.headers,

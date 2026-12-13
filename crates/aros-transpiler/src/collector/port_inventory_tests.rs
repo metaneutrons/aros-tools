@@ -96,7 +96,7 @@ fn mixed_inventory_requires_active_unambiguous_providers_and_real_inputs() {
             dirs: &dirs,
             fetches: &fetches,
         }
-        .generated(&inv, &sources)
+        .generated(&inv, &sources, None)
         .is_some()
     };
     let named="#MM client : produce\nproduce :\n\tpython3 $(PORTSDIR)/owned/gen.py --out-c \"$(GENDIR)/unit.c\" --out-h \"$(GENDIR)/unit.h\"";

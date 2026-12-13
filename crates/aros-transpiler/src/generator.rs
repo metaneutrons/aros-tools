@@ -9,6 +9,7 @@ mod generated;
 mod header;
 mod meta;
 mod rules;
+mod rust;
 mod targets;
 pub use header::generated_header;
 
@@ -156,6 +157,7 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
     external::emit_lane_declarations(&mut out, graph, &mut all_targets);
     generated::emit_script_outputs(&mut out, graph);
     generated::emit_python_outputs(&mut out, graph);
+    rust::emit(&mut out, graph);
     generated::emit_include_copies(&mut out, graph);
     generated::emit_flexcat_headers_and_ilbm(&mut out, graph);
     generated::emit_flexcat_sources(&mut out, graph);

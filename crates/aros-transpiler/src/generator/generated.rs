@@ -26,6 +26,22 @@ pub(super) fn emit_script_outputs(out: &mut String, graph: &DependencyGraph) {
             writeln!(out, "aros_generate_intree_script_outputs(").unwrap();
             writeln!(out, "    OWNER {}", cmake_arg(&decl.owner)).unwrap();
             writeln!(out, "    SCRIPT {}", cmake_arg(&decl.script)).unwrap();
+            let packages =
+                python_packages(graph, |root| decl.script.starts_with(&format!("{root}/")));
+            if !packages.is_empty() {
+                writeln!(
+                    out,
+                    "    PYTHON_PATH {}",
+                    cmake_arg(&packages.values().cloned().collect::<Vec<_>>().join(":"))
+                )
+                .unwrap();
+                writeln!(
+                    out,
+                    "    PACKAGE_TARGETS {}",
+                    packages.keys().copied().collect::<Vec<_>>().join(" ")
+                )
+                .unwrap();
+            }
             let outputs: Vec<String> = decl.outputs.iter().map(|o| cmake_arg(o)).collect();
             writeln!(out, "    OUTPUTS {}", outputs.join(" ")).unwrap();
             if decl.stdout {
@@ -645,4 +661,23 @@ pub(super) fn emit_literal_objects_and_archives(
         writeln!(out, ")\n").unwrap();
     }
     None
+}
+
+/// Resolve the declared Python environment for scripts in fetched source trees.
+pub(super) fn python_packages(
+    graph: &DependencyGraph,
+    select: impl Fn(&str) -> bool,
+) -> std::collections::BTreeMap<&str, String> {
+    graph
+        .python_outputs
+        .iter()
+        .filter(|g| select(&g.source_root))
+        .flat_map(|g| &g.python_packages)
+        .map(|p| {
+            (
+                p.fetch_target.as_str(),
+                format!("{}/{}", p.source_root, p.python_path),
+            )
+        })
+        .collect()
 }

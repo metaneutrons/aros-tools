@@ -867,6 +867,10 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         for declaration in parsed.ahi_builds {
             graph.add_ahi_build(declaration);
         }
+        if let Some(mut plan) = parsed.rust_plan {
+            graph.add_fetches(std::mem::take(&mut plan.fetches));
+            graph.rust_plans.push(plan);
+        }
         for declaration in parsed.python_outputs {
             graph.add_python_outputs(declaration);
         }

@@ -222,7 +222,7 @@ pub(crate) fn declaration_owned_port_scope(
     root: &Path,
     rel_dir: &Path,
     fetches: &[crate::fetch::FetchDecl],
-) -> Option<Vec<String>> {
+) -> Option<(Vec<String>, Option<crate::rust_rules::Plan>)> {
     let target = target?;
     if candidate.expanded == plain.expanded
         || candidate.fragments.is_empty()
@@ -282,6 +282,16 @@ pub(crate) fn declaration_owned_port_scope(
         dirs,
         fetches,
     };
+    let rust = match crate::rust_rules::collect(&inventory, target) {
+        Ok(graph) => graph,
+        Err(reason) => {
+            eprintln!(
+                "{}: rejected Rust archive graph: {reason}",
+                rel_dir.display()
+            );
+            return None;
+        }
+    };
     let mut newly_resolved = false;
     for (candidate_invocation, plain_invocation) in
         candidate_invocations.iter().zip(&plain_invocations)
@@ -303,7 +313,7 @@ pub(crate) fn declaration_owned_port_scope(
         if !candidate_sources.declared || candidate_sources.is_empty() {
             return None;
         }
-        let rules = inventory.generated(candidate_invocation, &candidate_sources)?;
+        let rules = inventory.generated(candidate_invocation, &candidate_sources, rust.as_ref())?;
         let plain_vars = plain_scope.snapshot(plain_invocation.line);
         let plain_context =
             MakeExprContext::new(&plain_scope, dirs, plain_invocation.line, root, rel_dir);
@@ -360,7 +370,7 @@ pub(crate) fn declaration_owned_port_scope(
             }
         }
     }
-    newly_resolved.then_some(generated_rules)
+    newly_resolved.then_some((generated_rules, rust))
 }
 
 /// Source extensions an evaluated stem may name in the source tree.

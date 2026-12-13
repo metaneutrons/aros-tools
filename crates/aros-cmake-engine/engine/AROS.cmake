@@ -1992,7 +1992,13 @@ function(_aros_bind_link_libraries target_name)
         if(lib STREQUAL "debug" OR lib STREQUAL "optimized" OR lib STREQUAL "general")
             # Avoid CMake build-type keywords
         elseif(TARGET ${lib})
-            list(APPEND CLEAN_LIBS "${lib}")
+            get_target_property(_archive "${lib}" AROS_GENERATED_ARCHIVE)
+            if(_archive)
+                add_dependencies("${target_name}" "${lib}")
+                list(APPEND CLEAN_LIBS "${_archive}")
+            else()
+                list(APPEND CLEAN_LIBS "${lib}")
+            endif()
             get_target_property(_namespace_includes "${lib}"
                 AROS_CLIENT_NAMESPACE_INCLUDES)
             if(_namespace_includes AND
