@@ -152,6 +152,8 @@ pub fn dirs() -> DirVars {
 pub(crate) mod guition;
 
 use guition::{board, producer};
+#[path = "../../aros-common/tests/support/guition_sdk.rs"]
+mod guition_sdk;
 
 pub(crate) fn guition_sdk(
     root: &std::path::Path,
@@ -159,21 +161,8 @@ pub(crate) fn guition_sdk(
     aros_common::TargetProfile,
     aros_common::native_consumer_contract::NativeConsumerContract,
 ) {
-    let board = board::selected();
-    let (dir, profile) = producer::select(root, &format!("esp32p4-{board}"));
-    assert_eq!(profile.transpiler.as_ref().unwrap().variant, "smp");
-    let pin = std::env::var("AROS_TEST_NATIVE_CONSUMER_SHA256")
-        .expect("pin Guition SDK contract")
-        .parse()
-        .unwrap();
-    let contract = aros_common::native_consumer_contract::load_producer_native_consumer_contract(
-        root, &dir, &profile, &pin,
-    )
-    .unwrap()
-    .contract;
-    contract.require_native_sdk_link_probes().unwrap();
-    assert_eq!(contract.make_variables.get("P4_BOARD").unwrap(), board);
-    (profile, contract)
+    let (_, profile, loaded) = guition_sdk::load(root);
+    (profile, loaded.contract)
 }
 
 pub(crate) enum GuitionContract {

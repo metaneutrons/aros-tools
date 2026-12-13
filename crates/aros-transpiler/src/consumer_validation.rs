@@ -131,6 +131,9 @@ pub fn validation_document(
             object.insert("schema".into(), json!("aros-native-build-validation-v1"));
             object.insert("abi".into(), json!(build.contract.abi));
             object.insert("media".into(), json!(build.contract.media));
+            if let Some(media) = &build.embedded_media {
+                object.insert("embedded_media".into(), json!(media));
+            }
             if let Some(hash) = &build.partition_table_sha256 {
                 object.insert("partition_table_sha256".into(), json!(hash));
             }

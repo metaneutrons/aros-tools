@@ -52,19 +52,26 @@ fn selected_p4_zstd_cold_inventory_and_optional_warm_archive_endpoint() {
         cold.source_inventory_patterns
     );
 
-    let expected_patterns: BTreeSet<_> = [
-        "${AROS_PORTS_DIR}/zstd/zstd-1.5.7/lib/common/*.c",
-        "${AROS_PORTS_DIR}/zstd/zstd-1.5.7/lib/compress/*.c",
-        "${AROS_PORTS_DIR}/zstd/zstd-1.5.7/lib/decompress/*.c",
-        "${AROS_PORTS_DIR}/zstd/zstd-1.5.7/lib/dictBuilder/*.c",
-    ]
-    .into_iter()
-    .collect();
-    let actual_patterns: BTreeSet<_> = cold
-        .source_inventory_patterns
-        .iter()
-        .map(String::as_str)
+    // Bind the archive name to the native recipe independently of the
+    // transpiler. Keep the four wildcard groups and exact warm list pinned.
+    let text = std::fs::read_to_string(&recipe).unwrap();
+    let versions: Vec<_> = text
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .filter(|(key, _)| key.trim() == "ZSTDVERSION")
+        .map(|(_, value)| value.trim())
         .collect();
+    let [version] = versions.as_slice() else {
+        panic!("expected one ZSTDVERSION")
+    };
+    assert!(version.split('.').all(|field| field.parse::<u32>().is_ok()));
+    let archive = format!("zstd-{version}");
+    let base = format!("${{AROS_PORTS_DIR}}/zstd/{archive}");
+    let expected_patterns: BTreeSet<_> = ["common", "compress", "decompress", "dictBuilder"]
+        .into_iter()
+        .map(|dir| format!("{base}/lib/{dir}/*.c"))
+        .collect();
+    let actual_patterns: BTreeSet<_> = cold.source_inventory_patterns.iter().cloned().collect();
     assert_eq!(
         actual_patterns, expected_patterns,
         "zstd cold wildcard inventory"
@@ -75,7 +82,7 @@ fn selected_p4_zstd_cold_inventory_and_optional_warm_archive_endpoint() {
         .iter()
         .find(|fetch| fetch.name == "workbench-libs-zstd-fetch")
         .expect("zstd wildcard inventory must retain its owning fetch");
-    assert_eq!(fetch.archive, "zstd-1.5.7");
+    assert_eq!(fetch.archive, archive);
     assert_eq!(fetch.destination, "${AROS_PORTS_DIR}/zstd");
 
     assert!(
@@ -176,7 +183,7 @@ fn selected_p4_zstd_cold_inventory_and_optional_warm_archive_endpoint() {
         "lib/dictBuilder/zdict",
     ]
     .into_iter()
-    .map(|stem| format!("${{AROS_PORTS_DIR}}/zstd/zstd-1.5.7/{stem}"))
+    .map(|stem| format!("{base}/{stem}"))
     .collect();
     assert_eq!(
         module.source_files, expected_sources,
@@ -198,6 +205,19 @@ fn selected_p4_zstd_cold_inventory_and_optional_warm_archive_endpoint() {
         closure.contains(&alias),
         "implicit alias absent: {closure:#?}"
     );
+    // A client archive builds its ABI headers independently of the runtime.
+    // Require both endpoints to resolve, and check the archive in isolation
+    // cannot pull a full library into an SDK-only build.
+    assert_eq!(closure.len(), 2);
+    assert!(closure.contains("workbench-libs-zstd-library-includes"));
+    let runtime = graph
+        .selected_dependency_closure(std::slice::from_ref(&module.mmake_name), &context, &[])
+        .expect("missing runtime endpoint");
+    assert!(runtime.contains("workbench-libs-zstd-library"));
+    let closure = graph
+        .selected_dependency_closure(&[alias.clone(), module.mmake_name.clone()], &context, &[])
+        .expect("client and runtime must also build together");
+    assert!(closure.contains(&alias));
     assert!(
         closure.contains("workbench-libs-zstd-library"),
         "library runtime endpoint absent: {closure:#?}"

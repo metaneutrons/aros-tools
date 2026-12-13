@@ -94,6 +94,28 @@ cpu32 = ""
 use_mmu = true
 
 [[targets]]
+name = "esp32p4-guition"
+toolchain_profile = "rv32-esp32p4"
+native_consumer_contract = "contracts/esp32p4-guition.json"
+native_build_contract = "build-contracts/esp32p4-guition.json"
+arch = "riscv32"
+platform = "esp32p4"
+bsp = "jc1060p470c-v2"
+features = ["smp"]
+float_abi = "ilp32f"
+
+[targets.bootstrap_abi]
+flavour = "standalone"
+platform_smp = true
+
+[targets.transpiler]
+family = ""
+variant = "smp"
+toolchain = "gnu"
+cpu32 = ""
+use_mmu = false
+
+[[targets]]
 name = "esp32p4-jc1060p470c-v1"
 toolchain_profile = "rv32-esp32p4"
 native_consumer_contract = "contracts/esp32p4-jc1060p470c-v1.json"

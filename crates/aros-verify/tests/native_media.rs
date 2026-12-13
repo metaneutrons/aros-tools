@@ -68,31 +68,30 @@ fn source_resolved_geometry_verifies_actual_external_bootloader_and_both_tables(
             image_limit_bytes,
             ..
         } => {
-            let csv = &loaded.contract.media.partition_table;
-            let source = bounded_read(&root.join(csv), 65536);
-            let input = loaded
-                .contract
-                .inputs
-                .iter()
-                .find(|i| &i.path == csv)
-                .unwrap();
-            let artifact = aros_common::esp_partition::encode_esp_partition_source(
-                &source,
-                &input.sha256,
-                *partition_table_offset,
-                *flash_bytes,
+            let (bound, geometry) = aros_common::native_media::resolve_profile_embedded_media(
+                &root,
+                &explicit_path("AROS_TEST_NATIVE_PRODUCER"),
+                &profile,
+                &expected_contract_sha256,
             )
             .unwrap();
+            let artifact = bound.artifact;
             assert_eq!(
                 loaded.partition_table_sha256.as_ref(),
                 Some(&artifact.sha256)
             );
+            assert_eq!(loaded.embedded_media.as_ref(), Some(&geometry));
+            if let Some(desktop) = geometry.desktop {
+                check_desktop(&root, &desktop);
+            }
             let policy = EspImagePolicy {
-                chip_id: 18,
-                revision_min: 100,
-                revision_max: 199,
+                chip_id: geometry.chip_id,
+                revision_min: geometry.revision_min,
+                revision_max: geometry.revision_max,
                 flash_bytes: *flash_bytes,
-                maximum_image_bytes: u64::from(*partition_table_offset) - 0x2000,
+                maximum_image_bytes: u64::from(
+                    *partition_table_offset - geometry.bootloader_offset,
+                ),
             };
             check_combined_application(EspImagePolicy {
                 maximum_image_bytes: u64::from(*image_limit_bytes),
@@ -206,7 +205,10 @@ fn check_combined_application(policy: EspImagePolicy) {
         policy.maximum_image_bytes,
     );
     let image = verify_esp_image(&bytes, policy).unwrap();
-    let package = bounded_read(&explicit_path("AROS_TEST_NATIVE_MEDIA_BSP"), 0x0040_0000);
+    // The standalone factory partition limit does not apply to a linked
+    // package. It must fit inside one actual segment of the verified app.
+    let largest = image.segments.iter().map(|s| s.size_bytes).max().unwrap();
+    let package = bounded_read(&explicit_path("AROS_TEST_NATIVE_MEDIA_BSP"), largest as u64);
     assert!(!package.is_empty());
     let mut matches = image.segments.iter().flat_map(|segment| {
         let start = segment.file_offset;
@@ -223,4 +225,41 @@ fn check_combined_application(policy: EspImagePolicy) {
     let mut changed = bytes.clone();
     changed[position] ^= 1;
     assert!(verify_esp_image(&changed, policy).is_err());
+}
+
+fn check_desktop(root: &Path, sd: &aros_common::native_build_contract::DesktopVolume) {
+    let path = explicit_path("AROS_TEST_NATIVE_MEDIA_SD");
+    assert_eq!(path.file_name().unwrap().to_str(), Some(sd.image.as_str()));
+    let bytes = bounded_read(&path, sd.size_bytes);
+    assert_eq!(bytes.len() as u64, sd.size_bytes);
+    let field =
+        |data: &[u8], offset| u32::from_le_bytes(data[offset..offset + 4].try_into().unwrap());
+    assert_eq!(bytes[450], 0x0b);
+    assert_eq!(&bytes[510..512], &[0x55, 0xaa]);
+    assert!(bytes[462..510].iter().all(|b| *b == 0));
+    let start = field(&bytes, 454);
+    assert_eq!(start, sd.partition_start_sector);
+    let sectors = field(&bytes, 458);
+    assert_eq!(u64::from(start + sectors) * 512, sd.size_bytes);
+    let vbr = &bytes[start as usize * 512..][..512];
+    assert_eq!(&vbr[510..], &[0x55, 0xaa]);
+    assert_eq!(&vbr[11..13], &512_u16.to_le_bytes());
+    assert_eq!(field(vbr, 28), start);
+    assert_eq!(field(vbr, 32), sectors);
+    assert_eq!(&vbr[71..82], b"AROSP4DESK ");
+    assert_eq!(&vbr[82..90], b"FAT32   ");
+    let startup = root.join("arch/riscv-esp32p4/image/content/S");
+    let script = ["Startup-Sequence.sd", "Startup-Sequence.common"]
+        .map(|name| bounded_read(&startup.join(name), 65536))
+        .concat();
+    assert!(!script.is_empty());
+    assert_eq!(
+        bytes
+            .chunks(512)
+            .enumerate()
+            .filter(|(index, _)| bytes[index * 512..].starts_with(&script))
+            .count(),
+        1,
+        "expected the exact SD desktop startup script once"
+    );
 }

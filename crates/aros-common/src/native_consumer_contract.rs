@@ -258,6 +258,8 @@ fn validate_contract(
         }
         _ => {}
     }
+    crate::target::validate_preset(profile, &contract.make_variables)
+        .map_err(|message| invalid("preset", &message))?;
     validate_native_consumer_graph(
         root,
         producer,

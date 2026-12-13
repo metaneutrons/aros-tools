@@ -316,3 +316,58 @@ impl NativeEspMediaGeometry {
         })
     }
 }
+
+/// Resolve a paired application and its optional separate desktop volume.
+///
+/// The two roots keep board sources and producer-owned control data distinct.
+/// No split-image assembler or active OTA slot selection is involved.
+///
+/// # Errors
+/// Rejects a split contract, changed inputs or disagreement with the bound table.
+pub fn resolve_profile_embedded_media(
+    root: &Path,
+    producer: &Path,
+    profile: &TargetProfile,
+    expected: &Sha256Digest,
+) -> Result<
+    (
+        NativePartitionArtifact,
+        crate::native_build_contract::EmbeddedMedia,
+    ),
+    String,
+> {
+    let reload = || {
+        crate::native_build_contract::load_profile_producer_contract(
+            root, producer, profile, expected,
+        )
+        .map_err(|e| e.to_string())
+    };
+    let loaded = reload()?;
+    let crate::native_build_contract::NativeMediaLayout::Embedded {
+        flash_bytes,
+        partition_table_offset,
+        ..
+    } = loaded.contract.media.layout
+    else {
+        return Err("expected paired application slots".into());
+    };
+    let mut partition = encode_revalidated_partition_table(
+        root,
+        reload,
+        profile,
+        expected,
+        partition_table_offset,
+        flash_bytes,
+    )?;
+    if reload()? != loaded {
+        return Err("native media changed during resolution".into());
+    }
+    let media = loaded
+        .embedded_media
+        .ok_or("missing paired application geometry")?;
+    if partition.artifact.sha256 != media.partition_table_sha256 {
+        return Err("paired media and partition encoder disagree".into());
+    }
+    partition.binding.geometry_origin = "validated-embedded-media";
+    Ok((partition, media))
+}

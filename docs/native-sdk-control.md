@@ -25,7 +25,7 @@ The initial policies, Make fragments and C/C++ probes derive from
 `compiler/sdk/` and `arch/riscv-esp32p4/native-sdk/` in AROS-NX
 `d658d3cf38bb4f0e57b27fb6227a8b2a459a05c8`. The built-in catalogue retains
 OpenSBI without assigning it an SDK contract. The SDK profiles cover PC
-x86-64, Raspberry Pi ARM and AArch64, and both Guition P4 panel revisions.
+x86-64, Raspberry Pi ARM and AArch64, the Guition distribution and both fixed-panel P4 profiles.
 
 The port to metaneutrons/AROS next changes these inputs.
 
@@ -94,13 +94,13 @@ independent object, dependency and archive checks.
 
 Source inventory preparation is a prerequisite for materializing archive
 inputs. Complete graph publication, SDK builds and application links each
-require their own evidence. The Guition SDK profiles do not specify a
-flash layout. Native boot qualification requires an independent build
+require their own evidence. An SDK selection alone cannot qualify a flash layout. Native boot qualification requires an independent build
 contract that identifies the kernel, BSP and media layout.
 
 ## Guition combined application
 
-Both JC1060P470C panel profiles have an independent schema 2 build binding.
+Use `esp32p4-guition` as the primary qualification target. The distribution
+and the two fixed-panel targets each have their own schema 2 build binding.
 Use the profile's `native_build_contract` under the producer and its
 independently approved SHA-256 from the `build_contracts` map. Pass
 `--native-profile`, `--native-contract-sha256` and the target selectors.
@@ -108,9 +108,34 @@ Adding `--validate-native-build-only` checks the binding and reports the
 encoded partition table digest without publishing a compilation graph.
 The consumer digest and the build digest are distinct.
 
-The qualification configuration selects SMP, 16 MiB flash, A/B,
-`P4_WIFI=0` and `P4_SYSTEM_VOLUME=flash`. GNU Make builds
-`kernel-package-esp32p4-ab` with the selected panel. The linker keeps
+The distribution builds in a fresh directory with
+`make P4_PROFILE=guition kernel-distribution-esp32p4-riscv`. The Make preset
+selects GPIO0-reset wiring, automatic JD9165 detection, Wi-Fi, 16 MiB A/B
+flash and the SD desktop. The same combined `aros-esp32p4.bin` fits either
+5 MiB OTA slot. Check the linked Wi-Fi package inside the application
+segments. The separate `aros-desktop-sd.img` is a writable 64 MiB disk
+with a FAT32 partition starting at sector 2048. Recovery stays in flash.
+
+Leave `AROS_TEST_P4_BOARD` unset for this distribution. Also run the
+individual `jc1060p470c-v1` and `jc1060p470c-v2` selections. Each uses its
+own digest pair, fixed panel, `P4_WIFI=0` and `P4_SYSTEM_VOLUME=flash`.
+Use separate build trees. The fixed-panel target is
+`kernel-package-esp32p4-ab`. Hardware qualification of automatic detection
+requires the same distribution binary on both panels.
+
+Use the clean checkout as `AROS_TEST_P4_SOURCE` and its revision as
+`AROS_TEST_P4_SOURCE_EXPECTED_HEAD`. Set `AROS_TEST_NATIVE_PRODUCER` to
+the separate producer directory and supply the reviewed per-profile
+`AROS_TEST_NATIVE_CONSUMER_SHA256` and `AROS_TEST_NATIVE_CONTRACT_SHA256`.
+Run the opt-in `p4_source_consumer`, `sdk_smp_header` and
+`native_source_contract` tests. The CMake probe
+`engine/tests/GuitionMediaTest.cmake` takes the same build pin via
+`AROS_NATIVE_BUILD_CONTRACT_SHA256`, plus `AROS_SOURCE_DIR`,
+`AROS_NATIVE_PRODUCER`, `AROS_TRANSPILER_BIN` and `AROS_TARGET_PROFILE`.
+For the physical media test supply `AROS_TEST_NATIVE_MEDIA_SD` for the
+distribution in addition to the bootloader, vendor table, app and BSP.
+
+The linker keeps
 the package input section `.p4_bsp` between `__p4_bsp_start` and
 `__p4_bsp_end`. Check this interval against the original package, verify
 the embedded bytes and the application hash with ESP-IDF tools, and

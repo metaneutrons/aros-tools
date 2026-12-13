@@ -8,9 +8,7 @@ use aros_common::{
 use std::path::Path;
 
 pub fn load(root: &Path) -> (TargetProfile, LoadedNativeBuildContract) {
-    let board = board::selected();
-    let name = format!("esp32p4-{board}");
-    let (producer, profile) = producer::select(root, &name);
+    let (producer, profile) = producer::select(root, board::preset());
     assert_eq!(profile.transpiler.as_ref().unwrap().variant, "smp");
     let pin = std::env::var("AROS_TEST_NATIVE_CONTRACT_SHA256")
         .expect("pin Guition contract bytes")
@@ -21,7 +19,10 @@ pub fn load(root: &Path) -> (TargetProfile, LoadedNativeBuildContract) {
         .contract
         .make_variables_for_host(aros_common::target::native_host_key().unwrap_or(""))
         .unwrap();
-    assert_eq!(vars.get("P4_BOARD").map(String::as_str), Some(board));
+    assert_eq!(
+        vars.get("P4_BOARD").map(String::as_str),
+        Some(profile.bsp.as_str())
+    );
     (profile, loaded)
 }
 

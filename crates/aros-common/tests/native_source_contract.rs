@@ -23,72 +23,74 @@ fn selected_p4_export_binds_every_actual_source_input() {
             .expect("pin the selected isolated source contract bytes"),
     )
     .unwrap();
-    let generate = |root: &Path| {
-        aros_common::esp_partition::encode_producer_native_partition_table(
-            root,
-            &loaded.path,
-            profile,
-            &expected,
-            0x8000,
-            32 << 20,
-        )
+    let producer = PathBuf::from(std::env::var_os("AROS_TEST_NATIVE_PRODUCER").unwrap());
+    let resolve = |root: &Path, owner: &Path| {
+        aros_common::native_media::resolve_profile_embedded_media(root, owner, profile, &expected)
     };
-    let artifact = generate(&root).unwrap();
-    let resolve = |root: &Path| {
-        aros_common::native_media::resolve_producer_native_media(
-            root,
-            &loaded.path,
-            profile,
-            &expected,
-        )
-    };
-    let media = resolve(&root).unwrap();
-    assert_eq!(media.partition.artifact, artifact.artifact);
-    assert_eq!(media.binding.layout.source_contract_sha256, expected);
-    assert_eq!(media.binding.geometry.chip_id, 18);
-    assert_eq!(media.binding.geometry.revision_min, 100);
-    assert_eq!(media.binding.geometry.revision_max, 199);
-    assert_eq!(media.binding.geometry.flash_bytes, 32 << 20);
-    assert_eq!(media.binding.geometry.bootloader_offset, 0x2000);
-    assert_eq!(media.binding.geometry.partition_table_offset, 0x8000);
-    assert_eq!(media.binding.geometry.core_partition_kind, 0);
-    assert_eq!(media.binding.geometry.core_partition_subtype, 0x10);
-    assert_eq!(media.binding.geometry.package_partition_kind, 0x40);
-    assert_eq!(media.binding.geometry.package_partition_subtype, 0);
-    assert_eq!(media.binding.geometry.package_limit_bytes, 0x003e_0000);
-    assert_eq!(
-        media.binding.geometry.development_volume_size_bytes,
-        4 << 20
-    );
-    assert_eq!(loaded.contract.inputs.len(), 76);
-    assert!(loaded
+    let media = resolve(&root, &producer).unwrap();
+    let (artifact, geometry) = &media;
+    assert_eq!(artifact.binding.table_offset, 0x20000);
+    assert_eq!(artifact.binding.flash_bytes, 16 << 20);
+    assert_eq!(geometry.chip_id, 18);
+    assert_eq!(geometry.revision_min, 100);
+    assert_eq!(geometry.revision_max, 199);
+    assert_eq!(geometry.bootloader_offset, 0x2000);
+    assert_eq!(geometry.partition_table_sha256, artifact.artifact.sha256);
+    let [first, second] = &geometry.application_slots;
+    let meta = &geometry.ota_metadata;
+    let recovery = &geometry.recovery;
+    for (part, name, kind, subtype, offset, size) in [
+        (first, "ota_0", 0, 0x10, 0x40000, 0x0050_0000),
+        (second, "ota_1", 0, 0x11, 0x0054_0000, 0x0050_0000),
+        (meta, "otadata", 1, 0, 0x28000, 0x2000),
+        (recovery, "recovery", 0x41, 0, 0x00a4_0000, 0x005c_0000),
+    ] {
+        assert_eq!(
+            (
+                part.name.as_str(),
+                part.kind,
+                part.subtype,
+                part.offset,
+                part.size,
+                part.flags
+            ),
+            (name, kind, subtype, offset, size, 0)
+        );
+    }
+    let distribution = profile.name == "esp32p4-guition";
+    assert_eq!(geometry.desktop.is_some(), distribution);
+    if let Some(sd) = &geometry.desktop {
+        assert_eq!(sd.image, "aros-desktop-sd.img");
+        assert_eq!(
+            (
+                sd.size_bytes,
+                sd.partition_start_sector,
+                sd.fat_bits,
+                sd.writable
+            ),
+            (64 << 20, 2048, 32, true)
+        );
+    }
+    assert_eq!(loaded.contract.inputs.len(), 92);
+    // next declares a live pkgconfig owner. It must not be excused as disabled.
+    let recipe = "workbench/libs/tiff/mmakefile.src";
+    let tiff = fs::read_to_string(root.join(recipe)).unwrap();
+    assert!(tiff
+        .lines()
+        .any(|l| l == "#MM- linklibs-tiff : workbench-libs-tiff-pkgconfig"));
+    assert!(tiff
+        .lines()
+        .any(|l| l == "#MM workbench-libs-tiff-pkgconfig : libtiff-fetch"));
+    assert!(!loaded
         .contract
         .optional_meta_dependencies
         .iter()
-        .any(|edge| edge.recipe == "workbench/libs/tiff/mmakefile.src"
-            && edge.target == "linklibs-tiff"
-            && edge.dependency == "workbench-libs-tiff-pkgconfig"
-            && edge.absence
-                == aros_common::native_build_contract::NativeMetaAbsence::DisabledOwner));
-    let placements = [
-        ("bootloader", 0x2000, 0x8000),
-        ("partition-table", 0x8000, 0x9000),
-        ("core", 0x0002_0000, 0x0082_0000),
-        ("bsp", 0x0082_0000, 0x00c0_0000),
-        ("developer", 0x00c0_0000, 0x0100_0000),
-    ];
-    for (slot, (role, start, end)) in media.binding.layout.slots.iter().zip(placements) {
-        assert_eq!(slot.role, role);
-        assert_eq!(
-            slot.range,
-            aros_common::flash_plan::FlashRange { start, end }
-        );
-    }
+        .any(|edge| edge.recipe == recipe && edge.dependency == "workbench-libs-tiff-pkgconfig"));
     assert_eq!(artifact.binding.source_contract_sha256, expected);
     assert_eq!(artifact.binding.contract_inputs, loaded.contract.inputs);
     assert_eq!(
         artifact.artifact.sha256.as_str(),
-        "1011273e9c756cbbee22c1ba09794acb3bdc04f088d3a3154e61df0330b91b96"
+        "a2433d9bc23619a466652972e29fbe1dcb129a4fffe34e6b20841d116c2d0404"
     );
     assert_eq!(artifact.artifact.bytes.len(), 3072);
     assert_eq!(
@@ -99,6 +101,15 @@ fn selected_p4_export_binds_every_actual_source_input() {
         "arch/riscv-esp32p4/bootloader/project/CMakeLists.txt",
         "arch/riscv-esp32p4/bootloader/project/main/CMakeLists.txt",
         "arch/riscv-esp32p4/bootloader/project/main/main.c",
+        "arch/riscv-esp32p4/image/mmakefile.src",
+        "arch/riscv-esp32p4/image/content/S/Startup-Sequence.sd",
+        "arch/riscv-esp32p4/image/mkfat32.py",
+        "arch/riscv-esp32p4/kernel/jd9165_profile.h",
+        "arch/riscv-esp32p4/network/mmakefile.src",
+        "workbench/libs/tiff/mmakefile.src",
+        "compiler/autoinit/auto",
+        "compiler/autoinit/mmakefile.src",
+        "workbench/libs/zstd/mmakefile.src",
         "compiler/libinit/mmakefile.src",
         "compiler/libinit/libentry.c",
         "compiler/libinit/kickentry.c",
@@ -113,6 +124,16 @@ fn selected_p4_export_binds_every_actual_source_input() {
             .iter()
             .any(|input| input.path == required));
     }
+    let generate = |root: &Path| {
+        aros_common::esp_partition::encode_bound_native_partition_table(
+            root,
+            relative,
+            profile,
+            &expected,
+            0x20000,
+            16 << 20,
+        )
+    };
     // Every counterprobe changes a private file, never the selected checkout.
     let isolated = tempfile::tempdir().unwrap();
     let contract_copy = isolated.path().join(relative);
@@ -121,7 +142,8 @@ fn selected_p4_export_binds_every_actual_source_input() {
     for input in &loaded.contract.inputs {
         let destination = isolated.path().join(&input.path);
         fs::create_dir_all(destination.parent().unwrap()).unwrap();
-        fs::copy(root.join(&input.path), destination).unwrap();
+        let owner = aros_common::native_build_contract::input_owner(&root, &producer, &input.path);
+        fs::copy(owner.join(&input.path), destination).unwrap();
     }
     assert_eq!(
         load_bound_native_build_contract(isolated.path(), relative, profile)
@@ -149,13 +171,16 @@ fn selected_p4_export_binds_every_actual_source_input() {
             "partition generation accepted altered {}",
             input.path
         );
-        assert!(resolve(isolated.path())
+        assert!(resolve(isolated.path(), isolated.path())
             .unwrap_err()
             .contains("SHA-256 differs"));
         fs::write(path, original).unwrap();
     }
-    assert_eq!(generate(isolated.path()).unwrap(), artifact);
-    assert_eq!(resolve(isolated.path()).unwrap(), media);
+    assert_eq!(
+        generate(isolated.path()).unwrap().artifact,
+        artifact.artifact
+    );
+    assert_eq!(resolve(isolated.path(), isolated.path()).unwrap(), media);
     if let Some(parent) = std::env::var_os("AROS_TEST_NATIVE_PARTITION_EVIDENCE_PARENT") {
         let evidence = tempfile::Builder::new()
             .prefix("rv3-bound-native-partition.")
@@ -174,7 +199,7 @@ fn selected_p4_export_binds_every_actual_source_input() {
         .unwrap();
         fs::write(
             evidence.join("media-binding.json"),
-            serde_json::to_vec_pretty(&media.binding).unwrap(),
+            serde_json::to_vec_pretty(geometry).unwrap(),
         )
         .unwrap();
         eprintln!(

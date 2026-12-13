@@ -4,6 +4,8 @@
 use aros_common::native_consumer_contract::load_bound_native_consumer_contract;
 #[path = "support/board.rs"]
 mod board;
+#[path = "support/guition_sdk.rs"]
+mod guition_sdk;
 #[path = "support/producer.rs"]
 mod producer;
 use std::{fs, path::Path};
@@ -14,19 +16,9 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
     let source = std::env::var_os("AROS_TEST_P4_SOURCE")
         .expect("AROS_TEST_P4_SOURCE selects the source checkout");
     let root = Path::new(&source);
-    let board = board::selected();
-    let (producer, selected) = producer::select(root, &format!("esp32p4-{board}"));
+    let (producer, selected, binding) = guition_sdk::load(root);
     let profile = &selected;
-    assert_eq!(profile.transpiler.as_ref().unwrap().variant, "smp");
     let relative = Path::new(profile.native_consumer_contract.as_deref().unwrap());
-    let pin = std::env::var("AROS_TEST_NATIVE_CONSUMER_SHA256")
-        .expect("pin native consumer contract")
-        .parse()
-        .unwrap();
-    let binding = aros_common::native_consumer_contract::load_producer_native_consumer_contract(
-        root, &producer, profile, &pin,
-    )
-    .unwrap();
     let contract = &binding.contract;
     assert_eq!(contract.roots, ["core-linklibs", "includes", "linklibs"]);
     let probes = contract.require_native_sdk_link_probes().unwrap();

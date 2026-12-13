@@ -20,9 +20,9 @@ fn actual_local_p4_source_snapshot_is_repeatable_without_source_writes() {
         !output.starts_with(&root),
         "evidence must remain outside measured source"
     );
-    let preset = format!("esp32p4-{}", board::selected());
-    let identity = LocalSourceIdentity::capture(&root, &preset).unwrap();
-    identity.verify(&root, &preset).unwrap();
+    let preset = board::preset();
+    let identity = LocalSourceIdentity::capture(&root, preset).unwrap();
+    identity.verify(&root, preset).unwrap();
     assert_eq!(identity.head_baseline, expected_head);
     assert!(
         identity.entry_count > 1000,

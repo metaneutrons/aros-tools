@@ -2,11 +2,16 @@
 
 #![cfg(unix)]
 
-use aros_common::{native_consumer_contract::load_bound_native_consumer_contract, TargetProfile};
+#[path = "../../aros-common/tests/support/board.rs"]
+mod board;
+#[path = "../../aros-common/tests/support/guition_sdk.rs"]
+mod guition_sdk;
+#[path = "../../aros-common/tests/support/producer.rs"]
+mod producer;
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Command, Output},
 };
 
@@ -195,18 +200,7 @@ fn source_owned_p4_contract_flags_materialize_and_project_independently() {
     let source = PathBuf::from(
         std::env::var_os("AROS_TEST_P4_SOURCE").expect("AROS_TEST_P4_SOURCE selects source"),
     );
-    let target_file = source.join("aros-targets.toml");
-    let target_text = fs::read_to_string(&target_file).unwrap();
-    let config = TargetProfile::parse_config(&target_text, "aros-targets.toml").unwrap();
-    let selected = config
-        .targets
-        .iter()
-        .filter(|profile| profile.name == "esp32p4-riscv-gnu")
-        .collect::<Vec<_>>();
-    assert_eq!(selected.len(), 1, "P4 SDK profile must be unique");
-    let profile = selected[0];
-    let relative = Path::new(profile.native_consumer_contract.as_deref().unwrap());
-    let binding = load_bound_native_consumer_contract(&source, relative, profile).unwrap();
+    let (_, _, binding) = guition_sdk::load(&source);
     let contract = &binding.contract;
     let abi = &contract.abi;
     assert_eq!(abi.source_cpu, "riscv");

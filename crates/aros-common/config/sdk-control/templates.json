@@ -721,6 +721,19 @@
       }
     }
   },
+  "presets": {
+    "esp32p4-guition": {
+      "P4_PROFILE": "guition",
+      "P4_PANEL": "auto",
+      "P4_BOARD_FLASH_MIB": "16",
+      "P4_FLASH_LAYOUT": "ab",
+      "P4_SYSTEM_VOLUME": "sd",
+      "P4_WIFI": "1",
+      "P4_AB_IMAGE_LIMIT": "0x500000",
+      "P4_WIFI_SDIO_HIGH_SPEED_TEST": "1",
+      "P4_WIFI_SDIO_4BIT_TEST": "1"
+    }
+  },
   "builds": {
     "esp32p4": {
       "core": {
@@ -759,13 +772,16 @@
         "recipe": "arch/riscv-esp32p4/boot/mmakefile.src",
         "target": "kernel-package-esp32p4-riscv",
         "format": "aros-pkg-v1",
-        "limit_from_board": "P4_BOARD_BSP_LIMIT"
+        "limit_from_board": "P4_BOARD_CORE_LIMIT"
       },
       "compiler_flags": ["-Wall", "-Werror", "-Wno-pointer-sign", "-Wno-parentheses"],
       "make_variables": {
         "KOBJ_LDFLAGS": "",
         "FUNCINSTR_LIBS": "instrfunc",
         "TARGET_FUNCINSTR": "no",
+        "P4_PROFILE": "custom",
+        "P4_PANEL": "board",
+        "P4_AB_IMAGE_LIMIT": "0x500000",
         "P4_FLASH_LAYOUT": "ab",
         "P4_BOARD_FLASH_MIB": "16",
         "P4_WIFI": "0",
@@ -777,6 +793,28 @@
         "P4_SDCARD_FAULT_INJECT": ""
       },
       "inputs": [
+        "compiler/autoinit/auto",
+        "compiler/autoinit/mmakefile.src",
+        "workbench/libs/zstd/mmakefile.src",
+        "compiler/libinit/libentry.c",
+        "compiler/libinit/kickentry.c",
+        "config/features.in",
+        "rom/utility/mmakefile.src",
+        "rom/aros/mmakefile.src",
+        "rom/aros/arosinquirea.c",
+        "workbench/libs/tiff/mmakefile.src",
+        "arch/riscv-esp32p4/board/mmakefile.src",
+        "arch/riscv-esp32p4/board/jc1060p470c.c",
+        "arch/riscv-esp32p4/kernel/jd9165_init.c",
+        "arch/riscv-esp32p4/kernel/jd9165_profile.h",
+        "arch/riscv-esp32p4/sdmmc/mmakefile.src",
+        "arch/riscv-esp32p4/network/mmakefile.src",
+        "arch/riscv-esp32p4/image/mmakefile.src",
+        "arch/riscv-esp32p4/image/mkfat32.py",
+        "arch/riscv-esp32p4/image/content/S/Startup-Sequence",
+        "arch/riscv-esp32p4/image/content/S/Startup-Sequence.sd",
+        "arch/riscv-esp32p4/image/content/S/Startup-Sequence.common",
+        "arch/riscv-esp32p4/image/content/S/Startup-Sequence.recovery",
         "arch/riscv-esp32p4/flashdisk/mmakefile.src",
         "arch/riscv-esp32p4/sdcard/mmakefile.src",
         "arch/riscv-esp32p4/board/flash_layout.h",

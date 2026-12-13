@@ -453,6 +453,7 @@ pub struct LoadedNativeBuildContract {
     pub sha256: Sha256Digest,
     pub contract: NativeBuildContract,
     pub partition_table_sha256: Option<Sha256Digest>,
+    pub embedded_media: Option<EmbeddedMedia>,
 }
 
 /// Load and validate a native build contract from a source checkout.
@@ -610,10 +611,12 @@ fn decode_contract(
     let contract: NativeBuildContract = serde_json::from_str(&content)
         .map_err(|error| configuration_error(&label, &format!("invalid JSON contract: {error}")))?;
 
-    let partition_table_sha256 =
-        validate_contract(root, producer, &contract_path, &contract, profile)?;
+    let embedded_media = validate_contract(root, producer, &contract_path, &contract, profile)?;
     Ok(LoadedNativeBuildContract {
-        partition_table_sha256,
+        partition_table_sha256: embedded_media
+            .as_ref()
+            .map(|m| m.partition_table_sha256.clone()),
+        embedded_media,
         path: contract_path,
         sha256,
         contract,
@@ -665,7 +668,7 @@ fn validate_contract(
     contract_path: &Path,
     contract: &NativeBuildContract,
     profile: &TargetProfile,
-) -> Result<Option<Sha256Digest>> {
+) -> Result<Option<EmbeddedMedia>> {
     let label = contract_path.display().to_string();
     let invalid = |message: String| configuration_error(&label, &message);
 
@@ -745,7 +748,8 @@ fn validate_contract(
     validate_package(&contract.package, &inputs, &invalid)?;
     validate_media(&contract.media, &inputs, &invalid)?;
     if matches!(contract.media.layout, NativeMediaLayout::Embedded { .. }) {
-        return embedded::validate(root, contract)
+        crate::target::validate_preset(profile, &contract.make_variables).map_err(&invalid)?;
+        return embedded::validate(root, producer, contract)
             .map(Some)
             .map_err(&invalid);
     }
@@ -1422,3 +1426,4 @@ mod tests;
 
 #[path = "native_embedded_media.rs"]
 mod embedded;
+pub use embedded::{DesktopVolume, EmbeddedMedia};
