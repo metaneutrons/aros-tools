@@ -2,10 +2,10 @@
 
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
-    collect_includes_at, declaration_flags_at, declaration_global_link_options,
-    evaluate_macro_sources, evaluate_name, evaluate_output_directory, expand_file_list, macro_arg,
-    record_partial_source_lists, resolve_no_argument, resolve_yes_argument, sanitize_ident,
-    MakeExprContext, ModuleType, TargetDefinition,
+    declaration_flags_at, declaration_global_link_options, evaluate_macro_sources, evaluate_name,
+    evaluate_output_directory, expand_file_list, macro_arg, record_partial_source_lists,
+    resolve_no_argument, resolve_yes_argument, sanitize_ident, MakeExprContext, ModuleType,
+    TargetDefinition,
 };
 
 pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: DeclarationOutputs<'_>) {
@@ -15,10 +15,8 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
         target,
         rel_dir,
         relative_path,
-        joined,
         scope,
         flag_set,
-        include_set,
         invocations,
         opts_arch_includes,
         opts_include_dirs,
@@ -73,10 +71,7 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             opts_link_options,
             opts_spec_switches,
         );
-        let declaration_includes = target.map_or_else(
-            || include_set.clone(),
-            |_| collect_includes_at(joined, scope, inv.line, rel_dir),
-        );
+        let declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = if target.is_some_and(|context| {
             context
                 .shared_program_mmake_names

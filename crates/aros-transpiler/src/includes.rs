@@ -330,23 +330,21 @@ const INCLUDE_FLAG_VARIABLES: [&str; 3] = ["USER_INCLUDES", "USER_CPPFLAGS", "US
 /// Flags that introduce an include directory as the following token.
 const SEPARATE_FLAGS: [&str; 4] = ["-I", "-isystem", "-idirafter", "-iquote"];
 
+/// Keep the same option grammar when comparing imported and local paths.
+fn include_operand<'a>(token: &'a str, expect_path: &mut bool) -> Option<&'a str> {
+    if std::mem::take(expect_path) {
+        return Some(token);
+    }
+    *expect_path = SEPARATE_FLAGS.contains(&token);
+    token.strip_prefix("-I").filter(|path| !path.is_empty())
+}
+
 /// Extracts include directories from an expanded token list.
 fn tokens_to_dirs(tokens: &[String], rel_dir: &Path, set: &mut IncludeSet) {
     let mut expect_path = false;
     for tok in tokens {
-        if expect_path {
-            expect_path = false;
-            push_dir(tok, rel_dir, set);
-            continue;
-        }
-        if SEPARATE_FLAGS.contains(&tok.as_str()) {
-            expect_path = true;
-            continue;
-        }
-        if let Some(rest) = tok.strip_prefix("-I") {
-            if !rest.is_empty() {
-                push_dir(rest, rel_dir, set);
-            }
+        if let Some(raw) = include_operand(tok, &mut expect_path) {
+            push_dir(raw, rel_dir, set);
             continue;
         }
         // A bare $(TARGET_X_INCLUDES) reference asks for architecture includes.
@@ -408,14 +406,39 @@ pub(crate) fn collect_includes_at(
     line: usize,
     rel_dir: &Path,
 ) -> IncludeSet {
+    declaration_includes(content, scope, line, rel_dir, None)
+}
+
+#[path = "imported_include_paths.rs"]
+mod imported_paths;
+pub(crate) use imported_paths::ImportedPaths;
+
+fn scoped_include_tokens(scope: &VarScope, name: &str, line: usize) -> Option<Vec<String>> {
+    if scope.conditionally_assigned_before(name, line) {
+        return None;
+    }
+    let raw = scope.raw_at(name, line)?;
+    let mut tokens = Vec::new();
+    let mut guard = vec![name.to_owned()];
+    expand_scoped_tokens(&raw, scope, line, 8, &mut guard, &mut tokens);
+    Some(tokens)
+}
+
+pub(crate) fn declaration_includes(
+    content: &str,
+    scope: &VarScope,
+    line: usize,
+    rel_dir: &Path,
+    imports: Option<&ImportedPaths<'_>>,
+) -> IncludeSet {
     let mut set = IncludeSet::default();
     for name in INCLUDE_FLAG_VARIABLES {
         if scope.conditionally_assigned_before(name, line) {
             set.unresolved.push(format!("$({name})"));
-        } else if let Some(raw) = scope.raw_at(name, line) {
-            let mut tokens = Vec::new();
-            let mut guard = vec![name.to_owned()];
-            expand_scoped_tokens(&raw, scope, line, 8, &mut guard, &mut tokens);
+        } else if let Some(mut tokens) = scoped_include_tokens(scope, name, line) {
+            if let Some(imports) = imports {
+                imports.resolve(&mut tokens, name, line, rel_dir);
+            }
             tokens_to_dirs(&tokens, rel_dir, &mut set);
         }
     }

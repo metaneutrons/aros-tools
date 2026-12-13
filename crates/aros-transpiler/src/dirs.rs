@@ -1657,6 +1657,13 @@ pub(crate) fn build_location(name: &str) -> Option<&'static str> {
     }
 }
 
+pub(crate) fn literal_path_component(value: &str) -> bool {
+    !matches!(value, "" | "." | "..")
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+'))
+}
+
 pub(crate) fn object_directory(relative: &str) -> String {
     let base = build_location("GENDIR").expect("GENDIR is a standard build location");
     if relative.is_empty() {

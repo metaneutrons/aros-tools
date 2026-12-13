@@ -2,11 +2,11 @@
 
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
-    apply_mesa_compile_contract, capability_diagnostic_with_owner, collect_includes_at,
-    declaration_flags_at, declaration_global_link_options, evaluate_linklib_list,
-    evaluate_macro_sources, evaluate_make_expr, evaluate_name, exact_mmake_target,
-    expand_file_list, implicit_module_meta_rules, is_explicit_genmodule_only, macro_arg,
-    map_linklib_object_sources, read_genmodule_linklib_config, read_genmodule_linklib_config_files,
+    apply_mesa_compile_contract, capability_diagnostic_with_owner, declaration_flags_at,
+    declaration_global_link_options, evaluate_linklib_list, evaluate_macro_sources,
+    evaluate_make_expr, evaluate_name, exact_mmake_target, expand_file_list,
+    implicit_module_meta_rules, is_explicit_genmodule_only, macro_arg, map_linklib_object_sources,
+    read_genmodule_linklib_config, read_genmodule_linklib_config_files,
     record_partial_source_lists, render_meta_token, resolve_module_suffix,
     resolve_module_target_dir, resolve_yes_argument, safe_build_tree_output_directory,
     sanitize_ident, wildcard_c_sources, EvaluatedSources, GenmoduleConfigFacts, GenmoduleLinklibs,
@@ -32,7 +32,6 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         joined,
         scope,
         flag_set,
-        include_set,
         invocations,
         re_libs,
         opts_arch_includes,
@@ -93,10 +92,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             opts_link_options,
             opts_spec_switches,
         );
-        let mut declaration_includes = target.map_or_else(
-            || include_set.clone(),
-            |_| collect_includes_at(joined, scope, inv.line, rel_dir),
-        );
+        let mut declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);
         let runtime = if inv.name == "build_module_abi" {

@@ -14,7 +14,7 @@ use crate::flags::{collect_flags_at_in, collect_named_link_flags_at, FlagSet};
 use crate::flexcat::collect_flexcat_source_rules;
 use crate::genmodule_linklibs::resolve_generated_linklib_sources;
 use crate::ilbm::collect_ilbm_sources;
-use crate::includes::{collect_arch_decls, collect_includes, collect_includes_at};
+use crate::includes::{collect_arch_decls, collect_includes};
 use crate::local_make_includes::{
     inline_local_make_includes, LocalMakeFragmentPolicy, LocalMakeIncludeLimits,
 };

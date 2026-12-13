@@ -4,10 +4,10 @@ use super::{
     all_sources_are_fetch_owned, apply_mesa_compile_contract, capability_diagnostic,
     capability_diagnostic_for_target, capability_diagnostics_for_targets, collect_arch_decls,
     collect_arch_sources, collect_copy_includes_with_scope, collect_flexcat_source_rules,
-    collect_ilbm_sources, collect_includes, collect_includes_at, collect_source_fetches,
-    collect_vars, collect_vars_impl, copy_directories, declaration_flags_at,
-    declaration_global_link_options, declaration_owned_port_scope, evaluate_linklib_list,
-    evaluate_macro_sources, evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
+    collect_ilbm_sources, collect_includes, collect_source_fetches, collect_vars,
+    collect_vars_impl, copy_directories, declaration_flags_at, declaration_global_link_options,
+    declaration_owned_port_scope, evaluate_linklib_list, evaluate_macro_sources,
+    evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
     evaluate_output_directory, exact_mmake_target, expand_file_list, external_cmake,
     implicit_module_meta_rules, inline_local_make_includes, is_concrete_build_invocation,
     is_explicit_genmodule_only, join_continuations, literal_defines, macro_arg,
@@ -186,6 +186,7 @@ pub(super) fn parse_mmakefile_impl(
     // independent provenance proofs. Preserve those projections unless they
     // consume options; never replace ARCHSRCDIR or fetched inventories with
     // unrelated global configuration.
+    let mut path_candidate = None;
     let local_make_scan = native_options_context.map_or_else(
         || {
             if port_scope_adopted {
@@ -193,6 +194,9 @@ pub(super) fn parse_mmakefile_impl(
             } else if define_scope_adopted {
                 define_scope_candidate
             } else {
+                if port_scope_candidate.expanded != plain_local_make_scan.expanded {
+                    path_candidate = Some(port_scope_candidate);
+                }
                 plain_local_make_scan
             }
         },
@@ -1398,7 +1402,17 @@ pub(super) fn parse_mmakefile_impl(
 
     // The three declaration passes run consecutively over one shared scope,
     // appending to the same accumulators in declaration order.
+    let imported_paths = path_candidate.as_ref().and_then(|candidate| {
+        crate::includes::ImportedPaths::aligned(
+            candidate,
+            target?,
+            dirs,
+            &joined,
+            &ownership_fetches,
+        )
+    });
     let declaration_inputs = DeclarationInputs {
+        imported_paths: imported_paths.as_ref(),
         states: conditional_line_states.as_deref(),
         root,
         dirs,

@@ -1167,7 +1167,7 @@ fn safe_link_directory(raw: &str, directory: Option<&std::path::Path>) -> Option
         // MetaMake supplies CURDIR relative to the source root.
         if component == "$(CURDIR)" {
             let relative = directory?.to_str()?;
-            if !relative.split('/').all(valid_link_component) {
+            if !relative.split('/').all(crate::dirs::literal_path_component) {
                 return None;
             }
             rendered.push('/');
@@ -1182,20 +1182,13 @@ fn safe_link_directory(raw: &str, directory: Option<&std::path::Path>) -> Option
         } else {
             component
         };
-        if !valid_link_component(value) {
+        if !crate::dirs::literal_path_component(value) {
             return None;
         }
         rendered.push('/');
         rendered.push_str(value);
     }
     Some(rendered)
-}
-
-fn valid_link_component(value: &str) -> bool {
-    !matches!(value, "" | "." | "..")
-        && value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+'))
 }
 
 fn push_unique(v: &mut Vec<String>, s: String) {

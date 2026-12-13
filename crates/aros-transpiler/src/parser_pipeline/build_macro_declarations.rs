@@ -3,13 +3,12 @@
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
     all_sources_are_fetch_owned, apply_mesa_compile_contract, capability_diagnostic_with_owner,
-    collect_includes_at, declaration_flags_at, declaration_global_link_options,
-    evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
-    evaluate_output_directory, exact_mmake_target, expand_file_list, macro_arg,
-    merge_named_link_flags, record_partial_source_lists, resolve_generated_linklib_sources,
-    resolve_module_suffix, resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
-    safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, MakeExprContext,
-    ModuleType, TargetDefinition,
+    declaration_flags_at, declaration_global_link_options, evaluate_macro_sources_with_files,
+    evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
+    expand_file_list, macro_arg, merge_named_link_flags, record_partial_source_lists,
+    resolve_generated_linklib_sources, resolve_module_suffix, resolve_module_target_dir,
+    resolve_no_argument, resolve_yes_argument, safe_build_tree_output_directory, sanitize_ident,
+    wildcard_c_sources, MakeExprContext, ModuleType, TargetDefinition,
 };
 use crate::ast::ModuleMacroForm;
 use crate::capability::mesa::mesa26;
@@ -29,7 +28,6 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         joined,
         scope,
         flag_set,
-        include_set,
         invocations,
         fetches,
         opts_arch_includes,
@@ -90,10 +88,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             opts_link_options,
             opts_spec_switches,
         );
-        let mut declaration_includes = target.map_or_else(
-            || include_set.clone(),
-            |_| collect_includes_at(joined, scope, inv.line, rel_dir),
-        );
+        let mut declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);
         let mesa26_sources = match mesa26::archive_sources(root, rel_dir, &mmake_name, target) {

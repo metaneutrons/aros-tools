@@ -1990,12 +1990,9 @@ fn is_plain_source_list(value: &str) -> bool {
     words.peek().is_some()
         && words.all(|word| {
             let word = word.trim_matches('"');
-            !word.is_empty()
-                && !word.starts_with('-')
-                && word.chars().all(|character| {
-                    character.is_ascii_alphanumeric()
-                        || matches!(character, '_' | '-' | '.' | '/' | '+')
-                })
+            // A plain source inventory is relative. Absolute paths and
+            // parent traversal must not escape through this fast path.
+            !word.starts_with('-') && word.split('/').all(crate::dirs::literal_path_component)
         })
 }
 

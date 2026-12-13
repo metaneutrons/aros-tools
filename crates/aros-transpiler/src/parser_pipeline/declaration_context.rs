@@ -25,6 +25,7 @@ pub(super) struct DeclarationInputs<'a> {
     pub(super) joined: &'a str,
     pub(super) scope: &'a crate::make_vars::VarScope,
     pub(super) flag_set: &'a crate::flags::FlagSet,
+    pub(super) imported_paths: Option<&'a crate::includes::ImportedPaths<'a>>,
     pub(super) include_set: &'a crate::includes::IncludeSet,
     pub(super) invocations: &'a Vec<Invocation>,
     pub(super) fetches: &'a Vec<FetchDecl>,
@@ -65,5 +66,20 @@ impl DeclarationOutputs<'_> {
             source_inventory_needs: &mut *self.source_inventory_needs,
             source_inventory_targets: &mut *self.source_inventory_targets,
         }
+    }
+}
+
+impl DeclarationInputs<'_> {
+    pub(super) fn includes_at(&self, line: usize) -> crate::includes::IncludeSet {
+        if self.target.is_none() {
+            return self.include_set.clone();
+        }
+        crate::includes::declaration_includes(
+            self.joined,
+            self.scope,
+            line,
+            self.rel_dir,
+            self.imported_paths,
+        )
     }
 }
