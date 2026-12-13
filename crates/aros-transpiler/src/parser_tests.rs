@@ -3800,6 +3800,28 @@ fn programs_sharing_a_metamake_name_get_their_own_ids_and_stay_under_the_name() 
         .unwrap()
     };
 
+    fs::create_dir(tree.0.join("mixed")).unwrap();
+    fs::write(tree.0.join("mixed/mmakefile.src"),"#MM both : includes\n%build_progs mmake=both files=one\n%build_prog mmake=both progname=Other files=other\n").unwrap();
+    let mut mixed_context = context.clone();
+    mixed_context.shared_program_mmake_names =
+        super::shared_program_mmake_names(&[parse("mixed", &context)]);
+    let mixed = parse("mixed", &mixed_context);
+    assert!(mixed
+        .targets
+        .iter()
+        .any(|t| t.mmake_name == "both-mixed" && t.target_name == "Other"));
+    assert!(mixed
+        .targets
+        .iter()
+        .any(|t| t.mmake_name == "both" && t.module_type == ModuleType::ProgramGroup));
+    assert!(mixed
+        .meta_rules
+        .iter()
+        .any(|r| r.name == "both" && r.dependencies.contains(&"both-mixed".into())));
+    assert!(mixed
+        .meta_rules
+        .iter()
+        .any(|r| r.name == "both-mixed" && r.dependencies.contains(&"includes".into())));
     let first = [parse("group", &context), parse("Prog", &context)];
     let shared = super::shared_program_mmake_names(&first);
     assert_eq!(shared, BTreeSet::from(["shared".to_owned()]));

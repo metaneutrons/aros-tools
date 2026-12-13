@@ -9,8 +9,7 @@ use super::{
     collect_vars_impl_with_forward_locals, copy_directories, declaration_flags_at,
     declaration_global_link_options, declaration_owned_port_scope, evaluate_linklib_list,
     evaluate_macro_sources, evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
-    evaluate_output_directory, exact_mmake_target, expand_file_list,
-    expected_ahi_profile_exclusion, expected_grub_profile_exclusion, external_cmake,
+    evaluate_output_directory, exact_mmake_target, expand_file_list, external_cmake,
     implicit_module_meta_rules, inline_local_make_includes, is_concrete_build_invocation,
     is_explicit_genmodule_only, join_continuations, literal_defines, macro_arg,
     map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
@@ -23,6 +22,7 @@ use super::{
     LocalMakeIncludeLimits, MakeExprContext, MetaTargetRule, ModuleType, ParsedMmakefile, Path,
     Regex, Result, TargetContext, TargetDefinition,
 };
+use crate::capability::configure::{self, Product, Rejection};
 use crate::capability::mesa::mesa26;
 
 #[path = "parser_pipeline/build_macro_declarations.rs"]
@@ -77,13 +77,29 @@ pub(super) fn parse_mmakefile_impl(
     // ownership proof used by the declaration-specific port scope below.
     let (mut fetches, mut skipped_fetches, collector_scope) =
         collect_source_fetches(&content, &rel_dir, root, target);
+    let mut capability_errors: Vec<Diagnostic> = Vec::new();
+    // Invalid explicit toolchain settings are configuration errors.
+    // Recipe incompatibilities remain owned by the selected product.
+    if rel_dir == Path::new(crate::capability::llvm::DIRECTORY) {
+        if let Some(context) = target {
+            crate::capability::llvm::require_supported_version(context).map_err(|message| {
+                aros_common::ArosError::Configuration {
+                    file: relative_path.display().to_string(),
+                    message,
+                }
+            })?;
+        }
+    }
     let llvm_capability =
-        crate::capability::llvm::admit(root, &rel_dir, target).map_err(|message| {
-            aros_common::ArosError::Configuration {
-                file: relative_path.display().to_string(),
+        crate::capability::llvm::admit(root, &rel_dir, target).unwrap_or_else(|message| {
+            capability_errors.push(capability_diagnostic_with_owner(
+                &relative_path,
+                None,
+                Some(crate::capability::llvm::OWNER),
                 message,
-            }
-        })?;
+            ));
+            None
+        });
     if let Some((fetch, _)) = &llvm_capability {
         fetches.clear();
         fetches.push(fetch.clone());
@@ -464,7 +480,7 @@ pub(super) fn parse_mmakefile_impl(
         conditional_line_states.as_deref(),
     );
     let mut skipped_programs: Vec<String> = Vec::new();
-    let mut capability_errors: Vec<Diagnostic> = Vec::new();
+
     let invocations = select_target_invocations(
         &joined,
         conditional_line_states.as_deref(),
@@ -1135,7 +1151,8 @@ pub(super) fn parse_mmakefile_impl(
         .filter(|invocation| invocation.name == "build_with_cmake")
     {
         if llvm_capability.is_some()
-            && macro_arg(&invocation.args, "mmake").as_deref() == Some("workbench-libs-llvm")
+            && macro_arg(&invocation.args, "mmake").as_deref()
+                == Some(crate::capability::llvm::OWNER)
         {
             continue;
         }
@@ -1159,11 +1176,13 @@ pub(super) fn parse_mmakefile_impl(
                     .as_deref()
                     .and_then(|raw| evaluate_name(raw, &expression_context).ok())
                     .and_then(|name| exact_mmake_target(&name));
-                if matches!(
-                    rel_dir.to_str(),
-                    Some("compiler/cunit" | "workbench/classes/datatypes/heic")
-                ) {
-                    capability_errors.push(capability_diagnostic_with_owner(
+                let failures = if external_cmake::owns_directory(&rel_dir) {
+                    Some(&mut capability_errors)
+                } else {
+                    mmake_owner.is_some().then_some(&mut native_graph_errors)
+                };
+                if let Some(failures) = failures {
+                    failures.push(capability_diagnostic_with_owner(
                         &relative_path,
                         Some(invocation.line + 1),
                         mmake_owner.as_deref(),
@@ -1191,65 +1210,26 @@ pub(super) fn parse_mmakefile_impl(
             .as_deref()
             .and_then(|raw| evaluate_name(raw, &expression_context).ok())
             .and_then(|name| exact_mmake_target(&name));
-        match crate::capability::ahi::parse(root, invocation, &rel_dir, target) {
-            Ok(Some(declaration)) => ahi_builds.push(declaration),
-            Ok(None) => match crate::capability::grub2::parse(root, invocation, &rel_dir, target) {
-                Ok(Some(declaration)) => grub_builds.push(declaration),
-                Ok(None) => {
-                    match crate::capability::configure::parse(root, invocation, &rel_dir, target) {
-                        Ok(declaration) => configure_builds.push(declaration),
-                        Err(reason) => {
-                            let mmake = macro_arg(&invocation.args, "mmake")
-                                .map_or_else(String::new, |name| format!(" mmake={name}"));
-                            if matches!(
-                                rel_dir.to_str(),
-                                Some(
-                                    "tools/ADFlib"
-                                        | "workbench/network/WirelessManager/wpa_supplicant"
-                                )
-                            ) {
-                                capability_errors.push(capability_diagnostic_with_owner(
-                                    &relative_path,
-                                    Some(invocation.line + 1),
-                                    mmake_owner.as_deref(),
-                                    format!("%build_with_configure{mmake} no longer matches its closed capability: {reason}"),
-                                ));
-                            }
-                            skipped_programs.push(format!(
-                                "{}:{}: %build_with_configure{mmake} skipped: {reason}",
-                                rel_dir.display(),
-                                invocation.line + 1
-                            ));
-                        }
-                    }
-                }
-                Err(reason) => {
-                    let mmake = macro_arg(&invocation.args, "mmake")
-                        .map_or_else(String::new, |name| format!(" mmake={name}"));
-                    if !expected_grub_profile_exclusion(target) {
-                        capability_errors.push(capability_diagnostic_with_owner(
-                            &relative_path,
-                            Some(invocation.line + 1),
-                            mmake_owner.as_deref(),
-                            format!("%build_with_configure{mmake} no longer matches the closed GRUB2 capability: {reason}"),
-                        ));
-                    }
-                    skipped_programs.push(format!(
-                        "{}:{}: %build_with_configure{mmake} skipped: {reason}",
-                        rel_dir.display(),
-                        invocation.line + 1
-                    ));
-                }
-            },
-            Err(reason) => {
+        match configure::resolve(root, invocation, &rel_dir, target) {
+            Ok(Product::Subsystem(decl)) => ahi_builds.push(decl),
+            Ok(Product::HostTools(decl)) => grub_builds.push(decl),
+            Ok(Product::Configure(decl)) => configure_builds.push(decl),
+            Err(rejection) => {
                 let mmake = macro_arg(&invocation.args, "mmake")
                     .map_or_else(String::new, |name| format!(" mmake={name}"));
-                if !expected_ahi_profile_exclusion(target) {
-                    capability_errors.push(capability_diagnostic_with_owner(
+                let (reason, errors) = match rejection {
+                    Rejection::Invalid(reason) => (reason, Some(&mut capability_errors)),
+                    Rejection::Excluded(reason) | Rejection::Unmodelled(reason) => (
+                        reason,
+                        mmake_owner.is_some().then_some(&mut native_graph_errors),
+                    ),
+                };
+                if let Some(errors) = errors {
+                    errors.push(capability_diagnostic_with_owner(
                         &relative_path,
                         Some(invocation.line + 1),
                         mmake_owner.as_deref(),
-                        format!("%build_with_configure{mmake} no longer matches the closed AHI capability: {reason}"),
+                        format!("%build_with_configure{mmake} cannot be translated: {reason}"),
                     ));
                 }
                 skipped_programs.push(format!(
@@ -1379,6 +1359,7 @@ pub(super) fn parse_mmakefile_impl(
     // The three declaration passes run consecutively over one shared scope,
     // appending to the same accumulators in declaration order.
     let declaration_inputs = DeclarationInputs {
+        states: conditional_line_states.as_deref(),
         root,
         dirs,
         target,

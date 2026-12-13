@@ -1,4 +1,4 @@
-use super::{cmake_arg, copy_includes_allows_foreign_arch};
+use super::cmake_arg;
 use crate::graph::DependencyGraph;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -158,13 +158,7 @@ pub(super) fn emit_include_copies(out: &mut String, graph: &DependencyGraph) {
              # ============================================================================="
         )
         .unwrap();
-        // Generic headers first, architecture-specific last: both land under
-        // the same SDK name and the last copy wins. compiler/include ships a
-        // portable asm/cpu.h that arch/<cpu>-all/include has to override, and
-        // without a defined order which one survived depended on parse order.
-        let mut ordered: Vec<&_> = graph.copy_includes.iter().collect();
-        ordered.sort_by_key(|d| usize::from(d.source_dir.contains("/arch/")));
-        for decl in ordered {
+        for (decl, allow_foreign) in graph.header_copy_plan() {
             let patterns: Vec<String> = decl.patterns.iter().map(|p| cmake_arg(p)).collect();
             let optional: Vec<String> = decl
                 .optional_patterns
@@ -194,7 +188,7 @@ pub(super) fn emit_include_copies(out: &mut String, graph: &DependencyGraph) {
                     format!(" EXCLUDES {}", excludes.join(" "))
                 },
                 if decl.flatten { " FLATTEN" } else { "" },
-                if copy_includes_allows_foreign_arch(decl) {
+                if allow_foreign {
                     " ALLOW_FOREIGN_ARCH"
                 } else {
                     ""

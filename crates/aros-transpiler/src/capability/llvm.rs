@@ -3,12 +3,14 @@
 //! No Make shell predicate or wildcard patch command is executed. The audited
 //! release layout uses the ordinary fetch engine and local AROS patch tracking.
 
+use super::profile::LlvmAbi;
 use super::require_file_fingerprint;
 use crate::{
     ast::ExternalCMakeDecl, fetch::FetchDecl, fingerprints::fingerprint, parser::TargetContext,
 };
 use std::path::{Path, PathBuf};
 
+pub(crate) const OWNER: &str = "workbench-libs-llvm";
 pub(crate) const DIRECTORY: &str = "workbench/libs/llvm";
 pub(crate) const LLVM_VERSION: &str = "23.1.0";
 pub(crate) const LLVM23_PREFIX: &str = "${AROS_BUILD_DIR}/gen/external-install/llvm23";
@@ -33,35 +35,20 @@ pub(crate) fn admit(
     let Some(target) = target else {
         return Ok(None);
     };
-    require_supported_version(target)?;
-    let (backend, triple, manifest, component_count) = match (
-        target.cpu.as_deref(),
-        target.platform.as_deref(),
-        target.toolchain.as_deref(),
-        target.cpu32.as_deref(),
-        target.use_mmu.as_deref(),
-        target.float_abi.as_deref(),
-    ) {
-        (Some("x86_64"), Some("pc"), Some("llvm"), Some("i386"), Some("1"), _) => (
-            "X86",
-            "x86_64-unknown-aros",
-            include_str!("../../llvm23-x86-static.components"),
-            65,
-        ),
-        (Some("arm"), Some("raspi"), Some("llvm"), Some(""), Some("1"), Some("hard")) => (
-            "ARM",
-            "arm-unknown-aros",
-            include_str!("../../llvm23-arm-static.components"),
-            63,
-        ),
-        (Some("aarch64"), Some("raspi"), Some("llvm"), Some(""), Some("1"), Some("")) => (
-            "AArch64",
-            "aarch64-unknown-aros",
-            include_str!("../../llvm23-aarch64-static.components"),
-            66,
-        ),
-        _ => return Ok(None),
+
+    let Some(abi) = LlvmAbi::selected(target) else {
+        return Ok(None);
     };
+    let (backend, manifest) = match abi {
+        LlvmAbi::Pc => ("X86", include_str!("../../llvm23-x86-static.components")),
+        LlvmAbi::ArmHard => ("ARM", include_str!("../../llvm23-arm-static.components")),
+        LlvmAbi::Aarch64 => (
+            "AArch64",
+            include_str!("../../llvm23-aarch64-static.components"),
+        ),
+        LlvmAbi::Riscv64 => return Ok(None),
+    };
+    let triple = format!("{}-unknown-aros", abi.cpu());
     let prefix = LLVM23_PREFIX;
     require_file_fingerprint(
         root,
@@ -69,19 +56,21 @@ pub(crate) fn admit(
         fingerprint("llvm-target-recipe-with-llvm23-default")?,
         "LLVM 23 static target MCJIT",
     )?;
-    let patch = "tools/crosstools/llvm/llvm-23.1.0.src-aros.diff";
+    let archive = format!("llvm-project-{LLVM_VERSION}.src");
+    let patch_name = format!("llvm-{LLVM_VERSION}.src-aros.diff");
+    let patch = format!("tools/crosstools/llvm/{patch_name}");
     let fetch = FetchDecl {
         name: "workbench-libs-llvm-project-fetch".to_owned(),
-        archive: "llvm-project-23.1.0.src".to_owned(),
+        archive: archive.clone(),
         suffixes: "tar.xz".to_owned(),
-        origins: "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.0".to_owned(),
-        checksums: "llvm-project-23.1.0.src.tar.xz=sha256:ab1f0e3ec52448c33e8782eaf0422504b87c7b016b22514653ee0d8fcee479ff".to_owned(),
+        origins: format!("https://github.com/llvm/llvm-project/releases/download/llvmorg-{LLVM_VERSION}"),
+        checksums: format!("{archive}.tar.xz=sha256:ab1f0e3ec52448c33e8782eaf0422504b87c7b016b22514653ee0d8fcee479ff"),
         normalization: String::new(), normalized_size: String::new(),
         location: "${AROS_PORTS_SOURCE_DIR}".to_owned(), destination: "${AROS_PORTS_DIR}/llvm/llvm-project".to_owned(),
         base: String::new(), patch_origins: "${AROS_SOURCE_DIR}/tools/crosstools/llvm".to_owned(),
-        patches: "llvm-23.1.0.src-aros.diff:llvm-project-23.1.0.src/llvm:-p2".to_owned(), dir: DIRECTORY.to_owned(),
+        patches: format!("{patch_name}:{archive}/llvm:-p2"), dir: DIRECTORY.to_owned(),
     };
-    let metadata = std::fs::symlink_metadata(root.join(patch))
+    let metadata = std::fs::symlink_metadata(root.join(&patch))
         .map_err(|error| format!("missing LLVM target patch: {error}"))?;
     if !metadata.file_type().is_file() {
         return Err("LLVM target patch must be a regular source file".to_owned());
@@ -93,7 +82,8 @@ pub(crate) fn admit(
         .map(str::to_owned)
         .collect::<Vec<_>>();
     let mut unique = std::collections::HashSet::new();
-    if components.len() != component_count
+    if components.is_empty()
+        || !components.iter().any(|name| name == "LLVMMCJIT")
         || components.iter().any(|name| {
             !name.starts_with("LLVM")
                 || !name.bytes().all(|byte| byte.is_ascii_alphanumeric())
@@ -149,8 +139,8 @@ pub(crate) fn admit(
         ],
     );
     let declaration = ExternalCMakeDecl {
-        mmake_name: "workbench-libs-llvm".to_owned(),
-        source_dir: "${AROS_PORTS_DIR}/llvm/llvm-project/llvm-project-23.1.0.src/llvm".to_owned(),
+        mmake_name: OWNER.to_owned(),
+        source_dir: format!("{}/{archive}/llvm", fetch.destination),
         binary_dir: "${AROS_BUILD_DIR}/gen/external-cmake/workbench/libs/llvm/target".to_owned(),
         install_prefix: prefix.to_owned(),
         fetch_target: fetch.name.clone(),

@@ -39,6 +39,7 @@ pub mod literal_objects;
 pub mod local_make_includes;
 pub mod make_deps;
 pub mod make_expr;
+mod make_lines;
 pub mod make_opts;
 pub mod make_vars;
 pub mod metamake_owner_graph;

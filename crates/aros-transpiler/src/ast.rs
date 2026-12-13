@@ -837,3 +837,45 @@ pub struct ParsedMmakefile {
     /// Make conditionals whose flags were dropped, for reporting.
     pub skipped_conditions: Vec<String>,
 }
+
+impl TargetDefinition {
+    /// Reduce a declaration to the headers-only form the engine already knows
+    /// (`aros_add_module_headers`): its generated includes and FD aliases, with no
+    /// runtime module, archive or link requests.
+    pub(crate) fn project_to_module_headers(&mut self) {
+        // The headers helper always needs the module type, including the plain
+        // `modtype=library` that a full declaration leaves implicit.
+        if self.declared_mod_type.is_none() {
+            self.declared_mod_type = match self.module_type {
+                ModuleType::Device => Some("device"),
+                ModuleType::Resource => Some("resource"),
+                ModuleType::Hidd => Some("hidd"),
+                ModuleType::Datatype => Some("datatype"),
+                ModuleType::Gadget => Some("gadget"),
+                ModuleType::Mcc => Some("mcc"),
+                _ => Some("library"),
+            }
+            .map(str::to_owned);
+        }
+        // A device, resource or HIDD config may publish no public headers; the
+        // aliases that were selected are then empty endpoints.
+        self.selection_headers_only = true;
+        self.module_type = ModuleType::ModuleHeaders;
+        self.kobj_scoped_inputs = None;
+        self.genmodule_only = false;
+        self.empty_archive = false;
+        self.source_files.clear();
+        self.cxx_source_files.clear();
+        self.objc_source_files.clear();
+        self.asm_source_files.clear();
+        self.use_libs.clear();
+        self.dependencies.clear();
+        self.link_libs.clear();
+        self.genmodule_linklibs = None;
+        self.config_relative_libraries.clear();
+        self.arch_sources.clear();
+        self.arch_source_options.clear();
+        self.canonical_linklib_output = false;
+        self.canonical_linklib_eligible = false;
+    }
+}

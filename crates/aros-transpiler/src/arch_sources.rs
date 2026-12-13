@@ -244,7 +244,9 @@ fn collect_file_vars(
             continue;
         }
 
-        let Some((lhs, rhs, append)) = split_assignment(payload) else {
+        let Some((lhs, rhs, append)) =
+            crate::make_vars::local_assignment(payload, |name| vars.contains_key(name))
+        else {
             continue;
         };
         let name = lhs.trim().to_owned();
@@ -286,20 +288,6 @@ fn plain_tokens(text: &str) -> Vec<String> {
         .map(|t| t.trim_matches('"').to_owned())
         .filter(|t| !t.is_empty() && !t.contains('$') && !t.contains('(') && !t.contains('/'))
         .collect()
-}
-
-fn split_assignment(line: &str) -> Option<(&str, &str, bool)> {
-    if let Some((l, r)) = line.split_once(":=") {
-        return Some((l, r, false));
-    }
-    if let Some((l, r)) = line.split_once("+=") {
-        return Some((l, r, true));
-    }
-    let (l, r) = line.split_once('=')?;
-    if l.contains(':') || l.is_empty() {
-        return None;
-    }
-    Some((l, r, false))
 }
 
 /// Expands a file list argument, substituting `$(VAR)` from the same file.

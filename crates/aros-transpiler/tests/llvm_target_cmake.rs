@@ -125,22 +125,32 @@ fn target_llvm_rejects_changed_recipe_instead_of_emitting_empty_meta_success() {
     let source = std::fs::read_to_string(root.join(relative)).unwrap();
     std::fs::write(
         &destination,
-        source.replace("-DLLVM_ENABLE_RTTI=ON", "-DLLVM_ENABLE_RTTI=OFF"),
+        format!("{source}\nLLVM_TARGET_CMAKEOPTIONS += -DLLVM_ENABLE_RTTI=OFF\n"),
     )
     .unwrap();
-    let error = parse_mmakefile_with_dirs_and_context(
+    let parsed = parse_mmakefile_with_dirs_and_context(
         &destination,
         temp.path(),
         &DirVars::load(temp.path()),
         &context(),
     )
-    .unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("unsupported upstream recipe drift"),
-        "{error}"
-    );
+    .unwrap();
+    assert!(parsed.external_cmake.is_empty());
+    assert!(parsed
+        .capability_errors
+        .iter()
+        .any(|error| error.message.contains("unsupported upstream recipe drift")));
+    let mut graph = DependencyGraph::new();
+    for rule in parsed.meta_rules {
+        graph.add_meta_rule(rule);
+    }
+    assert!(graph
+        .selected_dependency_closure(
+            &["workbench-libs-llvm".into()],
+            &context(),
+            &parsed.capability_errors
+        )
+        .is_err());
 }
 
 fn raspi_context(cpu: &str, float_abi: &str) -> TargetContext {

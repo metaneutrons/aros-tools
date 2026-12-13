@@ -5,6 +5,7 @@
 //! dependencies and the product manifests. What is decided here is whether the
 //! declaration is the exact audited input, and which fixed lane it selects.
 
+use super::profile::{describe, LlvmAbi};
 use super::require_exact_macro_arguments;
 use crate::ast::GrubBuildDecl;
 use crate::parser::{macro_arg, Invocation, TargetContext};
@@ -40,32 +41,10 @@ pub(crate) fn parse(
     let Some(profile) = target else {
         return Err("GRUB2 host-tool capability requires a concrete target profile".to_owned());
     };
-    let profile_key = (
-        profile.cpu.as_deref(),
-        profile.platform.as_deref(),
-        profile.toolchain.as_deref(),
-        profile.cpu32.as_deref(),
-        profile.use_mmu.as_deref(),
-        profile.float_abi.as_deref(),
-    );
-    if profile_key
-        != (
-            Some("x86_64"),
-            Some("pc"),
-            Some("llvm"),
-            Some("i386"),
-            Some("1"),
-            Some(""),
-        )
-    {
+    if LlvmAbi::selected(profile) != Some(LlvmAbi::Pc) {
         return Err(format!(
-            "GRUB2 host-tool capability only supports x86_64-pc LLVM with the i386 companion (cpu={} platform={} toolchain={} cpu32={} use_mmu={} float_abi={})",
-            profile.cpu.as_deref().unwrap_or("<unset>"),
-            profile.platform.as_deref().unwrap_or("<unset>"),
-            profile.toolchain.as_deref().unwrap_or("<unset>"),
-            profile.cpu32.as_deref().unwrap_or("<unset>"),
-            profile.use_mmu.as_deref().unwrap_or("<unset>"),
-            profile.float_abi.as_deref().unwrap_or("<unset>")
+            "GRUB2 host-tool capability only supports x86_64-pc LLVM with the i386 companion ({})",
+            describe(profile)
         ));
     }
     let version_path = root.join("arch/all-pc/boot/grub2_def");

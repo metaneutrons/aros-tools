@@ -22,6 +22,7 @@ pub mod literal_defines;
 pub mod llvm;
 pub mod mesa;
 pub mod nouveau;
+pub(crate) mod profile;
 
 use crate::make_vars::{collect_vars, strip_make_comment};
 use crate::parser::{join_continuations, macro_arg, macro_argument_names, Invocation};

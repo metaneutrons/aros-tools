@@ -428,7 +428,20 @@ enum VariableFlavor {
 /// two icon lists are built incrementally, and treating their `+=` lines as
 /// either invalid or ordinary assignments silently drops 118 generated files.
 pub(crate) fn variable_assignment(line: &str) -> Option<(&str, &str, AssignmentKind)> {
-    let trimmed = line.trim();
+    let (name, value, kind) = assignment_tokens(line)?;
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return None;
+    }
+    Some((name, value, kind))
+}
+
+/// Read the first assignment operator. Collectors that allow dotted names
+/// still reject rules and target-specific bindings here.
+pub(crate) fn assignment_tokens(line: &str) -> Option<(&str, &str, AssignmentKind)> {
+    let trimmed = strip_make_comment(line).trim();
     let (at, width, kind) = [
         ("::=", AssignmentKind::SimpleSet),
         (":=", AssignmentKind::SimpleSet),
@@ -441,14 +454,21 @@ pub(crate) fn variable_assignment(line: &str) -> Option<(&str, &str, AssignmentK
     .min_by_key(|(at, _, _)| *at)?;
 
     let name = trimmed[..at].trim();
-    if name.is_empty()
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-    {
+    if name.is_empty() || name.contains([':', '!']) || name.contains(char::is_whitespace) {
         return None;
     }
     Some((name, trimmed[at + width..].trim(), kind))
+}
+
+pub(crate) fn local_assignment(
+    line: &str,
+    defined: impl FnOnce(&str) -> bool,
+) -> Option<(&str, &str, bool)> {
+    let (name, value, kind) = assignment_tokens(line)?;
+    if matches!(kind, AssignmentKind::SetIfUnset) && defined(name) {
+        return None;
+    }
+    Some((name, value, matches!(kind, AssignmentKind::Append)))
 }
 
 /// Parses the literal undefine NAME form supported by source-scoped Make

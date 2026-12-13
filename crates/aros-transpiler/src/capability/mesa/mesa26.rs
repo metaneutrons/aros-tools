@@ -1,6 +1,7 @@
 //! Closed Mesa 26.2.5 capabilities. These do not reuse Mesa 20 inventories.
 
 use super::{inventory_stems, CompileContract};
+use crate::capability::profile::{describe, LlvmAbi};
 
 pub(crate) const SSE41_MMAKE: &str = "mesa3d-linklib-mesa-sse41";
 use crate::ast::{
@@ -15,6 +16,7 @@ use std::path::Path;
 
 mod archive;
 
+pub(crate) const VERSION: &str = "26.2.5";
 pub(crate) const SOURCE_ROOT: &str = "${AROS_PORTS_DIR}/mesa/mesa-26.2.5";
 pub(crate) const BUILD_ROOT: &str = "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.2.5";
 pub(crate) const GLAPI_DIR: &str = "workbench/libs/mesa/libglapi";
@@ -330,35 +332,14 @@ pub(crate) fn profile(target: Option<&TargetContext>) -> Result<Option<&'static 
     let Some(target) = target else {
         return Ok(None);
     };
-    if target.mesa_version.as_deref() != Some("26.2.5") {
+    if target.mesa_version.as_deref() != Some(VERSION) {
         return Ok(None);
     }
-    let key = (
-        target.cpu.as_deref(),
-        target.platform.as_deref(),
-        target.toolchain.as_deref(),
-        target.cpu32.as_deref(),
-        target.use_mmu.as_deref(),
-        target.float_abi.as_deref(),
-    );
-    match key {
-        (Some("x86_64"), Some("pc"), Some("llvm"), Some("i386"), Some("1"), Some("")) => {
-            Ok(Some("x86_64"))
-        }
-        (Some("arm"), Some("raspi"), Some("llvm"), Some(""), Some("1"), Some("hard")) => {
-            Ok(Some("arm"))
-        }
-        (Some("aarch64"), Some("raspi"), Some("llvm"), Some(""), Some("1"), Some("")) => {
-            Ok(Some("aarch64"))
-        }
+    match LlvmAbi::selected(target) {
+        Some(abi @ (LlvmAbi::Pc | LlvmAbi::ArmHard | LlvmAbi::Aarch64)) => Ok(Some(abi.cpu())),
         _ => Err(format!(
-            "Mesa 26.2.5 capability does not support target profile cpu={} platform={} toolchain={} cpu32={} use_mmu={} float_abi={}",
-            target.cpu.as_deref().unwrap_or("<unset>"),
-            target.platform.as_deref().unwrap_or("<unset>"),
-            target.toolchain.as_deref().unwrap_or("<unset>"),
-            target.cpu32.as_deref().unwrap_or("<unset>"),
-            target.use_mmu.as_deref().unwrap_or("<unset>"),
-            target.float_abi.as_deref().unwrap_or("<unset>")
+            "Mesa 26.2.5 capability does not support target profile {}",
+            describe(target)
         )),
     }
 }

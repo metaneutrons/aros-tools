@@ -15,7 +15,7 @@
 
 use crate::make_vars::VarScope;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+
 use std::path::Path;
 
 /// One `%fetch` declaration.
@@ -52,81 +52,13 @@ pub struct FetchDecl {
     pub dir: String,
 }
 
-/// Collects `VAR := value` assignments with their raw right-hand side.
-fn collect_raw_vars(content: &str) -> HashMap<String, String> {
-    let mut vars: HashMap<String, String> = HashMap::new();
-    let mut pending: Option<String> = None;
-
-    for line in content.lines() {
-        let trimmed = line.trim();
-        let continues = trimmed.ends_with('\\');
-        let payload = trimmed.trim_end_matches('\\').trim();
-
-        if let Some(name) = pending.take() {
-            let entry = vars.entry(name.clone()).or_default();
-            if !entry.is_empty() {
-                entry.push(' ');
-            }
-            entry.push_str(payload);
-            if continues {
-                pending = Some(name);
-            }
-            continue;
-        }
-        if trimmed.starts_with('#') || trimmed.starts_with('%') {
-            continue;
-        }
-        let Some((lhs, rhs, append)) = split_assignment(payload) else {
-            continue;
-        };
-        let name = lhs.trim().to_owned();
-        if name.is_empty() || name.contains(char::is_whitespace) {
-            continue;
-        }
-        let entry = vars.entry(name.clone()).or_default();
-        if append {
-            if !entry.is_empty() {
-                entry.push(' ');
-            }
-        } else {
-            entry.clear();
-        }
-        entry.push_str(rhs.trim());
-        if continues {
-            pending = Some(name);
-        }
-    }
-    vars
-}
-
-fn split_assignment(line: &str) -> Option<(&str, &str, bool)> {
-    if let Some((l, r)) = line.split_once(":=") {
-        return Some((l, r, false));
-    }
-    if let Some((l, r)) = line.split_once("+=") {
-        return Some((l, r, true));
-    }
-    let (l, r) = line.split_once('=')?;
-    if l.contains(':') || l.is_empty() {
-        return None;
-    }
-    Some((l, r, false))
-}
-
 /// Make variables that map onto a CMake location.
 fn map_var(name: &str) -> Option<&'static str> {
     match name {
-        "SRCDIR" => Some("${AROS_SOURCE_DIR}"),
-        "TOP" => Some("${AROS_BUILD_DIR}"),
-        // The reference puts unpacked ports under $(TARGETDIR)/Ports and keeps
-        // downloaded archives in a separate, configure-chosen directory.
-        "PORTSDIR" => Some("${AROS_PORTS_DIR}"),
-        "PORTSSOURCEDIR" => Some("${AROS_PORTS_SOURCE_DIR}"),
-        "GENDIR" | "OBJDIR" => Some("${CMAKE_BINARY_DIR}"),
         "CPU" | "AROS_TARGET_CPU" => Some("${AROS_TARGET_CPU}"),
         "ARCH" => Some("${AROS_TARGET_PLATFORM}"),
         "AROS_TARGET_PLATFORM" => Some("${AROS_TARGET_LEGACY_PLATFORM}"),
-        _ => None,
+        _ => crate::dirs::build_location(name),
     }
 }
 
@@ -136,8 +68,9 @@ fn map_var(name: &str) -> Option<&'static str> {
 /// reference an unmapped Make variable.
 #[must_use]
 pub fn collect_fetches(content: &str, rel_dir: &Path) -> (Vec<FetchDecl>, Vec<String>) {
-    let vars = collect_raw_vars(content);
-    collect_fetches_with_lookup(content, rel_dir, None, &|name| vars.get(name).cloned())
+    let joined = crate::parser::join_continuations(content);
+    let scope = crate::make_vars::collect_vars(&joined);
+    collect_fetches_with_scope_and_context(&joined, rel_dir, &scope, None, None)
 }
 
 /// Collects `%fetch` declarations against the target-selected final Make scope.
@@ -221,7 +154,10 @@ fn collect_fetches_with_lookup(
     let dir = rel_dir.to_string_lossy().replace('\\', "/");
     let scope = crate::make_vars::collect_vars("");
     let dirs = crate::dirs::DirVars::default();
-    let lookup = |name: &str| map_var(name).map(str::to_owned).or_else(|| lookup(name));
+    let lookup = |name: &str| match name {
+        "OBJDIR" => Some(crate::dirs::object_directory(&dir)),
+        _ => map_var(name).map(str::to_owned).or_else(|| lookup(name)),
+    };
     let expression = crate::MakeExprContext::new(
         &scope,
         &dirs,
@@ -712,6 +648,19 @@ endif
         assert_eq!(
             decls[0].archive,
             "pkg-${AROS_TARGET_PLATFORM}-${AROS_TARGET_LEGACY_PLATFORM}"
+        );
+    }
+}
+
+#[test]
+fn generated_and_object_locations_remain_distinct() {
+    for (name, relative) in [("GENDIR", "gen"), ("OBJDIR", "gen/lib/example")] {
+        let text = format!("%fetch mmake=sample archive=demo destination=$({name})/sample");
+        let (declarations, rejections) = collect_fetches(&text, Path::new("lib/example"));
+        assert!(rejections.is_empty(), "{rejections:?}");
+        assert_eq!(
+            declarations[0].destination,
+            format!("${{CMAKE_BINARY_DIR}}/{relative}/sample")
         );
     }
 }

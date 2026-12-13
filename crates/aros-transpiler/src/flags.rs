@@ -412,114 +412,15 @@ fn simple_define(body: &str) -> Option<String> {
                 .replace("${AROS_TARGET_CPU}", "x")
                 .replace("${AROS_TARGET_FAMILY}", "x");
             if probe.is_empty()
-                || !probe
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
+                || !probe.chars().all(|c| {
+                    c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '+' | ':' | '=')
+                })
             {
                 return None;
             }
             Some(format!("{name}={v}"))
         }
     }
-}
-
-/// Collects `VAR := / = / += value` assignments, keeping raw right-hand sides.
-fn collect_raw(content: &str) -> (HashMap<String, String>, HashMap<String, usize>) {
-    let mut vars: HashMap<String, String> = HashMap::new();
-    let mut assign_count: HashMap<String, usize> = HashMap::new();
-    let mut pending: Option<String> = None;
-    // Conditional nesting. Flag assignments inside a condition are handled by
-    // collect_conditional() and must not also land here, or they would be
-    // applied to every architecture. Other variables are still collected,
-    // because the flag text may expand through them.
-    let mut depth = 0usize;
-
-    for line in content.lines() {
-        let trimmed = line.trim();
-
-        if trimmed.starts_with("ifeq")
-            || trimmed.starts_with("ifneq")
-            || trimmed.starts_with("ifdef")
-            || trimmed.starts_with("ifndef")
-        {
-            depth += 1;
-            pending = None;
-            continue;
-        }
-        if trimmed == "endif" {
-            depth = depth.saturating_sub(1);
-            pending = None;
-            continue;
-        }
-        if trimmed == "else" || trimmed.starts_with("else ") {
-            pending = None;
-            continue;
-        }
-
-        let continues = trimmed.ends_with('\\');
-        let payload = trimmed.trim_end_matches('\\').trim();
-
-        if let Some(name) = pending.take() {
-            let entry = vars.entry(name.clone()).or_default();
-            if !entry.is_empty() {
-                entry.push(' ');
-            }
-            entry.push_str(payload);
-            if continues {
-                pending = Some(name);
-            }
-            continue;
-        }
-
-        if trimmed.starts_with('#') || trimmed.starts_with('%') {
-            continue;
-        }
-
-        let Some((lhs, rhs, append)) = split_assignment(payload) else {
-            continue;
-        };
-        let name = lhs.trim().to_owned();
-        if name.is_empty() || name.contains(char::is_whitespace) {
-            continue;
-        }
-        if depth > 0 && (name == "USER_CPPFLAGS" || name == "USER_CFLAGS") {
-            // collect_conditional() owns this one.
-            if continues {
-                pending = None;
-            }
-            continue;
-        }
-        *assign_count.entry(name.clone()).or_default() += 1;
-
-        let entry = vars.entry(name.clone()).or_default();
-        if append {
-            if !entry.is_empty() {
-                entry.push(' ');
-            }
-        } else {
-            entry.clear();
-        }
-        entry.push_str(rhs.trim());
-        if continues {
-            pending = Some(name);
-        }
-    }
-
-    (vars, assign_count)
-}
-
-fn split_assignment(line: &str) -> Option<(&str, &str, bool)> {
-    if let Some((l, r)) = line.split_once(":=") {
-        return Some((l, r, false));
-    }
-    if let Some((l, r)) = line.split_once("+=") {
-        return Some((l, r, true));
-    }
-    let (l, r) = line.split_once('=')?;
-    if l.contains(':') || l.is_empty() {
-        return None;
-    }
-    Some((l, r, false))
 }
 
 /// Expands `$(VAR)` references against `vars`, one level at a time.
@@ -631,7 +532,7 @@ fn collect_conditional(
         if trimmed.starts_with('#') {
             continue;
         }
-        let Some((lhs, rhs, _)) = split_assignment(payload) else {
+        let Some((lhs, rhs, _)) = crate::make_vars::assignment_tokens(payload) else {
             continue;
         };
         let key = lhs.trim().to_owned();
@@ -670,36 +571,42 @@ fn push_conditional(
 /// Collects the flags one `mmakefile.src` contributes.
 #[must_use]
 pub fn collect_flags(content: &str) -> FlagSet {
-    let (vars, counts) = collect_raw(content);
-    let mut set = FlagSet::default();
-
-    let reassigned = ["USER_CPPFLAGS", "USER_CFLAGS", "USER_CXXFLAGS"]
-        .iter()
-        .any(|k| counts.get(*k).copied().unwrap_or(0) > 1);
-    let modules = content.matches("%build_module").count();
-    set.ambiguous = reassigned && modules > 1;
-
-    for key in ["USER_CPPFLAGS", "USER_CFLAGS"] {
-        let Some(raw) = vars.get(key) else { continue };
-        let expanded = expand(raw, &vars, key, 8);
-        for tok in split_flags(&expanded) {
-            classify(tok, &mut set);
+    let joined = crate::parser::join_continuations(content);
+    // This unprofiled API publishes conditional contributions separately.
+    // Keep toolchain and directory bindings symbolic until classification.
+    let mut base = String::new();
+    for line in crate::make_lines::logical_lines(&joined, None) {
+        if line.conditional_syntax || line.text.starts_with('\t') {
+            continue;
         }
-    }
-
-    if let Some(raw) = vars.get("USER_CXXFLAGS") {
-        let expanded = expand(raw, &vars, "USER_CXXFLAGS", 8);
-        for tok in split_flags(&expanded) {
-            classify_cxx(tok, &mut set);
+        if let Some((name, _, _)) = crate::make_vars::assignment_tokens(&line.text) {
+            if map_var(name).is_some()
+                || map_flag_var(name).is_some()
+                || map_cxx_flag_var(name).is_some()
+                || map_link_dir_var(name).is_some()
+            {
+                continue;
+            }
         }
+        base.push_str(&line.text);
+        base.push('\n');
     }
-
-    if let Some(raw) = vars.get("USER_LDFLAGS") {
-        let expanded = expand(raw, &vars, "USER_LDFLAGS", 8);
-        for tok in split_flags(&expanded) {
-            classify_link(tok, &mut set);
-        }
-    }
+    let scope = crate::make_vars::collect_vars(&base);
+    let mut set = collect_flags_at(&scope, usize::MAX);
+    let mut seen = std::collections::HashSet::new();
+    set.ambiguous = content.matches("%build_module").count() > 1
+        && joined
+            .lines()
+            .filter_map(crate::make_vars::variable_assignment)
+            .any(|(key, _, _)| {
+                matches!(key, "USER_CPPFLAGS" | "USER_CFLAGS" | "USER_CXXFLAGS")
+                    && !seen.insert(key)
+            });
+    let vars = scope
+        .snapshot(usize::MAX)
+        .into_keys()
+        .filter_map(|name| scope.raw_at(&name, usize::MAX).map(|value| (name, value)))
+        .collect();
 
     // Assignments inside a Make conditional must not be applied unconditionally.
     // A plain test on the CPU or the platform becomes an architecture tag that
@@ -1689,4 +1596,21 @@ endif
         // what matters is that none of them became a define.
         assert!(!f.skipped.is_empty());
     }
+}
+
+#[test]
+fn public_assignment_semantics() {
+    for (input, expected) in [
+        ("USER_CPPFLAGS ?= -DDEFAULT", "DEFAULT"),
+        ("USER_CPPFLAGS ::= -DASSIGNED", "ASSIGNED"),
+        ("USER_CPPFLAGS = -DVALUE=a+=b", "VALUE=a+=b"),
+        ("USER_CPPFLAGS = -DVALUE=a:=b", "VALUE=a:=b"),
+        ("V = -DA\nUSER_CPPFLAGS := $(V)\nV = -DB", "A"),
+        ("USER_CPPFLAGS = $(V)\nV = -DB", "B"),
+    ] {
+        assert_eq!(collect_flags(input).defines, [expected], "{input}");
+    }
+    assert!(collect_flags("USER_CPPFLAGS :=\nUSER_CPPFLAGS ?= -DNO")
+        .defines
+        .is_empty());
 }

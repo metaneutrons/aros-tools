@@ -224,8 +224,8 @@ fn default_copy_target() -> String {
 #[path = "copy_includes_make.rs"]
 mod make_expression;
 use make_expression::{
-    collect_local_assignments, outer_make_function, resolve_file_list, split_assignment,
-    split_make_words, split_top_level_arguments, substitute,
+    collect_local_assignments, outer_make_function, resolve_file_list, split_make_words,
+    split_top_level_arguments, substitute,
 };
 
 /// Parses the header-staging directives of one `mmakefile.src`.
@@ -441,7 +441,9 @@ fn collect_copy_includes_with_lookup(
             None => {}
         }
 
-        if let Some((lhs, rhs, append)) = split_assignment(payload) {
+        if let Some((lhs, rhs, append)) =
+            crate::make_vars::local_assignment(payload, |name| vars.contains_key(name))
+        {
             let name = lhs.trim().to_owned();
             if !name.is_empty() && !name.contains(char::is_whitespace) {
                 let entry = vars.entry(name.clone()).or_default();
@@ -1080,7 +1082,7 @@ fn parse_adhoc_rule(line: &str, mmakefile: &str, line_no: usize) -> Option<Parse
     }
     // GNU Make target-specific variable assignment, not a file-producing
     // rule: `output.h: PRIVATE_SCRIPT := $(PYTHON) generator.py`.
-    if split_assignment(prereqs.trim()).is_some() {
+    if crate::make_vars::assignment_tokens(prereqs.trim()).is_some() {
         return None;
     }
 
@@ -1451,7 +1453,7 @@ fn preceding_optional_header<'a>(lines: &[&'a str]) -> Option<(&'a str, &'a str,
     if previous.next()? != "endif" {
         return None;
     }
-    let (name, header, append) = split_assignment(previous.next()?)?;
+    let (name, header, append) = crate::make_vars::local_assignment(previous.next()?, |_| false)?;
     let header = header.trim();
     if !append
         || !header

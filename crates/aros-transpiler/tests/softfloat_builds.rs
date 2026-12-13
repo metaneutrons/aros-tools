@@ -28,6 +28,7 @@ fn softfloat_selects_one_complete_specialization_for_each_current_cpu() {
     let root = root();
     let dirs = DirVars::load(&root);
     let mmakefile = root.join("compiler/softfloat/mmakefile.src");
+    let recipe = std::fs::read_to_string(&mmakefile).unwrap();
     let specialized_sources = [
         "softfloat_raiseFlags",
         "s_f16UIToCommonNaN",
@@ -69,6 +70,20 @@ fn softfloat_selects_one_complete_specialization_for_each_current_cpu() {
 
         assert_eq!(target.target_name, "softfloat", "{cpu}");
         assert_eq!(target.module_type, ModuleType::LinkLib, "{cpu}");
+        // The upstream recipe selects a specialization only for CPUs
+        // containing "arm". The port-series recipe supplies three lanes.
+        if !recipe.contains("8086-SSE") && cpu != "arm" {
+            assert!(recipe.contains("ifneq (,$(findstring arm,$(AROS_TARGET_CPU)))"));
+            for lane in ["8086-SSE", "ARM-VFPv2"] {
+                assert!(!target.include_dirs.iter().any(|p| p.ends_with(lane)));
+                assert!(!target
+                    .source_files
+                    .iter()
+                    .any(|p| p.contains(&format!("/{lane}/"))));
+            }
+            assert!(target.source_files.iter().any(|p| p.ends_with("/f32_add")));
+            continue;
+        }
         let specialization_root =
             format!("${{AROS_PORTS_DIR}}/libsoftfloat/SoftFloat-3e/source/{specialization}");
         assert!(

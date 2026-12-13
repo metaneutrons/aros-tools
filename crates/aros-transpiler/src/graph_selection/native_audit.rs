@@ -1,10 +1,10 @@
 //! Native dependency graph audit, optional-edge validation and contract roots.
 
 use super::{
-    add, arch_compatible, arch_of, endpoint, failure, has_public_link_archive,
+    arch_compatible, arch_of, endpoint, failure, has_public_link_archive,
     inventory_has_public_link_archive, inventory_runtime_name, supports_genmodule_client_archives,
     target_runtime_name, ArosError, BTreeMap, BTreeSet, DependencyGraph, Diagnostic,
-    DiagnosticCode, DiagnosticSet, DiagnosticStage, Edges, ModuleType, NativeBuildContract,
+    DiagnosticCode, DiagnosticSet, DiagnosticStage, ModuleType, NativeBuildContract,
     NativeMetaAbsence, NativeOptionalMetaDependency, Result, TargetContext,
 };
 
@@ -20,14 +20,7 @@ impl DependencyGraph {
         diagnostics: &[Diagnostic],
     ) -> super::super::NativeGraphAudit {
         let mut report = super::super::NativeGraphAudit::new(roots);
-        let mut edges = Edges::new();
-        for (raw, dependencies) in self.selection_edges(diagnostics, true, context).edges {
-            add(
-                &mut edges,
-                &endpoint(&raw, context).unwrap_or(raw),
-                dependencies,
-            );
-        }
+        let edges = self.resolved_selection_edges(diagnostics, context).edges;
         let concrete: BTreeSet<_> = self
             .selection_edges(&[], false, context)
             .edges

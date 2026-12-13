@@ -1817,24 +1817,9 @@ fn parse_rules(lines: &[LogicalLine]) -> Vec<Rule> {
     rules
 }
 
-fn line_state(states: Option<&[ConditionalTruth]>, index: usize) -> ConditionalTruth {
-    states.map_or(ConditionalTruth::True, |states| {
-        states
-            .get(index)
-            .copied()
-            .unwrap_or(ConditionalTruth::Unknown)
-    })
-}
+use crate::make_lines::line_state;
 
-const fn combine_state(left: ConditionalTruth, right: ConditionalTruth) -> ConditionalTruth {
-    match (left, right) {
-        (ConditionalTruth::False, _) | (_, ConditionalTruth::False) => ConditionalTruth::False,
-        (ConditionalTruth::Unknown, _) | (_, ConditionalTruth::Unknown) => {
-            ConditionalTruth::Unknown
-        }
-        _ => ConditionalTruth::True,
-    }
-}
+use crate::make_lines::combine_state;
 
 fn has_unescaped_trailing_backslash(value: &str) -> bool {
     let tail = value.trim_end();

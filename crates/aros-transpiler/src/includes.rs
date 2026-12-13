@@ -68,24 +68,13 @@ pub struct IncludeSet {
 /// Make variables that carry an include path we can map onto a CMake location.
 fn map_known_var(name: &str) -> Option<&'static str> {
     match name {
-        "SRCDIR" => Some("${AROS_SOURCE_DIR}"),
-        "TOP" => Some("${AROS_BUILD_DIR}"),
-        "GENINCDIR" => Some("${CMAKE_BINARY_DIR}/GENINCDIR"),
-        // Third-party sources fetched via %fetch. Modules that build against
-        // them reach their headers through variables rooted here, e.g.
-        // ACPICASRCDIR := $(PORTSDIR)/acpica/$(ACPICAARCHBASE).
-        "PORTSDIR" => Some("${AROS_PORTS_DIR}"),
-        "PORTSSOURCEDIR" => Some("${AROS_PORTS_SOURCE_DIR}"),
-        // Generated output root. OBJDIR is handled separately because GNU
-        // Make defines it as $(GENDIR)/$(CURDIR), not as an alias of GENDIR.
-        "GENDIR" => Some("${CMAKE_BINARY_DIR}/gen"),
         "AROS_INCLUDES" => Some("${AROS_SDK_INCLUDE_DIR}"),
         // Target parameters are passed through as CMake variables so the
         // transpiler stays target-agnostic.
         "CPU" => Some("${AROS_TARGET_CPU}"),
         "ARCH" => Some("${AROS_TARGET_PLATFORM}"),
         "FAMILY" => Some("${AROS_TARGET_FAMILY}"),
-        _ => None,
+        _ => crate::dirs::build_location(name),
     }
 }
 
@@ -134,7 +123,9 @@ fn collect_flag_vars(content: &str) -> HashMap<String, Vec<String>> {
         }
 
         // Match `NAME :=`, `NAME +=` or `NAME =` at the start of the line.
-        let Some((lhs, rhs, append)) = split_assignment(payload) else {
+        let Some((lhs, rhs, append)) =
+            crate::make_vars::local_assignment(payload, |name| vars.contains_key(name))
+        else {
             continue;
         };
         let name = lhs.trim().to_owned();
@@ -155,22 +146,6 @@ fn collect_flag_vars(content: &str) -> HashMap<String, Vec<String>> {
     }
 
     vars
-}
-
-/// Splits a Make assignment, returning `(lhs, rhs, is_append)`.
-fn split_assignment(line: &str) -> Option<(&str, &str, bool)> {
-    if let Some((l, r)) = line.split_once(":=") {
-        return Some((l, r, false));
-    }
-    if let Some((l, r)) = line.split_once("+=") {
-        return Some((l, r, true));
-    }
-    // A plain `=` must not swallow `==` or rule syntax.
-    let (l, r) = line.split_once('=')?;
-    if l.contains(':') || l.is_empty() {
-        return None;
-    }
-    Some((l, r, false))
 }
 
 /// Expands `$(VAR)` references inside a raw token list.
@@ -276,11 +251,7 @@ fn to_cmake_path(raw: &str, rel_dir: &Path) -> Result<String, String> {
         if name == "CURDIR" {
             resolved.push_str(&dir);
         } else if name == "OBJDIR" {
-            resolved.push_str("${CMAKE_BINARY_DIR}/gen");
-            if !dir.is_empty() {
-                resolved.push('/');
-                resolved.push_str(&dir);
-            }
+            resolved.push_str(&crate::dirs::object_directory(&dir));
         } else if let Some(m) = map_known_var(name) {
             resolved.push_str(m);
         } else {

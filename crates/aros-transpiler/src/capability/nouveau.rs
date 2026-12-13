@@ -41,36 +41,8 @@ fn nouveau_current_profile(
     let Some(profile) = target else {
         return Err("Nouveau archive capability requires a concrete target profile".to_owned());
     };
-    match (
-        profile.cpu.as_deref(),
-        profile.platform.as_deref(),
-        profile.toolchain.as_deref(),
-        profile.cpu32.as_deref(),
-        profile.use_mmu.as_deref(),
-        profile.float_abi.as_deref(),
-    ) {
-        (Some("x86_64"), Some("pc"), Some("llvm"), Some("i386"), Some("1"), Some("")) => {
-            Ok("x86_64")
-        }
-        (Some("arm"), Some("raspi"), Some("llvm"), Some(""), Some("1"), Some("hard")) => {
-            Ok("arm")
-        }
-        (Some("aarch64"), Some("raspi"), Some("llvm"), Some(""), Some("1"), Some("")) => {
-            Ok("aarch64")
-        }
-        (Some("riscv64"), Some("opensbi"), Some("llvm"), Some(""), Some("1"), Some("")) => {
-            Ok("riscv64")
-        }
-        _ => Err(format!(
-            "Nouveau archive capability does not support target profile cpu={} platform={} toolchain={} cpu32={} use_mmu={} float_abi={}",
-            profile.cpu.as_deref().unwrap_or("<unset>"),
-            profile.platform.as_deref().unwrap_or("<unset>"),
-            profile.toolchain.as_deref().unwrap_or("<unset>"),
-            profile.cpu32.as_deref().unwrap_or("<unset>"),
-            profile.use_mmu.as_deref().unwrap_or("<unset>"),
-            profile.float_abi.as_deref().unwrap_or("<unset>")
-        )),
-    }
+    super::profile::LlvmAbi::require(profile, "Nouveau archive capability")
+        .map(super::profile::LlvmAbi::cpu)
 }
 
 /// Loads the two literal source inventories kept with the Nouveau DRM port.
@@ -270,7 +242,7 @@ pub(crate) fn gallium_sources(
     }
     nouveau_current_profile(target)?;
 
-    if target.and_then(|profile| profile.mesa_version.as_deref()) != Some("26.2.5") {
+    if target.and_then(|profile| profile.mesa_version.as_deref()) != Some(mesa26::VERSION) {
         return Ok(None);
     }
     let c = manifest_inventory(root, "workbench/hidds/nouveau/mmakefile.src", "C_SOURCES")?;
@@ -325,7 +297,7 @@ pub(crate) fn gallium_compile_contract(
         return Ok(None);
     }
     let profile = nouveau_current_profile(target)?;
-    if target.and_then(|context| context.mesa_version.as_deref()) != Some("26.2.5") {
+    if target.and_then(|context| context.mesa_version.as_deref()) != Some(mesa26::VERSION) {
         return Ok(None);
     }
     let mut defines = mesa26::common_defines(profile);
@@ -382,7 +354,7 @@ pub(crate) fn validate_gallium(
     targets: &[TargetDefinition],
 ) -> std::result::Result<(), String> {
     if relative_dir != Path::new(NOUVEAU_DRM_DIR)
-        || target.and_then(|profile| profile.mesa_version.as_deref()) != Some("26.2.5")
+        || target.and_then(|profile| profile.mesa_version.as_deref()) != Some(mesa26::VERSION)
     {
         return Ok(());
     }

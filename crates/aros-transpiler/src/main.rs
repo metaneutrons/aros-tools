@@ -923,6 +923,13 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         }
     }
 
+    if !args.source_inventory_only && native_contract.is_none() {
+        if let Some(context) = target.as_ref() {
+            for excluded in graph.partition_profile_failures(context, &mut capability_errors) {
+                skipped_programs.push(format!("excluded by architecture: {}", excluded.message));
+            }
+        }
+    }
     if !args.source_inventory_only && native_contract.is_none() && !capability_errors.is_empty() {
         return Err(diagnostics_error(capability_errors));
     }

@@ -63,7 +63,7 @@ pub(crate) fn shared_program_id(mmake_raw: &str, rel_dir: &std::path::Path) -> S
     format!("{}-{}", sanitize_ident(mmake_raw), sanitize_ident(&base))
 }
 
-/// Names that several directories declare, at least one as a program.
+/// Shared owners with a single-program declaration, including siblings in one file.
 ///
 /// Groups, libraries and modules keep their name; only programs are renamed,
 /// so the result does not depend on file order.
@@ -71,21 +71,17 @@ pub(crate) fn shared_program_id(mmake_raw: &str, rel_dir: &std::path::Path) -> S
 pub fn shared_program_mmake_names<'a>(
     parsed: impl IntoIterator<Item = &'a ParsedMmakefile>,
 ) -> std::collections::BTreeSet<String> {
-    let mut by_name = std::collections::BTreeMap::<
-        &str,
-        (std::collections::BTreeSet<&std::path::Path>, bool),
-    >::new();
-    let parsed: Vec<_> = parsed.into_iter().collect();
-    for file in &parsed {
+    let mut by_name = std::collections::BTreeMap::<&str, (usize, bool)>::new();
+    for file in parsed {
         for target in &file.targets {
-            let entry = by_name.entry(&target.mmake_name).or_default();
-            entry.0.insert(&target.dir_path);
-            entry.1 |= target.module_type == ModuleType::Program;
+            let (count, has_program) = by_name.entry(&target.mmake_name).or_default();
+            *count += 1;
+            *has_program |= target.module_type == ModuleType::Program;
         }
     }
     by_name
         .into_iter()
-        .filter(|(_, (dirs, has_program))| dirs.len() > 1 && *has_program)
+        .filter(|(_, (count, has_program))| *count > 1 && *has_program)
         .map(|(name, _)| name.to_owned())
         .collect()
 }
@@ -277,18 +273,32 @@ fn read_genmodule_linklib_config(
     directory: &Path,
     module: &str,
     override_config: Option<&Path>,
-) -> Option<GenmoduleConfigFacts> {
+) -> std::result::Result<Option<GenmoduleConfigFacts>, String> {
     read_genmodule_linklib_config_files(&directory.join(format!("{module}.conf")), override_config)
 }
 
 fn read_genmodule_linklib_config_files(
     config: &Path,
     override_config: Option<&Path>,
-) -> Option<GenmoduleConfigFacts> {
-    let mut content = fs::read_to_string(config).ok()?;
+) -> std::result::Result<Option<GenmoduleConfigFacts>, String> {
+    let mut content = match fs::read_to_string(config) {
+        Ok(value) => value,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(format!(
+                "cannot read module configuration {}: {e}",
+                config.display()
+            ))
+        }
+    };
     if let Some(override_config) = override_config {
         content.push('\n');
-        content.push_str(&fs::read_to_string(override_config).ok()?);
+        content.push_str(&fs::read_to_string(override_config).map_err(|e| {
+            format!(
+                "cannot read module override {}: {e}",
+                override_config.display()
+            )
+        })?);
     }
     let mut in_config = false;
     let mut has_relative = false;
@@ -340,11 +350,11 @@ fn read_genmodule_linklib_config_files(
         }
     }
     let forces_client_archive = (explicit_stubs && stubs) || (explicit_autoinit && autoinit);
-    Some(GenmoduleConfigFacts {
+    Ok(Some(GenmoduleConfigFacts {
         has_relative,
         relative_libraries,
         forces_client_archive,
-    })
+    }))
 }
 
 /// Resolves a single output name through the bounded Make evaluator.
@@ -1040,66 +1050,6 @@ fn exact_mmake_target(raw: &str) -> Option<String> {
         return None;
     }
     Some(raw.to_owned())
-}
-
-fn expected_grub_profile_exclusion(target: Option<&TargetContext>) -> bool {
-    target.is_some_and(|target| {
-        matches!(
-            (
-                target.cpu.as_deref(),
-                target.platform.as_deref(),
-                target.toolchain.as_deref(),
-                target.cpu32.as_deref(),
-                target.use_mmu.as_deref(),
-                target.float_abi.as_deref(),
-            ),
-            (
-                Some("arm"),
-                Some("raspi"),
-                Some("llvm"),
-                Some(""),
-                Some("1"),
-                Some("hard")
-            ) | (
-                Some("aarch64"),
-                Some("raspi"),
-                Some("llvm"),
-                Some(""),
-                Some("1"),
-                Some("")
-            ) | (
-                Some("riscv64"),
-                Some("opensbi"),
-                Some("llvm"),
-                Some(""),
-                Some("1"),
-                Some("")
-            )
-        )
-    })
-}
-
-fn expected_ahi_profile_exclusion(target: Option<&TargetContext>) -> bool {
-    target.is_some_and(|target| {
-        matches!(
-            (
-                target.cpu.as_deref(),
-                target.platform.as_deref(),
-                target.toolchain.as_deref(),
-                target.cpu32.as_deref(),
-                target.use_mmu.as_deref(),
-                target.float_abi.as_deref(),
-            ),
-            (
-                Some("riscv64"),
-                Some("opensbi"),
-                Some("llvm"),
-                Some(""),
-                Some("1"),
-                Some("")
-            )
-        )
-    })
 }
 
 #[path = "parser_pipeline.rs"]

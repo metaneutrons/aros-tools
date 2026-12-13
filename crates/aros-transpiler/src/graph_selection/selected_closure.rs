@@ -1,11 +1,46 @@
 //! Selected dependency closure and retained native selection.
 
 use super::{
-    add, endpoint, failure, supports_genmodule_client_archives, ArosError, BTreeMap, BTreeSet,
-    DependencyGraph, Diagnostic, DiagnosticSet, Edges, ModuleType, Result, SelectionEdges,
-    TargetContext,
+    endpoint, failure, supports_genmodule_client_archives, ArosError, BTreeMap, BTreeSet,
+    DependencyGraph, Diagnostic, DiagnosticSet, ModuleType, Result, SelectionEdges, TargetContext,
 };
 
+pub(super) fn dependency_path(parents: &BTreeMap<String, String>, name: &str) -> String {
+    let mut path = vec![name];
+    let mut seen = BTreeSet::from([name]);
+    let mut cursor = name;
+    while let Some(parent) = parents.get(cursor) {
+        if !seen.insert(parent) {
+            break;
+        }
+        path.push(parent);
+        cursor = parent;
+    }
+    path.reverse();
+    path.join(" -> ")
+}
+fn traced(
+    mut diagnostic: Diagnostic,
+    parents: &BTreeMap<String, String>,
+    context: &TargetContext,
+) -> Diagnostic {
+    if let Some(name) = diagnostic
+        .context
+        .as_ref()
+        .and_then(|ctx| ctx.target.as_deref())
+        .and_then(|raw| endpoint(raw, context).ok())
+    {
+        if parents.contains_key(&name) {
+            use std::fmt::Write as _;
+            let _ = write!(
+                diagnostic.message,
+                " (path: {})",
+                dependency_path(parents, &name)
+            );
+        }
+    }
+    diagnostic
+}
 impl DependencyGraph {
     fn validate_literal_text_owner(&self, name: &str) -> Result<()> {
         let owners = self
@@ -88,9 +123,9 @@ impl DependencyGraph {
             return Err(failure("a selected graph requires at least one root"));
         }
         let SelectionEdges {
-            edges: raw_edges,
+            edges,
             ambiguous_copy_includes: raw_ambiguities,
-        } = self.selection_edges(diagnostics, true, context);
+        } = self.resolved_selection_edges(diagnostics, context);
         let concrete_endpoints: BTreeSet<_> = self
             .selection_edges(&[], false, context)
             .edges
@@ -102,14 +137,6 @@ impl DependencyGraph {
             .iter()
             .filter_map(|name| endpoint(name, context).ok())
             .collect();
-        let mut edges = Edges::new();
-        for (name, dependencies) in raw_edges {
-            // An unselected icon/architecture aggregate may contain a selector
-            // that this profile does not provide. Do not reject the unrelated
-            // graph, but never permit that unresolved endpoint to be selected.
-            let name = endpoint(&name, context).unwrap_or(name);
-            add(&mut edges, &name, dependencies);
-        }
         let mut ambiguities = BTreeMap::new();
         for (raw_name, owners) in raw_ambiguities {
             if let Ok(name) = endpoint(&raw_name, context) {
@@ -149,6 +176,7 @@ impl DependencyGraph {
                             == Some(owner)
                     })
                     .cloned()
+                    .map(|d| traced(d, &parents, context))
                     .collect::<Vec<_>>();
                 if !failures.is_empty() {
                     return Err(ArosError::Diagnostics(DiagnosticSet::new(failures)));
@@ -269,6 +297,7 @@ impl DependencyGraph {
                             })
                     })
                     .cloned()
+                    .map(|d| traced(d, &parents, context))
                     .collect();
                 if !owned_failures.is_empty() {
                     return Err(ArosError::Diagnostics(DiagnosticSet::new(owned_failures)));
@@ -471,19 +500,9 @@ impl DependencyGraph {
                 )));
             }
             let dependencies = edges.get(&name).ok_or_else(|| {
-                let mut chain = vec![name.clone()];
-                let mut cursor = &name;
-                while let Some(parent) = parents.get(cursor) {
-                    if chain.contains(parent) {
-                        break;
-                    }
-                    chain.push(parent.clone());
-                    cursor = parent;
-                }
-                chain.reverse();
+                let chain = dependency_path(&parents, &name);
                 failure(format!(
-                    "selected dependency {name} has no proven endpoint (path: {})",
-                    chain.join(" -> ")
+                    "selected dependency {name} has no proven endpoint (path: {chain})"
                 ))
             })?;
             for dependency in dependencies {
@@ -575,6 +594,7 @@ impl DependencyGraph {
                     })
             })
             .cloned()
+            .map(|d| traced(d, &parents, context))
             .collect();
         if !failures.is_empty() {
             return Err(ArosError::Diagnostics(DiagnosticSet::new(failures)));
@@ -768,7 +788,7 @@ impl DependencyGraph {
                     .iter()
                     .any(|suffix| is_selected(&format!("{name}{suffix}")))
             {
-                project_to_module_headers(target);
+                target.project_to_module_headers();
             }
         }
         let mut retained_meta = std::collections::HashMap::new();
@@ -955,44 +975,4 @@ impl DependencyGraph {
         }
         Ok(())
     }
-}
-
-/// Reduce a declaration to the headers-only form the engine already knows
-/// (`aros_add_module_headers`): its generated includes and FD aliases, with no
-/// runtime module, archive or link requests.
-fn project_to_module_headers(target: &mut crate::ast::TargetDefinition) {
-    // The headers helper always needs the module type, including the plain
-    // `modtype=library` that a full declaration leaves implicit.
-    if target.declared_mod_type.is_none() {
-        target.declared_mod_type = match target.module_type {
-            ModuleType::Device => Some("device"),
-            ModuleType::Resource => Some("resource"),
-            ModuleType::Hidd => Some("hidd"),
-            ModuleType::Datatype => Some("datatype"),
-            ModuleType::Gadget => Some("gadget"),
-            ModuleType::Mcc => Some("mcc"),
-            _ => Some("library"),
-        }
-        .map(str::to_owned);
-    }
-    // A device, resource or HIDD config may publish no public headers; the
-    // aliases that were selected are then empty endpoints.
-    target.selection_headers_only = true;
-    target.module_type = ModuleType::ModuleHeaders;
-    target.kobj_scoped_inputs = None;
-    target.genmodule_only = false;
-    target.empty_archive = false;
-    target.source_files.clear();
-    target.cxx_source_files.clear();
-    target.objc_source_files.clear();
-    target.asm_source_files.clear();
-    target.use_libs.clear();
-    target.dependencies.clear();
-    target.link_libs.clear();
-    target.genmodule_linklibs = None;
-    target.config_relative_libraries.clear();
-    target.arch_sources.clear();
-    target.arch_source_options.clear();
-    target.canonical_linklib_output = false;
-    target.canonical_linklib_eligible = false;
 }

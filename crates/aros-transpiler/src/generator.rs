@@ -119,20 +119,6 @@ fn emit_configure_builds(
     }
 }
 
-/// Whether a public header deliberately lives below a foreign architecture
-/// directory but is part of the architecture-independent SDK API.
-///
-/// `hidd/unixio.h` is consumed by the native PC and Sam440 serial/parallel
-/// drivers as well as hosted targets. Keep this exception exact so unrelated
-/// foreign CPU and ASM headers retain the collision protection in AROS.cmake.
-fn copy_includes_allows_foreign_arch(decl: &crate::copy_includes::CopyIncludesDecl) -> bool {
-    decl.source_dir == "arch/all-unix/hidd/unixio/include"
-        && decl.dest == "hidd"
-        && decl.patterns == ["*.h"]
-        && decl.excludes.is_empty()
-        && decl.flatten
-}
-
 /// Generates modern CMake code from the parsed dependency graph.
 ///
 /// # Panics

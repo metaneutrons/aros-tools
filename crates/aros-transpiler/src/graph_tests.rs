@@ -1829,38 +1829,47 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
         .iter()
         .filter(|package| package.is_kickstart)
         .collect();
-    // Three source declarations are not closed: Efika spells PKG_HIDDS as
-    // PKD_HIDDS, i386 leaves LEGACY_RSRCS undefined, and ESP32P4 assigns
-    // PKG_DEVS only inside a condition the parser cannot safely evaluate.
-    // Previously partial packages hid these defects; require explicit refusal
-    // rather than infer absent members. The valid x86-64 deferred path must
-    // still be retained.
-    assert_eq!(skipped_packages.len(), 3, "{skipped_packages:#?}");
+    // The port-series tree includes an extra board package. Upstream
+    // currently has only the platform aliases in that directory.
+    let p4 = root.join("arch/riscv-esp32p4/boot/mmakefile.src").is_file();
+    assert_eq!(
+        skipped_packages.len(),
+        2 + usize::from(p4),
+        "{skipped_packages:#?}"
+    );
     assert!(skipped_packages
         .iter()
         .any(|reason| reason.contains("kernel-package-efika-arm") && reason.contains("PKD_HIDDS")));
     assert!(skipped_packages
         .iter()
         .any(|reason| reason.contains("kernel-legacy-pc-i386") && reason.contains("LEGACY_RSRCS")));
-    assert!(skipped_packages.iter().any(
-        |reason| reason.contains("kernel-package-esp32p4-riscv") && reason.contains("PKG_DEVS")
-    ));
-    assert_eq!(packages.len(), 15);
+    assert_eq!(
+        p4,
+        skipped_packages
+            .iter()
+            .any(|reason| reason.contains("kernel-package-esp32p4-riscv")
+                && reason.contains("PKG_DEVS"))
+    );
+    let sbi = root.join("arch/riscv64-sbi/boot/mmakefile.src").is_file();
+    assert_eq!(packages.len(), if sbi { 14 } else { 15 });
     assert_eq!(kickstarts.len(), 4);
     assert_eq!(
         packages
             .iter()
             .map(|package| package.resolved.len())
             .sum::<usize>(),
-        // Vanilla's PC VMD HIDD adds one member to the x86-64 BSP.
-        // Each formerly partial source declaration contributed two members.
-        407
+        // The upstream SBI tree and the port-series tree have different BSPs.
+        if sbi { 376 } else { 407 }
     );
     for (package_name, expected_members) in [
         ("kernel-package-fs", &["pfs3-handler"][..]),
         ("kernel-package-raspi-aarch64", &["battclock.resource"][..]),
         (
-            "kernel-bsp-opensbi-riscv64",
+            if sbi {
+                "kernel-bsp-sbi-riscv64"
+            } else {
+                "kernel-bsp-opensbi-riscv64"
+            },
             &["pfs3-handler", "security.library"][..],
         ),
         (

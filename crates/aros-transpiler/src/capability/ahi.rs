@@ -5,6 +5,7 @@
 //! decided here is whether the legacy macro is the exact audited shape and
 //! which of the three supported profiles it is being read for.
 
+use super::profile::{describe, LlvmAbi};
 use super::require_exact_macro_arguments;
 use crate::ast::AhiBuildDecl;
 use crate::parser::{macro_arg, Invocation, TargetContext};
@@ -46,31 +47,10 @@ pub(crate) fn parse(
     let Some(profile) = target else {
         return Err("AHI subsystem capability requires a concrete target profile".to_owned());
     };
-    let profile_key = (
-        profile.cpu.as_deref(),
-        profile.platform.as_deref(),
-        profile.toolchain.as_deref(),
-        profile.cpu32.as_deref(),
-        profile.use_mmu.as_deref(),
-        profile.float_abi.as_deref(),
-    );
-    let mode = match profile_key {
-        (Some("x86_64"), Some("pc"), Some("llvm"), Some("i386"), Some("1"), Some("")) => "x86_64",
-        (Some("arm"), Some("raspi"), Some("llvm"), Some(""), Some("1"), Some("hard")) => "arm",
-        (Some("aarch64"), Some("raspi"), Some("llvm"), Some(""), Some("1"), Some("")) => "aarch64",
-        _ => {
-            return Err(format!(
-                "AHI subsystem capability only supports x86_64-pc, arm-raspi and aarch64-raspi LLVM profiles (cpu={} platform={} toolchain={} cpu32={} use_mmu={} float_abi={})",
-                profile.cpu.as_deref().unwrap_or("<unset>"),
-                profile.platform.as_deref().unwrap_or("<unset>"),
-                profile.toolchain.as_deref().unwrap_or("<unset>"),
-                profile.cpu32.as_deref().unwrap_or("<unset>"),
-                profile.use_mmu.as_deref().unwrap_or("<unset>"),
-                profile.float_abi.as_deref().unwrap_or("<unset>")
-            ));
-        }
+    let mode=match LlvmAbi::selected(profile){
+    Some(abi @ (LlvmAbi::Pc|LlvmAbi::ArmHard|LlvmAbi::Aarch64))=>abi.cpu(),
+    _=>return Err(format!("AHI subsystem capability only supports x86_64-pc, arm-raspi and aarch64-raspi LLVM profiles ({})",describe(profile)))
     };
-
     let config_env = match macro_arg(&invocation.args, "config_env_extra").as_deref() {
         Some(CONFIG_ENV_BINUTILS_SFDC) => CONFIG_ENV_BINUTILS_SFDC,
         _ => CONFIG_ENV_BINUTILS,

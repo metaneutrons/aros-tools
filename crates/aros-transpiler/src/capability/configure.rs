@@ -114,43 +114,61 @@ fn configure_profile_is_supported(
     let Some(profile) = target else {
         return Err("configure-style capability requires a concrete target profile".to_owned());
     };
-    let key = (
-        profile.cpu.as_deref(),
-        profile.platform.as_deref(),
-        profile.toolchain.as_deref(),
-        profile.cpu32.as_deref(),
-        profile.use_mmu.as_deref(),
-        profile.float_abi.as_deref(),
-    );
-    match key {
-        (Some("x86_64"), Some("pc"), Some("llvm"), Some("i386"), Some("1"), Some(""))
-        | (Some("arm"), Some("raspi"), Some("llvm"), Some(""), Some("1"), Some("hard"))
-        | (
-            Some("aarch64"),
-            Some("raspi"),
-            Some("llvm"),
-            Some(""),
-            Some("1"),
-            Some(""),
-        )
-        | (
-            Some("riscv64"),
-            Some("opensbi"),
-            Some("llvm"),
-            Some(""),
-            Some("1"),
-            Some(""),
-        ) => Ok(()),
-        _ => Err(format!(
-            "configure-style capability does not support target profile cpu={} platform={} toolchain={} cpu32={} use_mmu={} float_abi={}",
-            profile.cpu.as_deref().unwrap_or("<unset>"),
-            profile.platform.as_deref().unwrap_or("<unset>"),
-            profile.toolchain.as_deref().unwrap_or("<unset>"),
-            profile.cpu32.as_deref().unwrap_or("<unset>"),
-            profile.use_mmu.as_deref().unwrap_or("<unset>"),
-            profile.float_abi.as_deref().unwrap_or("<unset>")
-        )),
+    super::profile::LlvmAbi::require(profile, "configure-style capability").map(|_| ())
+}
+
+/// The engine gives these products different execution contracts. Keep
+/// profile exclusions, unsupported macros and invalid recipes distinct.
+pub(crate) enum Product {
+    Configure(ConfigureBuildDecl),
+    HostTools(crate::ast::GrubBuildDecl),
+    Subsystem(crate::ast::AhiBuildDecl),
+}
+pub(crate) enum Rejection {
+    Unmodelled(String),
+    Excluded(String),
+    Invalid(String),
+}
+pub(crate) fn resolve(
+    root: &Path,
+    invocation: &Invocation,
+    relative: &Path,
+    target: Option<&TargetContext>,
+) -> Result<Product, Rejection> {
+    use super::profile::LlvmAbi;
+    let abi = target.and_then(LlvmAbi::selected);
+    if let Some(decl) = super::ahi::parse(root, invocation, relative, target).map_err(|reason| {
+        if abi == Some(LlvmAbi::Riscv64) {
+            Rejection::Excluded(reason)
+        } else {
+            Rejection::Invalid(reason)
+        }
+    })? {
+        return Ok(Product::Subsystem(decl));
     }
+    if let Some(decl) =
+        super::grub2::parse(root, invocation, relative, target).map_err(|reason| {
+            if abi.is_some_and(|abi| abi != LlvmAbi::Pc) {
+                Rejection::Excluded(reason)
+            } else {
+                Rejection::Invalid(reason)
+            }
+        })?
+    {
+        return Ok(Product::HostTools(decl));
+    }
+    parse(root, invocation, relative, target)
+        .map(Product::Configure)
+        .map_err(|reason| {
+            if [ADFLIB_CONFIGURE_DIR, WIRELESS_CONFIGURE_DIR]
+                .iter()
+                .any(|dir| relative == Path::new(dir))
+            {
+                Rejection::Invalid(reason)
+            } else {
+                Rejection::Unmodelled(reason)
+            }
+        })
 }
 
 /// Parses the deliberately small, local-source subset of
@@ -167,18 +185,42 @@ pub(crate) fn parse(
     let mmake = macro_arg(&invocation.args, "mmake")
         .ok_or_else(|| "missing required mmake= argument".to_owned())?;
 
-    if relative_dir == Path::new(ADFLIB_CONFIGURE_DIR) && mmake == "host-adflib" {
-        require_exact_macro_arguments(
-            invocation,
-            &[
-                ("mmake", "host-adflib"),
-                ("compiler", "host"),
-                ("prefix", "$(CROSSTOOLSDIR)"),
-            ],
-        )?;
+    if relative_dir == Path::new(ADFLIB_CONFIGURE_DIR)
+        && matches!(mmake.as_str(), "host-adflib" | "linklib-adflib")
+    {
+        let host = mmake == "host-adflib";
+        let lane = if host { "host" } else { "target" };
+        if host {
+            require_exact_macro_arguments(
+                invocation,
+                &[
+                    ("mmake", "host-adflib"),
+                    ("compiler", "host"),
+                    ("prefix", "$(CROSSTOOLSDIR)"),
+                ],
+            )?;
+        } else {
+            require_exact_macro_arguments(
+                invocation,
+                &[
+                    ("mmake", "linklib-adflib"),
+                    ("prefix", "$(AROS_DEVELOPER)"),
+                    ("extraoptions", "$(AROSADFLIB_OPTS)"),
+                    ("config_env_extra", "$(AROSADFLIB_ENV)"),
+                    ("use_build_env", "yes"),
+                    ("nlsflag", "no"),
+                    ("xflag", "no"),
+                ],
+            )?;
+        }
         validate_configure_input_manifest(root, ADFLIB_CONFIGURE_DIR, ADFLIB_CONFIGURE_MANIFEST)?;
-        let binary_dir = "${AROS_BUILD_DIR}/gen/configure/tools/ADFlib/host".to_owned();
-        let install_prefix = "${AROS_BUILD_DIR}/hosttools".to_owned();
+        let binary_dir = format!("${{AROS_BUILD_DIR}}/gen/configure/{ADFLIB_CONFIGURE_DIR}/{lane}");
+        let install_prefix = if host {
+            "${AROS_BUILD_DIR}/hosttools"
+        } else {
+            "${AROS_BUILD_DIR}/SYS/Developer"
+        }
+        .to_owned();
         let mut install_products = vec![format!("{install_prefix}/lib/libadf.a")];
         install_products.extend(
             ADFLIB_PUBLIC_HEADERS
@@ -187,60 +229,20 @@ pub(crate) fn parse(
         );
         install_products.push(format!("{install_prefix}/lib/pkgconfig/adflib.pc"));
         return Ok(ConfigureBuildDecl {
+            provider_target: (!host).then(|| format!("{mmake}-configure-adf")),
+            provided_library: (!host).then(|| "adf".to_owned()),
             mmake_name: mmake,
-            mode: "adflib-host".to_owned(),
-            source_dir: "${AROS_SOURCE_DIR}/tools/ADFlib".to_owned(),
-            binary_dir: binary_dir.clone(),
-            install_prefix,
-            input_manifest: "${AROS_SOURCE_DIR}/tools/ADFlib/adflib-configure.inputs".to_owned(),
+            mode: format!("adflib-{lane}"),
+            source_dir: format!("${{AROS_SOURCE_DIR}}/{ADFLIB_CONFIGURE_DIR}"),
             private_products: vec![format!("{binary_dir}/build/libadf.a")],
+            binary_dir,
+            install_prefix,
+            input_manifest: format!("${{AROS_SOURCE_DIR}}/{ADFLIB_CONFIGURE_MANIFEST}"),
             install_products,
             dependency_targets: Vec::new(),
-            provided_library: None,
-            provider_target: None,
             dir_path: relative_dir.to_path_buf(),
         });
     }
-
-    if relative_dir == Path::new(ADFLIB_CONFIGURE_DIR) && mmake == "linklib-adflib" {
-        require_exact_macro_arguments(
-            invocation,
-            &[
-                ("mmake", "linklib-adflib"),
-                ("prefix", "$(AROS_DEVELOPER)"),
-                ("extraoptions", "$(AROSADFLIB_OPTS)"),
-                ("config_env_extra", "$(AROSADFLIB_ENV)"),
-                ("use_build_env", "yes"),
-                ("nlsflag", "no"),
-                ("xflag", "no"),
-            ],
-        )?;
-        validate_configure_input_manifest(root, ADFLIB_CONFIGURE_DIR, ADFLIB_CONFIGURE_MANIFEST)?;
-        let binary_dir = "${AROS_BUILD_DIR}/gen/configure/tools/ADFlib/target".to_owned();
-        let install_prefix = "${AROS_BUILD_DIR}/SYS/Developer".to_owned();
-        let mut install_products = vec![format!("{install_prefix}/lib/libadf.a")];
-        install_products.extend(
-            ADFLIB_PUBLIC_HEADERS
-                .iter()
-                .map(|header| format!("{install_prefix}/include/{header}")),
-        );
-        install_products.push(format!("{install_prefix}/lib/pkgconfig/adflib.pc"));
-        return Ok(ConfigureBuildDecl {
-            mmake_name: mmake,
-            mode: "adflib-target".to_owned(),
-            source_dir: "${AROS_SOURCE_DIR}/tools/ADFlib".to_owned(),
-            binary_dir: binary_dir.clone(),
-            install_prefix,
-            input_manifest: "${AROS_SOURCE_DIR}/tools/ADFlib/adflib-configure.inputs".to_owned(),
-            private_products: vec![format!("{binary_dir}/build/libadf.a")],
-            install_products,
-            dependency_targets: Vec::new(),
-            provided_library: Some("adf".to_owned()),
-            provider_target: Some("linklib-adflib-configure-adf".to_owned()),
-            dir_path: relative_dir.to_path_buf(),
-        });
-    }
-
     if relative_dir == Path::new(WIRELESS_CONFIGURE_DIR)
         && mmake == "workbench-network-wirelessmanager"
     {

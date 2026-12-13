@@ -1935,3 +1935,40 @@ fn a_private_library_client_archive_is_not_reachable_by_a_bare_link_name() {
     );
     assert!(graph.meta_targets["searched-consumer"].contains("suffixed-lib-linklib"));
 }
+
+#[test]
+fn profile_excludes_only_unreferenced_foreign_operations() {
+    let mut graph = DependencyGraph::new();
+    let ctx = TargetContext {
+        cpu: Some("arm".into()),
+        platform: Some("raspi".into()),
+        ..Default::default()
+    };
+    let foreign = diagnostic(Some("foreign-tool")).with_location(aros_common::SourceLocation::new(
+        "arch/all-pc/tools/mmakefile.src",
+    ));
+    let mut failures = vec![foreign.clone(), diagnostic(None)];
+    assert_eq!(
+        graph.partition_profile_failures(&ctx, &mut failures).len(),
+        1
+    );
+    assert_eq!(failures.len(), 1);
+    for (name, dependency) in [("root", "middle"), ("middle", "foreign-tool")] {
+        graph.add_meta_rule(MetaTargetRule {
+            name: name.into(),
+            dependencies: vec![dependency.into()],
+        });
+    }
+    let mut failures = vec![foreign.clone()];
+    assert!(graph
+        .partition_profile_failures(&ctx, &mut failures)
+        .is_empty());
+    assert!(failures[0]
+        .message
+        .contains("root -> middle -> foreign-tool"));
+    let error = graph
+        .selected_dependency_closure(&["root".into()], &ctx, &[foreign])
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("root -> middle -> foreign-tool"), "{error}");
+}

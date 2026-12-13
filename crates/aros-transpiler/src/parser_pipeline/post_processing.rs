@@ -34,7 +34,21 @@ pub(super) fn collect_python_outputs(
         skipped_programs,
     } = context;
     let mut python_outputs = Vec::new();
-    if target.and_then(|profile| profile.mesa_version.as_deref()) != Some("26.2.5") {
+    let Some(version) = target
+        .and_then(|profile| profile.mesa_version.as_deref())
+        .filter(|v| !v.is_empty())
+    else {
+        return python_outputs;
+    };
+    if version != mesa26::VERSION {
+        if rel_dir == std::path::Path::new(mesa26::GLAPI_DIR) {
+            capability_errors.extend(capability_diagnostics_for_targets(
+                relative_path,
+                None,
+                unique_mmake_owners(invocation_owners, &[mesa26::GLAPI_MMAKE]).unwrap_or_default(),
+                format!("no verified generator outputs for requested Mesa version {version}"),
+            ));
+        }
         return python_outputs;
     }
     match mesa26::parse_glapi(rel_dir, target, targets, ownership_fetches) {
@@ -272,7 +286,7 @@ pub(super) fn collect_meta_rules_and_apply_llvm(
 
     // LLVM is a structured multi-archive provider, not a configure-time SDK
     // wildcard. Its consumers acquire both the real build edge and includes.
-    if target.is_some_and(|context| context.mesa_version.as_deref() == Some("26.2.5")) {
+    if target.is_some_and(|context| context.mesa_version.as_deref() == Some(mesa26::VERSION)) {
         for declaration in targets {
             if matches!(
                 declaration.mmake_name.as_str(),

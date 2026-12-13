@@ -549,3 +549,32 @@ pub use audit::NativeGraphAudit;
 #[cfg(test)]
 #[path = "graph_tests.rs"]
 mod tests;
+
+impl DependencyGraph {
+    /// Resolve staging order before emission. Generic headers precede
+    /// architecture-specific overrides, preserving order within each class.
+    pub(crate) fn header_copy_plan(&self) -> Vec<(&CopyIncludesDecl, bool)> {
+        let mut ordered: Vec<_> = self.copy_includes.iter().collect();
+        ordered.sort_by_key(|item| {
+            item.source_dir.starts_with("arch/") || item.source_dir.contains("/arch/")
+        });
+        ordered
+            .into_iter()
+            .map(|item| (item, copy_includes_allows_foreign_arch(item)))
+            .collect()
+    }
+}
+/// Whether a public header deliberately lives below a foreign architecture
+/// directory but is part of the architecture-independent SDK API.
+///
+/// `hidd/unixio.h` is consumed by the native PC and Sam440 serial/parallel
+/// drivers as well as hosted targets. Keep this exception exact so unrelated
+/// foreign CPU and ASM headers retain the collision protection in AROS.cmake.
+fn copy_includes_allows_foreign_arch(decl: &crate::copy_includes::CopyIncludesDecl) -> bool {
+    decl.source_dir == "arch/all-unix/hidd/unixio/include"
+        && decl.dest == "hidd"
+        && decl.patterns == ["*.h"]
+        && decl.excludes.is_empty()
+        && decl.optional_patterns.is_empty()
+        && decl.flatten
+}

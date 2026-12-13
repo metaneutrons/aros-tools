@@ -1635,6 +1635,29 @@ fn make_expansion_names(raw: &str) -> Option<BTreeSet<String>> {
     Some(names)
 }
 
+pub(crate) fn build_location(name: &str) -> Option<&'static str> {
+    match name {
+        "SRCDIR" => Some("${AROS_SOURCE_DIR}"),
+        "TOP" => Some("${AROS_BUILD_DIR}"),
+        "PORTSDIR" => Some("${AROS_PORTS_DIR}"),
+        "PORTSSOURCEDIR" => Some("${AROS_PORTS_SOURCE_DIR}"),
+        // Same mapping as includes.rs: the generated per-module tree lives
+        // under <build>/gen, not at the build root.
+        "GENDIR" => Some("${CMAKE_BINARY_DIR}/gen"),
+        "GENINCDIR" => Some("${CMAKE_BINARY_DIR}/GENINCDIR"),
+        _ => None,
+    }
+}
+
+pub(crate) fn object_directory(relative: &str) -> String {
+    let base = build_location("GENDIR").expect("GENDIR is a standard build location");
+    if relative.is_empty() {
+        base.to_owned()
+    } else {
+        format!("{base}/{relative}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{split_assignment, DirVars};
