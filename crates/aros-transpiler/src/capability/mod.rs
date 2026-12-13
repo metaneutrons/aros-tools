@@ -22,6 +22,7 @@ pub mod grub2;
 pub mod literal_defines;
 pub mod llvm;
 pub mod mesa;
+pub(crate) use mesa::mesa26::vulkan::nir_group as fetched_script_group;
 pub mod nouveau;
 pub(crate) mod profile;
 

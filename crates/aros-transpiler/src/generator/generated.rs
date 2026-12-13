@@ -14,6 +14,15 @@ pub(super) fn emit_script_outputs(out: &mut String, graph: &DependencyGraph) {
         let mut declarations: Vec<_> = graph.script_outputs.iter().collect();
         declarations.sort_by(|left, right| left.owner.cmp(&right.owner));
         for decl in declarations {
+            if let Some(group) = crate::capability::fetched_script_group(decl, &graph.fetches) {
+                match group {
+                    Ok(group) => emit_python_group(out, &group),
+                    Err(message) => {
+                        writeln!(out, "message(FATAL_ERROR {})", cmake_arg(&message)).unwrap();
+                    }
+                }
+                continue;
+            }
             writeln!(out, "aros_generate_intree_script_outputs(").unwrap();
             writeln!(out, "    OWNER {}", cmake_arg(&decl.owner)).unwrap();
             writeln!(out, "    SCRIPT {}", cmake_arg(&decl.script)).unwrap();
@@ -60,90 +69,94 @@ pub(super) fn emit_python_outputs(out: &mut String, graph: &DependencyGraph) {
         let mut declarations: Vec<_> = graph.python_outputs.iter().collect();
         declarations.sort_by(|left, right| left.owner.cmp(&right.owner));
         for declaration in declarations {
-            writeln!(out, "aros_generate_python_outputs(").unwrap();
-            writeln!(out, "    OWNER {}", declaration.owner).unwrap();
-            writeln!(
-                out,
-                "    SOURCE_ROOT {}",
-                cmake_arg(&declaration.source_root)
-            )
-            .unwrap();
-            writeln!(out, "    BUILD_ROOT {}", cmake_arg(&declaration.build_root)).unwrap();
-            writeln!(
-                out,
-                "    FETCH_TARGET {}",
-                cmake_arg(&declaration.fetch_target)
-            )
-            .unwrap();
-            if let Some(driver) = declaration.driver_script.as_ref() {
-                writeln!(out, "    DRIVER_SCRIPT {}", cmake_arg(driver)).unwrap();
-            }
-            if declaration.requires_flex_bison {
-                writeln!(out, "    REQUIRE_FLEX_BISON").unwrap();
-            }
-            if !declaration.python_packages.is_empty() {
-                let fetch_targets = declaration
-                    .python_packages
-                    .iter()
-                    .map(|package| cmake_arg(&package.fetch_target))
-                    .collect::<Vec<_>>();
-                let source_roots = declaration
-                    .python_packages
-                    .iter()
-                    .map(|package| cmake_arg(&package.source_root))
-                    .collect::<Vec<_>>();
-                let python_paths = declaration
-                    .python_packages
-                    .iter()
-                    .map(|package| cmake_arg(&package.python_path))
-                    .collect::<Vec<_>>();
-                writeln!(out, "    PACKAGE_FETCH_TARGETS {}", fetch_targets.join(" ")).unwrap();
-                writeln!(out, "    PACKAGE_SOURCE_ROOTS {}", source_roots.join(" ")).unwrap();
-                writeln!(out, "    PACKAGE_PYTHON_PATHS {}", python_paths.join(" ")).unwrap();
-            }
-            if !declaration.source_inputs.is_empty() {
-                let inputs = declaration
-                    .source_inputs
-                    .iter()
-                    .map(|input| cmake_arg(input))
-                    .collect::<Vec<_>>();
-                writeln!(out, "    SOURCE_INPUTS {}", inputs.join(" ")).unwrap();
-            }
-            if !declaration.local_inputs.is_empty() {
-                let inputs = declaration
-                    .local_inputs
-                    .iter()
-                    .map(|input| cmake_arg(input))
-                    .collect::<Vec<_>>();
-                writeln!(out, "    LOCAL_INPUTS {}", inputs.join(" ")).unwrap();
-            }
-            for job in &declaration.jobs {
-                writeln!(out, "    JOB").unwrap();
-                if job.local_script {
-                    writeln!(out, "        LOCAL_SCRIPT").unwrap();
-                }
-                writeln!(out, "        SCRIPT {}", cmake_arg(&job.script)).unwrap();
-                writeln!(out, "        OUTPUT {}", cmake_arg(&job.output)).unwrap();
-                if !job.depends_on_outputs.is_empty() {
-                    let dependencies = job
-                        .depends_on_outputs
-                        .iter()
-                        .map(|dependency| cmake_arg(dependency))
-                        .collect::<Vec<_>>();
-                    writeln!(out, "        DEPENDS_ON_OUTPUTS {}", dependencies.join(" ")).unwrap();
-                }
-                if !job.arguments.is_empty() {
-                    let arguments = job
-                        .arguments
-                        .iter()
-                        .map(|argument| cmake_arg(argument))
-                        .collect::<Vec<_>>();
-                    writeln!(out, "        ARGUMENTS {}", arguments.join(" ")).unwrap();
-                }
-            }
-            writeln!(out, ")\n").unwrap();
+            emit_python_group(out, declaration);
         }
     }
+}
+
+fn emit_python_group(out: &mut String, declaration: &crate::ast::PythonOutputsDecl) {
+    writeln!(out, "aros_generate_python_outputs(").unwrap();
+    writeln!(out, "    OWNER {}", declaration.owner).unwrap();
+    writeln!(
+        out,
+        "    SOURCE_ROOT {}",
+        cmake_arg(&declaration.source_root)
+    )
+    .unwrap();
+    writeln!(out, "    BUILD_ROOT {}", cmake_arg(&declaration.build_root)).unwrap();
+    writeln!(
+        out,
+        "    FETCH_TARGET {}",
+        cmake_arg(&declaration.fetch_target)
+    )
+    .unwrap();
+    if let Some(driver) = declaration.driver_script.as_ref() {
+        writeln!(out, "    DRIVER_SCRIPT {}", cmake_arg(driver)).unwrap();
+    }
+    if declaration.requires_flex_bison {
+        writeln!(out, "    REQUIRE_FLEX_BISON").unwrap();
+    }
+    if !declaration.python_packages.is_empty() {
+        let fetch_targets = declaration
+            .python_packages
+            .iter()
+            .map(|package| cmake_arg(&package.fetch_target))
+            .collect::<Vec<_>>();
+        let source_roots = declaration
+            .python_packages
+            .iter()
+            .map(|package| cmake_arg(&package.source_root))
+            .collect::<Vec<_>>();
+        let python_paths = declaration
+            .python_packages
+            .iter()
+            .map(|package| cmake_arg(&package.python_path))
+            .collect::<Vec<_>>();
+        writeln!(out, "    PACKAGE_FETCH_TARGETS {}", fetch_targets.join(" ")).unwrap();
+        writeln!(out, "    PACKAGE_SOURCE_ROOTS {}", source_roots.join(" ")).unwrap();
+        writeln!(out, "    PACKAGE_PYTHON_PATHS {}", python_paths.join(" ")).unwrap();
+    }
+    if !declaration.source_inputs.is_empty() {
+        let inputs = declaration
+            .source_inputs
+            .iter()
+            .map(|input| cmake_arg(input))
+            .collect::<Vec<_>>();
+        writeln!(out, "    SOURCE_INPUTS {}", inputs.join(" ")).unwrap();
+    }
+    if !declaration.local_inputs.is_empty() {
+        let inputs = declaration
+            .local_inputs
+            .iter()
+            .map(|input| cmake_arg(input))
+            .collect::<Vec<_>>();
+        writeln!(out, "    LOCAL_INPUTS {}", inputs.join(" ")).unwrap();
+    }
+    for job in &declaration.jobs {
+        writeln!(out, "    JOB").unwrap();
+        if job.local_script {
+            writeln!(out, "        LOCAL_SCRIPT").unwrap();
+        }
+        writeln!(out, "        SCRIPT {}", cmake_arg(&job.script)).unwrap();
+        writeln!(out, "        OUTPUT {}", cmake_arg(&job.output)).unwrap();
+        if !job.depends_on_outputs.is_empty() {
+            let dependencies = job
+                .depends_on_outputs
+                .iter()
+                .map(|dependency| cmake_arg(dependency))
+                .collect::<Vec<_>>();
+            writeln!(out, "        DEPENDS_ON_OUTPUTS {}", dependencies.join(" ")).unwrap();
+        }
+        if !job.arguments.is_empty() {
+            let arguments = job
+                .arguments
+                .iter()
+                .map(|argument| cmake_arg(argument))
+                .collect::<Vec<_>>();
+            writeln!(out, "        ARGUMENTS {}", arguments.join(" ")).unwrap();
+        }
+    }
+    writeln!(out, ")\n").unwrap();
 }
 
 /// Emits include and directory copies and ad-hoc header rules.

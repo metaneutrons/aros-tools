@@ -65,7 +65,6 @@ impl Recipe {
         target: Option<&TargetContext>,
     ) -> Result<PythonOutputsDecl, String> {
         profile(target)?.ok_or("missing Mesa profile")?;
-        verify_mesa_fetch(fetches)?;
         let dir_path = Path::new("workbench/libs/mesa").join(self.dir);
         let recipe = format!("{}/mmakefile.src", dir_path.display());
         require_file_fingerprint(root, &recipe, fingerprint(self.key)?, self.owner)?;
@@ -139,25 +138,39 @@ impl Recipe {
                 self.owner
             ));
         }
-        Ok(PythonOutputsDecl {
-            owner: self.owner.into(),
-            source_root: SOURCE_ROOT.into(),
-            build_root: BUILD_ROOT.into(),
-            fetch_target: "mesa3d-fetch".into(),
-            source_inputs: inputs.into_iter().collect(),
-            local_inputs,
-            jobs,
-            driver_script: Some("${AROS_CMAKE_ENGINE_DIR}/generators/mesa.py".into()),
-            requires_flex_bison: false,
-            python_packages: verified_python_packages(fetches)?,
-            audited_source_dir: SOURCE_ROOT.into(),
-            local_patch_files: vec![
-                "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.3.0-aros.diff".into(),
-            ],
-            consumers: vec![self.consumer.into()],
-            dir_path,
-        })
+        let mut group = generator_group(self.owner, dir_path, jobs, fetches)?;
+        group.consumers.push(self.consumer.into());
+        group.source_inputs = inputs.into_iter().collect();
+        group.local_inputs = local_inputs;
+        Ok(group)
     }
+}
+
+fn generator_group(
+    owner: &str,
+    dir_path: std::path::PathBuf,
+    jobs: Vec<PythonGeneratorJob>,
+    fetches: &[FetchDecl],
+) -> Result<PythonOutputsDecl, String> {
+    verify_mesa_fetch(fetches)?;
+    Ok(PythonOutputsDecl {
+        owner: owner.into(),
+        source_root: SOURCE_ROOT.into(),
+        build_root: BUILD_ROOT.into(),
+        fetch_target: "mesa3d-fetch".into(),
+        source_inputs: Vec::new(),
+        local_inputs: Vec::new(),
+        jobs,
+        driver_script: Some("${AROS_CMAKE_ENGINE_DIR}/generators/mesa.py".into()),
+        requires_flex_bison: false,
+        python_packages: verified_python_packages(fetches)?,
+        audited_source_dir: SOURCE_ROOT.into(),
+        local_patch_files: vec![
+            "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.3.0-aros.diff".into(),
+        ],
+        consumers: Vec::new(),
+        dir_path,
+    })
 }
 
 fn relative<'a>(path: &'a str, root: &str) -> Result<&'a str, String> {
@@ -299,10 +312,93 @@ fn class_jobs(
     Ok(())
 }
 
+/// The exact Make rule imports nir_algebraic from the same archive.
+/// Preserve the resolved owner and file edges while providing the verified
+/// private Python dependencies used by the other NIR generators.
+pub fn nir_group(
+    rule: &crate::graph::ResolvedScriptOutput,
+    fetches: &[FetchDecl],
+) -> Option<Result<PythonOutputsDecl, String>> {
+    let script = "src/nouveau/compiler/nak_nir_algebraic.py";
+    if rule.script != format!("{SOURCE_ROOT}/{script}") {
+        return None;
+    }
+    Some((|| {
+        let product = "src/nouveau/compiler/nak_nir_algebraic.c";
+        let directory = BUILD_ROOT.replace("${AROS_BUILD_DIR}", "${CMAKE_BINARY_DIR}");
+        let output = format!("{directory}/{product}");
+        let nir = format!("{SOURCE_ROOT}/src/compiler/nir");
+        if rule.stdout
+            || rule.working_directory.is_some()
+            || rule.outputs != [output.as_str()]
+            || rule.dependency_targets != ["mesa3d-fetch"]
+            || rule.depends != [rule.script.as_str()]
+            || rule.arguments != ["-p", &nir, "--out", &output]
+        {
+            return Err("unsupported NIR generator recipe or prerequisites".to_owned());
+        }
+        let jobs = vec![job(
+            script,
+            product,
+            &["python-output", "-p", &nir, "--out", "@OUTPUT@"],
+        )];
+        let mut group = generator_group(
+            &rule.owner,
+            Path::new("workbench/libs/mesa/libnak").into(),
+            jobs,
+            fetches,
+        )?;
+        group
+            .source_inputs
+            .push("src/compiler/nir/nir_algebraic.py".into());
+        group.consumers.clone_from(&rule.consumers);
+        Ok(group)
+    })())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testing::{dirs, root, target_context};
+
+    #[test]
+    fn nir_adapter_keeps_exact_owner_and_refuses_missing_packages_and_extra_inputs() {
+        let mut target = target_context("x86_64", "pc", "");
+        target.mesa_version = Some(super::super::VERSION.into());
+        let fetches = super::super::reviewed_fetches(
+            &root(),
+            Path::new("workbench/libs/mesa"),
+            Some(&target),
+        )
+        .unwrap()
+        .unwrap();
+        let script = format!("{SOURCE_ROOT}/src/nouveau/compiler/nak_nir_algebraic.py");
+        let output = format!("{BUILD_ROOT}/src/nouveau/compiler/nak_nir_algebraic.c")
+            .replace("${AROS_BUILD_DIR}", "${CMAKE_BINARY_DIR}");
+        let mut rule = crate::graph::ResolvedScriptOutput {
+            owner: "gen".into(),
+            script: script.clone(),
+            arguments: vec![
+                "-p".into(),
+                format!("{SOURCE_ROOT}/src/compiler/nir"),
+                "--out".into(),
+                output.clone(),
+            ],
+            outputs: vec![output],
+            depends: vec![script],
+            stdout: false,
+            working_directory: None,
+            dependency_targets: vec!["mesa3d-fetch".into()],
+            consumers: vec!["consumer".into()],
+        };
+        let group = nir_group(&rule, &fetches).unwrap().unwrap();
+        assert_eq!(group.owner, rule.owner);
+        assert_eq!(group.consumers, rule.consumers);
+        assert_eq!(group.python_packages.len(), 2);
+        assert!(nir_group(&rule, &fetches[..1]).unwrap().is_err());
+        rule.depends.push("additional".into());
+        assert!(nir_group(&rule, &fetches).unwrap().is_err());
+    }
 
     #[test]
     fn class_jobs_use_only_the_latest_preceding_same_engine() {
