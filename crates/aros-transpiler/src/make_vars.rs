@@ -1070,6 +1070,24 @@ fn expand_condition_operand(
     Some(output.trim().to_owned())
 }
 
+// A variable whose value is an unknown directory followed by a literal
+// subpath is never empty. This proves only emptiness, not the directory.
+fn has_literal_subpath(operand: &str, scope: &VarScope, line: usize) -> bool {
+    let Some(name) = operand.strip_prefix("$(").and_then(|s| s.strip_suffix(')')) else {
+        return false;
+    };
+    if !is_scoped_variable_name(name) || scope.path_is_conditional_at(name, line) {
+        return false;
+    }
+    let Some(raw) = scope.path_raw_at(name, line) else {
+        return false;
+    };
+    let Some((root, suffix)) = raw.strip_prefix("$(").and_then(|s| s.split_once(")/")) else {
+        return false;
+    };
+    is_scoped_variable_name(root) && suffix.split('/').all(crate::dirs::literal_path_component)
+}
+
 pub(crate) fn evaluate_conditional(
     directive: &str,
     args: &str,
@@ -1079,6 +1097,11 @@ pub(crate) fn evaluate_conditional(
 ) -> ConditionalTruth {
     let value = match directive {
         "ifeq" | "ifneq" => equality_operands(args).and_then(|(left, right)| {
+            if (left.is_empty() && has_literal_subpath(right, scope, line))
+                || (right.is_empty() && has_literal_subpath(left, scope, line))
+            {
+                return Some(false);
+            }
             Some(
                 expand_condition_operand(
                     left,
@@ -1721,7 +1744,7 @@ fn scoped_variable_references(value: &str) -> Vec<String> {
     names
 }
 
-fn is_scoped_variable_name(name: &str) -> bool {
+pub(crate) fn is_scoped_variable_name(name: &str) -> bool {
     !name.is_empty()
         && name.chars().all(|character| {
             character.is_ascii_alphanumeric() || character == '_' || character == '-'

@@ -54,7 +54,13 @@ impl<'a> ImportedPaths<'a> {
         })
     }
 
-    pub(super) fn resolve(&self, tokens: &mut [String], name: &str, line: usize, rel_dir: &Path) {
+    pub(super) fn resolve(
+        &self,
+        tokens: &mut Vec<String>,
+        name: &str,
+        line: usize,
+        rel_dir: &Path,
+    ) {
         let Some(&at) = self.lines.get(&line) else {
             return;
         };
@@ -75,30 +81,87 @@ impl<'a> ImportedPaths<'a> {
             &mut vec![name.to_owned()],
             true,
         );
-        if tokens.len() != candidate.len()
-            || !frozen
-                .split_whitespace()
-                .eq(candidate.iter().map(String::as_str))
+        if !frozen
+            .split_whitespace()
+            .eq(candidate.iter().map(String::as_str))
         {
+            return;
+        }
+        if tokens.len() != candidate.len() {
+            if name == "USER_INCLUDES" && self.inherited_paths(tokens, &candidate, rel_dir) {
+                *tokens = candidate;
+            }
             return;
         }
         let (mut local_path, mut imported_path) = (false, false);
         for (original, expanded) in tokens.iter_mut().zip(candidate) {
-            let (Some(before), Some(raw)) = (
-                include_operand(original, &mut local_path),
-                include_operand(&expanded, &mut imported_path),
-            ) else {
-                continue;
-            };
-            // Preserve whether the path follows a separate switch or is
-            // joined to -I. An imported flag bundle cannot change that shape.
-            if original.len() - before.len() == expanded.len() - raw.len()
-                && self.matches_alias(before, raw)
-                && self.permitted(raw, rel_dir)
-            {
+            if self.replacement(
+                original,
+                &expanded,
+                &mut local_path,
+                &mut imported_path,
+                rel_dir,
+            ) {
                 *original = expanded;
             }
         }
+    }
+
+    fn replacement(
+        &self,
+        original: &str,
+        expanded: &str,
+        left: &mut bool,
+        right: &mut bool,
+        rel_dir: &Path,
+    ) -> bool {
+        let (Some(before), Some(raw)) = (
+            include_operand(original, left),
+            include_operand(expanded, right),
+        ) else {
+            return false;
+        };
+        // Preserve the distinction between an attached -I and a separate operand.
+        original.len() - before.len() == expanded.len() - raw.len()
+            && self.matches_alias(before, raw)
+            && self.permitted(raw, rel_dir)
+    }
+
+    // A += assignment may inherit preceding directories and a later
+    // include may append more. Align by the first non-attached operand,
+    // preserving the entire local sequence, not merely its resolved subset.
+    fn inherited_paths(&self, local: &[String], candidate: &[String], rel_dir: &Path) -> bool {
+        let anchor = |tokens: &[String]| {
+            tokens
+                .iter()
+                .position(|t| !t.starts_with("-I") || t == "-I")
+        };
+        let Some(start) = anchor(candidate).and_then(|at| at.checked_sub(anchor(local)?)) else {
+            return false;
+        };
+        let Some(middle) = candidate.get(start..start + local.len()) else {
+            return false;
+        };
+        let mut extra = candidate[..start]
+            .iter()
+            .chain(&candidate[start + local.len()..]);
+        if !extra.all(|token| {
+            token.strip_prefix("-I").is_some_and(|path| {
+                path == "$(AROS_INCLUDES)"
+                    || (path.starts_with("$(PORTSDIR)/") && self.permitted(path, rel_dir))
+            })
+        }) {
+            return false;
+        }
+        let (mut left, mut right) = (false, false);
+        for (original, expanded) in local.iter().zip(middle) {
+            if !self.replacement(original, expanded, &mut left, &mut right, rel_dir)
+                && original != expanded
+            {
+                return false;
+            }
+        }
+        !left && !right
     }
 
     // Only fill a local alias. Keep the surrounding literal path and any
@@ -206,6 +269,34 @@ USER_CPPFLAGS = -isystem $(base)/headers -I$(GENDIR)/$(CURDIR)/$(version)/genera
         );
         let paths = translate("base = $(PORTSDIR)/owned-other\nversion := 3.2\n", input);
         assert_eq!(paths[0], ["${CMAKE_BINARY_DIR}/gen/fixture/3.2/generated"]);
+    }
+
+    #[test]
+    fn inherited_search_directories_require_ownership_and_an_unchanged_local_sequence() {
+        let input = r"%fetch mmake=owned-fetch archive=owned destination=$(PORTSDIR)/owned
+include $(SRCDIR)/$(CURDIR)/paths.cfg
+USER_INCLUDES += -iquote $(base)/headers -I$(SRCDIR)/local
+%build_linklib mmake=app libname=app files=app
+";
+        let config = "base := $(PORTSDIR)/owned\nUSER_INCLUDES := -I$(base)/first\n";
+        let paths = translate(config, input);
+        assert_eq!(
+            paths[0],
+            [
+                "${AROS_PORTS_DIR}/owned/first",
+                "${AROS_PORTS_DIR}/owned/headers",
+                "${AROS_SOURCE_DIR}/local"
+            ]
+        );
+        for injected in [
+            "-I/tmp/host",
+            "-I$(PORTSDIR)/foreign",
+            "-DNEW",
+            "-I$(base)/../escape",
+        ] {
+            let paths = translate(&config.replace("-I$(base)/first", injected), input);
+            assert_eq!(paths[0], ["${AROS_SOURCE_DIR}/local"], "{injected}");
+        }
     }
 
     #[test]

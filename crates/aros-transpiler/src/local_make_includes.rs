@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use aros_common::native_make_template::ResolvedGeneratedMakeTemplate;
 
 mod fragment_paths;
+mod numeric_format;
 mod path_rules;
 mod source_options;
 use path_rules::{
@@ -548,18 +549,23 @@ fn expand_text(
         let line_no = index + 1;
 
         let mut resolved_options = None;
-        let fragment_relative_path = if inside_fragment && !is_local_candidate(include.path) {
+        let prefix = &output.text[..output.text.len() - chunk.len()];
+        let fragment_relative_path = if is_local_candidate(include.path) {
+            None
+        } else if inside_fragment {
             fragment_paths::resolve(
                 include.path,
-                &output.text[..output.text.len() - chunk.len()],
+                prefix,
                 &state.root.join(source),
                 &state.root,
                 &state.curdir,
             )
-            .filter(|path| is_local_candidate(path))
+        } else if state.port_context.is_some() {
+            fragment_paths::resolve_parent(include.path, prefix)
         } else {
             None
-        };
+        }
+        .filter(|path| is_local_candidate(path));
         if let Some(path) = &fragment_relative_path {
             include.path = path;
         }
@@ -868,13 +874,20 @@ fn expand_one_fragment(
         }
         _ => body,
     };
+    let numeric = state
+        .port_context
+        .as_ref()
+        .and_then(|_| numeric_format::Assignment::find(&body));
     let mut safety = if state.policy == LocalMakeFragmentPolicy::LiteralDefineHeader {
         validate_literal_define_header_fragment(&body, &relative)?
     } else {
+        // Validate the structural grammar before following nested includes.
+        // The numeric expression itself is checked at its exact include site.
         validate_fragment(
             &body,
             &relative,
             state.policy == LocalMakeFragmentPolicy::NativeConfiguration,
+            numeric.as_ref(),
         )?
     };
     if state.policy == LocalMakeFragmentPolicy::PlainSourceLists && !safety.plain_source_list {
@@ -902,6 +915,17 @@ fn expand_one_fragment(
         return Err(nested.issues);
     }
 
+    if let (Some(format), Some(target)) = (numeric, state.port_context.as_ref()) {
+        if !format.render(&mut nested.text, &state.native_prefix, target) {
+            return Err(vec![issue(
+                &relative,
+                format.line,
+                LocalMakeIncludeIssueKind::UnsafeSyntax,
+                format.text,
+                "numeric format operands are not proven literal bytes",
+            )]);
+        }
+    }
     let mut fragments = Vec::with_capacity(nested.fragments.len() + 1);
     fragments.push(IncludedLocalMakeFragment {
         producer_root,
@@ -1026,7 +1050,7 @@ fn validate_resolved_template(
         )]);
     }
 
-    let safety = validate_fragment(content, source, true)?;
+    let safety = validate_fragment(content, source, true, None)?;
     if safety.has_conditionals || safety.assigned_variables.is_empty() {
         return Err(vec![issue(
             source,
@@ -1400,6 +1424,7 @@ fn validate_fragment(
     content: &str,
     source: &Path,
     native_configuration: bool,
+    numeric: Option<&numeric_format::Assignment<'_>>,
 ) -> Result<FragmentSafety, Vec<LocalMakeIncludeIssue>> {
     let mut assigned = BTreeSet::new();
     let mut conditional_depth = 0usize;
@@ -1459,7 +1484,9 @@ fn validate_fragment(
             continue;
         }
         active_content_seen = true;
-        if let Some(function) = unsafe_make_function(uncommented) {
+        let numeric_line = numeric
+            .is_some_and(|item| item.line == logical.line && item.text.trim() == uncommented);
+        if let Some(function) = unsafe_make_function(uncommented).filter(|_| !numeric_line) {
             issues.push(issue(
                 source,
                 logical.line,
