@@ -448,12 +448,12 @@ jobs:
         include:
           - name: linux-x86_64
             runner: ubuntu-24.04
-            container: rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+            container: rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
             target: x86_64-unknown-linux-gnu
             deb_arch: amd64
           - name: linux-aarch64
             runner: ubuntu-24.04-arm
-            container: rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+            container: rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
             target: aarch64-unknown-linux-gnu
             deb_arch: arm64
           - name: macos-aarch64
@@ -728,11 +728,11 @@ jobs:
         include:
           - name: linux-x86_64
             runner: ubuntu-24.04
-            container: rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+            container: rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
             target: x86_64-unknown-linux-gnu
           - name: linux-aarch64
             runner: ubuntu-24.04-arm
-            container: rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+            container: rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
             target: aarch64-unknown-linux-gnu
           - name: macos-aarch64
             runner: macos-15
