@@ -91,3 +91,28 @@ fn fetch_lock_rejects_symlink_swap_before_nofollow_open() {
     assert!(result.is_err());
     assert_eq!(std::fs::read(outside).unwrap(), b"outside");
 }
+
+#[test]
+fn crate_payloads_use_the_checked_gzip_tar_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("example-1.0.0.crate");
+    let payload = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut archive = tar::Builder::new(payload);
+    let mut header = tar::Header::new_gnu();
+    header.set_mode(0o644);
+    header.set_size(2);
+    header.set_cksum();
+    archive
+        .append_data(&mut header, "example/src/lib.rs", &b"//"[..])
+        .unwrap();
+    std::fs::write(&file, archive.into_inner().unwrap().finish().unwrap()).unwrap();
+    let name = "example-1.0.0.crate";
+    assert!(foreign_archive_payload(name, &file).unwrap().is_none());
+    unpack_archive(&file, name, dir.path()).unwrap();
+    assert_eq!(
+        std::fs::read(dir.path().join("example/src/lib.rs")).unwrap(),
+        b"//"
+    );
+    std::fs::write(&file, b"<html>not an archive</html>").unwrap();
+    assert!(unpack_archive(&file, name, dir.path()).is_err());
+}
