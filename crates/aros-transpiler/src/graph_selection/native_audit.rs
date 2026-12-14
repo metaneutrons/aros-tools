@@ -684,12 +684,16 @@ impl DependencyGraph {
             }
             roots.extend(candidates);
         }
-        let packages: Vec<_> = self
+        // AROSARCHDIR is target-relative. A different architecture can
+        // legitimately use the same rendered output in its own build.
+        let applicable =
+            |file: &str| arch_compatible(arch_of(std::path::Path::new(file)).as_ref(), Some(&arch));
+        let declarations: Vec<_> = self
             .packages
             .iter()
             .filter(|package| package.mmake == contract.package.target)
             .collect();
-        let [package] = packages.as_slice() else {
+        let [package] = declarations.as_slice() else {
             return Err(failure(
                 "native package requires one exact source declaration",
             ));
@@ -703,24 +707,26 @@ impl DependencyGraph {
                     "native core requires one source-proven binary object link",
                 ));
             };
+            let providers: Vec<_> = self
+                .packages
+                .iter()
+                .filter(|p| applicable(&p.file) && p.output.eq_ignore_ascii_case(&link.package))
+                .map(|p| &p.file)
+                .collect();
             if package.is_kickstart
                 || package.file != contract.package.recipe
                 || package.output != link.package
-                || self
-                    .packages
-                    .iter()
-                    .filter(|p| p.output.eq_ignore_ascii_case(&link.package))
-                    .count()
-                    != 1
+                || providers.as_slice() != [&package.file]
                 || self
                     .literal_object_groups
                     .iter()
                     .flat_map(|group| &group.objects)
                     .any(|object| object.output.eq_ignore_ascii_case(&link.object))
             {
-                return Err(failure(
-                    "native binary object requires a unique matching package and output",
-                ));
+                return Err(failure(format!(
+                    "native binary object requires a unique matching package and output: expected {} from {}, got {} from {}, applicable providers {providers:?}",
+                    link.package, contract.package.recipe, package.output, package.file
+                )));
             }
         }
         let expected: BTreeSet<_> = package

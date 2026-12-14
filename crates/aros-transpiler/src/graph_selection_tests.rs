@@ -2083,6 +2083,41 @@ $(GENDIR)/misc/start.elf: $(DATA) $(SRCDIR)/kernel/linker.lds $(SRCDIR)/kernel/c
     graph
         .native_contract_roots(&policy, &native_context())
         .unwrap();
+    let mut other = graph.packages[0].clone();
+    other.mmake = "another-package".into();
+    other.output.make_ascii_uppercase();
+    for (arch, accepted) in [
+        ("x86_64-pc", true),
+        ("riscv64-sbi", true),
+        ("riscv-esp32p4", false),
+        ("riscv-native", false),
+        ("all-native", false),
+        ("", false),
+    ] {
+        other.arch = arch.into();
+        other.file = if arch.is_empty() {
+            "portable/mmakefile.src".into()
+        } else {
+            format!("arch/{arch}/boot/mmakefile.src")
+        };
+        graph.packages.push(other.clone());
+        assert_eq!(
+            graph
+                .native_contract_roots(&policy, &native_context())
+                .is_ok(),
+            accepted,
+            "competing producer in {arch:?}"
+        );
+        graph.packages.pop();
+    }
+    other.mmake.clone_from(&graph.packages[0].mmake);
+    other.arch = "x86_64-pc".into();
+    other.file = "arch/x86_64-pc/boot/mmakefile.src".into();
+    graph.packages.push(other);
+    assert!(graph
+        .native_contract_roots(&policy, &native_context())
+        .is_err());
+    graph.packages.pop();
     graph.packages[0].output.push_str(".other");
     assert!(graph
         .native_contract_roots(&policy, &native_context())
