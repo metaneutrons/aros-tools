@@ -14,4 +14,4 @@ workflow = ".github/workflows/ci.yml"
 # Development only. Release producer inputs remain pinned above.
 [integration]
 repository = "metaneutrons/AROS"
-commit = "22599221beb85fd67b1d7a24b2f66449ce790fa1"
+commit = "cac04d77b1a164a29172510b182d8970547d1d9b"
