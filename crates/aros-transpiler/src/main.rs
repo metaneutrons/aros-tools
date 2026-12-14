@@ -1862,8 +1862,16 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         )
         .expect("writing into a String cannot fail");
     }
+    let release_options = target
+        .as_ref()
+        .map(|selected| {
+            aros_transpiler::generator::native_release_options(&args.source_dir, selected, &dirs)
+        })
+        .transpose()
+        .map_err(native_selection_input_error)?
+        .unwrap_or_default();
     let cmake_content = format!(
-        "{}{}{}",
+        "{}{release_options}{}{}",
         generated_header(target.as_ref()),
         optional_meta_comments,
         generate_cmake(&graph)

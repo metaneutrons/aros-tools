@@ -166,3 +166,16 @@ The native A/B bootloader requires the pinned IDF patch, rollback support
 and the board's A/B defaults. Schema 1 split-media assembly rejects this
 layout. A successful native build does not qualify CMake graph closure,
 a hardware boot, OTA switching or rollback.
+
+For native core verification, point `AROS_CROSS_TOOLCHAIN_ROOT` at the
+installed package containing its own verified `toolchain-manifest.json`.
+A byte-verified development prefix with only `toolchain-local.json` cannot
+supply this evidence. Never copy a manifest from a different installation.
+
+The bound Make configuration supplies the Release optimization default
+through `OPTIMIZATION_CFLAGS`. A single supported optimization flag takes
+precedence over the CMake default. Per-recipe flags remain local. GNU
+RISC-V core links preserve the input ABI attributes in a non-loadable
+section before the platform script processes discarded sections. Verify
+the resulting ELF and check the size of the complete application image
+including its embedded package against the source-defined slot limit.

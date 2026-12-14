@@ -518,15 +518,26 @@ function(aros_add_native_core)
             message(FATAL_ERROR "Missing or duplicate native binary input")
         endif()
     endif()
+    # Claim the non-loadable ABI metadata before a platform script can
+    # discard it. GNU ld merges the real input attributes, including those
+    # from archives. The source-owned memory map and assertions stay intact.
+    set(_metadata_script "")
+    set(_metadata_args "")
+    if(AROS_TOOLCHAIN STREQUAL "gnu" AND AROS_GNU_TARGET_ARCHITECTURE MATCHES "^rv(32|64)")
+        set(_metadata_script "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${NC_NAME}-attributes.ld")
+        file(CONFIGURE OUTPUT "${_metadata_script}" CONTENT
+            "SECTIONS { .riscv.attributes 0 : { KEEP(*(.riscv.attributes)) } }\n" @ONLY)
+        list(APPEND _metadata_args -T "${_metadata_script}")
+    endif()
     get_filename_component(_output_dir "${_output}" DIRECTORY)
     add_custom_command(
         OUTPUT "${_output}" "${_map}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_output_dir}"
-        COMMAND "${NC_LINKER}" -Map "${_map}" -T "${NC_LINKER_SCRIPT}"
+        COMMAND "${NC_LINKER}" -Map "${_map}" ${_metadata_args} -T "${NC_LINKER_SCRIPT}"
                 -o "${_output}" ${_member_objects} ${_binary}
                 ${_archive_files} "${NC_BUILTINS}"
         DEPENDS ${_kobj_targets} ${_member_objects} ${NC_BINARY_TARGET} ${_binary} ${_archive_deps}
-                "${NC_LINKER_SCRIPT}" "${NC_LINKER}" "${NC_BUILTINS}"
+                ${_metadata_script} "${NC_LINKER_SCRIPT}" "${NC_LINKER}" "${NC_BUILTINS}"
         COMMENT "Native core link ${NC_NAME}"
         COMMAND_EXPAND_LISTS
         VERBATIM)

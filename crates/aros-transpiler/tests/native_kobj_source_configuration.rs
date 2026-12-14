@@ -66,6 +66,50 @@ fn parse_native_file(path: &Path, root: &Path, target: &TargetContext) -> Parsed
 
 #[test]
 #[ignore = "requires an explicitly selected isolated P4 source and contract digest"]
+fn selected_native_release_uses_only_bound_optimization() {
+    let (root, mut target) = selected_source_context();
+    let dirs = DirVars::load(&root);
+    let resolve = |target: &TargetContext| {
+        aros_transpiler::generator::native_release_options(&root, target, &dirs)
+    };
+    assert_eq!(
+        resolve(&target).unwrap(),
+        "add_compile_options(\"$<$<CONFIG:Release>:-O2>\")\n"
+    );
+    let producer = tempfile::tempdir().unwrap();
+    target.native_producer_dir = Some(producer.path().canonicalize().unwrap());
+    let binding = target.make_include_bindings["config/aros.cfg"].clone();
+    let path = producer.path().join(&binding);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    for option in [
+        "-Os",
+        "-Os -DNDEBUG",
+        "-O9",
+        "-O2;message(FATAL_ERROR)",
+        "$(UNKNOWN)",
+    ] {
+        let config = format!("OPTIMIZATION_CFLAGS := {option}\n");
+        std::fs::write(&path, &config).unwrap();
+        assert!(resolve(&target).is_err(), "accepted unsealed input");
+        target.native_configuration_inputs.insert(
+            binding.clone(),
+            aros_common::sha256_bytes(config.as_bytes()).to_string(),
+        );
+        if option == "-Os" {
+            assert_eq!(
+                resolve(&target).unwrap(),
+                "add_compile_options(\"$<$<CONFIG:Release>:-Os>\")\n"
+            );
+        } else {
+            assert!(resolve(&target).is_err(), "accepted {option}");
+        }
+    }
+    target.native_link_contract = None;
+    assert!(resolve(&target).unwrap().is_empty());
+}
+
+#[test]
+#[ignore = "requires an explicitly selected isolated P4 source and contract digest"]
 fn selected_p4_execbase_header_has_a_complete_smp_source_pipeline() {
     let (root, target) = selected_source_context();
     let parsed = parse_native_file(&root.join("compiler/include/mmakefile.src"), &root, &target);
