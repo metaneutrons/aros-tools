@@ -340,11 +340,15 @@ fn current_architecture_denominators_are_pinned() {
         .difference(&ids(&aarch64, true))
         .cloned()
         .collect();
-    // next 843a0842f2..6c1f2722b2 adds these two source modules.
-    assert_eq!(global.len(), 1509);
-    assert_eq!(ids(&x86, true).len(), 1355);
-    assert_eq!(ids(&arm, true).len(), 1368);
-    assert_eq!(ids(&aarch64, true).len(), 1374);
+    // next 4f1fb83ef7 includes ARemOteS on all three architectures.
+    assert!(global.contains("workbench-tools-aremotes"));
+    for scope in [&x86, &arm, &aarch64] {
+        assert!(ids(scope, true).contains("workbench-tools-aremotes"));
+    }
+    assert_eq!(global.len(), 1510);
+    assert_eq!(ids(&x86, true).len(), 1356);
+    assert_eq!(ids(&arm, true).len(), 1369);
+    assert_eq!(ids(&aarch64, true).len(), 1375);
     assert!(global.contains("test-library-dummytest_auto"));
     assert!(global.contains("mesa3d-linklib-galliumvm"));
     assert!(ids(&x86, true).contains("kernel-hidd-pci-pcivmd"));
@@ -416,10 +420,11 @@ fn toolchain_provisioning_splits_the_target_obligations() {
     for id in ["test-crt-posixc-randomhold", "workbench-classes-zune-ruler"] {
         assert!(global_target.contains(id));
     }
-    assert_eq!(global_target.len(), 1504);
-    assert_eq!(target_ids(&x86).len(), 1350);
-    assert_eq!(target_ids(&arm).len(), 1364);
-    assert_eq!(target_ids(&aarch64).len(), 1370);
+    assert!(global_target.contains("workbench-tools-aremotes"));
+    assert_eq!(global_target.len(), 1505);
+    assert_eq!(target_ids(&x86).len(), 1351);
+    assert_eq!(target_ids(&arm).len(), 1365);
+    assert_eq!(target_ids(&aarch64).len(), 1371);
     assert!(global_target.contains("mesa3d-linklib-galliumvm"));
     let common_provisioning = BTreeSet::from([
         "crosstools-compiler-rt".to_owned(),
@@ -440,6 +445,7 @@ fn toolchain_provisioning_splits_the_target_obligations() {
     for inventory in [target_ids(&x86), target_ids(&arm), target_ids(&aarch64)] {
         assert!(inventory.contains("test-library-dummytest_auto"));
         assert!(inventory.contains("mesa3d-linklib-galliumvm"));
+        assert!(inventory.contains("workbench-tools-aremotes"));
         assert!(inventory.contains("tools-crosstools-gcc-libatomic"));
     }
 }
