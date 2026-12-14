@@ -642,6 +642,9 @@ fn run_residency_check(
     let mut command = Command::new(objdump_path);
     command
         .arg("-dr")
+        // GNU objdump otherwise elides runs of zeroes as "...". Require a
+        // complete disassembly instead of admitting gaps in the parser.
+        .arg("--disassemble-zeroes")
         .arg(format!("--section={section}"))
         .arg(elf_path);
     let output = run_output_with_timeout(&mut command, capture_limit, timeout)
@@ -868,8 +871,10 @@ mod tests {
             directory.path(),
             &format!(
                 r#"[ "$1" = "-dr" ] || exit 91
-[ "$2" = "--section=.sramtext" ] || exit 92
-case "$3" in *.elf) ;; *) exit 93 ;; esac
+[ "$2" = "--disassemble-zeroes" ] || exit 92
+[ "$3" = "--section=.sramtext" ] || exit 93
+case "$4" in *.elf) ;; *) exit 94 ;; esac
+[ "$#" = 4 ] || exit 95
 {VALID_DISASSEMBLY}"#
             ),
         );

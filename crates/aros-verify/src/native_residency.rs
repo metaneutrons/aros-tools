@@ -186,7 +186,7 @@ struct NamedReference {
 
 /// Return every original line containing a named reference into `flash`.
 ///
-/// The input must be complete GNU `objdump -dr --section=.sramtext` output for
+/// The input must be complete GNU `objdump -dr --disassemble-zeroes --section=.sramtext` output for
 /// an ELF32 little-endian RISC-V image, including its file-format banner and
 /// `.sramtext` section heading.
 /// The checker follows the source script's linear register tracking for LUI,
