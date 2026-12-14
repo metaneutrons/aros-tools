@@ -105,34 +105,7 @@ fn source_resolved_geometry_verifies_actual_external_bootloader_and_both_tables(
             )
         }
         aros_common::native_build_contract::NativeMediaLayout::Split { .. } => {
-            let media = aros_common::native_media::resolve_producer_native_media(
-                &root,
-                &loaded.path,
-                &profile,
-                &expected_contract_sha256,
-            )
-            .unwrap();
-            let geometry = &media.binding.geometry;
-            let slot = media
-                .binding
-                .layout
-                .slots
-                .iter()
-                .find(|slot| slot.role == "bootloader")
-                .unwrap();
-            let policy = EspImagePolicy {
-                chip_id: geometry.chip_id,
-                revision_min: geometry.revision_min,
-                revision_max: geometry.revision_max,
-                flash_bytes: geometry.flash_bytes,
-                maximum_image_bytes: slot.range.end - slot.range.start,
-            };
-            (
-                policy,
-                media.partition.artifact,
-                22544,
-                "1011273e9c756cbbee22c1ba09794acb3bdc04f088d3a3154e61df0330b91b96",
-            )
+            panic!("JC1060 requires an embedded A/B application")
         }
     };
     let bytes = bounded_read(

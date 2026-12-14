@@ -575,7 +575,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().canonicalize().unwrap();
         for (directory, cache) in [
-            ("build/esp32p4-d1001", true),
+            ("build/esp32p4-guition", true),
             ("build/esp32p4-jc1060p470c-v2", true),
             ("build/unconfigured", false),
             ("build/kept-source", false),
@@ -589,7 +589,7 @@ mod tests {
         assert_eq!(
             build_tree_exclusions(&source, &own).unwrap(),
             BTreeSet::from([
-                "build/esp32p4-d1001".to_owned(),
+                "build/esp32p4-guition".to_owned(),
                 "build/esp32p4-jc1060p470c-v2".to_owned(),
             ])
         );

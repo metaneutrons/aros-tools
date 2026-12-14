@@ -1002,9 +1002,9 @@ USER_CFLAGS := -I$(SRCDIR)/later\n";
     }
 
     const BOARD_DECLARATION: &str = r#"
-P4_BOARD ?= d1001
-ifeq ($(P4_BOARD),d1001)
-P4_BOARD_CPPFLAGS := -DP4_BOARD_D1001=1
+P4_BOARD ?= fixture
+ifeq ($(P4_BOARD),fixture)
+P4_BOARD_CPPFLAGS := -DP4_BOARD_FIXTURE=1
 endif
 
 %set_archincludes mainmmake=kernel-kernel maindir=rom/kernel \
@@ -1025,7 +1025,7 @@ endif
         );
 
         let context = crate::TargetContext {
-            make_variables: [("P4_BOARD".to_owned(), "d1001".to_owned())].into(),
+            make_variables: [("P4_BOARD".to_owned(), "fixture".to_owned())].into(),
             ..crate::TargetContext::default()
         };
         let (scope, _) = crate::make_vars::collect_vars_impl(BOARD_DECLARATION, Some(&context));
@@ -1036,7 +1036,7 @@ endif
         assert_eq!(decl.modname, "kernel");
         assert_eq!(decl.tag, "esp32p4-riscv");
         assert_eq!(decl.pri, 10);
-        assert_eq!(decl.defines, ["P4_BOARD_D1001=1"]);
+        assert_eq!(decl.defines, ["P4_BOARD_FIXTURE=1"]);
         assert!(decl.dir.is_empty() && decl.compile_options.is_empty());
         // The directory half is untouched by the flag half.
         let dirs = collect_arch_decls(BOARD_DECLARATION, &dir("arch/riscv-esp32p4/kernel"));

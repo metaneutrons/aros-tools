@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use aros_common::elf::riscv::{ArtifactRole, TargetContract};
-use aros_common::native_build_contract::load_bound_native_build_contract;
+#[path = "../../aros-common/tests/support/guition.rs"]
+mod guition;
 use aros_common::{sha256_file, toolchain_tree_inventory};
 use serde_json::json;
 
@@ -53,7 +54,7 @@ fn flags(target: &TargetContract, sysroot: &Path) -> Vec<String> {
 /// Retains only measured local compiler evidence. No provenance is invented
 /// to turn a reference prefix into a producer-manifest-qualified candidate.
 #[test]
-#[ignore = "requires AROS_RV3_LOCAL_RV32_COMPILER, AROS_RV3_TARGET_CONTRACT and AROS_TEST_P4_SOURCE"]
+#[ignore = "requires AROS_RV3_LOCAL_RV32_COMPILER, AROS_RV3_TARGET_CONTRACT and the pinned Guition producer and source"]
 fn relocated_rv32_compiles_and_links_without_a_make_developer_sysroot() {
     let input = PathBuf::from(std::env::var_os("AROS_RV3_LOCAL_RV32_COMPILER").unwrap())
         .canonicalize()
@@ -63,18 +64,7 @@ fn relocated_rv32_compiles_and_links_without_a_make_developer_sysroot() {
     let target = TargetContract::parse(&target_bytes).unwrap();
     assert_eq!(target.abi(), "ilp32f", "this probe is specifically RV32/P4");
     let source = PathBuf::from(std::env::var_os("AROS_TEST_P4_SOURCE").unwrap());
-    let profiles =
-        aros_common::TargetProfile::load_from_file(&source.join("aros-targets.toml")).unwrap();
-    let profile = profiles
-        .iter()
-        .find(|profile| profile.name == "esp32p4-d1001")
-        .unwrap();
-    let source_contract = load_bound_native_build_contract(
-        &source,
-        Path::new(profile.native_build_contract.as_deref().unwrap()),
-        profile,
-    )
-    .unwrap();
+    let (_, source_contract) = guition::load(&source);
     assert_eq!(source_contract.contract.abi.isa, target.isa());
     assert_eq!(source_contract.contract.abi.abi, target.abi());
     assert_eq!(source_contract.contract.abi.code_model, target.code_model());

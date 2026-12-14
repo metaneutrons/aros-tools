@@ -818,7 +818,7 @@ mod tests {
     #[test]
     fn explicit_toolchain_profile_alias_binds_but_board_name_does_not() {
         let profile: TargetProfile = serde_json::from_value(serde_json::json!({
-            "name": "esp32p4-d1001",
+            "name": "esp32p4-guition",
             "arch": "riscv32",
             "platform": "esp32",
             "bsp": "esp32p4",
@@ -826,7 +826,10 @@ mod tests {
         }))
         .expect("deserialize minimal explicit source profile");
         assert!(manifest_profile_matches_source(&profile, "rv32-p4-local"));
-        assert!(!manifest_profile_matches_source(&profile, "esp32p4-d1001"));
+        assert!(!manifest_profile_matches_source(
+            &profile,
+            "esp32p4-guition"
+        ));
         assert!(!manifest_profile_matches_source(&profile, "rv32-p4-other"));
     }
 

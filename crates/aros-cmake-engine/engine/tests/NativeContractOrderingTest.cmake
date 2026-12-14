@@ -20,7 +20,7 @@ file(MAKE_DIRECTORY "${_root}")
 set(_arguments
     "-DAROS_SOURCE_DIR=${_source}"
     "-DAROS_NATIVE_BUILD_CONTRACT=${_contract}"
-    "-DAROS_TARGET_PROFILE=esp32p4-d1001"
+    "-DAROS_TARGET_PROFILE=esp32p4-fixture"
     "-DAROS_TARGET_CPU=riscv"
     "-DAROS_TARGET_TRIPLE=riscv-aros"
     "-DAROS_TOOLCHAIN=gnu"

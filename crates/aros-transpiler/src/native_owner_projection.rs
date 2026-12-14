@@ -1714,7 +1714,7 @@ $(GENINCDIR)/generated/table.h : $(OBJDIR)/table.s | $(GENINCDIR)/generated
         for path in [
             "live/mmakefile.src",
             // The engine's in-tree build tree and its generated recipe.
-            "build/esp32p4-d1001/SDK/include/mmakefile.src",
+            "build/esp32p4-guition/SDK/include/mmakefile.src",
             // A source directory that merely shares the basename.
             "vendor/build/mmakefile.src",
             // A sibling build tree of another profile is not excluded.
@@ -1724,7 +1724,7 @@ $(GENINCDIR)/generated/table.h : $(OBJDIR)/table.s | $(GENINCDIR)/generated
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(file, "#MM root\n").unwrap();
         }
-        let excluded = BTreeSet::from(["build/esp32p4-d1001".to_owned()]);
+        let excluded = BTreeSet::from(["build/esp32p4-guition".to_owned()]);
         let found = discover_meta_files(root.path(), &BTreeSet::new(), &excluded).unwrap();
         assert_eq!(
             found,

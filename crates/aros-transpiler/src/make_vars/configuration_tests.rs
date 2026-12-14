@@ -152,9 +152,9 @@ fn quoted_configured_empty_value_is_not_an_unquoted_empty_value() {
 
 #[test]
 fn make_error_guards_stop_the_proof_only_when_they_may_run() {
-    let guarded = "B ?= d1001\nifeq ($(B),bad)\n$(error bad board)\nendif\nifeq ($(B),d1001)\nF := one\nelse\n$(error unsupported $(B))\nendif\n";
+    let guarded = "B ?= fixture\nifeq ($(B),bad)\n$(error bad board)\nendif\nifeq ($(B),fixture)\nF := one\nelse\n$(error unsupported $(B))\nendif\n";
     let known = TargetContext {
-        make_variables: [("B".into(), "d1001".into())].into(),
+        make_variables: [("B".into(), "fixture".into())].into(),
         ..TargetContext::default()
     };
     let (scope, _) = collect_vars_impl(guarded, Some(&known));

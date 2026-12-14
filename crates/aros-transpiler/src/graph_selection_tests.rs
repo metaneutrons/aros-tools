@@ -1873,9 +1873,9 @@ fn an_arch_include_declaration_hands_its_defines_to_every_consumer_of_the_includ
     };
     graph.add_arch_decls(vec![
         declaration("arch/riscv-esp32p4/kernel", &[], &[]),
-        declaration("", &["P4_BOARD_D1001=1"], &["-Wno-unused-function"]),
+        declaration("", &["P4_BOARD_FIXTURE=1"], &["-Wno-unused-function"]),
         // A repeat of the same fact must not repeat the definition.
-        declaration("", &["P4_BOARD_D1001=1"], &[]),
+        declaration("", &["P4_BOARD_FIXTURE=1"], &[]),
     ]);
     graph.resolve_arch_includes();
 
@@ -1889,7 +1889,7 @@ fn an_arch_include_declaration_hands_its_defines_to_every_consumer_of_the_includ
     );
     assert_eq!(
         consumer.arch_defines,
-        [("esp32p4-riscv".to_owned(), "P4_BOARD_D1001=1".to_owned())]
+        [("esp32p4-riscv".to_owned(), "P4_BOARD_FIXTURE=1".to_owned())]
     );
     assert_eq!(
         consumer.arch_compile_options,
@@ -1902,7 +1902,7 @@ fn an_arch_include_declaration_hands_its_defines_to_every_consumer_of_the_includ
     let bystander = &graph.targets["bystander"];
     assert!(bystander.arch_defines.is_empty() && bystander.arch_includes.is_empty());
     let cmake = crate::generator::generate_cmake(&graph);
-    assert!(cmake.contains("ARCH_DEFINES \"esp32p4-riscv|P4_BOARD_D1001=1\""));
+    assert!(cmake.contains("ARCH_DEFINES \"esp32p4-riscv|P4_BOARD_FIXTURE=1\""));
 }
 
 #[test]
