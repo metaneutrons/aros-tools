@@ -823,7 +823,6 @@ pub(crate) fn compile_contract(
                 ]
                 .map(str::to_owned),
             );
-            options.push("$<$<COMPILE_LANGUAGE:CXX>:-I${AROS_SOURCE_DIR}/workbench/libs/mesa/libcompiler/cxx-compat>".to_owned());
         }
         Mesa26Target::GalliumAuxLibrary => {
             includes.extend([
@@ -870,7 +869,6 @@ pub(crate) fn compile_contract(
                 ]
                 .map(str::to_owned),
             );
-            options.push("$<$<COMPILE_LANGUAGE:CXX>:-I${AROS_SOURCE_DIR}/workbench/libs/mesa/libcompiler/cxx-compat>".to_owned());
         }
         Mesa26Target::MesaUtilLibrary | Mesa26Target::MesaDevUtilLibrary => {
             defines.extend(

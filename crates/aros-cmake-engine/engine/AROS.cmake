@@ -3502,7 +3502,10 @@ function(aros_build_external_cmake)
             AROS_EXTERNAL_SDK_CHECK TRUE)
     endif()
     set(_stamp "${_binary}/.aros-${EC_MMAKE_ID}-installed")
-    set(_build_command "${CMAKE_COMMAND}" --build "${_binary}")
+    # Apple ranlib refreshes the archive index timestamp on install. Keep
+    # configure, build and install under the same deterministic environment.
+    set(_external_cmake "${CMAKE_COMMAND}" -E env ZERO_AR_DATE=1 "${CMAKE_COMMAND}")
+    set(_build_command ${_external_cmake} --build "${_binary}")
     set(_install_commands "")
     if(EC_INSTALL_SUBDIR)
         # Isolate incidental upstream installs (private headers, examples).
@@ -3511,7 +3514,7 @@ function(aros_build_external_cmake)
         list(REMOVE_ITEM _forced_options "-DCMAKE_INSTALL_PREFIX=${_prefix}")
         list(APPEND _forced_options "-DCMAKE_INSTALL_PREFIX=${_stage}")
         list(APPEND _build_command --target ${EC_BUILD_TARGETS})
-        list(APPEND _install_commands COMMAND "${CMAKE_COMMAND}" --install
+        list(APPEND _install_commands COMMAND ${_external_cmake} --install
             "${_binary}/${EC_INSTALL_SUBDIR}")
         foreach(_product IN LISTS _products)
             cmake_path(RELATIVE_PATH _product BASE_DIRECTORY "${_prefix}" OUTPUT_VARIABLE _relative)
@@ -3523,7 +3526,7 @@ function(aros_build_external_cmake)
     elseif(EC_BUILD_TARGETS)
         list(APPEND _build_command --target ${EC_BUILD_TARGETS})
         foreach(_component IN LISTS EC_INSTALL_COMPONENTS)
-            list(APPEND _install_commands COMMAND "${CMAKE_COMMAND}" --install "${_binary}" --component "${_component}")
+            list(APPEND _install_commands COMMAND ${_external_cmake} --install "${_binary}" --component "${_component}")
         endforeach()
         list(APPEND _install_commands COMMAND "${CMAKE_COMMAND}" -E make_directory "${_prefix}/lib")
         foreach(_library IN LISTS _library_products)
@@ -3532,7 +3535,7 @@ function(aros_build_external_cmake)
                 "${_binary}/lib/${_archive_name}" "${_library}")
         endforeach()
     else()
-        list(APPEND _install_commands COMMAND "${CMAKE_COMMAND}" --install "${_binary}")
+        list(APPEND _install_commands COMMAND ${_external_cmake} --install "${_binary}")
     endif()
     add_custom_command(
         OUTPUT "${_stamp}" ${_products}
@@ -3541,7 +3544,7 @@ function(aros_build_external_cmake)
         # removed option from surviving in the nested CMakeCache.txt.
         COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_binary}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_binary}" "${_prefix}"
-        COMMAND "${CMAKE_COMMAND}" -S "${_source}" -B "${_binary}"
+        COMMAND ${_external_cmake} -S "${_source}" -B "${_binary}"
             -G "${CMAKE_GENERATOR}"
             ${EC_OPTIONS}
             ${_forced_options}
