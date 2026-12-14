@@ -613,19 +613,35 @@ function(_aros_configure_default_sdk_header_context)
     set(AROS_DEFAULT_POSIXC_INCLUDE
         "$<$<NOT:$<BOOL:$<TARGET_PROPERTY:AROS_NO_POSIXC_HEADERS>>>:${AROS_SDK_INCLUDE_DIR}/aros/posixc>")
     set(AROS_DEFAULT_POSIXC_INCLUDE "${AROS_DEFAULT_POSIXC_INCLUDE}" PARENT_SCOPE)
-    if(AROS_TOOLCHAIN STREQUAL "gnu")
-        include_directories(SYSTEM
-            "${AROS_DEFAULT_POSIXC_INCLUDE}"
-            "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
-        set(_aros_default_namespace_includes "")
-    else()
-        set(_aros_default_namespace_includes
-            "${AROS_DEFAULT_POSIXC_INCLUDE}"
-            "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+    # GCC ignores -I duplicates of implicit system roots. Only mark the
+    # namespaces SYSTEM when the common SDK root is itself implicit. With
+    # a separate SDK tree, -I would otherwise outrank both namespaces.
+    set(_sysroot "${CMAKE_SYSROOT}")
+    if(CMAKE_SYSROOT_COMPILE)
+        set(_sysroot "${CMAKE_SYSROOT_COMPILE}")
     endif()
+    if(AROS_CROSS_TOOLCHAIN_ROOT)
+        set(_sysroot "${AROS_TARGET_SYSROOT}")
+    endif()
+    set(_implicit_sdk "${_sysroot}/include")
+    cmake_path(NORMAL_PATH _implicit_sdk)
+    set(_namespaces "${AROS_DEFAULT_POSIXC_INCLUDE}" "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+    set(_client_headers ${_namespaces})
+    if(AROS_TOOLCHAIN STREQUAL "gnu")
+        list(PREPEND _client_headers "${AROS_GENINC_DIR}")
+    endif()
+    set(AROS_CLIENT_HEADER_PATHS "${_client_headers}" PARENT_SCOPE)
+    set(_system FALSE)
+    if(AROS_TOOLCHAIN STREQUAL "gnu" AND _sysroot AND
+       _implicit_sdk STREQUAL AROS_SDK_INCLUDE_DIR)
+        set(_system TRUE)
+        include_directories(SYSTEM ${_namespaces})
+        set(_namespaces "")
+    endif()
+    set(AROS_SYSTEM_NAMESPACES "${_system}" PARENT_SCOPE)
     include_directories(
         "${AROS_GENINC_DIR}"
-        ${_aros_default_namespace_includes}
+        ${_namespaces}
         "${AROS_SDK_INCLUDE_DIR}"
         "${AROS_SOURCE_DIR}/compiler/include"
         "${AROS_SOURCE_DIR}/arch/all-native/include"
@@ -1171,6 +1187,17 @@ function(aros_copy_dir_recursive)
         add_custom_target("${_copy_target}" DEPENDS "${_stamp}")
     endif()
     add_dependencies("${CDR_NAME}" "${_copy_target}")
+    # Directory copies into the shared header roots are producers too.
+    # Depend on the copy action, not the aggregate and its unrelated siblings.
+    foreach(_root IN ITEMS "${AROS_GENINC_DIR}" "${AROS_SDK_INCLUDE_DIR}")
+        if(IS_ABSOLUTE "${_root}")
+            cmake_path(IS_PREFIX _root "${_destination}" NORMALIZE _public_headers)
+            if(_public_headers)
+                _aros_register_genmodule_public_includes("${_copy_target}")
+                break()
+            endif()
+        endif()
+    endforeach()
     set_property(TARGET "${CDR_NAME}" PROPERTY
         AROS_RECURSIVE_COPY_TARGET "${_copy_target}")
 endfunction()
@@ -1781,10 +1808,8 @@ function(aros_apply_includes target_name)
     endif()
 
     # Reproduce these libc namespaces in their semantic order before the
-    # common SDK root. GNU marks the default namespace paths SYSTEM above;
-    # declaration-local requests retain that classification. The
-    # fixed order is semantic; do not inherit a reversed order from an
-    # assignment assembled through several Make variables.
+    # common SDK root. The fixed order is semantic. Do not inherit a
+    # reversed order from an assignment assembled through several Make variables.
     foreach(_namespace IN ITEMS
             "${AROS_SDK_INCLUDE_DIR}/aros/posixc"
             "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
@@ -1829,12 +1854,14 @@ function(aros_apply_includes target_name)
 
     if(NAMESPACE_DIRS)
         list(REMOVE_DUPLICATES NAMESPACE_DIRS)
-        if(AROS_TOOLCHAIN STREQUAL "gnu")
-            target_include_directories(${target_name} SYSTEM BEFORE PRIVATE
-                ${NAMESPACE_DIRS})
+        if(AROS_SYSTEM_NAMESPACES)
+            target_include_directories(${target_name} SYSTEM BEFORE PRIVATE ${NAMESPACE_DIRS})
         else()
-            target_include_directories(${target_name} BEFORE PRIVATE
-                ${NAMESPACE_DIRS})
+            set(_angle_namespaces ${NAMESPACE_DIRS})
+            if(AROS_TOOLCHAIN STREQUAL "gnu")
+                list(PREPEND _angle_namespaces "${AROS_GENINC_DIR}")
+            endif()
+            target_include_directories(${target_name} BEFORE PRIVATE ${_angle_namespaces})
         endif()
     endif()
 
@@ -5120,8 +5147,7 @@ function(aros_add_module_abi)
         LINKER_LANGUAGE C)
     target_include_directories("${ARG_MMAKE_ID}-linklib" BEFORE PRIVATE
         "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-        "${AROS_DEFAULT_POSIXC_INCLUDE}"
-        "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+        ${AROS_CLIENT_HEADER_PATHS})
     _aros_add_genmodule_quote_dirs("${ARG_MMAKE_ID}-linklib"
         "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
     add_dependencies("${ARG_MMAKE_ID}-linklib" "${_gm_INCLUDES_TARGET}")
@@ -5396,8 +5422,7 @@ function(aros_add_library)
             LINKER_LANGUAGE C)
         target_include_directories("${ARG_MMAKE_ID}-linklib" BEFORE PRIVATE
             "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-            "${AROS_DEFAULT_POSIXC_INCLUDE}"
-            "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+            ${AROS_CLIENT_HEADER_PATHS})
         _aros_add_genmodule_quote_dirs("${ARG_MMAKE_ID}-linklib"
             "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
         _aros_add_genmodule_config_header_dependencies(
@@ -5448,8 +5473,7 @@ function(aros_add_library)
             __AROS_MODNAME__=${ARG_TARGET})
         target_include_directories("${ARG_MMAKE_ID}" BEFORE PRIVATE
             "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-            "${AROS_DEFAULT_POSIXC_INCLUDE}"
-            "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+            ${AROS_CLIENT_HEADER_PATHS})
         _aros_add_genmodule_quote_dirs("${ARG_MMAKE_ID}"
             "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
         set_target_properties("${ARG_MMAKE_ID}" PROPERTIES
@@ -5548,8 +5572,7 @@ function(aros_add_library)
             target_include_directories(
                 "${ARG_MMAKE_ID}-linklib-objects" BEFORE PRIVATE
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-                "${AROS_DEFAULT_POSIXC_INCLUDE}"
-                "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+                ${AROS_CLIENT_HEADER_PATHS})
             _aros_add_genmodule_quote_dirs(
                 "${ARG_MMAKE_ID}-linklib-objects"
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
@@ -5714,8 +5737,7 @@ function(aros_add_library)
             endif()
             target_include_directories("${_client_target}" BEFORE PRIVATE
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-                "${AROS_DEFAULT_POSIXC_INCLUDE}"
-                "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+                ${AROS_CLIENT_HEADER_PATHS})
             _aros_add_genmodule_quote_dirs("${_client_target}"
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
             target_compile_definitions("${_client_target}" PRIVATE
@@ -5869,8 +5891,7 @@ function(aros_add_library)
         if(_has_genmodule)
             target_include_directories(${ARG_MMAKE_ID} BEFORE PRIVATE
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-                "${AROS_DEFAULT_POSIXC_INCLUDE}"
-                "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+                ${AROS_CLIENT_HEADER_PATHS})
             _aros_add_genmodule_quote_dirs(${ARG_MMAKE_ID}
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
             _aros_add_genmodule_config_header_dependencies(
@@ -6632,8 +6653,7 @@ function(aros_add_linklib)
             # ordering for these generated client sources explicitly.
             target_include_directories(${ARG_MMAKE_ID} BEFORE PRIVATE
                 ${_genmodule_include_dirs}
-                "${AROS_DEFAULT_POSIXC_INCLUDE}"
-                "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+                ${AROS_CLIENT_HEADER_PATHS})
             _aros_add_genmodule_quote_dirs(${ARG_MMAKE_ID}
                 ${_genmodule_include_dirs})
             add_dependencies(${ARG_MMAKE_ID} ${_genmodule_targets})

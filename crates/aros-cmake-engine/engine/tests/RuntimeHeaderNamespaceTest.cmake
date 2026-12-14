@@ -57,7 +57,7 @@ else()
 endif()
 string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef _suffix)
 set(_root "${_temp_root}/aros-runtime-header-namespace-${_suffix}")
-set(_build "${_root}/build")
+
 set(_fixture "${CMAKE_CURRENT_LIST_DIR}/runtime-header-namespace")
 file(MAKE_DIRECTORY "${_root}")
 
@@ -81,12 +81,19 @@ if(DEFINED AROS_TEST_EXPECT_FAILURE AND
     file(WRITE "${_fixture_engine}/AROS.cmake" "${_counterprobe_source}")
 endif()
 
+function(_check_namespace layout)
+set(_build "${_root}/${layout}")
+set(_sysroot "${_build}/SDK")
+if(layout STREQUAL "separate")
+    set(_sysroot "${_build}/SYS/Developer")
+    file(MAKE_DIRECTORY "${_sysroot}/include")
+endif()
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -G Ninja
         "-DCMAKE_MAKE_PROGRAM=${_ninja}"
         "-DCMAKE_C_COMPILER=${_cc}"
         "-DCMAKE_CXX_COMPILER=${_cxx}"
-        "-DCMAKE_SYSROOT=${_build}/SDK"
+        "-DCMAKE_SYSROOT=${_sysroot}"
         -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY
         "-DTEST_AROS_TOOLCHAIN=${AROS_TEST_TOOLCHAIN}"
         "-DTEST_ENGINE_DIR=${_fixture_engine}"
@@ -164,7 +171,7 @@ elseif(DEFINED AROS_TEST_EXPECT_FAILURE AND
         "build tree retained at ${_root}")
 endif()
 
-foreach(_target IN ITEMS implicit-module-angle-c implicit-module-angle-cpp
+foreach(_target IN ITEMS copied-headers implicit-module-angle-c implicit-module-angle-cpp
         default-c default-cxx noposixc-c noposixc-cxx explicit-posixc-c
         explicit-posixc-cxx explicit-module-angle-c explicit-module-angle-cpp)
     execute_process(
@@ -173,6 +180,9 @@ foreach(_target IN ITEMS implicit-module-angle-c implicit-module-angle-cpp
         RESULT_VARIABLE _build_result
         OUTPUT_VARIABLE _build_stdout
         ERROR_VARIABLE _build_stderr)
+    if(EXISTS "${_build}/SDK/include-data/part.h")
+        message(FATAL_ERROR "Unrelated directory copy entered the header dependencies")
+    endif()
     if(_target MATCHES "^implicit-module-angle-")
         set(_build_log "${_build_stdout}${_build_stderr}")
         if(AROS_TEST_EXPECT_FAILURE STREQUAL "IMPLICIT_MODULE_ANGLE_OLD_POLICY")
@@ -203,5 +213,14 @@ foreach(_target IN ITEMS implicit-module-angle-c implicit-module-angle-cpp
     endif()
 endforeach()
 
+endfunction()
+
+_check_namespace(implicit)
+if(AROS_TEST_EXPECT_FAILURE)
+    return()
+endif()
+if(AROS_TEST_TOOLCHAIN STREQUAL "gnu")
+    _check_namespace(separate)
+endif()
 file(REMOVE_RECURSE "${_root}")
 message(STATUS "${AROS_TEST_TOOLCHAIN} runtime header namespace compile test passed")
