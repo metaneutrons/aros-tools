@@ -203,13 +203,9 @@ if(TEST_LOCKED_TOOLCHAIN)
         endif()
     endif()
     aros_bind_cxx_startup_target("linklibs-startup")
-    # Every link goes through aros-collect, which runs the prefix-owned ld.lld
-    # twice; the second pass is what turns the .aros.set.* sections into the
-    # arrays the code reads. The rule used to start with ld.lld directly, and
-    # this expectation still said so, which is why this fixture was red from
-    # the day that rule changed (OPEN-POINTS 45). What matters here is
-    # unchanged: the locked release links with its own linker, under its own
-    # sysroot, partially.
+    # Direct aros-collect runs its set pass over ld.lld -r. The GNU
+    # compiler front end needs -Ur to request that same pass. Plain -r
+    # leaves set functions and library version references unresolved.
     set(_expected_link_prefix
         "^\"[^\"]*/aros-collect\" --ld \"${AROS_CROSS_TOOLCHAIN_ROOT}/bin/ld[.]lld\" -- -r")
     if(TEST_GNU_TOOLCHAIN)
@@ -218,7 +214,7 @@ if(TEST_LOCKED_TOOLCHAIN)
         # extras, so it takes the linker arguments directly. aros-collect's
         # `--ld` form produces a module without its resident tag.
         set(_expected_link_prefix
-            "^\"[^\"]+\" -r")
+            "^\"[^\"]+\" -Ur ")
         if("${CMAKE_C_LINK_EXECUTABLE}${CMAKE_CXX_LINK_EXECUTABLE}" MATCHES "--ld ")
             message(FATAL_ERROR "GNU native links must not use the direct --ld form")
         endif()
@@ -228,7 +224,9 @@ if(TEST_LOCKED_TOOLCHAIN)
             message(FATAL_ERROR "GNU native consumer retained an LLVM-only compile/link contract")
         endif()
     endif()
-    if(NOT CMAKE_C_LINK_EXECUTABLE MATCHES "${_expected_link_prefix}" OR
+    if(NOT CMAKE_C_CREATE_SHARED_MODULE MATCHES "${_expected_link_prefix}" OR
+       NOT CMAKE_CXX_CREATE_SHARED_MODULE MATCHES "${_expected_link_prefix}" OR
+       NOT CMAKE_C_LINK_EXECUTABLE MATCHES "${_expected_link_prefix}" OR
        NOT CMAKE_C_LINK_EXECUTABLE MATCHES
             "--sysroot=.*/SYS/Developer" OR
        NOT CMAKE_C_LINK_EXECUTABLE MATCHES

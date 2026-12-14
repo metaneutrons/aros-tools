@@ -419,9 +419,11 @@ if(_aros_module_linker)
         # The inventory-bound collector is the toolchain's own front end. It
         # reads its linker and emulation from the compiler-bound descriptor
         # and refuses the direct `--ld` form that aros-collect takes.
-        set(_aros_link "\"${AROS_COLLECT_BIN}\"")
+        # Request the collector's second pass. A plain -r leaves the set
+        # functions and library version symbols unresolved in the module.
+        set(_aros_link "\"${AROS_COLLECT_BIN}\" -Ur")
     else()
-        set(_aros_link "\"${AROS_COLLECT_BIN}\" --ld \"${_aros_module_linker}\" --")
+        set(_aros_link "\"${AROS_COLLECT_BIN}\" --ld \"${_aros_module_linker}\" -- -r")
     endif()
 
     set(_aros_c_builtins_link_arg "")
@@ -446,9 +448,9 @@ if(_aros_module_linker)
             " \"${AROS_CROSS_TOOLCHAIN_BUILTINS_ARCHIVE}\"")
     endif()
     set(CMAKE_C_LINK_EXECUTABLE
-        "${_aros_link} -r --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>${_aros_c_builtins_link_arg}")
+        "${_aros_link} --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>${_aros_c_builtins_link_arg}")
     set(CMAKE_C_CREATE_SHARED_MODULE
-        "${_aros_link} -r --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>${_aros_c_builtins_link_arg}")
+        "${_aros_link} --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>${_aros_c_builtins_link_arg}")
     if(AROS_CROSS_TOOLCHAIN_ROOT)
         if(NOT AROS_CROSS_TOOLCHAIN_CXX_RUNTIME_LIBRARIES)
             message(FATAL_ERROR
@@ -498,14 +500,14 @@ if(_aros_module_linker)
         # archives explicitly, so this partial link has neither driver defaults
         # nor host-PATH resolution.
         set(_aros_cxx_partial_link
-            "${_aros_link} -r --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> \"${_aros_cxx_startup_output}\" <OBJECTS> -o <TARGET> <LINK_LIBRARIES> --start-group${_aros_cxx_runtime_link_args} --end-group")
+            "${_aros_link} --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> \"${_aros_cxx_startup_output}\" <OBJECTS> -o <TARGET> <LINK_LIBRARIES> --start-group${_aros_cxx_runtime_link_args} --end-group")
         set(CMAKE_CXX_LINK_EXECUTABLE "${_aros_cxx_partial_link}")
         set(CMAKE_CXX_CREATE_SHARED_MODULE "${_aros_cxx_partial_link}")
     else()
         set(CMAKE_CXX_LINK_EXECUTABLE
-            "${_aros_link} -r <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
+            "${_aros_link} <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
         set(CMAKE_CXX_CREATE_SHARED_MODULE
-            "${_aros_link} -r <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
+            "${_aros_link} <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
     endif()
 endif()
 
