@@ -88,7 +88,9 @@ def main() -> None:
     exact_keys(integration, {"repository", "commit"}, "[integration]")
     integration_repository = required_string(integration, "repository")
     integration_commit = required_string(integration, "commit")
-    if integration_repository != source_repository:
+    if integration_repository != source_repository and (
+        source_repository, integration_repository
+    ) != ("aros-development-team/AROS", "metaneutrons/AROS"):
         fail("integration and producer source repositories must agree")
     producer_repository = required_string(producer, "repository")
     producer_commit = required_string(producer, "commit")

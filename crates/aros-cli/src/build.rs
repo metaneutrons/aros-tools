@@ -1028,7 +1028,7 @@ mod tests {
     }
 
     #[test]
-    fn built_in_profiles_pin_llvm_family_and_platform_bootloader() {
+    fn built_in_profiles_pin_compiler_family_and_platform_bootloader() {
         let absent_override = tempfile::tempdir().unwrap();
         let profiles = aros_common::TargetProfile::load_config_or_builtin(
             &absent_override.path().join("aros-targets.toml"),
@@ -1042,7 +1042,12 @@ mod tests {
                 profile_cache_variables(&profile, BuildType::Release)
                     .into_iter()
                     .collect();
-            for (key, expected) in [("AROS_TOOLCHAIN", "llvm"), ("CMAKE_SYSTEM_NAME", "Generic")] {
+            let family = if profile.platform == "esp32p4" {
+                "gnu"
+            } else {
+                "llvm"
+            };
+            for (key, expected) in [("AROS_TOOLCHAIN", family), ("CMAKE_SYSTEM_NAME", "Generic")] {
                 assert_eq!(
                     values.get(key).map(String::as_str),
                     Some(expected),

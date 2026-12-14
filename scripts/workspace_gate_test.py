@@ -100,6 +100,8 @@ if name in ("cargo", "cmake"):
 if name == "uname":
     linux = (root / "linux").exists()
     print(("Linux" if linux else "Darwin") if sys.argv[1:] == ["-s"] else ("x86_64" if linux else "arm64"))
+if name == "cargo" and sys.argv[1:] == ["build", "--workspace", "--all-features", "--locked", "--bins"]:
+    (Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug").mkdir(parents=True, exist_ok=True)
 if (name == "cargo" and sys.argv[1:2] == ["build"]
         and "-p" in sys.argv and sys.argv[sys.argv.index("-p") + 1] == "aros-cli"
         and "--bin" in sys.argv and sys.argv[sys.argv.index("--bin") + 1] == "aros"):
@@ -196,6 +198,7 @@ if name == "cmake" and (root / "fail-engine").exists():
         self.assertEqual(
             self.calls("cargo"),
             [
+                ["build", "--workspace", "--all-features", "--locked", "--bins"],
                 ["test", "--workspace", "--all-features", "--locked",
                  "--exclude", "aros-common", "--exclude", "aros-toolchain",
                  "--exclude", "aros-cli"],

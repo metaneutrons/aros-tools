@@ -263,7 +263,10 @@ PY
     local -x AROS_TEST_SOURCE_ROOT="$source_root"
     # A host with ld.lld makes the engine require aros-collect. Tests that
     # configure it find the suite this run just built instead of an installed one.
-    local -x PATH="$repository_root/target/debug:$PATH"
+    cargo build --workspace --all-features --locked --bins
+    local -x AROS_TEST_TOOLS_DIR
+    AROS_TEST_TOOLS_DIR=$(cd -- "${CARGO_TARGET_DIR:-$repository_root/target}/debug" && pwd -P)
+    local -x PATH="$AROS_TEST_TOOLS_DIR:$PATH"
     cargo test --workspace --all-features --locked \
         --exclude aros-common --exclude aros-toolchain --exclude aros-cli
     run_lock_binaries_serially
@@ -280,6 +283,7 @@ run_tests() {
     local command_name discovered_count executed_count host_machine host_system
     local skipped_count test_case test_name tools_directory
     local engine_directory fixture_scratch
+    local -a fixture_args
     for command_name in clang cmake ninja; do
         if ! command -v "$command_name" >/dev/null 2>&1; then
             printf 'error: %s is required by the exact-source engine tests; see CONTRIBUTING.md\n' \
@@ -287,8 +291,7 @@ run_tests() {
             return 1
         fi
     done
-    cargo build --workspace --all-features --locked
-    tools_directory="$repository_root/target/debug"
+    tools_directory=$(cd -- "${CARGO_TARGET_DIR:-$repository_root/target}/debug" && pwd -P)
     engine_directory="$repository_root/crates/aros-cmake-engine/engine"
     fixture_scratch=$(mktemp -d "${TMPDIR:-/tmp}/aros-engine-fixtures.XXXXXX")
     trap 'rm -rf "$fixture_scratch"' RETURN
@@ -311,10 +314,20 @@ run_tests() {
         printf 'engine test %d: %s\n' "$executed_count" "$test_name"
         # Fixtures that drive the embedded engine take its directory and a
         # fresh binary root as parameters; the others ignore both.
+        fixture_args=()
+        if [[ "$test_name" == GuitionMediaTest.cmake ]]; then
+            fixture_args+=(
+                "-DAROS_SOURCE_DIR=$AROS_TEST_SOURCE_ROOT"
+                "-DAROS_TARGET_PROFILE=esp32p4-${AROS_TEST_P4_BOARD:-guition}"
+                "-DAROS_NATIVE_PRODUCER=${AROS_TEST_NATIVE_PRODUCER:?missing native producer}"
+                "-DAROS_NATIVE_BUILD_CONTRACT_SHA256=${AROS_TEST_NATIVE_CONTRACT_SHA256:?missing native contract digest}"
+                "-DAROS_TRANSPILER_BIN=$tools_directory/aros-transpiler"
+            )
+        fi
         PATH="$tools_directory:$PATH" AROS_TEST_TOOLS_DIR="$tools_directory" \
             cmake -DENGINE_DIR="$engine_directory" \
                 -DTEST_BINARY_DIR="$fixture_scratch/$test_name" \
-                -P "$test_case"
+                ${fixture_args[@]+"${fixture_args[@]}"} -P "$test_case"
     done < <(find "$repository_root/crates/aros-cmake-engine/engine/tests" \
         -maxdepth 1 -type f -name '*Test.cmake' -print | sort)
     if [[ "$discovered_count" -eq 0 ]]; then

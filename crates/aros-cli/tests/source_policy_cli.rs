@@ -27,7 +27,7 @@ impl Fixture {
         fs::create_dir(&source).unwrap();
         git(&source, &["init", "-q"]);
         let profiles = format!(
-            "[[targets]]\nname='{PRESET}'\ntoolchain_profile='{COMPILER}'\narch='riscv32'\nplatform='esp32p4'\nbsp='esp32p4'\nfloat_abi='ilp32f'\nnative_consumer_contract='consumer.json'\n[targets.transpiler]\nfamily='riscv'\nvariant='esp32p4'\ntoolchain='gnu'\ncpu32='riscv'\nuse_mmu=false\n[targets.bootstrap_abi]\nflavour='native'\nplatform_smp=true\n"
+            "[[targets]]\nname='{PRESET}'\ntoolchain_profile='{COMPILER}'\narch='riscv32'\nplatform='esp32p4'\nbsp='jc1060p470c-v2'\nfloat_abi='ilp32f'\nnative_consumer_contract='consumer.json'\n[targets.transpiler]\nfamily='riscv'\nvariant='esp32p4'\ntoolchain='gnu'\ncpu32='riscv'\nuse_mmu=false\n[targets.bootstrap_abi]\nflavour='native'\nplatform_smp=true\n"
         );
         let probe = b"int main(void) { return 0; }\n";
         for (name, bytes) in [
@@ -39,6 +39,7 @@ impl Fixture {
             fs::write(source.join(name), bytes).unwrap();
         }
         let consumer = json!({
+            "make_variables":{"P4_BOARD":"jc1060p470c-v2"},
             "schema":"aros-native-consumer-contract-v2", "profile":PRESET,
             "source_baseline":"1".repeat(40), "roots":["includes","linklibs"],
             "inputs":[
