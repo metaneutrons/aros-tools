@@ -685,6 +685,8 @@ pub struct ParsedMmakefile {
     pub archive_guards: Vec<crate::archive_guards::ArchiveGuard>,
     /// Source-owned SDK headers generated from local SFD descriptions.
     pub sfd_header_rules: Vec<crate::sfd_header_rules::SfdHeaderRuleDecl>,
+    /// Host tools producing a finite set of data files from source pattern rules.
+    pub host_batches: Vec<crate::host_c_file_rules::batch::Batch>,
     /// Complete multi-output source text producers, including SDK/host tools.
     pub source_text_rules: Vec<crate::source_text_rules::SourceTextRuleDecl>,
     /// Local source values extracted by closed literal recipe semantics.

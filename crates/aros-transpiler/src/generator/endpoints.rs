@@ -29,6 +29,7 @@ pub(super) fn collect_endpoint_names(graph: &DependencyGraph) -> HashSet<String>
                     .iter()
                     .map(|rule| rule.owner.clone()),
             )
+            .chain(graph.host_batches.iter().map(|batch| batch.owner.clone()))
             .chain(
                 graph
                     .source_text_rules

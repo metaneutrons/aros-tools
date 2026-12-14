@@ -798,6 +798,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         graph.archive_guards.extend(parsed.archive_guards);
         graph.sdk_text_rules.extend(parsed.sdk_text_rules);
         graph.sfd_header_rules.extend(parsed.sfd_header_rules);
+        graph.host_batches.extend(parsed.host_batches);
         graph.source_text_rules.extend(parsed.source_text_rules);
         graph.source_value_rules.extend(parsed.source_value_rules);
         graph

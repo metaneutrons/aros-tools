@@ -177,6 +177,9 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
     rules::emit_sdk_asset_rules(&mut out, graph);
     rules::emit_host_header_rules(&mut out, graph);
     rules::emit_host_file_generators(&mut out, graph);
+    for batch in &graph.host_batches {
+        batch.emit(&mut out);
+    }
     rules::emit_header_transforms(&mut out, graph);
     rules::emit_icon_targets(&mut out, graph);
     rules::emit_catalogs(&mut out, graph);

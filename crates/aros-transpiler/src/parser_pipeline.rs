@@ -1785,6 +1785,13 @@ pub(super) fn parse_mmakefile_impl(
         host_header_rules,
         sdk_text_rules,
         sfd_header_rules: sfd_header_scan.declarations,
+        host_batches: crate::host_c_file_rules::batch::collect(&content, root, &rel_dir, dirs)
+            .map_err(|message| aros_common::ArosError::Configuration {
+                file: relative_path.display().to_string(),
+                message,
+            })?
+            .into_iter()
+            .collect(),
         source_text_rules,
         source_value_rules,
         source_literal_text_rules,
