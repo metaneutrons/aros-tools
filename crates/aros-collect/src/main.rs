@@ -58,8 +58,8 @@ struct Cli {
     #[arg(long)]
     keep_script: Option<PathBuf>,
 
-    /// Report set sections that could not be laid out to this file. Written
-    /// only when there is something to report, and removed when there is not.
+    /// Record skipped sets and invalid library requirements. The file is
+    /// removed when there are no skipped entries.
     #[arg(long)]
     report: Option<PathBuf>,
 

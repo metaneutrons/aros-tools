@@ -27,12 +27,13 @@
 //! at 0, 33, 36 and 50 -- which version wins is symbol-table order. The maximum
 //! is what the check actually needs, because it has to satisfy every
 //! requirement, so that is what this takes. A base with more than one version in
-//! one link is reported, so the choice is visible rather than assumed.
+//! one link is logged after verifying the emitted words and bindings.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use aros_common::elf::{Binding, Home, Symbol};
+use anyhow::{ensure, Context, Result};
+use aros_common::elf::{Binding, Home, Object, Symbol};
 
 const PREFIX: &str = "__aros_libreq_";
 
@@ -42,7 +43,7 @@ pub struct Requirement {
     /// The unversioned symbol name, e.g. `__aros_libreq_SysBase`.
     pub symbol: String,
     /// The version to publish.
-    pub version: i64,
+    pub version: u32,
 }
 
 /// Whether a symbol is one the reference's `nm` filter would accept.
@@ -66,30 +67,38 @@ fn eligible(symbol: &Symbol) -> bool {
     }
 }
 
-/// Collects the version requirements of one object.
-///
-/// Returns the requirements in symbol-name order and, for reporting, the
-/// markers that could not be read and the bases that had more than one version.
-pub fn discover(symbols: &[Symbol]) -> (Vec<Requirement>, Vec<String>) {
-    let mut seen: BTreeMap<String, Vec<i64>> = BTreeMap::new();
-    let mut skipped = Vec::new();
+/// Keep successful reductions separate from entries the linker cannot represent.
+#[derive(Debug, Default)]
+pub struct Collection {
+    pub requirements: Vec<Requirement>,
+    pub skipped: Vec<String>,
+    pub merged: Vec<String>,
+}
+
+pub fn discover(symbols: &[Symbol]) -> Collection {
+    let mut collection = Collection::default();
+    let mut seen: BTreeMap<String, Vec<u32>> = BTreeMap::new();
 
     for symbol in symbols.iter().filter(|symbol| eligible(symbol)) {
         let rest = &symbol.name[PREFIX.len()..];
         // The first dot after the prefix separates the base from the version;
         // a library base name never contains one.
         let (base, version) = if let Some((base, suffix)) = rest.split_once('.') {
-            if let Ok(version) = suffix.parse::<i64>() {
+            if let Ok(version) = suffix.parse::<u32>() {
                 (base, version)
             } else {
-                skipped.push(format!("{}: `{suffix}` is not a version", symbol.name));
+                collection
+                    .skipped
+                    .push(format!("{}: `{suffix}` is not a version", symbol.name));
                 continue;
             }
         } else {
             (rest, 0)
         };
         if base.is_empty() {
-            skipped.push(format!("{}: no library base in the name", symbol.name));
+            collection
+                .skipped
+                .push(format!("{}: no library base in the name", symbol.name));
             continue;
         }
         seen.entry(format!("{PREFIX}{base}"))
@@ -97,7 +106,6 @@ pub fn discover(symbols: &[Symbol]) -> (Vec<Requirement>, Vec<String>) {
             .push(version);
     }
 
-    let mut out = Vec::with_capacity(seen.len());
     for (symbol, mut versions) in seen {
         versions.sort_unstable();
         versions.dedup();
@@ -108,13 +116,91 @@ pub fn discover(symbols: &[Symbol]) -> (Vec<Requirement>, Vec<String>) {
         // minimum -- and reporting it would bury the real cases: across the
         // tree it accounts for 2529 of the 2529 lines this used to print.
         if versions.iter().filter(|version| **version != 0).count() > 1 {
-            skipped.push(format!(
+            collection.merged.push(format!(
                 "{symbol}: {versions:?} are all required here, publishing {version}"
             ));
         }
-        out.push(Requirement { symbol, version });
+        collection
+            .requirements
+            .push(Requirement { symbol, version });
     }
-    (out, skipped)
+    collection
+}
+
+/// The script appends one aligned LONG per base at the end of .aros.sets.
+/// PROVIDE creates a symbol only when referenced. Check even the anonymous
+/// words and require referenced bases to resolve to their own section offset.
+pub fn verify_words(
+    input: &Object,
+    output: &Object,
+    bytes: &[u8],
+    requirements: &[Requirement],
+) -> Result<()> {
+    ensure!(
+        output.kind == 1 && output.machine == input.machine && output.class == input.class,
+        "unexpected ELF identity after library collection"
+    );
+    let mut sections = output.sections.iter().filter(|s| s.name == ".aros.sets");
+    let section = sections.next().context("missing .aros.sets")?;
+    ensure!(
+        sections.next().is_none() && section.kind == 1 && section.is_alloc(),
+        "invalid .aros.sets"
+    );
+    let size = usize::try_from(section.size)?;
+    let start = size
+        .checked_sub(
+            requirements
+                .len()
+                .checked_mul(4)
+                .context("library table overflow")?,
+        )
+        .context("short .aros.sets")?;
+    ensure!(start.is_multiple_of(4), "unaligned library requirements");
+    let data = bytes
+        .get(usize::try_from(section.offset)?..)
+        .and_then(|b| b.get(..size))
+        .context("truncated .aros.sets")?;
+    let referenced: BTreeSet<_> = input
+        .symbols
+        .iter()
+        .filter(|s| {
+            s.home == Home::Undefined && s.binding != Binding::Local && s.name.starts_with(PREFIX)
+        })
+        .map(|s| s.name.as_str())
+        .collect();
+    let mut bindings = BTreeMap::new();
+    for symbol in output
+        .symbols
+        .iter()
+        .filter(|s| s.binding != Binding::Local && s.name.starts_with(PREFIX))
+    {
+        ensure!(
+            bindings.insert(symbol.name.as_str(), symbol).is_none(),
+            "duplicate library symbol {}",
+            symbol.name
+        );
+    }
+    for (i, requirement) in requirements.iter().enumerate() {
+        let offset = start + i * 4;
+        let name = requirement.symbol.as_str();
+        ensure!(
+            data[offset..offset + 4] == requirement.version.to_le_bytes(),
+            "incorrect minimum version for {name}"
+        );
+        if let Some(binding) = bindings.get(name) {
+            ensure!(
+                binding.home == Home::Section(section.index)
+                    && binding.value == u64::try_from(offset)?,
+                "incorrect version binding for {name}"
+            );
+        } else {
+            ensure!(
+                !referenced.contains(name),
+                "missing version binding for {name}"
+            );
+        }
+    }
+    Ok(())
 }
 
 /// The script lines that publish the requirements.
@@ -148,12 +234,16 @@ mod tests {
 
     #[test]
     fn the_highest_requirement_for_a_base_is_the_one_published() {
-        let (found, reported) = discover(&[
+        let Collection {
+            requirements: found,
+            skipped,
+            merged: reported,
+        } = discover(&[
             absolute("__aros_libreq_SysBase.33"),
             absolute("__aros_libreq_SysBase.50"),
             absolute("__aros_libreq_SysBase.0"),
         ]);
-        // Two stated requirements, so the choice is worth a line.
+        assert!(skipped.is_empty());
         assert_eq!(
             found,
             [Requirement {
@@ -167,12 +257,13 @@ mod tests {
 
     #[test]
     fn the_ordinary_zero_and_one_version_pair_is_not_reported() {
-        let (found, reported) = discover(&[
+        let collection = discover(&[
             absolute("__aros_libreq_DOSBase.0"),
             absolute("__aros_libreq_DOSBase.36"),
         ]);
-        assert_eq!(found[0].version, 36);
-        assert!(reported.is_empty(), "{reported:?}");
+        assert_eq!(collection.requirements[0].version, 36);
+        assert!(collection.skipped.is_empty());
+        assert!(collection.merged.is_empty());
     }
 
     #[test]
@@ -184,34 +275,102 @@ mod tests {
             home: Home::Undefined,
             binding: Binding::Weak,
         };
-        let (found, reported) = discover(&[symbol]);
-        assert!(reported.is_empty(), "{reported:?}");
-        assert_eq!(found[0].version, 0);
-        assert_eq!(found[0].symbol, "__aros_libreq_GfxBase");
+        let collection = discover(&[symbol]);
+        assert!(collection.skipped.is_empty());
+        assert!(collection.merged.is_empty());
+        assert_eq!(collection.requirements[0].version, 0);
+        assert_eq!(collection.requirements[0].symbol, "__aros_libreq_GfxBase");
     }
 
     #[test]
     fn a_localised_marker_is_left_alone() {
         let mut symbol = absolute("__aros_libreq_SysBase.33");
         symbol.binding = Binding::Local;
-        let (found, reported) = discover(&[symbol]);
-        assert!(found.is_empty(), "{found:?}");
-        assert!(reported.is_empty(), "{reported:?}");
+        let collection = discover(&[symbol]);
+        assert!(collection.requirements.is_empty());
+        assert!(collection.skipped.is_empty());
+        assert!(collection.merged.is_empty());
     }
 
     #[test]
     fn an_unrelated_symbol_is_ignored() {
-        let (found, reported) = discover(&[absolute("__aros_set_INITLIB_cpu_Init")]);
-        assert!(found.is_empty());
-        assert!(reported.is_empty());
+        let collection = discover(&[absolute("__aros_set_INITLIB_cpu_Init")]);
+        assert!(collection.requirements.is_empty());
+        assert!(collection.skipped.is_empty());
+        assert!(collection.merged.is_empty());
     }
 
     #[test]
     fn a_suffix_that_is_not_a_version_is_reported() {
-        let (found, reported) = discover(&[absolute("__aros_libreq_SysBase.beta")]);
-        assert!(found.is_empty(), "{found:?}");
-        assert_eq!(reported.len(), 1, "{reported:?}");
-        assert!(reported[0].contains("not a version"), "{reported:?}");
+        let collection = discover(&[absolute("__aros_libreq_SysBase.beta")]);
+        assert!(collection.requirements.is_empty());
+        assert_eq!(collection.skipped.len(), 1);
+        assert!(collection.skipped[0].contains("not a version"));
+    }
+
+    #[test]
+    fn merging_minima_never_hides_invalid_markers() {
+        let collection = discover(&[
+            absolute("__aros_libreq_SysBase.9"),
+            absolute("__aros_libreq_SysBase.12"),
+            absolute("__aros_libreq_SysBase.beta"),
+            absolute("__aros_libreq_SysBase.4294967296"),
+            absolute("__aros_libreq_SysBase.-1"),
+        ]);
+        assert_eq!(collection.skipped.len(), 3);
+        assert_eq!(collection.merged.len(), 1);
+        assert_eq!(collection.requirements[0].version, 12);
+    }
+
+    #[test]
+    fn verified_table_requires_correct_words_and_bound_references() {
+        use aros_common::elf::{Class, Section};
+        let mut reference = absolute("__aros_libreq_B");
+        reference.home = Home::Undefined;
+        let input = Object {
+            class: Class::Elf32,
+            kind: 1,
+            machine: 243,
+            flags: 0,
+            os_abi: 15,
+            abi_version: 1,
+            symbols: vec![
+                reference.clone(),
+                absolute("__aros_libreq_A.9"),
+                absolute("__aros_libreq_A.12"),
+                absolute("__aros_libreq_B.33"),
+            ],
+            sections: Vec::new(),
+        };
+        let requirements = discover(&input.symbols).requirements;
+        let mut output = input.clone();
+        output.sections.push(Section {
+            index: 1,
+            name: ".aros.sets".to_owned(),
+            kind: 1,
+            flags: 2,
+            address: 0x1000,
+            offset: 4,
+            size: 12,
+            align: 4,
+            link: 0,
+            entsize: 0,
+        });
+        reference.home = Home::Section(1);
+        reference.value = 8;
+        output.symbols = vec![reference];
+        let mut bytes = [0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 33, 0, 0, 0];
+        let check =
+            |object: &Object, bytes: &[u8]| verify_words(&input, object, bytes, &requirements);
+        check(&output, &bytes).unwrap();
+        assert!(check(&output, &bytes[..15]).is_err());
+        bytes[8] = 9;
+        assert!(check(&output, &bytes).is_err());
+        bytes[8] = 12;
+        output.symbols[0].value = 4;
+        assert!(check(&output, &bytes).is_err());
+        output.symbols.clear();
+        assert!(check(&output, &bytes).is_err());
     }
 
     #[test]
