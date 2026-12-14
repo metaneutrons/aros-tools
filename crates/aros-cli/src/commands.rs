@@ -698,12 +698,12 @@ fn source_command(command: SourceCommand, repo_root: Option<&Path>) -> Result<()
         SourceCommand::Sync {
             upstream,
             upstream_branch,
-            transpile,
+            validation,
         } => source::sync(
             required_repo(repo_root)?,
             &upstream,
             &upstream_branch,
-            transpile,
+            &validation,
         ),
     }
 }

@@ -14,3 +14,5 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 | `aros source sync` | upstream | `--upstream` | — | optional | 1 | https://github.com/aros-development-team/AROS.git |  | AROS_UPSTREAM_URL |  |
 | `aros source sync` | upstream_branch | `--branch` | — | optional | 1 | master |  | — |  |
 | `aros source sync` | transpile | `--no-transpile` | — | optional | 0 | true |  | — |  |
+| `aros source sync` | native_producer | `--native-producer` | — | optional | 1 |  |  | — | transpile |
+| `aros source sync` | native_manifest_sha256 | `--native-manifest-sha256` | — | optional | 1 |  |  | — |  |

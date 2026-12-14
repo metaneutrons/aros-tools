@@ -67,13 +67,24 @@ From a clean upstream checkout on an attached branch:
 aros source sync --branch master
 ```
 
-For AROS-NX, supply its canonical URL and branch explicitly:
+For the integration fork, use the reviewed SDK export for the exact candidate
+commit. Obtain the manifest SHA-256 from the producer's trusted delivery record.
+Keep the export outside the checkout.
 
 ```sh
 aros source sync \
-  --upstream https://github.com/metaneutrons/AROS-NX.git \
-  --branch main
+  --upstream https://github.com/metaneutrons/AROS.git \
+  --branch next \
+  --native-producer "$SDK_EXPORT" \
+  --native-manifest-sha256 "$REVIEWED_MANIFEST_SHA256"
 ```
+
+The two native options must be supplied together. The CLI checks the manifest,
+revision, control bundle, profile list and contract hashes before launching the
+transpiler. Each native build profile uses its own source-bound contract. Other
+profiles retain their ordinary graph validation. Omitting both options keeps
+the unbound validation path. It can fail for profiles requiring a producer.
+Neither option can be combined with `--no-transpile`.
 
 Unlike initialization, synchronization expects a branch name such as `main`,
 **without** `refs/heads/`. It prefixes that namespace itself and does not

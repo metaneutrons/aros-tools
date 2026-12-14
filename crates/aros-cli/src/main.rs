@@ -363,9 +363,8 @@ enum SourceCommand {
         #[arg(long = "branch", value_name = "BRANCH", default_value = "master")]
         upstream_branch: String,
 
-        /// Skip standalone-candidate target-graph validation
-        #[arg(long = "no-transpile", action = clap::ArgAction::SetFalse)]
-        transpile: bool,
+        #[command(flatten)]
+        validation: source::SyncValidation,
     },
 }
 
