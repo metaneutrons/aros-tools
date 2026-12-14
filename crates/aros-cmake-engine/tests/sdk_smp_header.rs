@@ -22,6 +22,16 @@ struct Probe {
 }
 
 fn run_bootstrap(flavour: &str, platform_smp: &str, exec_smp: &str) -> Probe {
+    bootstrap_target("riscv", "esp32p4", flavour, platform_smp, exec_smp)
+}
+
+fn bootstrap_target(
+    cpu: &str,
+    platform: &str,
+    flavour: &str,
+    platform_smp: &str,
+    exec_smp: &str,
+) -> Probe {
     let temporary = tempfile::tempdir().expect("create SDK bootstrap fixture");
     let root = fs::canonicalize(temporary.path()).expect("canonicalize fixture root");
     let source = root.join("source");
@@ -56,8 +66,6 @@ fn run_bootstrap(flavour: &str, platform_smp: &str, exec_smp: &str) -> Probe {
          set(AROS_SOURCE_DIR \"${ROOT}/source\")\n\
          set(AROS_SDK_INCLUDE_DIR \"${CMAKE_BINARY_DIR}/SDK/include\")\n\
          set(AROS_GENINC_DIR \"${CMAKE_BINARY_DIR}/GENINCDIR\")\n\
-         set(AROS_TARGET_CPU riscv)\n\
-         set(AROS_TARGET_PLATFORM esp32p4)\n\
          set(AROS_ABI_FLAVOUR \"${FLAVOUR}\")\n\
          set(AROS_ABI_PLATFORM_SMP \"${PLATFORM_SMP}\")\n\
          set(AROS_NATIVE_BUILD_EXEC_SMP OFF)\n\
@@ -73,6 +81,8 @@ fn run_bootstrap(flavour: &str, platform_smp: &str, exec_smp: &str) -> Probe {
         .current_dir(&build)
         .arg(format!("-DROOT={}", root.display()))
         .arg(format!("-DENGINE={}", engine.display()))
+        .arg(format!("-DAROS_TARGET_CPU={cpu}"))
+        .arg(format!("-DAROS_TARGET_PLATFORM={platform}"))
         .arg(format!("-DFLAVOUR={flavour}"))
         .arg(format!("-DPLATFORM_SMP={platform_smp}"))
         .arg(format!("-DEXEC_SMP={exec_smp}"))
@@ -149,7 +159,50 @@ fn bootstrap_materializes_platform_and_exec_smp_independently() {
                 if exec_smp { "ON" } else { "OFF" },
             );
             assert_header_flags(&probe, platform_smp, exec_smp);
+            assert_define(
+                probe.config_header.as_deref().unwrap(),
+                "__AROSPLATFORM_RISCV_MMODE__",
+                true,
+            );
         }
+    }
+}
+
+#[test]
+fn privilege_mode_follows_platform_and_cpu() {
+    for (cpu, platform, machine) in [
+        ("riscv", "virt", true),
+        ("riscv32", "esp32p4", true),
+        ("riscv32", "virt", true),
+        ("riscv", "sbi", false),
+        ("riscv64", "opensbi", false),
+        ("aarch64", "raspi", false),
+        ("x86_64", "pc", false),
+    ] {
+        let probe = bootstrap_target(cpu, platform, "standalone", "ON", "OFF");
+        assert_header_flags(&probe, true, false);
+        let header = probe.config_header.unwrap();
+        assert_define(&header, "__AROSPLATFORM_RISCV_MMODE__", machine);
+        if !machine {
+            assert!(
+                !header.contains("__AROSPLATFORM_RISCV_MMODE__"),
+                "{platform}-{cpu}"
+            );
+        }
+    }
+}
+
+#[test]
+fn undeclared_privilege_modes_fail_before_header_publication() {
+    for (cpu, platform) in [
+        ("riscv", "unknown"),
+        ("riscv64", "virt"),
+        ("riscv64", "esp32p4"),
+    ] {
+        let probe = bootstrap_target(cpu, platform, "standalone", "ON", "OFF");
+        assert!(!probe.output.status.success());
+        assert!(!probe.successful_marker && probe.config_header.is_none());
+        assert!(cmake_output(&probe.output).contains("No RISC-V privilege contract"));
     }
 }
 
@@ -234,6 +287,35 @@ fn source_owned_p4_contract_flags_materialize_and_project_independently() {
         if exec_smp { "ON" } else { "OFF" },
     );
     assert_header_flags(&declared, platform_smp, exec_smp);
+
+    // Check the physical header against the selected configure arm and the
+    // substitution site in the pinned source tree, independently of SMP.
+    let configure = fs::read_to_string(source.join(&generated.configure_source)).unwrap();
+    let arm = configure
+        .split_once("\n    esp32p4)\n")
+        .unwrap()
+        .1
+        .split_once("\n        ;;\n")
+        .unwrap()
+        .0;
+    let definition = arm
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("PLATFORM_RISCVMMODE=\"")?
+                .strip_suffix('"')
+        })
+        .unwrap();
+    assert_eq!(definition, "#define __AROSPLATFORM_RISCV_MMODE__");
+    assert!(fs::read_to_string(source.join("config/config.h.in"))
+        .unwrap()
+        .lines()
+        .any(|line| line.trim() == "@PLATFORM_RISCVMMODE@"));
+    assert!(declared
+        .config_header
+        .unwrap()
+        .lines()
+        .any(|line| line == definition));
 
     // These are fixture projections of one dimension at a time. They do not
     // mutate or re-admit the source-owned contract.

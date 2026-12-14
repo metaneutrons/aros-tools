@@ -26,6 +26,23 @@ function(aros_platform_abi_config cpu platform output)
     endif()
 endfunction()
 
+# Mirror configure.in's PLATFORM_RISCVMMODE selection. The firmware entry
+# privilege determines the CSR set and trap return instruction independently
+# of SMP, paging, compiler family and the board profile.
+function(aros_riscv_privilege_config cpu platform output)
+    set(_define "")
+    if(cpu MATCHES "^riscv(32|64)?$")
+        if(platform MATCHES "^(esp32p4|virt)$" AND NOT cpu STREQUAL "riscv64")
+            set(_define "#define __AROSPLATFORM_RISCV_MMODE__")
+        elseif(NOT platform MATCHES "^(sbi|opensbi)$")
+            message(FATAL_ERROR
+                "No RISC-V privilege contract for '${platform}-${cpu}'; "
+                "check configure.in before enabling this target")
+        endif()
+    endif()
+    set(${output} "${_define}" PARENT_SCOPE)
+endfunction()
+
 # aros_generate_asm_header(<sdk_inc> <geninc>)
 #
 # Compiles compiler/include/asm.c to assembly and turns the .ascii strings it
@@ -344,6 +361,8 @@ function(aros_bootstrap_sdk_includes)
 
     aros_platform_abi_config("${AROS_TARGET_CPU}" "${AROS_TARGET_PLATFORM}"
         _aros_platform_abi)
+    aros_riscv_privilege_config("${AROS_TARGET_CPU}" "${AROS_TARGET_PLATFORM}"
+        _aros_riscv_privilege)
     # The SMP execution path is a separate switch from the ABI padding above.
     # Only a native contract declares it, through ENABLE_EXECSMP.
     set(_aros_exec_smp "")
@@ -351,9 +370,8 @@ function(aros_bootstrap_sdk_includes)
         set(_aros_exec_smp "#define __AROSEXEC_SMP__")
     endif()
 
-    # 14 of the 20 values config/config.h.in substitutes are still missing from
-    # this file, and a missing macro is silently zero in `#if`. See OPEN-POINTS
-    # point 35 for the list and what each one would change.
+    # This is a partial projection of config/config.h.in. A missing macro
+    # is silently zero in `#if`; see OPEN-POINTS point 35.
     set(CONFIG_H "${SDK_INC}/aros/config.h")
     # This header is consumed below, during the same configure pass, by
     # aros_generate_asm_header().  file(GENERATE) defers the write until the
@@ -377,6 +395,7 @@ function(aros_bootstrap_sdk_includes)
 /* Public ABI padding; this does not enable the SMP execution path. */
 ${_aros_platform_abi}
 ${_aros_exec_smp}
+${_aros_riscv_privilege}
 
 #define AROS_NOMINAL_WIDTH              640
 #define AROS_NOMINAL_HEIGHT             480
