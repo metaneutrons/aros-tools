@@ -363,8 +363,8 @@ fn verify(args: &NativeCoreArgs) -> anyhow::Result<NativeCoreReport> {
         &toolchain.objdump_path,
         &elf_path,
         &policy.section,
-        flash,
-        sram,
+        (flash, sram),
+        &object.symbols,
         OBJDUMP_CAPTURE_BYTES,
         OBJDUMP_TIMEOUT,
     )
@@ -634,8 +634,11 @@ fn run_residency_check(
     objdump_path: &Path,
     elf_path: &Path,
     section: &str,
-    flash: super::native_residency::AddressRange,
-    sram: super::native_residency::AddressRange,
+    (flash, sram): (
+        super::native_residency::AddressRange,
+        super::native_residency::AddressRange,
+    ),
+    symbols: &[elf::Symbol],
     capture_limit: usize,
     timeout: Duration,
 ) -> anyhow::Result<Vec<String>> {
@@ -666,7 +669,7 @@ fn run_residency_check(
     std::str::from_utf8(stderr_bytes).context("objdump stderr is not complete UTF-8 output")?;
     let disassembly = std::str::from_utf8(disassembly_bytes)
         .context("objdump stdout is not complete UTF-8 output")?;
-    super::native_residency::check_sram_residency(disassembly, flash, sram)
+    super::native_residency::check_sram_residency(disassembly, symbols, flash, sram)
         .context("objdump output is malformed or has flash references in SRAM text")
 }
 
@@ -885,8 +888,8 @@ case "$4" in *.elf) ;; *) exit 94 ;; esac
             &objdump,
             &elf,
             ".sramtext",
-            flash,
-            sram,
+            (flash, sram),
+            &[],
             OBJDUMP_CAPTURE_BYTES,
             Duration::from_secs(2),
         )
@@ -909,8 +912,8 @@ case "$4" in *.elf) ;; *) exit 94 ;; esac
             &malformed,
             &elf,
             ".sramtext",
-            flash,
-            sram,
+            (flash, sram),
+            &[],
             OBJDUMP_CAPTURE_BYTES,
             Duration::from_secs(2),
         )
@@ -922,8 +925,8 @@ case "$4" in *.elf) ;; *) exit 94 ;; esac
             &failing,
             &elf,
             ".sramtext",
-            flash,
-            sram,
+            (flash, sram),
+            &[],
             OBJDUMP_CAPTURE_BYTES,
             Duration::from_secs(2),
         )
@@ -943,8 +946,8 @@ case "$4" in *.elf) ;; *) exit 94 ;; esac
             &slow,
             &elf,
             ".sramtext",
-            flash,
-            sram,
+            (flash, sram),
+            &[],
             OBJDUMP_CAPTURE_BYTES,
             Duration::from_millis(50),
         )
@@ -956,8 +959,8 @@ case "$4" in *.elf) ;; *) exit 94 ;; esac
             &verbose,
             &elf,
             ".sramtext",
-            flash,
-            sram,
+            (flash, sram),
+            &[],
             128,
             Duration::from_secs(2),
         )
