@@ -11,16 +11,17 @@ fn selected_source_context() -> (PathBuf, TargetContext) {
     let root =
         PathBuf::from(std::env::var_os("AROS_TEST_P4_SOURCE").expect("select isolated source"));
     let (profile, loaded) = guition::load(&root);
+    let inputs = loaded
+        .contract
+        .inputs
+        .iter()
+        .map(|input| (input.path.clone(), input.sha256.clone()))
+        .collect::<std::collections::BTreeMap<_, _>>();
     let generated_make_templates =
         aros_common::native_make_template::resolve_generated_make_templates(
             &root,
             &loaded.contract.generated_make_templates,
-            &loaded
-                .contract
-                .inputs
-                .iter()
-                .map(|input| (input.path.clone(), input.sha256.clone()))
-                .collect(),
+            &inputs,
         )
         .unwrap();
     let selectors = profile.transpiler.as_ref().unwrap();
@@ -43,6 +44,10 @@ fn selected_source_context() -> (PathBuf, TargetContext) {
                 .canonicalize()
                 .unwrap(),
         ),
+        native_configuration_inputs: inputs
+            .into_iter()
+            .map(|(path, digest)| (path, digest.to_string()))
+            .collect(),
         make_variables,
         make_include_bindings: loaded.contract.make_include_bindings,
         generated_make_templates,
@@ -379,4 +384,66 @@ fn selected_p4_embedded_link() {
     let output = aros_transpiler::generate_cmake(&graph);
     assert!(output
         .contains("set(AROS_CORE_BINARY_OBJECT \"${AROS_BUILD_DIR}/gen/rom/boot/ota-bsp.o\")"));
+}
+
+#[test]
+#[ignore = "requires an explicitly selected isolated P4 source and contract digest"]
+fn selected_p4_module_definitions_match_native_board_rules() {
+    let (root, target) = selected_source_context();
+    let arch = root.join("arch/riscv-esp32p4");
+    let mut make = std::process::Command::new("make");
+    make.current_dir(&arch).args([
+        "-s",
+        "-f",
+        "board/board.mk",
+        "--eval=probe:;@echo $(P4_BOARD_SETUP) $(P4_BOARD_CPPFLAGS)",
+        "probe",
+        "TOP=",
+    ]);
+    for name in [
+        "P4_PROFILE",
+        "P4_BOARD",
+        "P4_PANEL",
+        "P4_BOARD_FLASH_MIB",
+        "P4_FLASH_LAYOUT",
+    ] {
+        if let Some(value) = target.make_variables.get(name) {
+            make.arg(format!("{name}={value}"));
+        }
+    }
+    let output = make.output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let native = String::from_utf8(output.stdout).unwrap();
+    let (setup, flags) = native.trim().split_once(' ').unwrap();
+    let expected: Vec<_> = flags
+        .split_whitespace()
+        .map(|arg| arg.strip_prefix("-D").unwrap().to_owned())
+        .collect();
+    assert!(!expected.is_empty());
+    for (directory, owner) in [
+        ("board", "kernel-esp32p4board"),
+        ("flashdisk", "kernel-flashdisk"),
+        ("flash", "kernel-flash"),
+        ("i2c", "kernel-hidd-i2c-esp32p4"),
+        ("network", "kernel-esphosted-probe"),
+    ] {
+        let parsed = parse_native_file(&arch.join(directory).join("mmakefile.src"), &root, &target);
+        let module = parsed
+            .targets
+            .iter()
+            .find(|module| module.mmake_name == owner)
+            .unwrap();
+        if directory == "board" {
+            assert_eq!(module.source_files, ["esp32p4board", setup]);
+        }
+        assert!(
+            module.defines.starts_with(&expected),
+            "{owner}: {:?}",
+            module.defines
+        );
+    }
 }

@@ -35,8 +35,8 @@ use path_rules::{
     assert_bound_regular, bound_include_key, is_local_candidate, lexical_normalize,
     resolve_local_path, safe_bound_path,
 };
-pub(crate) use source_options::contains_options;
 pub(crate) use source_options::verify_absent as verify_absent_source_options;
+pub(crate) use source_options::{contains_options, imports_compiler_bundle};
 
 const MAX_RESOLVED_TEMPLATE_BYTES: usize = 256 * 1024;
 const MAX_TEMPLATE_BINDINGS: usize = 16;

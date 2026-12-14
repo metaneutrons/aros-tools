@@ -179,9 +179,12 @@ pub(super) fn parse_mmakefile_impl(
             )
         });
     let native_options_context = target.filter(|_| {
-        native_scope_candidate
-            .as_ref()
-            .is_some_and(crate::local_make_includes::contains_options)
+        native_scope_candidate.as_ref().is_some_and(|scan| {
+            crate::local_make_includes::contains_options(scan)
+                || (!port_scope_adopted
+                    && !define_scope_adopted
+                    && crate::local_make_includes::imports_compiler_bundle(scan, &content))
+        })
     });
     // Existing source-list, fetch-owned port and literal-header scopes have
     // independent provenance proofs. Preserve those projections unless they

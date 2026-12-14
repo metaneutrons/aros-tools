@@ -40,6 +40,43 @@ pub const fn contains_options(scan: &LocalMakeIncludeScan) -> bool {
     scan.options_scope_required
 }
 
+/// A sealed fragment may supply a compiler bundle without being a make.opts
+/// file. Follow recipe aliases only to choose the scope. The positional Make
+/// evaluator still owns conditionals, assignment order and value expansion.
+pub fn imports_compiler_bundle(scan: &LocalMakeIncludeScan, recipe: &str) -> bool {
+    use crate::make_vars::{scoped_variable_references, variable_assignment};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    if scan.fragments.is_empty() || !recipe.contains("USER_") {
+        return false;
+    }
+    let imported: BTreeSet<_> = scan
+        .fragments
+        .iter()
+        .flat_map(|fragment| fragment.assigned_variables.iter().map(String::as_str))
+        .collect();
+    let joined = crate::parser::join_continuations(recipe);
+    let mut aliases = BTreeMap::<_, Vec<_>>::new();
+    for (name, value, _) in joined.lines().filter_map(variable_assignment) {
+        aliases.entry(name).or_default().push(value);
+    }
+    let mut pending = vec!["USER_CPPFLAGS", "USER_CFLAGS", "USER_CXXFLAGS"];
+    while let Some(name) = pending.pop() {
+        // Removing visited assignments bounds traversal even for cyclic aliases.
+        for value in aliases.remove(name).into_iter().flatten() {
+            for reference in scoped_variable_references(value) {
+                if imported.contains(reference.as_str()) {
+                    return true;
+                }
+                if let Some((&alias, _)) = aliases.get_key_value(reference.as_str()) {
+                    pending.push(alias);
+                }
+            }
+        }
+    }
+    false
+}
+
 pub(super) fn resolve(
     include: IncludeDirective<'_>,
     prefix: &str,

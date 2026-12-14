@@ -1682,7 +1682,7 @@ fn collect_vars_in_scope(
 /// Returns the bounded variable names nested in Make references. Function and
 /// substitution bodies are scanned recursively so uncertainty can propagate
 /// through a simply-expanded assignment without evaluating Make functions.
-fn scoped_variable_references(value: &str) -> Vec<String> {
+pub(crate) fn scoped_variable_references(value: &str) -> Vec<String> {
     fn collect(value: &str, depth: usize, names: &mut Vec<String>) {
         if depth == 0 {
             return;
