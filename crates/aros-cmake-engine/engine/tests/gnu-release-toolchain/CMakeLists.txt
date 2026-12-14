@@ -89,3 +89,14 @@ foreach(_platform_variable IN ITEMS AROS_TOOLCHAIN AROS_CROSS_TOOLCHAIN_ROOT
         message(FATAL_ERROR "GNU toolchain does not propagate ${_platform_variable} into try_compile")
     endif()
 endforeach()
+
+# A native direct link must leave the inventory-bound GNU driver intact.
+include("${CMAKE_CURRENT_LIST_DIR}/../../ArosTools.cmake")
+set(AROS_RUST_TOOLS_DIR "${CMAKE_CURRENT_BINARY_DIR}/suite with spaces")
+file(MAKE_DIRECTORY "${AROS_RUST_TOOLS_DIR}")
+file(COPY_FILE "${AROS_COLLECT_BIN}" "${AROS_RUST_TOOLS_DIR}/aros-collect")
+aros_resolve_direct_collector(_direct)
+if(NOT _direct STREQUAL "${AROS_RUST_TOOLS_DIR}/aros-collect" OR
+   NOT AROS_COLLECT_BIN STREQUAL "${AROS_CROSS_TOOLCHAIN_ROOT}/bin/collect-aros")
+    message(FATAL_ERROR "Direct collector and GNU driver roles were conflated")
+endif()

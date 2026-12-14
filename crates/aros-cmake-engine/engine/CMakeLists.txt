@@ -972,11 +972,12 @@ if(AROS_NATIVE_BUILD_CONTRACT)
     if(NOT _native_verify_executable)
         message(FATAL_ERROR "Native core requires the owned aros-verify executable")
     endif()
+    aros_resolve_direct_collector(_native_collector)
     foreach(_module IN LISTS _native_core_modules)
         aros_add_source_native_kobj(NAME "${_module}-native-kobj"
             OWNER "${_module}"
             OUTPUT "${AROS_BOOT_ARCH_DIR}/kobjs/${_module}.o"
-            LINKER "${AROS_LINKER_BIN}" COLLECTOR "${AROS_COLLECT_BIN}"
+            LINKER "${AROS_LINKER_BIN}" COLLECTOR "${_native_collector}"
             NM "${CMAKE_NM}" OBJCOPY "${CMAKE_OBJCOPY}"
             LIBDIR "${AROS_DEVELOPER_LIB_DIR}")
     endforeach()
