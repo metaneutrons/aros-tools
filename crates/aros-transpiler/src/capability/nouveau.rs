@@ -29,7 +29,7 @@ pub(crate) const GALLIUM_MMAKE: &str = "hidd-nvgfx-gallium";
 const NOUVEAU26_GALLIUM_C_SOURCE_COUNT: usize = 83;
 const NOUVEAU26_GALLIUM_CXX_SOURCE_COUNT: usize = 26;
 const NOUVEAU26_GALLIUM_SOURCE_PREFIX: &str =
-    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/nouveau";
+    mesa26::mesa_path!(source, "/src/gallium/drivers/nouveau");
 
 /// Selects the three profiles for which the DRM-side Nouveau source snapshot
 /// was audited.  The archive has no architecture-specific source lane, but a
@@ -348,31 +348,31 @@ pub(crate) fn gallium_compile_contract(
         return Ok(None);
     }
     let mut defines = mesa26::common_defines(profile);
-    defines.extend(["PACKAGE_VERSION=\"26.3.0\"", "NOUVEAU_USE_UTIL_LIST"].map(str::to_owned));
+    defines.extend([mesa26::PACKAGE_VERSION, "NOUVEAU_USE_UTIL_LIST"].map(str::to_owned));
     Ok(Some(CompileContract {
         defines,
         undefines: Vec::new(),
         includes: [
             "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
             "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/include",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/nouveau",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/nir",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/nouveau/codegen",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/mesa/main",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/glsl",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/util",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/util/format",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/nir",
+            mesa26::mesa_path!(source, "/src/gallium/include"),
+            mesa26::mesa_path!(source, "/src/gallium/auxiliary"),
+            mesa26::mesa_path!(source, "/include"),
+            mesa26::mesa_path!(source, "/src"),
+            mesa26::mesa_path!(source, "/src/mesa"),
+            mesa26::mesa_path!(source, "/src/gallium/drivers/nouveau"),
+            mesa26::mesa_path!(generated, "/src/compiler/nir"),
+            mesa26::mesa_path!(source, "/src/gallium/drivers/nouveau/codegen"),
+            mesa26::mesa_path!(generated, "/src/mesa/main"),
+            mesa26::mesa_path!(generated, "/src"),
+            mesa26::mesa_path!(generated, "/src/compiler"),
+            mesa26::mesa_path!(generated, "/src/compiler/glsl"),
+            mesa26::mesa_path!(generated, "/src/util"),
+            mesa26::mesa_path!(generated, "/src/util/format"),
+            mesa26::mesa_path!(source, "/src/compiler"),
+            mesa26::mesa_path!(source, "/src/compiler/nir"),
             "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/src/compiler/nir",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/nouveau/headers",
+            mesa26::mesa_path!(source, "/src/nouveau/headers"),
             "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/uapi",
             "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/libdrm/nouveau",
             "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/libdrm",

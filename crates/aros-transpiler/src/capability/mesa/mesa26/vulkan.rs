@@ -165,9 +165,7 @@ fn generator_group(
         requires_flex_bison: false,
         python_packages: verified_python_packages(fetches)?,
         audited_source_dir: SOURCE_ROOT.into(),
-        local_patch_files: vec![
-            "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.3.0-aros.diff".into(),
-        ],
+        local_patch_files: vec![super::PATCH.into()],
         consumers: Vec::new(),
         dir_path,
     })

@@ -14,15 +14,47 @@ use crate::parser::TargetContext;
 use crate::sources::EvaluatedSources;
 use std::path::Path;
 
+// The inventories use static strings, so join paths at compile time.
+macro_rules! mesa_version {
+    () => {
+        "26.3.0"
+    };
+}
+pub(crate) use mesa_version;
+macro_rules! mesa_path {
+    (source, $suffix:literal) => {
+        concat!(
+            "${AROS_PORTS_DIR}/mesa/mesa-",
+            $crate::capability::mesa::mesa26::mesa_version!(),
+            $suffix
+        )
+    };
+    (generated, $suffix:literal) => {
+        concat!(
+            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/",
+            $crate::capability::mesa::mesa26::mesa_version!(),
+            $suffix
+        )
+    };
+}
+pub(crate) use mesa_path;
+const PATCH: &str = concat!(
+    "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-",
+    mesa_version!(),
+    "-aros.diff"
+);
+pub(crate) const PACKAGE_VERSION: &str = concat!("PACKAGE_VERSION=\"", mesa_version!(), "\"");
+mod llvm_links;
+pub(crate) use llvm_links::apply_llvm_links;
 mod archive;
 pub(crate) mod vulkan;
 
-pub(crate) const VERSION: &str = "26.3.0";
-pub(crate) const SOURCE_ROOT: &str = "${AROS_PORTS_DIR}/mesa/mesa-26.3.0";
-pub(crate) const BUILD_ROOT: &str = "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0";
+pub(crate) const VERSION: &str = mesa_version!();
+pub(crate) const SOURCE_ROOT: &str = mesa_path!(source, "");
+pub(crate) const BUILD_ROOT: &str = mesa_path!(generated, "");
 pub(crate) const GLAPI_DIR: &str = "workbench/libs/mesa/libglapi";
 pub(crate) const GLAPI_MMAKE: &str = "mesa3d-linklib-glapi";
-pub(crate) const PRIVATE_LIBDIR: &str = "${AROS_BUILD_DIR}/gen/lib/mesa26.3.0";
+pub(crate) const PRIVATE_LIBDIR: &str = concat!("${AROS_BUILD_DIR}/gen/lib/mesa", mesa_version!());
 struct LlvmCompileVersion {
     version: &'static str,
     have_define: String,
@@ -270,10 +302,10 @@ fn common_includes() -> Vec<String> {
     [
         "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
         "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
-        "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/include",
-        "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/include/GL",
-        "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src",
-        "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src",
+        mesa_path!(source, "/include"),
+        mesa_path!(source, "/include/GL"),
+        mesa_path!(source, "/src"),
+        mesa_path!(generated, "/src"),
     ]
     .into_iter()
     .map(str::to_owned)
@@ -303,7 +335,7 @@ fn llvm_compile_contract(
             "LLVM_AVAILABLE",
             "GALLIVM_USE_ORCJIT=0",
             "LLVM_IS_SHARED=0",
-            "PACKAGE_VERSION=\"26.3.0\"",
+            PACKAGE_VERSION,
             "__AROS__",
         ]
         .map(str::to_owned),
@@ -320,48 +352,47 @@ fn llvm_compile_contract(
     let mut includes = common_includes();
     includes.extend(
         [
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/nir",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/nir",
+            mesa_path!(source, "/src/gallium/include"),
+            mesa_path!(source, "/src/gallium/auxiliary"),
+            mesa_path!(source, "/src/compiler/nir"),
+            mesa_path!(generated, "/src"),
+            mesa_path!(generated, "/src/compiler"),
+            mesa_path!(generated, "/src/compiler/nir"),
         ]
         .map(str::to_owned),
     );
     includes.push(llvm.include);
     match identity {
-        Mesa26Target::GalliumVmLibrary => includes.extend(
-            ["${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary/gallivm"].map(str::to_owned),
-        ),
+        Mesa26Target::GalliumVmLibrary => includes
+            .extend([mesa_path!(source, "/src/gallium/auxiliary/gallivm")].map(str::to_owned)),
         Mesa26Target::GalliumDrawLlvmLibrary | Mesa26Target::GalliumTessLibrary => includes.extend(
             [
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary/util",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary/indices",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/gallium/auxiliary",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/gallium/auxiliary/util",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/gallium/auxiliary/indices",
+                mesa_path!(source, "/src/gallium/auxiliary/util"),
+                mesa_path!(source, "/src/gallium/auxiliary/indices"),
+                mesa_path!(generated, "/src/gallium/auxiliary"),
+                mesa_path!(generated, "/src/gallium/auxiliary/util"),
+                mesa_path!(generated, "/src/gallium/auxiliary/indices"),
             ]
             .map(str::to_owned),
         ),
         Mesa26Target::LlvmPipeLibrary => includes.extend(
             [
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary/util",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary/indices",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/util",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/mesa/main",
+                mesa_path!(source, "/src/gallium/auxiliary/util"),
+                mesa_path!(source, "/src/gallium/auxiliary/indices"),
+                mesa_path!(source, "/src/util"),
+                mesa_path!(generated, "/src/mesa/main"),
             ]
             .map(str::to_owned),
         ),
         Mesa26Target::LlvmPipeHidd => includes.extend(
             [
                 "${AROS_SOURCE_DIR}/workbench/hidds/llvmpipe",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/include",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/util",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/util/format",
+                mesa_path!(source, "/src/gallium/drivers"),
+                mesa_path!(source, "/src"),
+                mesa_path!(source, "/include"),
+                mesa_path!(source, "/src/compiler"),
+                mesa_path!(generated, "/src/util"),
+                mesa_path!(generated, "/src/util/format"),
             ]
             .map(str::to_owned),
         ),
@@ -521,13 +552,13 @@ pub(crate) fn glapi_compile_contract(
     let mut includes = common_includes();
     includes.extend(
         [
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/mesa/glapi",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa/glapi",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/mesa/glapi/glapi",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa/glapi/glapi",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/util",
-            "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/mesa/glapi/shared-glapi",
+            mesa_path!(generated, "/src/mesa/glapi"),
+            mesa_path!(source, "/src/mesa/glapi"),
+            mesa_path!(generated, "/src/mesa/glapi/glapi"),
+            mesa_path!(source, "/src/mesa"),
+            mesa_path!(source, "/src/mesa/glapi/glapi"),
+            mesa_path!(source, "/src/util"),
+            mesa_path!(generated, "/src/mesa/glapi/shared-glapi"),
             "${AROS_SOURCE_DIR}/workbench/libs/mesa",
         ]
         .map(str::to_owned),
@@ -658,15 +689,15 @@ pub(crate) fn compile_contract(
         Mesa26Target::GalliumHidd => {
             includes.extend(
                 [
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium",
+                    mesa_path!(source, "/src/gallium/include"),
+                    mesa_path!(source, "/src/gallium"),
                     "${AROS_SOURCE_DIR}/workbench/hidds/gallium",
                 ]
                 .map(str::to_owned),
             );
         }
         Mesa26Target::GalliumLibrary => {
-            includes.push("${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include".to_owned());
+            includes.push(mesa_path!(source, "/src/gallium/include").to_owned());
         }
         Mesa26Target::EglLibrary => {
             defines.extend(
@@ -681,9 +712,9 @@ pub(crate) fn compile_contract(
             );
             includes.extend(
                 [
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/egl/main",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa/glapi",
+                    mesa_path!(source, "/src/egl/main"),
+                    mesa_path!(generated, "/src"),
+                    mesa_path!(source, "/src/mesa/glapi"),
                     "${AROS_SOURCE_DIR}/workbench/libs/egl",
                 ]
                 .map(str::to_owned),
@@ -695,15 +726,15 @@ pub(crate) fn compile_contract(
                 [
                     "${AROS_SOURCE_DIR}/arch/arm-native/soc/broadcom/2708/hidd/v3d/drm-stubs",
                     "${AROS_SOURCE_DIR}/arch/arm-native/soc/broadcom/2708/hidd/v3d",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/v3d",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/broadcom",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/broadcom/compiler",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/util",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/util",
+                    mesa_path!(source, "/src/gallium/include"),
+                    mesa_path!(source, "/src/gallium/auxiliary"),
+                    mesa_path!(source, "/src/gallium/drivers/v3d"),
+                    mesa_path!(source, "/src/broadcom"),
+                    mesa_path!(source, "/src/broadcom/compiler"),
+                    mesa_path!(source, "/src/compiler"),
+                    mesa_path!(generated, "/src/compiler"),
+                    mesa_path!(source, "/src/util"),
+                    mesa_path!(generated, "/src/util"),
                 ]
                 .map(str::to_owned),
             );
@@ -723,18 +754,18 @@ pub(crate) fn compile_contract(
             includes.extend([
                 "${AROS_SOURCE_DIR}/arch/arm-native/soc/broadcom/2708/hidd/vc4gallium/drm_compat",
                 "${AROS_SOURCE_DIR}/arch/arm-native/soc/broadcom/2708/hidd/vc4gallium",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/vc4",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/broadcom",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/nir",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/nir",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/util",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/util",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/galliumcoreapi",
+                mesa_path!(source, "/src/gallium/include"),
+                mesa_path!(source, "/src/gallium/auxiliary"),
+                mesa_path!(source, "/src/gallium/drivers"),
+                mesa_path!(source, "/src/gallium/drivers/vc4"),
+                mesa_path!(source, "/src/broadcom"),
+                mesa_path!(source, "/src/compiler"),
+                mesa_path!(source, "/src/compiler/nir"),
+                mesa_path!(generated, "/src/compiler"),
+                mesa_path!(generated, "/src/compiler/nir"),
+                mesa_path!(source, "/src/util"),
+                mesa_path!(generated, "/src/util"),
+                mesa_path!(generated, "/galliumcoreapi"),
                 "${AROS_SOURCE_DIR}/arch/arm-native/soc/broadcom/2708/include",
             ].map(str::to_owned));
         }
@@ -756,22 +787,22 @@ pub(crate) fn compile_contract(
                     "${AROS_SOURCE_DIR}/arch/arm-native/soc/broadcom/2708/hidd/v3d",
                     "${AROS_BUILD_DIR}/gen/arch/arm-native/soc/broadcom/2708/hidd/v3d/cle-gen",
                     "${AROS_BUILD_DIR}/gen/arch/arm-native/soc/broadcom/2708/hidd/v3d/cle-gen/broadcom",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/broadcom/cle",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/broadcom",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/broadcom/compiler",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/broadcom/common",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/v3d",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/broadcom/clif",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/broadcom/perfcntrs",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/nir",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/nir",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/util",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/util",
+                    mesa_path!(source, "/src/broadcom/cle"),
+                    mesa_path!(source, "/src/broadcom"),
+                    mesa_path!(source, "/src/broadcom/compiler"),
+                    mesa_path!(source, "/src/broadcom/common"),
+                    mesa_path!(source, "/src/gallium/include"),
+                    mesa_path!(source, "/src/gallium/auxiliary"),
+                    mesa_path!(source, "/src/gallium/drivers"),
+                    mesa_path!(source, "/src/gallium/drivers/v3d"),
+                    mesa_path!(source, "/src/broadcom/clif"),
+                    mesa_path!(source, "/src/broadcom/perfcntrs"),
+                    mesa_path!(source, "/src/compiler"),
+                    mesa_path!(generated, "/src/compiler"),
+                    mesa_path!(source, "/src/compiler/nir"),
+                    mesa_path!(generated, "/src/compiler/nir"),
+                    mesa_path!(source, "/src/util"),
+                    mesa_path!(generated, "/src/util"),
                 ]
                 .map(str::to_owned),
             );
@@ -785,13 +816,13 @@ pub(crate) fn compile_contract(
         Mesa26Target::MesaGlLibrary => {
             includes.extend(
                 [
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa/main",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mapi",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/mesa",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler",
+                    mesa_path!(source, "/src/mesa"),
+                    mesa_path!(source, "/src/mesa/main"),
+                    mesa_path!(source, "/src/mapi"),
+                    mesa_path!(source, "/src/gallium/include"),
+                    mesa_path!(source, "/src/gallium/auxiliary"),
+                    mesa_path!(generated, "/src/mesa"),
+                    mesa_path!(generated, "/src/compiler"),
                     "${AROS_SOURCE_DIR}/workbench/libs/mesa",
                 ]
                 .map(str::to_owned),
@@ -806,66 +837,69 @@ pub(crate) fn compile_contract(
         Mesa26Target::CompilerLibrary => {
             includes.extend(
                 [
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mapi",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/glsl",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/glsl/glcpp",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/nir",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/spirv",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/glsl",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/glsl/glcpp",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/nir",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/spirv",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
+                    mesa_path!(source, "/src/mesa"),
+                    mesa_path!(source, "/src/mapi"),
+                    mesa_path!(source, "/src/compiler"),
+                    mesa_path!(source, "/src/compiler/glsl"),
+                    mesa_path!(source, "/src/compiler/glsl/glcpp"),
+                    mesa_path!(source, "/src/compiler/nir"),
+                    mesa_path!(source, "/src/compiler/spirv"),
+                    mesa_path!(generated, "/src/compiler"),
+                    mesa_path!(generated, "/src/compiler/glsl"),
+                    mesa_path!(generated, "/src/compiler/glsl/glcpp"),
+                    mesa_path!(generated, "/src/compiler/nir"),
+                    mesa_path!(generated, "/src/compiler/spirv"),
+                    mesa_path!(source, "/src/gallium/include"),
+                    mesa_path!(source, "/src/gallium/auxiliary"),
                 ]
                 .map(str::to_owned),
             );
         }
         Mesa26Target::GalliumAuxLibrary => {
-            includes.extend([
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary/util",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary/indices",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/gallium/auxiliary",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/gallium/auxiliary/driver_trace",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/gallium/auxiliary/util",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/gallium/auxiliary/indices",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/glsl",
-                "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/nir",
-                "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/nir",
-            ].map(str::to_owned));
+            includes.extend(
+                [
+                    mesa_path!(source, "/src/gallium/include"),
+                    mesa_path!(generated, "/src"),
+                    mesa_path!(source, "/src/gallium/auxiliary"),
+                    mesa_path!(source, "/src/gallium/auxiliary/util"),
+                    mesa_path!(source, "/src/gallium/auxiliary/indices"),
+                    mesa_path!(generated, "/src/gallium/auxiliary"),
+                    mesa_path!(generated, "/src/gallium/auxiliary/driver_trace"),
+                    mesa_path!(generated, "/src/gallium/auxiliary/util"),
+                    mesa_path!(generated, "/src/gallium/auxiliary/indices"),
+                    mesa_path!(generated, "/src/compiler"),
+                    mesa_path!(generated, "/src/compiler/glsl"),
+                    mesa_path!(source, "/src/compiler/nir"),
+                    mesa_path!(generated, "/src/compiler/nir"),
+                ]
+                .map(str::to_owned),
+            );
             if let Some(llvm) = llvm {
                 includes.push(llvm.include);
             }
         }
         Mesa26Target::MesaCoreLibrary => {
             defines.extend([
-                "PACKAGE_VERSION=\"26.3.0\"".to_owned(),
+                PACKAGE_VERSION.to_owned(),
                 "PACKAGE_BUGREPORT=\"https://bugs.freedesktop.org/enter_bug.cgi?product=Mesa\""
                     .to_owned(),
             ]);
             includes.extend(
                 [
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/mesa",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/mesa/main",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mapi",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/glsl",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/glsl",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler/nir",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/nir",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa/main",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
+                    mesa_path!(generated, "/src"),
+                    mesa_path!(generated, "/src/mesa"),
+                    mesa_path!(generated, "/src/mesa/main"),
+                    mesa_path!(source, "/src/mapi"),
+                    mesa_path!(generated, "/src/compiler"),
+                    mesa_path!(generated, "/src/compiler/glsl"),
+                    mesa_path!(source, "/src/compiler"),
+                    mesa_path!(source, "/src/compiler/glsl"),
+                    mesa_path!(generated, "/src/compiler/nir"),
+                    mesa_path!(source, "/src/compiler/nir"),
+                    mesa_path!(source, "/src/gallium/include"),
+                    mesa_path!(source, "/src/mesa"),
+                    mesa_path!(source, "/src/mesa/main"),
+                    mesa_path!(source, "/src/gallium/auxiliary"),
                 ]
                 .map(str::to_owned),
             );
@@ -889,14 +923,14 @@ pub(crate) fn compile_contract(
             }
             includes.extend(
                 [
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/util",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/util",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mesa",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/mapi",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/util/format",
-                    "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/util/format",
+                    mesa_path!(source, "/src/util"),
+                    mesa_path!(generated, "/src/util"),
+                    mesa_path!(source, "/src/mesa"),
+                    mesa_path!(source, "/src/mapi"),
+                    mesa_path!(source, "/src/gallium/include"),
+                    mesa_path!(source, "/src/gallium/auxiliary"),
+                    mesa_path!(source, "/src/util/format"),
+                    mesa_path!(generated, "/src/util/format"),
                     "${AROS_PORTS_DIR}/zlib/chromium-da752eb2a3660cf1bf8dac620f6380b89dd953a7",
                 ]
                 .map(str::to_owned),
@@ -1008,9 +1042,7 @@ pub(crate) fn parse_glapi(
         requires_flex_bison: false,
         python_packages: Vec::new(),
         audited_source_dir: SOURCE_ROOT.to_owned(),
-        local_patch_files: vec![
-            "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.3.0-aros.diff".to_owned(),
-        ],
+        local_patch_files: vec![PATCH.to_owned()],
         consumers: vec![GLAPI_MMAKE.to_owned()],
         dir_path: relative_dir.to_path_buf(),
     }))
@@ -1117,9 +1149,7 @@ pub(crate) fn parse_mesautil(
         requires_flex_bison: false,
         python_packages: vec![pyyaml],
         audited_source_dir: SOURCE_ROOT.to_owned(),
-        local_patch_files: vec![
-            "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.3.0-aros.diff".to_owned(),
-        ],
+        local_patch_files: vec![PATCH.to_owned()],
         // The compiler's glsl_types source includes u_format_gen.h through
         // util/format/u_format.h. It is declared in a different mmakefile, so
         // validate this reference against the complete selected graph rather
@@ -1234,7 +1264,7 @@ pub(crate) fn parse_v3d(
         &[
             "python-stdout",
             "-p",
-            "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/nir",
+            mesa_path!(source, "/src/compiler/nir"),
         ],
     ));
     for (version, xml) in [
@@ -1248,9 +1278,9 @@ pub(crate) fn parse_v3d(
             &[
                 "python-stdout",
                 if xml == "vc4_packet.xml" {
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/broadcom/cle/vc4_packet.xml"
+                    mesa_path!(source, "/src/broadcom/cle/vc4_packet.xml")
                 } else {
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/broadcom/cle/v3d_packet.xml"
+                    mesa_path!(source, "/src/broadcom/cle/v3d_packet.xml")
                 },
                 version,
             ],
@@ -1268,9 +1298,7 @@ pub(crate) fn parse_v3d(
         requires_flex_bison: false,
         python_packages: packages,
         audited_source_dir: SOURCE_ROOT.to_owned(),
-        local_patch_files: vec![
-            "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.3.0-aros.diff".to_owned(),
-        ],
+        local_patch_files: vec![PATCH.to_owned()],
         consumers: vec![TARGET.to_owned()],
         dir_path: relative_dir.to_path_buf(),
     }))
@@ -1358,7 +1386,7 @@ pub(crate) fn parse_galliumaux(
                     trace_c,
                     trace_h,
                     "-p",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/util/perf",
+                    mesa_path!(source, "/src/util/perf"),
                     "-C",
                     "@OUT_C@",
                     "-H",
@@ -1373,7 +1401,7 @@ pub(crate) fn parse_galliumaux(
                     trace_c,
                     trace_h,
                     "-p",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/util/perf",
+                    mesa_path!(source, "/src/util/perf"),
                     "-C",
                     "@OUT_C@",
                     "-H",
@@ -1387,9 +1415,9 @@ pub(crate) fn parse_galliumaux(
                     "python-dual-output",
                     c,
                     h,
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include/pipe/p_defines.h",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include/pipe/p_video_enums.h",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/util/blend.h",
+                    mesa_path!(source, "/src/gallium/include/pipe/p_defines.h"),
+                    mesa_path!(source, "/src/gallium/include/pipe/p_video_enums.h"),
+                    mesa_path!(source, "/src/util/blend.h"),
                     "-C",
                     "@OUT_C@",
                     "-H",
@@ -1403,9 +1431,9 @@ pub(crate) fn parse_galliumaux(
                     "python-dual-output",
                     c,
                     h,
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include/pipe/p_defines.h",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include/pipe/p_video_enums.h",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/util/blend.h",
+                    mesa_path!(source, "/src/gallium/include/pipe/p_defines.h"),
+                    mesa_path!(source, "/src/gallium/include/pipe/p_video_enums.h"),
+                    mesa_path!(source, "/src/util/blend.h"),
                     "-C",
                     "@OUT_C@",
                     "-H",
@@ -1418,7 +1446,7 @@ pub(crate) fn parse_galliumaux(
                 &[
                     "python-stdout",
                     "-p",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/nir/",
+                    mesa_path!(source, "/src/compiler/nir/"),
                 ],
             ),
             job(
@@ -1427,7 +1455,7 @@ pub(crate) fn parse_galliumaux(
                 &[
                     "python-stdout",
                     "-p",
-                    "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/compiler/nir/",
+                    mesa_path!(source, "/src/compiler/nir/"),
                 ],
             ),
         ],
@@ -1435,9 +1463,7 @@ pub(crate) fn parse_galliumaux(
         requires_flex_bison: false,
         python_packages: packages,
         audited_source_dir: SOURCE_ROOT.to_owned(),
-        local_patch_files: vec![
-            "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.3.0-aros.diff".to_owned(),
-        ],
+        local_patch_files: vec![PATCH.to_owned()],
         consumers: vec![TARGET.to_owned()],
         dir_path: relative_dir.to_path_buf(),
     }))
@@ -1698,9 +1724,7 @@ pub(crate) fn parse_compiler(
         requires_flex_bison: true,
         python_packages: packages,
         audited_source_dir: SOURCE_ROOT.to_owned(),
-        local_patch_files: vec![
-            "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.3.0-aros.diff".to_owned(),
-        ],
+        local_patch_files: vec![PATCH.to_owned()],
         consumers: vec![TARGET.to_owned()],
         dir_path: relative_dir.to_path_buf(),
     }))
@@ -1892,9 +1916,7 @@ pub(crate) fn parse_core(
         requires_flex_bison: true,
         python_packages: packages,
         audited_source_dir: SOURCE_ROOT.to_owned(),
-        local_patch_files: vec![
-            "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-26.3.0-aros.diff".to_owned(),
-        ],
+        local_patch_files: vec![PATCH.to_owned()],
         consumers: vec![TARGET.to_owned()],
         dir_path: relative_dir.to_path_buf(),
     }))
