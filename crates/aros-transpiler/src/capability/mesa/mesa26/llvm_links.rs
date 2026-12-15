@@ -1,7 +1,7 @@
 //! LLVM link requirements for the pinned Mesa recipes.
 use super::{Path, TargetContext, TargetDefinition, PRIVATE_LIBDIR, VERSION};
 
-pub(crate) fn apply_llvm_links(
+pub fn apply_llvm_links(
     rel_dir: &Path,
     target: Option<&TargetContext>,
     targets: &mut [TargetDefinition],
