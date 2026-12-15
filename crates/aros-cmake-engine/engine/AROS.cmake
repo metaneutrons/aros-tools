@@ -554,8 +554,7 @@ add_compile_definitions(
 # $(shell date '+<fmt>'); the transpiler maps those two formats onto these
 # variables. Evaluated once per configure rather than per compile, so a build
 # is at least consistent within itself.
-string(TIMESTAMP AROS_BUILD_DATE_DMY "%d.%m.%Y")
-string(TIMESTAMP AROS_BUILD_DATE_ISO "%Y-%m-%d")
+include("${CMAKE_CURRENT_LIST_DIR}/BuildTimestamp.cmake")
 
 # Native GNU target.cfg leaves GCC's builtin selection to the recipe.
 # A global -ffreestanding also disables builtins, even without -fno-builtin.

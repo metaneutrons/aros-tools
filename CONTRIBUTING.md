@@ -225,6 +225,18 @@ application runtime or another repository. Replace the affected dependency when
 a verified fix is available, then remove the exception; do not extend it
 implicitly.
 
+## Reproducing build dates
+
+Set `SOURCE_DATE_EPOCH` to the source commit time in Unix seconds before
+configuring a fresh build tree. For example, use
+`export SOURCE_DATE_EPOCH=$(git -C "$AROS_TEST_SOURCE_ROOT" show -s --format=%ct)`.
+CMake caches that value as `AROS_SOURCE_DATE_EPOCH`. To change an existing
+tree, pass `-DAROS_SOURCE_DATE_EPOCH=<seconds>` at configure time. The
+engine uses UTC for its dates, C and C++ compiler launchers and the reference
+genmodule clock. Explicit module dates still win. Without a pinned epoch
+the default is the local build date. Matching dates alone do not guarantee
+identical binaries across different toolchains or compiler flags.
+
 ## Design rules
 
 - Keep `aros-cli` an orchestrator. Specialized behavior belongs in its existing
