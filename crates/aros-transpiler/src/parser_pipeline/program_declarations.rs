@@ -199,6 +199,7 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             cxx_source_files: sources.cxx,
             always_cxx_link,
             no_startup,
+            resident_entry: false,
             detach,
             objc_source_files: sources.objc,
             asm_source_files: sources.asm,

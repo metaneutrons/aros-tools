@@ -132,6 +132,9 @@ pub struct TargetDefinition {
     /// `%build_prog(s) usestartup=no` opts out of the default startup.o.
     #[serde(default)]
     pub no_startup: bool,
+    /// MetaMake RESIDENT_BEGIN precedes the runtime module's objects only.
+    #[serde(default)]
+    pub resident_entry: bool,
     /// `%build_prog(s) detach=yes` adds the native detached startup object.
     #[serde(default)]
     pub detach: bool,

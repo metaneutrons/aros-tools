@@ -8,9 +8,9 @@ use super::{
     implicit_module_meta_rules, is_explicit_genmodule_only, macro_arg, map_linklib_object_sources,
     read_genmodule_linklib_config, read_genmodule_linklib_config_files,
     record_partial_source_lists, render_meta_token, resolve_module_suffix,
-    resolve_module_target_dir, resolve_yes_argument, safe_build_tree_output_directory,
-    sanitize_ident, wildcard_c_sources, EvaluatedSources, GenmoduleConfigFacts, GenmoduleLinklibs,
-    MakeExprContext, ModuleType, Path, TargetDefinition,
+    resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
+    safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, EvaluatedSources,
+    GenmoduleConfigFacts, GenmoduleLinklibs, MakeExprContext, ModuleType, Path, TargetDefinition,
 };
 use crate::ast::ModuleMacroForm;
 use crate::capability::mesa::mesa26;
@@ -206,6 +206,23 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
                 continue;
             }
         };
+        // build_module_core defaults nostartup to yes. Handlers supply
+        // their own entry even with that default (config/make.tmpl).
+        let resident_entry = !headers_projection
+            && !is_abi
+            && mod_type_str != "handler"
+            && match resolve_no_argument(rest, "nostartup", scope, dirs, inv.line) {
+                Ok(disabled) => !disabled,
+                Err(reason) => {
+                    skipped_programs.push(format!(
+                        "{}:{}: %{} mmake={mmake_raw} {reason}",
+                        rel_dir.display(),
+                        inv.line + 1,
+                        inv.name
+                    ));
+                    continue;
+                }
+            };
         let always_cxx_link =
             match resolve_yes_argument(rest, "alwayscxxlink", scope, dirs, inv.line) {
                 Ok(value) => value,
@@ -694,6 +711,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             cxx_source_files: sources.cxx,
             always_cxx_link,
             no_startup: false,
+            resident_entry,
             detach: false,
             objc_source_files: sources.objc,
             asm_source_files: sources.asm,

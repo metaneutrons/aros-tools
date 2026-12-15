@@ -348,6 +348,14 @@ pub(super) fn emit_concrete_targets(
         }
 
         writeln!(out, ")").unwrap();
+        if target.resident_entry {
+            writeln!(
+                out,
+                "aros_attach_resident_entry({})",
+                cmake_arg(&target.mmake_name)
+            )
+            .unwrap();
+        }
         for product in graph
             .sdk_program_outputs
             .iter()

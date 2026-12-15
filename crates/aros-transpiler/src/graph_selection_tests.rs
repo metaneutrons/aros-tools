@@ -793,6 +793,7 @@ fn target(name: &str, module_type: ModuleType) -> TargetDefinition {
         cxx_source_files: Vec::new(),
         always_cxx_link: false,
         no_startup: false,
+        resident_entry: false,
         detach: false,
         objc_source_files: Vec::new(),
         asm_source_files: Vec::new(),
