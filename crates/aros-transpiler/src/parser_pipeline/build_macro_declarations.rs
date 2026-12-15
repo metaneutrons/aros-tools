@@ -72,7 +72,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         );
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
-        let mut declaration_flags = flags.at(inv, rel_dir, flag_report);
+        let mut declaration_flags = flags.at(inv, rel_dir, flag_report, inputs.imported_paths);
         let mut declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);

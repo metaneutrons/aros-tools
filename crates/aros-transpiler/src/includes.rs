@@ -328,7 +328,7 @@ fn collapse_dot_dot(path: &str) -> String {
 const INCLUDE_FLAG_VARIABLES: [&str; 3] = ["USER_INCLUDES", "USER_CPPFLAGS", "USER_CFLAGS"];
 
 /// Flags that introduce an include directory as the following token.
-const SEPARATE_FLAGS: [&str; 4] = ["-I", "-isystem", "-idirafter", "-iquote"];
+pub(crate) const SEPARATE_FLAGS: [&str; 4] = ["-I", "-isystem", "-idirafter", "-iquote"];
 
 /// Keep the same option grammar when comparing imported and local paths.
 fn include_operand<'a>(token: &'a str, expect_path: &mut bool) -> Option<&'a str> {

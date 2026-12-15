@@ -4,8 +4,8 @@ use super::{
 };
 use std::path::Path;
 
-/// Read-only path projection. Never lend the fragment's source lists, flags,
-/// conditionals or macro arguments to the primary declaration scope.
+/// Aligned, read-only fragment projection. Paths and compiler references
+/// require independent proofs. Never import an entire declaration scope.
 pub struct ImportedPaths<'a> {
     scope: VarScope,
     lines: std::collections::BTreeMap<usize, usize>,
@@ -63,6 +63,25 @@ impl<'a> ImportedPaths<'a> {
         Some((&self.scope, *self.lines.get(&line)?, self.owners))
     }
 
+    pub(crate) fn resolve_compiler_references(
+        &self,
+        flags: &mut crate::flags::FlagSet,
+        plain: &VarScope,
+        line: usize,
+        dir: &Path,
+    ) {
+        if let Some(at) = self.lines.get(&line) {
+            crate::flags::declarations::project_references(
+                flags,
+                plain,
+                line,
+                &self.scope,
+                *at,
+                dir,
+            );
+        }
+    }
+
     /// Admit only a resolved private -L operand. The order and identities
     /// of all other link arguments must still match the original declaration.
     pub(crate) fn resolve_link_directory(
@@ -84,26 +103,26 @@ impl<'a> ImportedPaths<'a> {
         };
         let mut left = raw.split_whitespace();
         let mut right = expanded.split_whitespace();
-        let mut changed = false;
+        let mut changed = None;
         loop {
             match (left.next(), right.next()) {
                 (None, None) => break,
                 (Some(a), Some(b)) if a == b => {}
                 (Some(a), Some(b))
-                    if !changed
+                    if changed.is_none()
                         && a.starts_with("-L$(")
                         && b.starts_with("-L$(GENDIR)/")
                         && self.matches_alias(&a[2..], &b[2..])
                         && self.permitted(&b[2..], rel_dir) =>
                 {
-                    changed = true;
+                    changed = Some(a);
                 }
                 _ => return,
             }
         }
-        if !changed {
+        let Some(operand) = changed else {
             return;
-        }
+        };
         let collect = |scope: &VarScope, line| {
             crate::flags::collect_named_link_flags_at(scope, line, name, Some(rel_dir))
         };
@@ -127,6 +146,7 @@ impl<'a> ImportedPaths<'a> {
         {
             return;
         }
+        flags.skipped.retain(|t| t != operand);
         flags
             .link_options
             .splice(..original.link_options.len(), imported.link_options);

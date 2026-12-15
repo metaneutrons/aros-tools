@@ -8,6 +8,7 @@ endif()
 # Modern Multi-Platform Build System for AROS
 
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/CompilerFeatures.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/NativeConsumerContract.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ArchitectureMetadata.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ArchitectureEndpoints.cmake")
@@ -1930,87 +1931,6 @@ function(aros_apply_includes target_name)
     endif()
 endfunction()
 
-# aros_apply_flags(<target> DEFINES <d...> UNDEFINES <u...> COMPILE_OPTIONS <o...>)
-#
-# Applies the preprocessor state the transpiler resolved from USER_CPPFLAGS and
-# USER_CFLAGS. Modules depend on these for semantics: rom/devs/ahci declares the
-# method-base fields of its library base only under
-# `#if defined(__OOP_NOMETHODBASES__)`, so the define decides whether the module
-# compiles at all.
-#
-# Only simple defines and an allowlisted set of codegen options arrive here;
-# warning bundles and shell-built defines are reported by the transpiler and
-# deliberately not passed on.
-function(aros_apply_flags target_name)
-    set(multiValueArgs DEFINES UNDEFINES COMPILE_OPTIONS
-        ARCH_DEFINES ARCH_COMPILE_OPTIONS)
-    cmake_parse_arguments(FL "" "" "${multiValueArgs}" ${ARGN})
-
-    # Architecture-conditional flags come from an `arch/.../make.opts` pulled in
-    # with `-include`. arch/all-pc/timer/make.opts sets -DUSE_VBLANK_EMU, which
-    # is what makes rom/timer/timer_intern.h declare tb_vblank_timerequest.
-    set(_arch_defines "")
-    foreach(pair IN LISTS FL_ARCH_DEFINES)
-        string(FIND "${pair}" "|" sep)
-        if(sep LESS 0)
-            continue()
-        endif()
-        string(SUBSTRING "${pair}" 0 ${sep} tag)
-        math(EXPR rest "${sep} + 1")
-        string(SUBSTRING "${pair}" ${rest} -1 value)
-        if(tag IN_LIST AROS_ARCH_INCLUDE_TAGS)
-            list(APPEND _arch_defines "${value}")
-        endif()
-    endforeach()
-    if(_arch_defines)
-        list(REMOVE_DUPLICATES _arch_defines)
-        target_compile_definitions(${target_name} PRIVATE ${_arch_defines})
-    endif()
-
-    set(_arch_opts "")
-    foreach(pair IN LISTS FL_ARCH_COMPILE_OPTIONS)
-        string(FIND "${pair}" "|" sep)
-        if(sep LESS 0)
-            continue()
-        endif()
-        string(SUBSTRING "${pair}" 0 ${sep} tag)
-        math(EXPR rest "${sep} + 1")
-        string(SUBSTRING "${pair}" ${rest} -1 value)
-        if(tag IN_LIST AROS_ARCH_INCLUDE_TAGS)
-            list(APPEND _arch_opts "${value}")
-        endif()
-    endforeach()
-    # Header namespace switches must not be inferred from link-only flags.
-    # Resolve them per compile target; the automatic POSIX include expressions
-    # evaluate after all target properties and dependencies are known. Explicit
-    # source-declared include paths remain explicit, as in the native driver.
-    list(REMOVE_DUPLICATES _arch_opts)
-    set(_compiler_opts "")
-    foreach(_option IN LISTS _arch_opts FL_COMPILE_OPTIONS)
-        if(_option STREQUAL "-noposixc")
-            set_property(TARGET "${target_name}" PROPERTY AROS_NO_POSIXC_HEADERS TRUE)
-            if(AROS_TOOLCHAIN STREQUAL "gnu")
-                # Removing the engine's implicit directory alone does not
-                # disable the installed GNU driver's -idirafter namespace.
-                # The source compile contract must also reach its specs.
-                list(APPEND _compiler_opts "${_option}")
-            endif()
-        else()
-            list(APPEND _compiler_opts "${_option}")
-        endif()
-    endforeach()
-    if(_compiler_opts)
-        target_compile_options(${target_name} PRIVATE ${_compiler_opts})
-    endif()
-
-    if(FL_DEFINES)
-        target_compile_definitions(${target_name} PRIVATE ${FL_DEFINES})
-    endif()
-    foreach(u IN LISTS FL_UNDEFINES)
-        target_compile_options(${target_name} PRIVATE "-U${u}")
-    endforeach()
-endfunction()
-
 # Bind one complete MetaMake library list after all currently available target
 # names are known.  Keeping this separate from the public helper lets a
 # forward reference retain its original group and item order instead of
@@ -2178,6 +2098,11 @@ function(aros_apply_link_options target_name)
         # in the native link line, including relative to later -l options.
         set(_ordered "")
         foreach(_item IN LISTS ARGN)
+            if(NOT (AROS_LLD_BIN OR AROS_LINKER_BIN) AND
+               _item MATCHES "^--(start-group|end-group|wrap=[A-Za-z_][A-Za-z0-9_]*)$")
+                list(APPEND _ordered "-Wl,${_item}")
+                continue()
+            endif()
             if(TARGET "${_item}")
                 get_property(_group TARGET "${_item}" PROPERTY AROS_ORDERED_ARCHIVE_GROUP)
                 if(_group)

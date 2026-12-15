@@ -260,6 +260,12 @@ pub(super) fn parse_mmakefile_impl(
     copy_scan.generated_files.extend(inventory.rules);
     // Keep the file-wide report independent of the declaration snapshots.
     let mut flag_set = crate::flags::collect_flags_in(&content, Some(&rel_dir));
+    // Resolve file-wide diagnostics against the same imports and selected
+    // branches as the declarations. Earlier snapshots are merged below.
+    if target.is_some() {
+        flag_set.skipped =
+            crate::flags::collect_flags_at_in(&scope, usize::MAX, Some(&rel_dir)).skipped;
+    }
     let fallback_package_states = conditional_line_states
         .is_none()
         .then(|| collect_vars_impl(&joined, None).1);
@@ -1463,7 +1469,7 @@ pub(super) fn parse_mmakefile_impl(
     program_declarations::collect_programs(declaration_inputs, declaration_outputs.reborrow());
     build_macro_declarations::collect_build_macros(declaration_inputs, declaration_outputs);
 
-    flag_report.finish(&mut flag_set);
+    flag_report.finish(&mut flag_set, &targets, &scope, dirs, root, &rel_dir);
 
     // %build_module_macro is invoked five times but defined nowhere in the
     // tree. Four of the five sit under arch/.unmaintained or an architecture

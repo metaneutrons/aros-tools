@@ -175,3 +175,146 @@ fn native_sibling_modules_keep_distinct_definitions() {
         .windows(2)
         .all(|pair| pair[0].defines == pair[1].defines));
 }
+
+#[test]
+fn nested_archive_groups_are_ordered_and_closed() {
+    let get = |words: &str| super::collect_flags(&format!("USER_LDFLAGS := {words}\n"));
+    let flags=get("-Wl,--wrap=work -Wl,--start-group -Wl,--whole-archive -lx -Wl,--no-whole-archive -ly -Wl,--end-group");
+    assert!(flags.skipped.is_empty());
+    assert_eq!(
+        flags.link_options,
+        [
+            "--wrap=work",
+            "--start-group",
+            "--whole-archive",
+            "-lx",
+            "--no-whole-archive",
+            "-ly",
+            "--end-group"
+        ]
+    );
+    for bad in [
+        "-Wl,--start-group -lx",
+        "-Wl,--start-group -lx -lx -Wl,--end-group",
+        "-Wl,--start-group $(UNKNOWN) -Wl,--end-group",
+        "-Wl,--wrap=work,-T,bad",
+    ] {
+        let flags = get(bad);
+        assert!(!flags.skipped.is_empty());
+        assert!(!flags.link_options.iter().any(|a| a.starts_with("--")));
+    }
+}
+
+#[test]
+fn driver_flags_require_a_real_standalone_link() {
+    let parse = |script: &str| {
+        fixture(
+            &format!(
+                "USER_LDFLAGS := -m32 {script}\n%build_prog mmake=test progname=test files=a\n"
+            ),
+            true,
+        )
+    };
+    let linked = parse("-Wl,-T,$(SRCDIR)/$(CURDIR)/link.ld");
+    assert_eq!(linked.targets[0].driver_link_options.len(), 2);
+    assert!(linked.flags.skipped.is_empty());
+    assert_eq!(parse("").flags.skipped, ["-m32"]);
+    let both=fixture("USER_CFLAGS := -m32\nUSER_LDFLAGS := -m32 -Wl,-T,$(SRCDIR)/link.ld\n%build_prog mmake=test progname=test files=a\n",true);
+    assert_eq!(both.flags.skipped, ["-m32"]);
+}
+
+#[test]
+fn imported_references_must_reconstruct_the_same_arguments() {
+    use crate::make_vars::collect_vars;
+    let original = collect_vars("USER_CPPFLAGS = -DLEFT $(FLAGS) -DRIGHT\n");
+    let project = |src: &str| {
+        let imported = collect_vars(src);
+        let mut flags = super::collect_flags_at(&original, usize::MAX);
+        super::declarations::project_references(
+            &mut flags,
+            &original,
+            usize::MAX,
+            &imported,
+            usize::MAX,
+            std::path::Path::new("lib"),
+        );
+        flags
+    };
+    let valid = project("FLAGS := -DMIDDLE\nUSER_CPPFLAGS = -DLEFT $(FLAGS) -DRIGHT\n");
+    assert_eq!(valid.defines, ["LEFT", "MIDDLE", "RIGHT"]);
+    assert!(valid.skipped.is_empty());
+    for src in [
+        "FLAGS := -DMIDDLE\nUSER_CPPFLAGS = -DRIGHT $(FLAGS) -DLEFT\n",
+        "FLAGS := -DMIDDLE $(UNKNOWN)\nUSER_CPPFLAGS = -DLEFT $(FLAGS) -DRIGHT\n",
+        "FLAGS := -DMIDDLE\nUSER_CPPFLAGS = -DLEFT $(FLAGS) -DRIGHT -DEXTRA\n",
+    ] {
+        let flags = project(src);
+        assert_eq!(flags.defines, ["LEFT", "RIGHT"]);
+        assert_eq!(flags.skipped, ["$(FLAGS)"]);
+    }
+}
+
+#[test]
+fn forced_headers_are_paired_and_cxx_snapshots_remain_scoped() {
+    let parsed = fixture(
+        r"
+USER_CPPFLAGS := -include $(SRCDIR)/$(CURDIR)/one.h -include linux/two.h
+ifeq ($(UNKNOWN),yes)
+MODE := -DDONT_GUESS
+endif
+USER_CXXFLAGS := $(MODE) $(CXXFLAGS_LIFETIME_DSE1)
+%build_module mmake=one modname=one modtype=resource files=a
+",
+        true,
+    );
+    let t = &parsed.targets[0];
+    assert!(t.compile_options[0].ends_with("fixture/one.h\""));
+    assert_eq!(t.compile_options[1], "SHELL:-include \"linux/two.h\"");
+    assert_eq!(t.compile_options[2], "AROS_PROBE:CXX:-flifetime-dse=1");
+    assert!(t.defines.is_empty());
+    assert!(parsed.flags.skipped.iter().any(|s| s == "$(MODE)"));
+    for header in [
+        "-include ../escape.h",
+        "-include $(UNKNOWN)/path",
+        "-include /tmp/host.h",
+        "-include -DB",
+    ] {
+        let p=fixture(&format!("USER_CPPFLAGS := {header}\n%build_module mmake=one modname=one modtype=resource files=a\n"),true);
+        assert!(p.flags.skipped.iter().any(|s| s == "-include"));
+        assert!(p.targets[0].compile_options.is_empty());
+    }
+}
+
+#[test]
+fn literal_assembler_and_timestamp_forms_are_closed() {
+    let source = "USER_CPPFLAGS := -DDATE=\\\"\x60date +%-d.%-m.%Y\x60\\\"\nUSER_CFLAGS := -Wa,--defsym,SysBase=4\n";
+    let good = super::collect_flags(source);
+    assert_eq!(good.defines, ["DATE=\"${AROS_BUILD_DATE_DMY_SHORT}\""]);
+    assert_eq!(good.compile_options, ["-Wa,--defsym,SysBase=4"]);
+    let bad = super::collect_flags(
+        &source
+            .replace("date +", "date; other +")
+            .replace("=4", "=4,-bad"),
+    );
+    assert!(bad.defines.is_empty() && bad.compile_options.is_empty());
+    assert_eq!(bad.skipped.len(), 2);
+}
+
+#[test]
+fn required_gnu_literals_do_not_cross_toolchains() {
+    let mut profile = target_context("riscv", "esp32p4", "ilp32f");
+    for compiler in ["llvm", "gnu"] {
+        profile.toolchain = Some(compiler.to_owned());
+        let scope=crate::make_vars::collect_vars_with_context("AROS_TOOLCHAIN := gnu\nUSER_CFLAGS := -ffloat-store -fno-tree-loop-distribute-patterns\n",&profile);
+        let flags = super::collect_flags_at(&scope, usize::MAX);
+        if compiler == "gnu" {
+            assert_eq!(
+                flags.compile_options,
+                ["-ffloat-store", "-fno-tree-loop-distribute-patterns"]
+            );
+        } else {
+            assert!(flags.compile_options.is_empty());
+            assert_eq!(flags.skipped.len(), 2);
+        }
+    }
+}
