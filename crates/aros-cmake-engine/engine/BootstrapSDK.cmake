@@ -2,7 +2,7 @@
 
 include("${CMAKE_CURRENT_LIST_DIR}/Executable.cmake")
 
-# Native release builds consume the same header template as configure.
+# Standalone builds consume the same header template as configure.
 # Read only literal top-level defaults. Do not execute shell fragments or
 # accidentally select a value from a different platform's case arm.
 function(aros_native_config_header output flavour platform_abi exec_smp privilege)
@@ -405,15 +405,18 @@ function(aros_bootstrap_sdk_includes)
         set(_aros_exec_smp "#define __AROSEXEC_SMP__")
     endif()
 
-    # This is a partial projection of config/config.h.in. A missing macro
-    # is silently zero in `#if`; see OPEN-POINTS point 35.
     set(CONFIG_H "${SDK_INC}/aros/config.h")
     # This header is consumed below, during the same configure pass, by
     # aros_generate_asm_header().  file(GENERATE) defers the write until the
     # generation phase and therefore makes a pristine build depend on a stale
     # config.h from an earlier configure.  The contents contain no generator
     # expressions, so publish them immediately and deterministically.
-    if(AROS_NATIVE_BUILD_CONTRACT_VALIDATED)
+    # Standalone Exec also depends on unconditional source definitions such
+    # as DEBUG_TIMESTAMP. Never substitute a partial header for a real tree.
+    if(AROS_NATIVE_BUILD_CONTRACT_VALIDATED OR
+       (_aros_flavour STREQUAL "AROS_FLAVOUR_STANDALONE" AND
+        (EXISTS "${AROS_SOURCE_DIR}/config/config.h.in" OR
+         EXISTS "${AROS_SOURCE_DIR}/configure.in")))
         aros_native_config_header("${CONFIG_H}" "${_aros_flavour}"
             "${_aros_platform_abi}" "${_aros_exec_smp}" "${_aros_riscv_privilege}")
     else()

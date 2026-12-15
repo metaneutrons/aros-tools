@@ -11,7 +11,7 @@ mod producer;
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Output},
 };
 
@@ -22,7 +22,7 @@ struct Probe {
 }
 
 fn run_bootstrap(flavour: &str, platform_smp: &str, exec_smp: &str) -> Probe {
-    bootstrap_target("riscv", "esp32p4", flavour, platform_smp, exec_smp)
+    bootstrap_target("riscv", "esp32p4", flavour, platform_smp, exec_smp, None)
 }
 
 fn bootstrap_target(
@@ -31,6 +31,7 @@ fn bootstrap_target(
     flavour: &str,
     platform_smp: &str,
     exec_smp: &str,
+    config_source: Option<&Path>,
 ) -> Probe {
     let temporary = tempfile::tempdir().expect("create SDK bootstrap fixture");
     let root = fs::canonicalize(temporary.path()).expect("canonicalize fixture root");
@@ -38,6 +39,12 @@ fn bootstrap_target(
     let build = root.join("build");
     fs::create_dir_all(source.join("compiler/include/asm")).unwrap();
     fs::create_dir_all(source.join("compiler/arossupport/include")).unwrap();
+    if let Some(tree) = config_source {
+        fs::create_dir_all(source.join("config")).unwrap();
+        for input in ["configure.in", "config/config.h.in"] {
+            fs::copy(tree.join(input), source.join(input)).unwrap();
+        }
+    }
     fs::create_dir_all(&build).unwrap();
     fs::write(
         source.join("compiler/include/asm/cpu.h"),
@@ -179,7 +186,7 @@ fn privilege_mode_follows_platform_and_cpu() {
         ("aarch64", "raspi", false),
         ("x86_64", "pc", false),
     ] {
-        let probe = bootstrap_target(cpu, platform, "standalone", "ON", "OFF");
+        let probe = bootstrap_target(cpu, platform, "standalone", "ON", "OFF", None);
         assert_header_flags(&probe, true, false);
         let header = probe.config_header.unwrap();
         assert_define(&header, "__AROSPLATFORM_RISCV_MMODE__", machine);
@@ -199,7 +206,7 @@ fn undeclared_privilege_modes_fail_before_header_publication() {
         ("riscv64", "virt"),
         ("riscv64", "esp32p4"),
     ] {
-        let probe = bootstrap_target(cpu, platform, "standalone", "ON", "OFF");
+        let probe = bootstrap_target(cpu, platform, "standalone", "ON", "OFF", None);
         assert!(!probe.output.status.success());
         assert!(!probe.successful_marker && probe.config_header.is_none());
         assert!(cmake_output(&probe.output).contains("No RISC-V privilege contract"));
@@ -245,6 +252,18 @@ fn bootstrap_rejects_unknown_abi_selectors_before_success_publication() {
             cmake_output(&probe.output)
         );
     }
+}
+
+#[test]
+#[ignore = "requires the AROS_TEST_SOURCE_ROOT configure inputs"]
+fn standalone_exec_uses_the_source_debug_contract() {
+    let source = PathBuf::from(std::env::var_os("AROS_TEST_SOURCE_ROOT").unwrap());
+    let probe = bootstrap_target("x86_64", "pc", "standalone", "ON", "OFF", Some(&source));
+    assert_header_flags(&probe, true, false);
+    let header = probe.config_header.unwrap();
+    assert_define(&header, "DEBUG_TIMESTAMP", true);
+    assert!(header.contains("#if defined(__AROSEXEC_SMP__)\n#define DEBUG_USEATOMIC\n#endif"));
+    assert!(!header.contains("@aros_"));
 }
 
 #[test]
