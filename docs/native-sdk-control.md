@@ -135,6 +135,8 @@ Use the clean checkout as `AROS_TEST_P4_SOURCE` and its revision as
 `AROS_TEST_P4_SOURCE_EXPECTED_HEAD`. Set `AROS_TEST_NATIVE_PRODUCER` to
 the separate producer directory and supply the reviewed per-profile
 `AROS_TEST_NATIVE_CONSUMER_SHA256` and `AROS_TEST_NATIVE_CONTRACT_SHA256`.
+For the CLI export test, set `AROS_TEST_SOURCE_ROOT` to that same checkout
+and `AROS_TEST_REVISION` to the same full commit ID.
 Run the opt-in `p4_source_consumer`, `sdk_smp_header` and
 `native_source_contract` tests. The CMake probe
 `engine/tests/GuitionMediaTest.cmake` takes the same build pin via
