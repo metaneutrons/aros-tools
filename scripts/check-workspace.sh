@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: scripts/check-workspace.sh [check|all|quality|docs|source-test|test|portable-test|gnu-package-test]
+Usage: scripts/check-workspace.sh [check|all|quality|docs|source-test|test|portable-test|gnu-package-test|native-parity-test]
 
 Run the canonical aros-tools workspace gate from any directory.
   check    Run quality and portable tests for ordinary iteration (default).
@@ -16,6 +16,8 @@ Run the canonical aros-tools workspace gate from any directory.
            without the CMake engine/product-build fixtures.
   test     Explicit integration checkpoint: source-test plus every compatible
            root-level self-contained CMake fixture; package fixtures are reported.
+  native-parity-test
+           Compare independent MetaMake and CMake core/package pairs.
   gnu-package-test
            Run only the package-qualified GNU RV32 compiler-role CMake fixture
            against an already extracted package; this mode does not run Cargo.
@@ -31,6 +33,7 @@ being re-qualified against upstream; CI runs portable-test until then.
 check and portable-test reject that variable rather than silently ignore it.
 Use test/all at the integration checkpoints documented in CONTRIBUTING.md;
 a successful check/source-test is not complete engine qualification.
+native-parity-test requires AROS_TEST_{METAMAKE,CMAKE}_{CORE,PACKAGE}.
 gnu-package-test requires AROS_TEST_SOURCE_ROOT, AROS_TEST_GNU_SOURCE_PRESET,
 AROS_TEST_GNU_TOOLCHAIN_ROOT and AROS_TEST_AROS. It verifies the extracted
 schema-v2 package before and after the fixture and never installs or extracts it.
@@ -43,7 +46,7 @@ if [[ $# -gt 1 ]]; then
     exit 2
 fi
 case "$mode" in
-    check | all | quality | docs | source-test | test | portable-test | gnu-package-test) ;;
+    check | all | quality | docs | source-test | test | portable-test | gnu-package-test | native-parity-test) ;;
     -h | --help)
         usage
         exit 0
@@ -384,4 +387,15 @@ if [[ "$mode" == check || "$mode" == portable-test ]]; then
 fi
 if [[ "$mode" == gnu-package-test ]]; then
     python3 scripts/check-gnu-package-fixture.py
+fi
+if [[ "$mode" == native-parity-test ]]; then
+    for role in CORE PACKAGE; do
+        reference="AROS_TEST_METAMAKE_$role"
+        candidate="AROS_TEST_CMAKE_$role"
+        if [[ ! -f "${!reference:-}" || ! -f "${!candidate:-}" || "${!reference:-}" -ef "${!candidate:-}" ]]; then
+            printf 'error: %s and %s must name separate regular files\n' "$reference" "$candidate" >&2
+            exit 1
+        fi
+    done
+    cargo test --locked -p aros-romtool --bin aros-romtool -- --include-ignored
 fi

@@ -168,6 +168,26 @@ AROS_TEST_AROS=/absolute/path/to/aros \
   scripts/check-workspace.sh gnu-package-test
 ```
 
+For native package changes, run the differential test on two independent
+builds from the same source revision, target profile and compiler release.
+Use the actual packages embedded in the two core ELFs.
+
+```sh
+AROS_TEST_METAMAKE_CORE=/reference/core.elf \
+AROS_TEST_METAMAKE_PACKAGE=/reference/board.pkg \
+AROS_TEST_CMAKE_CORE=/candidate/core.elf \
+AROS_TEST_CMAKE_PACKAGE=/candidate/board.pkg \
+  scripts/check-workspace.sh native-parity-test
+```
+
+The test checks member order, ELF identity, load permissions, resident entry
+placement, symbol definitions, allocated sections and relocation inventories.
+It validates the binary input symbol range before normalizing the input path.
+Load sizes, allocated section sizes and alignment must match. Resident
+version labels must agree after excluding the build date. Exported symbol
+addresses, sizes, relocation offsets and addends must match.
+Retain the separate native-core, media, size and board checks.
+
 The current source must match `[integration]` in `contracts/aros-source-v1.toml`
 (or `[source]` in an older contract without that table). The `[source]` and
 `[producer]` pins remain the paired identities of the qualified toolchain

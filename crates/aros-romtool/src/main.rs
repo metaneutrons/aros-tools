@@ -3,6 +3,8 @@
 //! Currently implements the kickstart package (`PKG`) container consumed by the
 //! 32-bit bootstrap. See [`pkg`] for the format description.
 
+#[cfg(test)]
+mod parity;
 mod pkg;
 mod publication;
 
