@@ -93,6 +93,7 @@ pub struct VarScope {
     /// condition branches separately. Generic expression evaluation must be
     /// stricter: using the last textual branch would silently merge or select
     /// architecture-specific source lists without knowing the condition.
+    define_appends: HashSet<usize>,
     conditional_assignments: HashMap<String, Vec<(usize, AssignmentKind)>>,
     /// Active or possibly active `define NAME` assignments whose multiline
     /// value is intentionally not evaluated by this scanner.
@@ -191,7 +192,7 @@ impl VarScope {
         self.local_names.contains(name)
     }
 
-    fn path_depends_on_conditional_at(
+    pub(crate) fn path_depends_on_conditional_at(
         &self,
         name: &str,
         line: usize,
@@ -356,6 +357,14 @@ impl VarScope {
         };
         let mut assignments = assignments.iter().filter(|(at, _)| *at < line).peekable();
         assignments.peek().is_some() && assignments.all(|(_, kind)| *kind == AssignmentKind::Append)
+    }
+
+    pub(crate) fn conditional_defines_only(&self, name: &str, line: usize) -> bool {
+        self.conditionally_appended_only_before(name, line)
+            && self.conditional_assignments[name]
+                .iter()
+                .filter(|(at, _)| *at < line)
+                .all(|(at, _)| self.define_appends.contains(at))
     }
 
     /// Why the effective source value at `line` may differ depending on an
@@ -1364,6 +1373,7 @@ fn collect_vars_in_scope(
         undefinitions: HashMap::new(),
         flavor_uncertainties: HashMap::new(),
         path_raw: HashMap::new(),
+        define_appends: HashSet::new(),
         conditional_assignments: HashMap::new(),
         opaque_assignments: HashMap::new(),
         opaque_all_assignments: Vec::new(),
@@ -1557,6 +1567,18 @@ fn collect_vars_in_scope(
         }
 
         if branch_state == ConditionalTruth::Unknown {
+            if kind == AssignmentKind::Append
+                && value.split_whitespace().all(|word| {
+                    word.strip_prefix("-D").is_some_and(|definition| {
+                        !definition.is_empty()
+                            && definition
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'='))
+                    })
+                })
+            {
+                scope.define_appends.insert(line_no);
+            }
             scope
                 .conditional_assignments
                 .entry(var_name.to_owned())

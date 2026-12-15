@@ -550,3 +550,40 @@ fn literal_path_suffix_proves_nonemptiness_only() {
         );
     }
 }
+
+#[test]
+fn optional_host_probe_must_be_isolated_across_the_complete_import_graph() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir(root.join("lib")).unwrap();
+    let cfg="TOOL := python3\nifeq ($(DISCOVERY),)\nDISCOVERY := $(shell echo unused)\nendif\nifneq ($(DISCOVERY),)\nINDIRECT := enabled\nendif\n";
+    std::fs::write(root.join("lib/host.cfg"), cfg).unwrap();
+    std::fs::write(root.join("lib/more.cfg"), "FILES := $(INDIRECT)\n").unwrap();
+    let scan = |body: &str| {
+        std::fs::write(root.join("lib/mmakefile.src"), body).unwrap();
+        scoped(root, "lib/mmakefile.src", &crate::TargetContext::default())
+    };
+    let include = "-include $(SRCDIR)/lib/host.cfg\n";
+    let safe = scan(include);
+    assert!(safe.issues.is_empty(), "{:?}", safe.issues);
+    assert!(safe.expanded.contains("TOOL := python3"));
+    assert!(!safe.expanded.contains("$(shell"));
+    for suffix in [
+        "X := $(DISCOVERY)",
+        "X := $(INDIRECT)",
+        "X := $($(KEY))",
+        "include $(SRCDIR)/lib/more.cfg",
+    ] {
+        assert!(
+            !scan(&format!("{include}{suffix}\n")).issues.is_empty(),
+            "{suffix}"
+        );
+    }
+    assert!(!scan(&include[1..]).issues.is_empty());
+    std::fs::write(
+        root.join("lib/host.cfg"),
+        cfg.replace("echo unused", "echo $(eval X := y)"),
+    )
+    .unwrap();
+    assert!(!scan(include).issues.is_empty());
+}

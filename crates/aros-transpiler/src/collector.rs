@@ -214,6 +214,13 @@ pub(crate) fn port_declaration_flags(
     Ok(crate::flags::collect_flags_at(&scope, declaration.line))
 }
 
+#[derive(Default)]
+pub(crate) struct PortScope {
+    pub rules: Vec<String>,
+    pub rust: Option<crate::rust_rules::Plan>,
+    pub from_manifest: bool,
+}
+
 pub(crate) fn declaration_owned_port_scope(
     plain: &LocalMakeIncludeScan,
     candidate: &mut LocalMakeIncludeScan,
@@ -222,7 +229,7 @@ pub(crate) fn declaration_owned_port_scope(
     root: &Path,
     rel_dir: &Path,
     fetches: &[crate::fetch::FetchDecl],
-) -> Option<(Vec<String>, Option<crate::rust_rules::Plan>)> {
+) -> Option<PortScope> {
     let target = target?;
     if candidate.expanded == plain.expanded
         || candidate.fragments.is_empty()
@@ -231,7 +238,7 @@ pub(crate) fn declaration_owned_port_scope(
         return None;
     }
 
-    port_inventory::expand_manifest(
+    let from_manifest = port_inventory::expand_manifest(
         &mut candidate.expanded,
         target,
         dirs,
@@ -370,7 +377,11 @@ pub(crate) fn declaration_owned_port_scope(
             }
         }
     }
-    newly_resolved.then_some((generated_rules, rust))
+    newly_resolved.then_some(PortScope {
+        rules: generated_rules,
+        rust,
+        from_manifest,
+    })
 }
 
 /// Source extensions an evaluated stem may name in the source tree.

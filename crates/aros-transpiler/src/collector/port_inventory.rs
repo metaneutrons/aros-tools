@@ -1,4 +1,5 @@
 //! Static source inventories declared by a fetched port.
+mod independent;
 use super::{owns_fetched_source, TargetContext};
 use crate::{
     dirs::DirVars,
@@ -60,16 +61,16 @@ pub(super) fn expand_manifest(
     root: &Path,
     rel_dir: &Path,
     fetches: &[FetchDecl],
-) {
-    if !body.contains("$(shell $(SED)") || !target.native_configuration_inputs.is_empty() {
-        return;
+) -> bool {
+    if !body.contains("$(shell $(SED)") {
+        return false;
     }
     let mut lines = body
         .lines()
         .enumerate()
         .filter_map(|(i, l)| SELECT.captures(l).map(|cap| (i, l, cap)));
     let Some((index, line, cap)) = lines.next() else {
-        return;
+        return false;
     };
     if lines.next().is_some()
         || index > 0
@@ -78,41 +79,41 @@ pub(super) fn expand_manifest(
                 .nth(index - 1)
                 .is_some_and(|s| s.trim_end().ends_with('\\'))
     {
-        return;
+        return false;
     }
     let joined = join_continuations(body);
     let Some(position) = joined.lines().position(|l| l == line) else {
-        return;
+        return false;
     };
     let (scope, states) = collect_port_scope(&joined, target, dirs);
     if scope.is_known_local("SED") || states.get(position) != Some(&ConditionalTruth::True) {
-        return;
+        return false;
     }
     let context = MakeExprContext::new(&scope, dirs, position, root, rel_dir).without_filesystem();
     let Ok(path) = crate::evaluate_make_expr(&cap[3], &context) else {
-        return;
+        return false;
     };
     let Some(relative) = path.strip_prefix("${AROS_PORTS_DIR}/") else {
-        return;
+        return false;
     };
     if !relative.split('/').all(crate::dirs::literal_path_component)
         || !owns_fetched_source(&path, fetches)
     {
-        return;
+        return false;
     }
     let Some(ports) = dirs.materialized_path("AROS_PORTS_DIR") else {
-        return;
+        return false;
     };
     let Ok(Some((_, bytes))) =
         aros_common::measure_regular_file_bounded(&ports.join(relative), MAX_VALUE_BYTES as u64)
     else {
-        return;
+        return false;
     };
     let Some(items) = std::str::from_utf8(&bytes)
         .ok()
         .and_then(|text| quoted_list(text, &cap[2], &cap[4]))
     else {
-        return;
+        return false;
     };
     let replacement = format!("{} := {}", &cap[1], items.join(" "));
     let start = body
@@ -121,6 +122,7 @@ pub(super) fn expand_manifest(
         .map(str::len)
         .sum::<usize>();
     body.replace_range(start..start + line.len(), &replacement);
+    true
 }
 
 const GENERATED: &str = "${AROS_BUILD_DIR}/gen/";
@@ -209,6 +211,11 @@ impl Inventory<'_> {
             || !sources.diagnostics.is_empty()
             || !sources.deferred_wildcards.is_empty()
             || !sources.c.iter().all(|s| self.verify_c_stem(s))
+            || !sources.cxx.iter().all(|stem| {
+                ["cpp", "cc", "cxx"]
+                    .iter()
+                    .any(|ext| self.verify_input(&format!("{stem}.{ext}")))
+            })
         {
             return None;
         }
@@ -269,6 +276,8 @@ impl Inventory<'_> {
                     continue;
                 }
                 self.grouped_outputs(index, lhs, rhs, &recipe, &mut grouped)?;
+            } else if has_recipe && !rhs.trim().is_empty() {
+                self.independent_outputs(index, name, rhs, &recipe, &required, &mut grouped)?;
             } else if deps.contains(name) {
                 if has_recipe && rhs.trim().is_empty() {
                     for cmd in recipe {

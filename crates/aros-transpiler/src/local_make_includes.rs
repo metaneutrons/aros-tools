@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use aros_common::native_make_template::ResolvedGeneratedMakeTemplate;
 
 mod fragment_paths;
+mod host_defaults;
 mod numeric_format;
 mod path_rules;
 mod source_options;
@@ -463,6 +464,7 @@ pub(crate) fn inline_make_includes(
         curdir: curdir.to_path_buf(),
         limits,
         policy,
+        projection: None,
         files_read: 0,
         bytes_read: 0,
         active: Vec::new(),
@@ -480,6 +482,20 @@ pub(crate) fn inline_make_includes(
         options_scope_required: false,
     };
     let expanded = expand_text(content, mmake_relative_path, false, &mut state);
+    if state
+        .projection
+        .is_some_and(|probe| !probe.isolated(&expanded.text))
+    {
+        let mut scan = original();
+        scan.issues.push(issue(
+            mmake_relative_path,
+            1,
+            LocalMakeIncludeIssueKind::UnsafeSyntax,
+            mmake_relative_path.display().to_string(),
+            "optional host discovery may affect another declaration",
+        ));
+        return scan;
+    }
     LocalMakeIncludeScan {
         options_scope_required: state.options_scope_required,
         expanded: expanded.text,
@@ -489,6 +505,7 @@ pub(crate) fn inline_make_includes(
 }
 
 struct ExpansionState {
+    projection: Option<host_defaults::Projection>,
     native_dirs: Option<crate::dirs::DirVars>,
     options_scope_required: bool,
     option_directives: usize,
@@ -700,7 +717,7 @@ fn expand_text(
             "{previous_prefix}{}",
             &output.text[..output.text.len() - chunk.len()]
         );
-        let expansion = expand_one_fragment(include, source, line_no, state);
+        let expansion = expand_one_fragment(include, source, line_no, state, !inside_fragment);
         state.native_prefix = previous_prefix;
         match expansion {
             Ok(fragment) => {
@@ -756,6 +773,7 @@ fn expand_one_fragment(
     included_from: &Path,
     include_line: usize,
     state: &mut ExpansionState,
+    top_level: bool,
 ) -> Result<TextExpansion, Vec<LocalMakeIncludeIssue>> {
     let mut path = resolve_local_path(include.path, included_from, include_line, state)?;
     if let Some(key) = bound_include_key(include.path, state) {
@@ -868,7 +886,21 @@ fn expand_one_fragment(
     let relative = state.relative_file(&path).unwrap_or(&path).to_path_buf();
     let body = match &state.port_context {
         Some(target) if body.contains("$(shell") => {
-            omit_inactive_shell_assignments(&state.native_prefix, &body, target)
+            let filtered = omit_inactive_shell_assignments(&state.native_prefix, &body, target);
+            if top_level
+                && include.optional
+                && state.projection.is_none()
+                && filtered.contains("$(shell ")
+            {
+                state.projection = host_defaults::project(&filtered);
+                state
+                    .projection
+                    .as_ref()
+                    .map(|probe| probe.body.clone())
+                    .unwrap_or(filtered)
+            } else {
+                filtered
+            }
         }
         _ => body,
     };

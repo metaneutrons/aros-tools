@@ -256,8 +256,9 @@ pub(super) fn parse_mmakefile_impl(
     let mut arch_decls = collect_arch_decls(&content, &rel_dir);
     let mut copy_scan =
         collect_copy_includes_with_scope(&content, &rel_dir, root, dirs, &collector_scope, target);
-    let (inventory_rules, mut rust_plan) = port_rules.unwrap_or_default();
-    copy_scan.generated_files.extend(inventory_rules);
+    let inventory = port_rules.unwrap_or_default();
+    let mut rust_plan = inventory.rust;
+    copy_scan.generated_files.extend(inventory.rules);
     // USER_CPPFLAGS / USER_CFLAGS apply to every rule in the mmakefile, so the
     // same set is attached to each target parsed out of it.
     let mut flag_set = crate::flags::collect_flags_in(&content, Some(&rel_dir));
@@ -1506,6 +1507,18 @@ pub(super) fn parse_mmakefile_impl(
 
     if let Some(plan) = &mut rust_plan {
         plan.bind(&mut targets);
+    }
+    if inventory.from_manifest && target.is_some_and(|t| !t.native_configuration_inputs.is_empty())
+    {
+        // A fetch-owned manifest proves inventory, not native build authority.
+        for item in &targets {
+            native_graph_errors.push(capability_diagnostic_with_owner(
+                &relative_path,
+                None,
+                Some(&item.mmake_name),
+                "fetched source inventory requires a native manifest binding before selection",
+            ));
+        }
     }
     let python_outputs =
         post_processing::collect_python_outputs(post_processing::PythonOutputContext {
