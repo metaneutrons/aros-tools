@@ -31,6 +31,7 @@ mod fragment_paths;
 mod host_defaults;
 mod numeric_format;
 mod path_rules;
+pub(crate) mod source_constants;
 mod source_options;
 use path_rules::{
     assert_bound_regular, bound_include_key, is_local_candidate, lexical_normalize,
@@ -1425,6 +1426,15 @@ fn omit_inactive_shell_assignments(
     body: &str,
     target: &crate::TargetContext,
 ) -> String {
+    omit_inactive_lines(prefix, body, target, |_| false)
+}
+
+fn omit_inactive_lines(
+    prefix: &str,
+    body: &str,
+    target: &crate::TargetContext,
+    extra: impl Fn(&str) -> bool,
+) -> String {
     use crate::make_vars::{collect_vars_impl_with_forward_locals, ConditionalTruth};
     let text = format!("{prefix}\n{body}");
     let (joined, origins) = crate::parser::join_continuations_with_origins(&text);
@@ -1440,7 +1450,8 @@ fn omit_inactive_shell_assignments(
         if inactive
             && !line.starts_with('\t')
             && !line.trim_end().ends_with('\\')
-            && assignment(line.trim()).is_some_and(|(_, rhs)| rhs.contains("$(shell "))
+            && (assignment(line.trim()).is_some_and(|(_, rhs)| rhs.contains("$(shell "))
+                || extra(line))
         {
             output.push_str("# Inactive Make assignment\n");
         } else {

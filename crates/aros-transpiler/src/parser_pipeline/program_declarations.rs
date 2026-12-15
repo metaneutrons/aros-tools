@@ -2,7 +2,7 @@
 
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
-    declaration_flags_at, declaration_global_link_options, evaluate_macro_sources, evaluate_name,
+    declaration_flags_at, declaration_global_link_options, evaluate_name,
     evaluate_output_directory, expand_file_list, macro_arg, record_partial_source_lists,
     resolve_no_argument, resolve_yes_argument, sanitize_ident, MakeExprContext, ModuleType,
     TargetDefinition,
@@ -103,17 +103,18 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             }
         };
 
-        let mut sources = match evaluate_macro_sources(&inv.args, &vars, &expression_context) {
-            Ok(sources) => sources,
-            Err(reason) => {
-                skipped_programs.push(format!(
-                    "{}:{}: %build_prog mmake={mmake_raw} progname={prog_raw} {reason}",
-                    rel_dir.display(),
-                    inv.line + 1
-                ));
-                continue;
-            }
-        };
+        let mut sources =
+            match inputs.evaluate_sources(&inv.args, inv.line, &vars, &expression_context, None) {
+                Ok(sources) => sources,
+                Err(reason) => {
+                    skipped_programs.push(format!(
+                        "{}:{}: %build_prog mmake={mmake_raw} progname={prog_raw} {reason}",
+                        rel_dir.display(),
+                        inv.line + 1
+                    ));
+                    continue;
+                }
+            };
         record_partial_source_lists(
             partial_source_lists,
             source_inventory_patterns,

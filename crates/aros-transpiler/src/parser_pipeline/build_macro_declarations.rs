@@ -3,10 +3,10 @@
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
     all_sources_are_fetch_owned, capability_diagnostic_with_owner, declaration_flags_at,
-    declaration_global_link_options, evaluate_macro_sources_with_files, evaluate_make_expr,
-    evaluate_name, evaluate_output_directory, exact_mmake_target, expand_file_list, macro_arg,
-    merge_named_link_flags, record_partial_source_lists, resolve_generated_linklib_sources,
-    resolve_module_suffix, resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
+    declaration_global_link_options, evaluate_make_expr, evaluate_name, evaluate_output_directory,
+    exact_mmake_target, expand_file_list, macro_arg, merge_named_link_flags,
+    record_partial_source_lists, resolve_generated_linklib_sources, resolve_module_suffix,
+    resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
     safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, MakeExprContext,
     ModuleType, TargetDefinition,
 };
@@ -184,8 +184,9 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         let mut sources = if let Some(sources) = plan.sources {
             sources
         } else {
-            match evaluate_macro_sources_with_files(
+            match inputs.evaluate_sources(
                 &inv.args,
+                inv.line,
                 &vars,
                 &expression_context,
                 resolved_generated_files.as_deref(),
@@ -229,6 +230,11 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 rel_dir.display(),
                 inv.line + 1
             ));
+            continue;
+        }
+        // An audited inventory does not grant compile authority. Preserve
+        // source diagnostics and provider checks even outside the product.
+        if graphics::admission::excludes_directory(rel_dir, target) {
             continue;
         }
         let source_inventory_only = sources.is_empty() && !sources.deferred_wildcards.is_empty();

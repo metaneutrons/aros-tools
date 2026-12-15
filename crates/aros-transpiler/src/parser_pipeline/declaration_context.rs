@@ -70,6 +70,46 @@ impl DeclarationOutputs<'_> {
 }
 
 impl DeclarationInputs<'_> {
+    pub(super) fn evaluate_sources(
+        &self,
+        args: &str,
+        line: usize,
+        vars: &std::collections::HashMap<String, Vec<String>>,
+        context: &crate::MakeExprContext<'_>,
+        supplied: Option<&[String]>,
+    ) -> Result<crate::sources::EvaluatedSources, String> {
+        if supplied.is_some() {
+            return crate::parser::evaluate_macro_sources_with_files(args, vars, context, supplied);
+        }
+        let sources = crate::parser::evaluate_macro_sources(args, vars, context)?;
+        if sources.diagnostics.is_empty() {
+            return Ok(sources);
+        }
+        let Some(target) = self.target else {
+            return Ok(sources);
+        };
+        let Some(files) = crate::parser::macro_arg(args, "files").and_then(|raw| {
+            let prefix = self
+                .joined
+                .lines()
+                .take(line)
+                .collect::<Vec<_>>()
+                .join("\n");
+            crate::local_make_includes::source_constants::resolve(
+                &raw,
+                &prefix,
+                self.parent_dir,
+                self.rel_dir,
+                target,
+                self.scope,
+                line,
+            )
+        }) else {
+            return Ok(sources);
+        };
+        crate::parser::evaluate_macro_sources_with_files(args, vars, context, Some(&files))
+    }
+
     pub(super) fn includes_at(&self, line: usize) -> crate::includes::IncludeSet {
         if self.target.is_none() {
             return self.include_set.clone();

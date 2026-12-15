@@ -269,6 +269,23 @@ fn v3d_archive_admits_only_the_reviewed_device_tree_recipe() {
         mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
+    for inventory_target in [
+        &x86_64,
+        &crate::testing::target_context("arm", "raspi", "hard"),
+    ] {
+        let mut selected = inventory_target.clone();
+        selected.mesa_version = profile.mesa_version.clone();
+        let checked = archive_sources(&root, relative, "linklibs-gallium_v3d", Some(&selected))
+            .unwrap()
+            .unwrap();
+        assert_eq!(checked.c, baseline.c);
+        assert!(super::v3d_lane_is_absent(relative, Some(&selected)).unwrap());
+        assert!(
+            compile_contract(relative, "linklibs-gallium_v3d", Some(&selected))
+                .unwrap()
+                .is_none()
+        );
+    }
     assert!(
         compile_contract(relative, "linklibs-gallium_v3d", Some(&x86_64))
             .unwrap()
@@ -325,6 +342,13 @@ fn v3d_archive_admits_only_the_reviewed_device_tree_recipe() {
         format!("{alternate}\n# unreviewed V3D recipe drift\n"),
     )
     .unwrap();
+    assert!(archive_sources(
+        temporary.path(),
+        relative,
+        "linklibs-gallium_v3d",
+        Some(&x86_64)
+    )
+    .is_err());
     let error = archive_sources(
         temporary.path(),
         relative,

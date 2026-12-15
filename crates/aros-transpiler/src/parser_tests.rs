@@ -4000,3 +4000,107 @@ fn explicit_module_include_directory_is_private_or_rejected() {
             .any(|message| message.contains("includedir=")));
     }
 }
+
+#[test]
+fn excluded_archives_keep_checked_inventories_and_module_metadata() {
+    let source = root();
+    let dir = "arch/arm-native/soc/broadcom/2708/hidd/v3d";
+    for (cpu, platform, abi) in [("arm", "raspi", "hard"), ("x86_64", "pc", "")] {
+        let mut target = target_context(cpu, platform, abi);
+        target.mesa_version = Some("26.3.0".into());
+        let parse = |context: &TargetContext| {
+            super::parse_mmakefile_with_dirs_and_context(
+                &source.join(dir).join("mmakefile.src"),
+                &source,
+                &dirs(),
+                context,
+            )
+            .unwrap()
+        };
+        let parsed = parse(&target);
+        assert!(parsed.targets.is_empty());
+        assert!(parsed.partial_source_lists.is_empty());
+        assert!(!parsed.meta_rules.is_empty());
+        target.mesa_version = None;
+        assert!(!parse(&target).partial_source_lists.is_empty());
+    }
+}
+
+#[test]
+fn sibling_constants_require_a_unique_unconditional_materialized_source() {
+    let tree = TempTree::new();
+    let lib = tree.0.join("lib");
+    fs::create_dir(&lib).unwrap();
+    let file = lib.join("mmakefile.src");
+    let fragment = lib.join("settings.mk");
+    for name in ["common", "setup"] {
+        fs::write(lib.join(format!("{name}.c")), "").unwrap();
+    }
+    let include = "include $(SRCDIR)/lib/settings.mk";
+    let parse = |prefix: &str, body: &str| {
+        fs::write(&fragment, body).unwrap();
+        fs::write(&file,format!("{prefix}\n%build_module mmake=sample modname=sample modtype=resource files=\"common $(UNIT)\"\n")).unwrap();
+        super::parse_mmakefile_with_dirs_and_context(
+            &file,
+            &tree.0,
+            &dirs(),
+            &target_context("arm", "raspi", "hard"),
+        )
+        .unwrap()
+    };
+    let valid = "UNIT := setup\n";
+    let ready = parse(include, valid);
+    assert!(ready.partial_source_lists.is_empty());
+    assert_eq!(ready.targets[0].source_files, ["common", "setup"]);
+    for bad in [
+        "UNIT ?= setup",
+        "UNIT := absent",
+        "UNIT := ../setup",
+        "UNIT := $(OTHER)",
+        "UNIT := setup\nUNIT := setup",
+        "ifeq ($(UNKNOWN),yes)\nUNIT := setup\nendif",
+        "UNIT := setup\ninclude other.mk",
+        "UNIT := setup\nX := $(shell echo nope)",
+        "UNIT := setup\nundefine UNIT",
+        "ifeq ($(UNKNOWN),yes)\n$(error invalid)\nendif\nUNIT := setup",
+        "ifeq (a,a)\n$(error invalid)\nendif\nUNIT := setup",
+    ] {
+        assert!(
+            !parse(include, bad).partial_source_lists.is_empty(),
+            "{bad}"
+        );
+    }
+    for bad in [
+        format!("-{include}"),
+        format!("ifeq ($(UNKNOWN),yes)\n{include}\nendif"),
+        format!("{include}\n{include}"),
+    ] {
+        assert!(!parse(&bad, valid).partial_source_lists.is_empty(), "{bad}");
+    }
+}
+
+#[test]
+fn llvm_inventory_includes_the_common_and_board_setup_sources() {
+    let source = root();
+    let path = source.join("arch/riscv-esp32p4/board/mmakefile.src");
+    for (cpu, platform, abi) in [
+        ("arm", "raspi", "hard"),
+        ("x86_64", "pc", ""),
+        ("aarch64", "raspi", ""),
+    ] {
+        let target = target_context(cpu, platform, abi);
+        let parsed =
+            super::parse_mmakefile_with_dirs_and_context(&path, &source, &dirs(), &target).unwrap();
+        assert!(
+            parsed.partial_source_lists.is_empty(),
+            "{cpu} {:?}",
+            parsed.partial_source_lists
+        );
+        let target = parsed
+            .targets
+            .iter()
+            .find(|t| t.mmake_name == "kernel-esp32p4board")
+            .unwrap();
+        assert_eq!(target.source_files, ["esp32p4board", "jc1060p470c"]);
+    }
+}

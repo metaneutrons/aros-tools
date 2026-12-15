@@ -3,11 +3,11 @@
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
     capability_diagnostic_with_owner, declaration_flags_at, declaration_global_link_options,
-    evaluate_linklib_list, evaluate_macro_sources, evaluate_make_expr, evaluate_name,
-    exact_mmake_target, expand_file_list, implicit_module_meta_rules, is_explicit_genmodule_only,
-    macro_arg, map_linklib_object_sources, read_genmodule_linklib_config,
-    read_genmodule_linklib_config_files, record_partial_source_lists, render_meta_token,
-    resolve_module_suffix, resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
+    evaluate_linklib_list, evaluate_make_expr, evaluate_name, exact_mmake_target, expand_file_list,
+    implicit_module_meta_rules, is_explicit_genmodule_only, macro_arg, map_linklib_object_sources,
+    read_genmodule_linklib_config, read_genmodule_linklib_config_files,
+    record_partial_source_lists, render_meta_token, resolve_module_suffix,
+    resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
     safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, EvaluatedSources,
     GenmoduleConfigFacts, GenmoduleLinklibs, MakeExprContext, ModuleType, Path, TargetDefinition,
 };
@@ -303,18 +303,21 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         } else {
             let mut sources = match graphics::module_sources(root, rel_dir, &mmake_name, target) {
                 Ok(Some(sources)) => sources,
-                Ok(None) => match evaluate_macro_sources(rest, &vars, &expression_context) {
-                    Ok(sources) => sources,
-                    Err(reason) => {
-                        skipped_programs.push(format!(
-                            "{}:{}: %{} mmake={mmake_raw} modname={mod_raw} {reason}",
-                            rel_dir.display(),
-                            inv.line + 1,
-                            inv.name
-                        ));
-                        continue;
+                Ok(None) => {
+                    match inputs.evaluate_sources(rest, inv.line, &vars, &expression_context, None)
+                    {
+                        Ok(sources) => sources,
+                        Err(reason) => {
+                            skipped_programs.push(format!(
+                                "{}:{}: %{} mmake={mmake_raw} modname={mod_raw} {reason}",
+                                rel_dir.display(),
+                                inv.line + 1,
+                                inv.name
+                            ));
+                            continue;
+                        }
                     }
-                },
+                }
                 Err(reason) => {
                     capability_errors.push(capability_diagnostic_with_owner(
                         relative_path,

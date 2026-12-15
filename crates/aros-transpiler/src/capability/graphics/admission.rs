@@ -50,6 +50,12 @@ pub enum TargetRemoval {
     Directory(PathBuf),
 }
 
+/// Profile selection governs compilation independently of inventory checks.
+/// An unknown profile is never evidence for exclusion.
+pub fn excludes_directory(dir: &Path, target: Option<&TargetContext>) -> bool {
+    mesa26::v3d_lane_is_absent(dir, target).unwrap_or(false)
+}
+
 /// Admits Mesa's audited generator products as one package-specific stage.
 /// The caller remains responsible for applying graph removals and diagnostics.
 pub fn admit_generators(context: GeneratorContext<'_>) -> StageResult {
@@ -180,7 +186,7 @@ pub fn admit_generators(context: GeneratorContext<'_>) -> StageResult {
         }
     }
 
-    if mesa26::v3d_lane_is_absent(rel_dir, target).unwrap_or(false) {
+    if excludes_directory(rel_dir, target) {
         result
             .removals
             .push(TargetRemoval::Directory(rel_dir.to_path_buf()));
