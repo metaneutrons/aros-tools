@@ -201,6 +201,18 @@ pub struct DirVars {
 }
 
 impl DirVars {
+    /// Whether `name` has a configured value or a recorded source uncertainty.
+    ///
+    /// Source-list evaluation uses this before applying Make's empty value
+    /// for a proven undefined name. A configured name with a broken or
+    /// unsupported dependency remains unresolved.
+    pub(crate) fn has_configured_binding_or_uncertainty(&self, name: &str) -> bool {
+        self.resolved.contains_key(name)
+            || self.source_proven_resolved.contains_key(name)
+            || self.unproven_variables.contains(name)
+            || self.sticky_unproven_variables.contains(name)
+    }
+
     /// Bind source-declared companion ABIs; absence never infers a 32-bit role.
     pub fn bind_sdk_companion_roles(&mut self, roles: &[aros_common::SdkCompanionRole]) {
         self.sdk_companion_roles = roles.to_vec();

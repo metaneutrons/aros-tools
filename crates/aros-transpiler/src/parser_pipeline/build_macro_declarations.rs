@@ -2,22 +2,18 @@
 
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
-    all_sources_are_fetch_owned, apply_mesa_compile_contract, capability_diagnostic_with_owner,
-    declaration_flags_at, declaration_global_link_options, evaluate_macro_sources_with_files,
-    evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
-    expand_file_list, macro_arg, merge_named_link_flags, record_partial_source_lists,
-    resolve_generated_linklib_sources, resolve_module_suffix, resolve_module_target_dir,
-    resolve_no_argument, resolve_yes_argument, safe_build_tree_output_directory, sanitize_ident,
-    wildcard_c_sources, MakeExprContext, ModuleType, TargetDefinition,
+    all_sources_are_fetch_owned, capability_diagnostic_with_owner, declaration_flags_at,
+    declaration_global_link_options, evaluate_macro_sources_with_files, evaluate_make_expr,
+    evaluate_name, evaluate_output_directory, exact_mmake_target, expand_file_list, macro_arg,
+    merge_named_link_flags, record_partial_source_lists, resolve_generated_linklib_sources,
+    resolve_module_suffix, resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
+    safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, MakeExprContext,
+    ModuleType, TargetDefinition,
 };
 use crate::ast::ModuleMacroForm;
-use crate::capability::mesa::mesa26;
+use crate::capability::graphics;
 use crate::collector::port_inventory::{rejected_inventory, RejectedInventory};
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "the declaration pass is one ordered scope transaction lifted unchanged out of the pipeline function; the file-size gate bounds it"
-)]
 pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: DeclarationOutputs<'_>) {
     let DeclarationInputs {
         root,
@@ -92,181 +88,34 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         let mut declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);
-        let mesa26_sources = match mesa26::archive_sources(root, rel_dir, &mmake_name, target) {
-            Ok(sources) => sources,
-            Err(reason) => {
-                capability_errors.push(capability_diagnostic_with_owner(
-                    relative_path,
-                    Some(inv.line + 1),
-                    mmake_owner.as_deref(),
-                    format!("Mesa 26 glapi capability: {reason}"),
-                ));
-                skipped_programs.push(format!(
-                    "{}:{}: Mesa 26 glapi linklib skipped: {reason}",
-                    rel_dir.display(),
-                    inv.line + 1,
-                ));
-                continue;
-            }
-        };
-        let mesa26_archive_active = mesa26_sources.is_some();
-        let nouveau_drm_capability_sources = match crate::capability::nouveau::drm_sources(
-            root,
-            rel_dir,
-            &mmake_name,
-            target,
-        ) {
-            Ok(sources) => sources,
-            Err(reason) => {
-                capability_errors.push(capability_diagnostic_with_owner(
-                        relative_path,
-                        Some(inv.line + 1),
-                        mmake_owner.as_deref(),
-                        format!(
-                            "%{} mmake={mmake_raw} no longer matches the Nouveau DRM archive capability: {reason}",
-                            inv.name
-                        ),
-                    ));
-                skipped_programs.push(format!(
-                    "{}:{}: %{} mmake={mmake_raw} Nouveau DRM archive capability skipped: {reason}",
-                    rel_dir.display(),
-                    inv.line + 1,
-                    inv.name
-                ));
-                continue;
-            }
-        };
-        let nouveau_drm_capability_active = nouveau_drm_capability_sources.is_some();
-        let nouveau_gallium_capability_sources = match crate::capability::nouveau::gallium_sources(
-            root,
-            rel_dir,
-            &mmake_name,
-            target,
-        ) {
-            Ok(sources) => sources,
-            Err(reason) => {
-                capability_errors.push(capability_diagnostic_with_owner(
-                    relative_path,
-                    Some(inv.line + 1),
-                    mmake_owner.as_deref(),
-                    format!(
-                        "%{} mmake={mmake_raw} no longer matches the Nouveau Gallium archive capability: {reason}",
-                        inv.name
-                    ),
-                ));
-                skipped_programs.push(format!(
-                        "{}:{}: %{} mmake={mmake_raw} Nouveau Gallium archive capability skipped: {reason}",
-                        rel_dir.display(),
-                        inv.line + 1,
-                        inv.name
-                    ));
-                continue;
-            }
-        };
-        let nouveau_gallium_capability_active = nouveau_gallium_capability_sources.is_some();
-        if let Err(reason) = apply_mesa_compile_contract(
+        let plan = match graphics::archive_plan(
             root,
             dirs,
             rel_dir,
             &mmake_name,
             target,
-            &mut declaration_flags,
-            &mut declaration_includes,
+            &format!("%{} mmake={mmake_raw}", inv.name),
         ) {
-            capability_errors.push(capability_diagnostic_with_owner(
-                relative_path,
-                Some(inv.line + 1),
-                mmake_owner.as_deref(),
-                format!(
-                    "%{} mmake={mmake_raw} no longer matches the Mesa compile capability: {reason}",
-                    inv.name
-                ),
-            ));
-            skipped_programs.push(format!(
-                "{}:{}: %{} mmake={mmake_raw} Mesa compile contract skipped: {reason}",
-                rel_dir.display(),
-                inv.line + 1,
-                inv.name
-            ));
-            continue;
-        }
-        match crate::capability::nouveau::drm_compile_contract(root, rel_dir, &mmake_name, target) {
-            Ok(Some(contract)) => {
-                declaration_flags.defines = contract.defines;
-                declaration_flags.undefines.clear();
-                declaration_flags.compile_options = contract.options;
-                declaration_flags.link_options.clear();
-                declaration_includes.dirs = contract.includes;
-                declaration_includes.arch_modules.clear();
-            }
-            Ok(None) => {}
-            Err(reason) => {
+            Ok(plan) => plan,
+            Err(error) => {
                 capability_errors.push(capability_diagnostic_with_owner(
                     relative_path,
                     Some(inv.line + 1),
                     mmake_owner.as_deref(),
-                    format!(
-                        "%{} mmake={mmake_raw} no longer matches the Nouveau DRM compile capability: {reason}",
-                        inv.name
-                    ),
+                    error.diagnostic,
                 ));
-                skipped_programs.push(format!(
-                    "{}:{}: %{} mmake={mmake_raw} Nouveau DRM compile contract skipped: {reason}",
-                    rel_dir.display(),
-                    inv.line + 1,
-                    inv.name
-                ));
+                if let Some(skipped) = error.skipped {
+                    skipped_programs.push(format!(
+                        "{}:{}: {skipped}",
+                        rel_dir.display(),
+                        inv.line + 1
+                    ));
+                }
                 continue;
             }
-        }
-        match crate::capability::nouveau::gallium_compile_contract(rel_dir, &mmake_name, target) {
-            Ok(Some(contract)) => {
-                declaration_flags.defines = contract.defines;
-                declaration_flags.undefines.clear();
-                declaration_flags.compile_options = contract.options;
-                declaration_flags.link_options.clear();
-                declaration_includes.dirs = contract.includes;
-                declaration_includes.arch_modules.clear();
-            }
-            Ok(None) => {}
-            Err(reason) => {
-                capability_errors.push(capability_diagnostic_with_owner(
-                    relative_path,
-                    Some(inv.line + 1),
-                    mmake_owner.as_deref(),
-                    format!(
-                        "%{} mmake={mmake_raw} no longer matches the Nouveau Gallium compile capability: {reason}",
-                        inv.name
-                    ),
-                ));
-                skipped_programs.push(format!(
-                    "{}:{}: %{} mmake={mmake_raw} Nouveau Gallium compile contract skipped: {reason}",
-                    rel_dir.display(),
-                    inv.line + 1,
-                    inv.name
-                ));
-                continue;
-            }
-        }
-        let mesa26_empty_sse41 = mmake_name == mesa26::SSE41_MMAKE
-            && target.and_then(|profile| profile.mesa_version.as_deref()) == Some(mesa26::VERSION)
-            && mesa26_archive_active;
-        if mesa26_empty_sse41 {
-            let Ok(Some(contract)) = mesa26::compile_contract(rel_dir, &mmake_name, target) else {
-                capability_errors.push(capability_diagnostic_with_owner(
-                    relative_path,
-                    Some(inv.line + 1),
-                    mmake_owner.as_deref(),
-                    "Mesa 26 empty SSE4.1 compile contract is absent".to_owned(),
-                ));
-                continue;
-            };
-            declaration_flags.defines = contract.defines;
-            declaration_flags.undefines = contract.undefines;
-            declaration_flags.compile_options = contract.options;
-            declaration_flags.link_options.clear();
-            declaration_includes.dirs = contract.includes;
-            declaration_includes.arch_modules.clear();
+        };
+        if let Some(contract) = plan.compile {
+            contract.apply(&mut declaration_flags, &mut declaration_includes);
         }
         // %build_progs has no name of its own: each source file names its own
         // executable, so the mmake id carries the group.
@@ -332,11 +181,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         } else {
             None
         };
-        let mut sources = if let Some(sources) = mesa26_sources {
-            sources
-        } else if let Some(sources) = nouveau_drm_capability_sources {
-            sources
-        } else if let Some(sources) = nouveau_gallium_capability_sources {
+        let mut sources = if let Some(sources) = plan.sources {
             sources
         } else {
             match evaluate_macro_sources_with_files(
@@ -387,7 +232,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             continue;
         }
         let source_inventory_only = sources.is_empty() && !sources.deferred_wildcards.is_empty();
-        if sources.is_empty() && !mesa26_empty_sse41 && !source_inventory_only {
+        if sources.is_empty() && !plan.allow_empty && !source_inventory_only {
             if sources.declared {
                 skipped_programs.push(format!(
                     "{}: %{} mmake={mmake_raw} has an unresolved file list",
@@ -539,14 +384,11 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             && macro_arg(&inv.args, "compiler").is_none_or(|value| value == "target")
             && !variant_32bit;
         let canonical_linklib_output = canonical_linklib_eligible
-            && (all_sources_are_fetch_owned(&sources, fetches)
-                || nouveau_drm_capability_active
-                || nouveau_gallium_capability_active);
-        let nouveau26_gallium_archive = nouveau_gallium_capability_active
-            && target.and_then(|profile| profile.mesa_version.as_deref()) == Some(mesa26::VERSION);
-        let linklib_output_dir = if mesa26_archive_active || nouveau26_gallium_archive {
-            Some(mesa26::PRIVATE_LIBDIR.to_owned())
-        } else if matches!(module_type, ModuleType::LinkLib) {
+            && (all_sources_are_fetch_owned(&sources, fetches) || plan.canonical);
+        let linklib_output_dir = plan.private_dir.map(str::to_owned).or_else(|| {
+            if !matches!(module_type, ModuleType::LinkLib) {
+                return None;
+            }
             macro_arg(&inv.args, "libdir").and_then(|raw| {
                 match evaluate_make_expr(&raw, &expression_context) {
                     Ok(directory) if safe_build_tree_output_directory(&directory) => {
@@ -572,9 +414,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                     }
                 }
             })
-        } else {
-            None
-        };
+        });
 
         let kobj_scoped_inputs = is_simple_module
             .then(|| capture_kobj_inputs(inv, &target_name))
@@ -587,7 +427,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             kobj_scoped_inputs,
             genmodule_only: false,
             genmodule_abi: false,
-            empty_archive: mesa26_empty_sse41,
+            empty_archive: plan.allow_empty,
             source_files: sources.c,
             cxx_source_files: sources.cxx,
             always_cxx_link,

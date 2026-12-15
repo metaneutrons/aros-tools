@@ -143,7 +143,11 @@ pub(super) fn emit_concrete_targets(
             writeln!(out, "    LINKLIB_NAME {}", cmake_arg(linklib_name)).unwrap();
         }
         if let Some(selected) = graph.native_selected_client_archives.as_ref().filter(|_| {
-            supports_genmodule_client_archives(&target.module_type) && !target.genmodule_only
+            target
+                .genmodule_linklibs
+                .as_ref()
+                .is_some_and(|metadata| metadata.enabled)
+                && !target.genmodule_only
         }) {
             // Public ABI headers are still needed by the runtime. Native
             // selection must not publish an unrequested client archive into

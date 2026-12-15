@@ -381,11 +381,15 @@ fn target_selected_configuration_imports_have_no_live_shell_commands() {
 #[test]
 fn parent_imports_require_a_proven_binding_at_the_include_site() {
     use super::fragment_paths::resolve_parent;
+    let tree = tempfile::tempdir().unwrap();
+    let source = Path::new("components/lib/mmakefile.src");
+    let curdir = Path::new("components/lib");
     let alias = "BASE := $(SRCDIR)/components/lib\n";
-    let resolve = |prefix: &str| resolve_parent("$(BASE)/project.cfg", prefix);
+    let resolve =
+        |include: &str, prefix: &str| resolve_parent(include, prefix, source, tree.path(), curdir);
     assert_eq!(
-        resolve(alias).as_deref(),
-        Some("$(SRCDIR)/components/lib/project.cfg")
+        resolve("$(BASE)/project.cfg", alias).as_deref(),
+        Some("$(SRCDIR)/$(CURDIR)/project.cfg")
     );
     for suffix in [
         "undefine BASE",
@@ -396,10 +400,94 @@ fn parent_imports_require_a_proven_binding_at_the_include_site() {
         "ifeq ($(X),1)\nBASE := /tmp\nendif",
         "BASE = $(SRCDIR)/elsewhere",
     ] {
-        assert!(resolve(&format!("{alias}{suffix}\n")).is_none(), "{suffix}");
+        assert!(
+            resolve("$(BASE)/project.cfg", &format!("{alias}{suffix}\n")).is_none(),
+            "{suffix}"
+        );
     }
-    assert!(resolve_parent("$(BASE)/../project.cfg", alias).is_none());
-    assert!(resolve("").is_none());
+    assert!(resolve("$(BASE)/../project.cfg", alias).is_none());
+    assert!(resolve("", alias).is_none());
+}
+
+#[test]
+fn parent_imports_evaluate_nested_local_path_expressions() {
+    use super::fragment_paths::resolve_parent;
+    let tree = tempfile::tempdir().unwrap();
+    let source = Path::new("rom/filesys/odfs/mmakefile.src");
+    let curdir = Path::new("rom/filesys/odfs");
+    let alias = "ODFS_DIR := $(SRCDIR)/$(CURDIR)/source\n";
+    assert_eq!(
+        resolve_parent("$(ODFS_DIR)/sources.mk", alias, source, tree.path(), curdir,).as_deref(),
+        Some("$(SRCDIR)/$(CURDIR)/source/sources.mk")
+    );
+
+    let nested = "ODFS_DIR := $(addsuffix /source,$(SRCDIR)/$(CURDIR))\n";
+    assert_eq!(
+        resolve_parent(
+            "$(ODFS_DIR)/sources.mk",
+            nested,
+            source,
+            tree.path(),
+            curdir,
+        )
+        .as_deref(),
+        Some("$(SRCDIR)/$(CURDIR)/source/sources.mk")
+    );
+}
+
+#[test]
+fn odfs_parent_alias_imports_the_source_list_for_nested_make_evaluation() {
+    let tree = tempfile::tempdir().unwrap();
+    let root = tree.path();
+    let source_dir = root.join("rom/filesys/odfs/source");
+    std::fs::create_dir_all(&source_dir).unwrap();
+    std::fs::write(
+        source_dir.join("sources.mk"),
+        r"ODFS_CORE_SRCS = \
+    core/error.c \
+    core/node.c
+",
+    )
+    .unwrap();
+
+    let source = Path::new("rom/filesys/odfs/mmakefile.src");
+    let input = "include $(SRCDIR)/config/aros.cfg\n\
+ODFS_DIR := $(SRCDIR)/$(CURDIR)/source\n\
+include $(ODFS_DIR)/sources.mk\n\
+FILES := $(addprefix source/,$(basename $(ODFS_CORE_SRCS)))\n";
+    let scan = super::inline_local_make_includes(
+        input,
+        root,
+        source,
+        LocalMakeIncludeLimits::default(),
+        super::LocalMakeFragmentPolicy::PlainSourceLists,
+    );
+
+    assert!(scan.issues.is_empty(), "{:#?}", scan.issues);
+    assert_eq!(scan.fragments.len(), 1);
+    assert_eq!(
+        scan.fragments[0].path,
+        Path::new("rom/filesys/odfs/source/sources.mk")
+    );
+    // The source inventory keeps the directive to preserve include-site ownership.
+    assert_eq!(scan.expanded.matches("ODFS_CORE_SRCS =").count(), 1);
+    let joined = crate::parser::join_continuations(&scan.expanded);
+    let scope = crate::make_vars::collect_vars(&joined);
+    let dirs = crate::dirs::DirVars::default();
+    let context = crate::MakeExprContext::new(
+        &scope,
+        &dirs,
+        usize::MAX,
+        root,
+        Path::new("rom/filesys/odfs"),
+    );
+    assert_eq!(
+        crate::evaluate_make_list("$(FILES)", &context).unwrap(),
+        vec![
+            "source/core/error".to_owned(),
+            "source/core/node".to_owned()
+        ]
+    );
 }
 
 #[test]

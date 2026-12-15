@@ -4,7 +4,6 @@ use crate::ast::{
     TargetDefinition,
 };
 use crate::capability::literal_defines::safe_build_tree_output_directory;
-use crate::capability::mesa::mesa26;
 use crate::capability::{external_cmake, literal_defines};
 use crate::collector::{all_sources_are_fetch_owned, declaration_owned_port_scope};
 use crate::copy_directories;
@@ -229,28 +228,6 @@ fn declaration_flags_at(
         }
     }
     flags
-}
-
-fn apply_mesa_compile_contract(
-    root: &Path,
-    dirs: &crate::dirs::DirVars,
-    rel_dir: &Path,
-    mmake: &str,
-    target: Option<&TargetContext>,
-    flags: &mut FlagSet,
-    includes: &mut crate::includes::IncludeSet,
-) -> std::result::Result<bool, String> {
-    let Some(contract) = mesa26::source_compile_contract(root, dirs, rel_dir, mmake, target)?
-    else {
-        return Ok(false);
-    };
-    flags.defines = contract.defines;
-    flags.undefines = contract.undefines;
-    flags.compile_options = contract.options;
-    flags.link_options.clear();
-    includes.dirs = contract.includes;
-    includes.arch_modules.clear();
-    Ok(true)
 }
 
 fn merge_named_link_flags(
@@ -1046,7 +1023,7 @@ fn capability_diagnostics_for_targets(
 
 /// Returns owners only when every required declaration appeared exactly once
 /// in the pre-admission invocation registry.
-fn unique_mmake_owners(
+pub(crate) fn unique_mmake_owners(
     registry: &BTreeMap<String, usize>,
     required: &[&str],
 ) -> Option<Vec<String>> {

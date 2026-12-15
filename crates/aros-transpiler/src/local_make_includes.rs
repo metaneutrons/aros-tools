@@ -560,10 +560,8 @@ fn expand_text(
                 &state.root,
                 &state.curdir,
             )
-        } else if state.port_context.is_some() {
-            fragment_paths::resolve_parent(include.path, prefix)
         } else {
-            None
+            fragment_paths::resolve_parent(include.path, prefix, source, &state.root, &state.curdir)
         }
         .filter(|path| is_local_candidate(path));
         if let Some(path) = &fragment_relative_path {

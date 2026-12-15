@@ -7,7 +7,7 @@ use super::{
     select_target_invocations, unique_mmake_owners, MakeExprContext, TargetContext, META_RULE_RE,
 };
 use crate::ast::{ModuleMacroForm, ModuleType};
-use crate::capability::external_cmake::{self, AOM_COMMON_OPTIONS};
+use crate::capability::external_cmake;
 use crate::dirs::DirVars;
 use crate::make_vars::collect_vars_with_context;
 use crate::testing::{dirs, root, target_context, TempTree};
@@ -782,6 +782,21 @@ fn parsed_aom_capability(
     (invocation, scope, fetches, content)
 }
 
+fn aom_common_options_from_source(content: &str) -> Vec<String> {
+    let joined = join_continuations(content);
+    let assignment = joined
+        .lines()
+        .find(|line| line.starts_with("LIBAOM_CMAKEOPTIONS :="))
+        .expect("AOM common option assignment");
+    assignment
+        .split_once(":=")
+        .expect("AOM common option assignment operator")
+        .1
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect()
+}
+
 #[test]
 fn aom_external_cmake_capability_is_profile_exact() {
     let root = root();
@@ -826,10 +841,8 @@ fn aom_external_cmake_capability_is_profile_exact() {
             &content,
         )
         .unwrap();
-        let mut expected: Vec<_> = AOM_COMMON_OPTIONS
-            .iter()
-            .map(|option| (*option).to_owned())
-            .collect();
+        let mut expected = aom_common_options_from_source(&content);
+        expected.push("-DCMAKE_BUILD_TYPE=Release".to_owned());
         expected.extend(specific.into_iter().map(str::to_owned));
 
         assert_eq!(declaration.mmake_name, "datatypes-heic-linklibs-aom");
@@ -907,7 +920,22 @@ fn aom_external_cmake_capability_rejects_declaration_fetch_and_profile_drift() {
     );
     assert!(parse(&changed, &fetches, &profile, &content).contains("extraldflags uses"));
 
+    for replacement in [
+        "-DCONFIG_AV1_ENCODER=1",
+        "-DCONFIG_AV1_ENCODER",
+        "-DUNKNOWN=ON",
+    ] {
+        let changed = content.replace("-DCONFIG_AV1_ENCODER=0", replacement);
+        assert!(
+            parse(&invocation, &fetches, &profile, &changed).contains("declaration block differs")
+        );
+    }
+
     let changed_content = content.replace("-DENABLE_TESTS=OFF", "-DENABLE_TESTS=ON");
+    assert!(parse(&invocation, &fetches, &profile, &changed_content)
+        .contains("declaration block differs"));
+
+    let changed_content = content.replace("-DENABLE_NEON=0", "-DENABLE_NEON=1");
     assert!(parse(&invocation, &fetches, &profile, &changed_content)
         .contains("declaration block differs"));
 
@@ -3088,7 +3116,7 @@ fn explicit_noincludes_config_preserves_the_library_getlibbase_archive() {
 }
 
 #[test]
-fn non_library_module_needing_a_client_archive_is_reported() {
+fn device_autoinit_produces_a_private_client_archive() {
     let tree = TempTree::new();
     let module = tree.0.join("rom/clock");
     fs::create_dir_all(&module).unwrap();
@@ -3116,9 +3144,27 @@ fn non_library_module_needing_a_client_archive_is_reported() {
     )
     .unwrap();
 
-    assert!(parsed.targets[0].genmodule_linklibs.is_none());
-    assert_eq!(parsed.skipped_client_archives.len(), 1, "{parsed:#?}");
-    assert!(parsed.skipped_client_archives[0].contains("libclock.a"));
+    assert!(parsed.skipped_client_archives.is_empty(), "{parsed:#?}");
+    let target = &parsed.targets[0];
+    assert!(target.genmodule_linklibs.as_ref().unwrap().enabled);
+    assert_eq!(
+        target.linklib_output_dir.as_deref(),
+        Some("${AROS_BUILD_DIR}/gen/rom/clock")
+    );
+    fs::write(
+        module.join("clock.conf"),
+        "##begin config\nbasename Clock\noptions noautoinit, nostubs\n##end config\n",
+    )
+    .unwrap();
+    let disabled = super::parse_mmakefile_with_dirs_and_context(
+        &file,
+        &tree.0,
+        &dirs,
+        &target_context("x86_64", "pc", ""),
+    )
+    .unwrap();
+    assert!(disabled.targets[0].genmodule_linklibs.is_none());
+    assert!(disabled.targets[0].linklib_output_dir.is_none());
 }
 
 #[test]

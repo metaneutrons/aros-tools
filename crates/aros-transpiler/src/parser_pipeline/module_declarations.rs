@@ -2,19 +2,18 @@
 
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
-    apply_mesa_compile_contract, capability_diagnostic_with_owner, declaration_flags_at,
-    declaration_global_link_options, evaluate_linklib_list, evaluate_macro_sources,
-    evaluate_make_expr, evaluate_name, exact_mmake_target, expand_file_list,
-    implicit_module_meta_rules, is_explicit_genmodule_only, macro_arg, map_linklib_object_sources,
-    read_genmodule_linklib_config, read_genmodule_linklib_config_files,
-    record_partial_source_lists, render_meta_token, resolve_module_suffix,
-    resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
+    capability_diagnostic_with_owner, declaration_flags_at, declaration_global_link_options,
+    evaluate_linklib_list, evaluate_macro_sources, evaluate_make_expr, evaluate_name,
+    exact_mmake_target, expand_file_list, implicit_module_meta_rules, is_explicit_genmodule_only,
+    macro_arg, map_linklib_object_sources, read_genmodule_linklib_config,
+    read_genmodule_linklib_config_files, record_partial_source_lists, render_meta_token,
+    resolve_module_suffix, resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
     safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, EvaluatedSources,
     GenmoduleConfigFacts, GenmoduleLinklibs, MakeExprContext, ModuleType, Path, TargetDefinition,
 };
 use crate::ast::ModuleMacroForm;
-use crate::capability::mesa::mesa26;
-use crate::graph::supports_genmodule_client_archives;
+use crate::capability::graphics;
+use crate::graph::{explicit_client_builder, supports_genmodule_client_archives};
 use crate::module_paths::implicit_module_header_meta_rules;
 
 #[expect(
@@ -101,7 +100,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         let runtime = if inv.name == "build_module_abi" {
             Ok(false)
         } else {
-            apply_mesa_compile_contract(
+            graphics::apply_module_contract(
                 root,
                 dirs,
                 rel_dir,
@@ -141,7 +140,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             false
         };
         let mod_name =
-            match mesa26::runtime_module_name(root, rel_dir, &mmake_name, &mod_raw, target) {
+            match graphics::runtime_module_name(root, rel_dir, &mmake_name, &mod_raw, target) {
                 Ok(Some(name)) => name,
                 Ok(None) => sanitize_ident(&mod_raw),
                 Err(reason) => {
@@ -295,42 +294,6 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
                 continue;
             }
         };
-        // make.tmpl:2562-2580 puts plain libraries in the SDK library
-        // directory, but non-library module types in $(GENDIR)/$(CURDIR) by
-        // default. A library with modsuffix= is private there as well; an
-        // explicit libdir= overrides either default.
-        let linklib_output_dir = if supports_genmodule_client_archives(&module_type) {
-            let requested = match macro_arg(rest, "libdir") {
-                Some(raw) if !raw.is_empty() => Some(raw),
-                _ if module_type != ModuleType::Library => Some("$(GENDIR)/$(CURDIR)".to_owned()),
-                _ => mod_suffix
-                    .as_ref()
-                    .map(|_| "$(GENDIR)/$(CURDIR)".to_owned()),
-            };
-            requested.and_then(|raw| match evaluate_make_expr(&raw, &expression_context) {
-                Ok(directory) if safe_build_tree_output_directory(&directory) => Some(directory),
-                Ok(directory) => {
-                    unresolved_output_paths.push(format!(
-                        "{}:{}: %{} mmake={mmake_raw} client archive directory {raw} resolves outside the build tree ({directory})",
-                        rel_dir.display(),
-                        inv.line + 1,
-                        inv.name
-                    ));
-                    None
-                }
-                Err(reason) => {
-                    unresolved_output_paths.push(format!(
-                        "{}:{}: %{} mmake={mmake_raw} client archive directory {raw} is unresolved: {reason}",
-                        rel_dir.display(),
-                        inv.line + 1,
-                        inv.name
-                    ));
-                    None
-                }
-            })
-        } else {
-            None
-        };
         // An ABI skeleton has no implementation sources, and the one explicit
         // genmodule-only library is implemented entirely by generated start/end
         // files. Every other empty result keeps the existing strict source-list
@@ -338,7 +301,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         let (sources, source_inventory_only) = if is_abi || genmodule_only || headers_projection {
             (EvaluatedSources::default(), false)
         } else {
-            let mut sources = match mesa26::module_sources(root, rel_dir, &mmake_name, target) {
+            let mut sources = match graphics::module_sources(root, rel_dir, &mmake_name, target) {
                 Ok(Some(sources)) => sources,
                 Ok(None) => match evaluate_macro_sources(rest, &vars, &expression_context) {
                     Ok(sources) => sources,
@@ -606,7 +569,55 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
                 }
             }
         }
-        let genmodule_linklibs = if supports_genmodule_client_archives(&module_type) {
+        // A runtime-only declaration cannot request generated client code.
+        // Devices, resources and HIDDs do not inherit library defaults.
+        let client_builder = supports_genmodule_client_archives(&module_type)
+            && (!explicit_client_builder(&module_type)
+                || (genmodule_abi
+                    && (linklib_name.is_some()
+                        || config_facts
+                            .as_ref()
+                            .is_some_and(|facts| facts.forces_client_archive)
+                        || ["linklibfiles", "linklibobjs"].iter().any(|key| {
+                            macro_arg(rest, key).is_some_and(|value| !value.is_empty())
+                        }))));
+        // make.tmpl:2562-2580 puts plain libraries in the SDK library
+        // directory, but non-library module types in $(GENDIR)/$(CURDIR) by
+        // default. A library with modsuffix= is private there as well; an
+        // explicit libdir= overrides either default.
+        let linklib_output_dir = if client_builder {
+            let requested = match macro_arg(rest, "libdir") {
+                Some(raw) if !raw.is_empty() => Some(raw),
+                _ if module_type != ModuleType::Library => Some("$(GENDIR)/$(CURDIR)".to_owned()),
+                _ => mod_suffix
+                    .as_ref()
+                    .map(|_| "$(GENDIR)/$(CURDIR)".to_owned()),
+            };
+            requested.and_then(|raw| match evaluate_make_expr(&raw, &expression_context) {
+                Ok(directory) if safe_build_tree_output_directory(&directory) => Some(directory),
+                Ok(directory) => {
+                    unresolved_output_paths.push(format!(
+                        "{}:{}: %{} mmake={mmake_raw} client archive directory {raw} resolves outside the build tree ({directory})",
+                        rel_dir.display(),
+                        inv.line + 1,
+                        inv.name
+                    ));
+                    None
+                }
+                Err(reason) => {
+                    unresolved_output_paths.push(format!(
+                        "{}:{}: %{} mmake={mmake_raw} client archive directory {raw} is unresolved: {reason}",
+                        rel_dir.display(),
+                        inv.line + 1,
+                        inv.name
+                    ));
+                    None
+                }
+            })
+        } else {
+            None
+        };
+        let genmodule_linklibs = if client_builder {
             config_facts.map(
                 |GenmoduleConfigFacts {
                      has_relative,
@@ -665,7 +676,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
                     GenmoduleLinklibs {
                         enabled: linklib_name.is_some()
                             || forces_client_archive
-                            || supports_genmodule_client_archives(&module_type)
+                            || !explicit_client_builder(&module_type)
                             || !source_files.is_empty()
                             || !object_sources.is_empty(),
                         has_relative,

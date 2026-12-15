@@ -5333,6 +5333,15 @@ function(_aros_publish_library_client_aliases owner target linklib_name includes
     _aros_register_genmodule_public_includes("${includes_target}")
 endfunction()
 
+function(_aros_hidd_output_directory out directory owner)
+    aros_arch_path_matches(_native "${directory}")
+    if(NOT _native)
+        # Excluded foreign HIDDs cannot own a native loader path.
+        string(SHA256 _foreign_owner "${owner}")
+        set(${out} "${CMAKE_BINARY_DIR}/gen/foreign-modules/${_foreign_owner}" PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(aros_add_library)
     set(options ALWAYS_CXX_LINK GENMODULE_ONLY GENMODULE_LINKLIBS NO_CLIENT_ARCHIVES
         NO_NORMAL_CLIENT_ARCHIVE NO_RELATIVE_CLIENT_ARCHIVE CLIENTS_ONLY)
@@ -5382,6 +5391,15 @@ function(aros_add_library)
         set(_library_modtype "${ARG_DEFAULT_MODTYPE}")
     else()
         set(_library_modtype "library")
+    endif()
+    # Keep the loader's module identity when sharing the client builder.
+    set(_module_name_define __AROS_LIBNAME__)
+    if(_library_modtype STREQUAL "device")
+        set(_module_name_define __AROS_DEVNAME__)
+    elseif(_library_modtype STREQUAL "resource")
+        set(_module_name_define __AROS_RESNAME__)
+    elseif(_library_modtype STREQUAL "hidd")
+        set(_module_name_define __AROS_HIDDNAME__)
     endif()
     set(_client_libsuffix "")
     if(NOT _library_modtype STREQUAL "library")
@@ -5485,7 +5503,7 @@ function(aros_add_library)
             "${_gm_END}")
         target_compile_definitions("${ARG_MMAKE_ID}" PRIVATE
             LC_LIBDEFS_FILE="${ARG_TARGET}_libdefs.h"
-            __AROS_LIBNAME__=${ARG_TARGET}
+            ${_module_name_define}=${ARG_TARGET}
             __AROS_MODNAME__=${ARG_TARGET})
         target_include_directories("${ARG_MMAKE_ID}" BEFORE PRIVATE
             "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
@@ -5879,6 +5897,9 @@ function(aros_add_library)
         endif()
         _aros_module_install_dir(_install_dir
             "${_default_install_dir}" "${ARG_INSTALL_DIR}")
+        if(_library_modtype STREQUAL "hidd")
+            _aros_hidd_output_directory(_install_dir "${ARG_DIRECTORY}" "${ARG_MMAKE_ID}")
+        endif()
         if(_has_genmodule OR _scaffold_GENMODFILES_TARGET)
             set(_module_base_name "${ARG_TARGET}")
         else()
@@ -5892,7 +5913,7 @@ function(aros_add_library)
             "${ARG_DIRECTORY}" "${ARG_TARGET}")
         target_compile_definitions(${ARG_MMAKE_ID} PRIVATE
             LC_LIBDEFS_FILE="${ARG_TARGET}_libdefs.h"
-            __AROS_LIBNAME__=${ARG_TARGET}
+            ${_module_name_define}=${ARG_TARGET}
             __AROS_MODNAME__=${ARG_TARGET}
             ${_gm_RUNTIME_DEFINES}
         )
@@ -5968,6 +5989,11 @@ endfunction()
 
 # Macro: aros_add_device
 function(aros_add_device)
+    if("GENMODULE_LINKLIBS" IN_LIST ARGN)
+        aros_add_library(${ARGN} DEFAULT_MODTYPE device
+            DEFAULT_INSTALL_DIR "${AROS_DEVS_DIR}" DEFAULT_MODSUFFIX device)
+        return()
+    endif()
     set(options ALWAYS_CXX_LINK)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR MODSUFFIX)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
@@ -6060,6 +6086,11 @@ endfunction()
 
 # Macro: aros_add_resource
 function(aros_add_resource)
+    if("GENMODULE_LINKLIBS" IN_LIST ARGN)
+        aros_add_library(${ARGN} DEFAULT_MODTYPE resource
+            DEFAULT_INSTALL_DIR "${AROS_RESOURCES_DIR}" DEFAULT_MODSUFFIX resource)
+        return()
+    endif()
     set(options ALWAYS_CXX_LINK)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR MODSUFFIX)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
@@ -6165,6 +6196,11 @@ endfunction()
 
 # Macro: aros_add_hidd
 function(aros_add_hidd)
+    if("GENMODULE_LINKLIBS" IN_LIST ARGN)
+        aros_add_library(${ARGN} DEFAULT_MODTYPE hidd
+            DEFAULT_INSTALL_DIR "${AROS_DRIVERS_DIR}" DEFAULT_MODSUFFIX hidd)
+        return()
+    endif()
     set(options ALWAYS_CXX_LINK)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR MODSUFFIX)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
@@ -6221,13 +6257,7 @@ function(aros_add_hidd)
         # opens `<fallback>.hidd`, using the source declaration's TARGET.
         _aros_module_output_name(_output_name "${ARG_TARGET}"
             "hidd" "${ARG_MODSUFFIX}")
-        aros_arch_path_matches(_hidd_native_arch "${ARG_DIRECTORY}")
-        if(NOT _hidd_native_arch)
-            # Keeping an excluded foreign target addressable must not give
-            # it a second Ninja rule for a native loader-visible SYS file.
-            string(SHA256 _foreign_owner "${ARG_MMAKE_ID}")
-            set(_install_dir "${CMAKE_BINARY_DIR}/gen/foreign-modules/${_foreign_owner}")
-        endif()
+        _aros_hidd_output_directory(_install_dir "${ARG_DIRECTORY}" "${ARG_MMAKE_ID}")
         add_executable(${ARG_MMAKE_ID} ${RESOLVED_SOURCES})
         aros_attach_module_scaffolding("${ARG_MMAKE_ID}" _scaffold
             "${ARG_DIRECTORY}" "${ARG_TARGET}")

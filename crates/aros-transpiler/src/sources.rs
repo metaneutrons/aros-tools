@@ -400,6 +400,12 @@ pub(crate) fn evaluate_macro_sources_with_files(
         for fragment in expand_source_fragments(&raw, context, 32) {
             match evaluate_make_list(&fragment, context) {
                 Ok(fragment_values) => values.extend(fragment_values),
+                // Only an entire missing list variable can contribute zero words.
+                // Keep path components, substitutions and unread imports strict.
+                Err(MakeExprError::UnresolvedVariables { names, .. })
+                    if matches!(names.as_slice(), [name]
+                        if simple_make_variable_reference(&fragment) == Some(name.as_str())
+                            && context.proves_undefined(name)) => {}
                 Err(error @ MakeExprError::UnsafeVariable { .. }) => {
                     return Err(format!("{key}={raw} cannot be evaluated: {error}"));
                 }

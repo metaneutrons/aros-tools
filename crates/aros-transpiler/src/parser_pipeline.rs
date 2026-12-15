@@ -1,28 +1,27 @@
 //! End-to-end MetaMake file translation pipeline.
 
 use super::{
-    all_sources_are_fetch_owned, apply_mesa_compile_contract, capability_diagnostic,
-    capability_diagnostic_for_target, capability_diagnostics_for_targets, collect_arch_decls,
-    collect_arch_sources, collect_copy_includes_with_scope, collect_flexcat_source_rules,
-    collect_ilbm_sources, collect_includes, collect_source_fetches, collect_vars,
-    collect_vars_impl, copy_directories, declaration_flags_at, declaration_global_link_options,
-    declaration_owned_port_scope, evaluate_linklib_list, evaluate_macro_sources,
-    evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
-    evaluate_output_directory, exact_mmake_target, expand_file_list, external_cmake,
-    implicit_module_meta_rules, inline_local_make_includes, is_concrete_build_invocation,
-    is_explicit_genmodule_only, join_continuations, literal_defines, macro_arg,
-    map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
+    all_sources_are_fetch_owned, capability_diagnostic, capability_diagnostic_for_target,
+    capability_diagnostics_for_targets, collect_arch_decls, collect_arch_sources,
+    collect_copy_includes_with_scope, collect_flexcat_source_rules, collect_ilbm_sources,
+    collect_includes, collect_source_fetches, collect_vars, collect_vars_impl, copy_directories,
+    declaration_flags_at, declaration_global_link_options, declaration_owned_port_scope,
+    evaluate_linklib_list, evaluate_macro_sources, evaluate_macro_sources_with_files,
+    evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
+    expand_file_list, external_cmake, implicit_module_meta_rules, inline_local_make_includes,
+    is_concrete_build_invocation, is_explicit_genmodule_only, join_continuations, literal_defines,
+    macro_arg, map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
     read_genmodule_linklib_config_files, read_source, record_partial_source_lists,
     render_meta_token, resolve_generated_linklib_sources, resolve_module_suffix,
     resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
     safe_build_tree_output_directory, sanitize_ident, select_target_invocations,
-    unique_mmake_owners, wildcard_c_sources, Diagnostic, EvaluatedSources, FetchDecl,
-    GenmoduleConfigFacts, GenmoduleLinklibs, Invocation, LocalMakeFragmentPolicy,
-    LocalMakeIncludeLimits, MakeExprContext, MetaTargetRule, ModuleType, ParsedMmakefile, Path,
-    Regex, Result, TargetContext, TargetDefinition,
+    wildcard_c_sources, Diagnostic, EvaluatedSources, FetchDecl, GenmoduleConfigFacts,
+    GenmoduleLinklibs, Invocation, LocalMakeFragmentPolicy, LocalMakeIncludeLimits,
+    MakeExprContext, MetaTargetRule, ModuleType, ParsedMmakefile, Path, Regex, Result,
+    TargetContext, TargetDefinition,
 };
 use crate::capability::configure::{self, Product, Rejection};
-use crate::capability::mesa::mesa26;
+use crate::capability::graphics::{self, admission};
 
 #[path = "parser_pipeline/build_macro_declarations.rs"]
 mod build_macro_declarations;
@@ -1489,95 +1488,21 @@ pub(super) fn parse_mmakefile_impl(
         }
     }
 
-    let sse41_result =
-        mesa26::validate_empty_sse41(root, &rel_dir, target, &targets, &ownership_fetches);
-    if let Err(reason) = sse41_result {
-        // The ordinary parser may have resolved part of this declaration, but
-        // executable empty-archive support and the target-only ISA flag are
-        // admitted as one atomic capability. Any drift removes the target.
-        let owners =
-            unique_mmake_owners(&invocation_owners, &[mesa26::SSE41_MMAKE]).unwrap_or_default();
-        targets.retain(|candidate| candidate.mmake_name != mesa26::SSE41_MMAKE);
-        capability_errors.extend(capability_diagnostics_for_targets(
-            &relative_path,
-            None,
-            owners,
-            format!("Mesa SSE4.1 link library no longer matches its closed capability: {reason}"),
-        ));
-        skipped_programs.push(format!(
-            "{}: Mesa SSE4.1 link library skipped: {reason}",
-            rel_dir.display()
-        ));
-    }
-
-    if targets
-        .iter()
-        .any(|candidate| candidate.mmake_name == crate::capability::nouveau::DRM_MMAKE)
-    {
-        if let Err(reason) =
-            crate::capability::nouveau::validate_drm(root, &rel_dir, target, &targets)
-        {
-            // The DRM source fragment is intentionally admitted only as one
-            // closed capability.  Do not leave a partially inferred target in
-            // the graph when its recipe, inventory or canonical archive proof
-            // has drifted.
-            let owners = targets
-                .iter()
-                .filter(|candidate| candidate.mmake_name == crate::capability::nouveau::DRM_MMAKE)
-                .map(|candidate| candidate.mmake_name.clone())
-                .collect::<Vec<_>>();
-            targets
-                .retain(|candidate| candidate.mmake_name != crate::capability::nouveau::DRM_MMAKE);
-            capability_errors.extend(capability_diagnostics_for_targets(
-                &relative_path,
-                None,
-                owners,
-                format!(
-                    "Nouveau DRM link library no longer matches its closed capability: {reason}"
-                ),
-            ));
-            skipped_programs.push(format!(
-                "{}: Nouveau DRM link library skipped: {reason}",
-                rel_dir.display()
-            ));
-        }
-    }
-
-    if targets
-        .iter()
-        .any(|candidate| candidate.mmake_name == crate::capability::nouveau::GALLIUM_MMAKE)
-    {
-        if let Err(reason) =
-            crate::capability::nouveau::validate_gallium(root, &rel_dir, target, &targets)
-        {
-            // The fetched Mesa lane contains a C++ source inventory. Keep it
-            // atomic with its checked source and flag contract rather than
-            // leaving an inferred C-only or private-output approximation in
-            // the graph.
-            let owners = targets
-                .iter()
-                .filter(|candidate| {
-                    candidate.mmake_name == crate::capability::nouveau::GALLIUM_MMAKE
-                })
-                .map(|candidate| candidate.mmake_name.clone())
-                .collect::<Vec<_>>();
-            targets.retain(|candidate| {
-                candidate.mmake_name != crate::capability::nouveau::GALLIUM_MMAKE
-            });
-            capability_errors.extend(capability_diagnostics_for_targets(
-                &relative_path,
-                None,
-                owners,
-                format!(
-                    "Nouveau Gallium link library no longer matches its closed capability: {reason}"
-                ),
-            ));
-            skipped_programs.push(format!(
-                "{}: Nouveau Gallium link library skipped: {reason}",
-                rel_dir.display()
-            ));
-        }
-    }
+    let validation = admission::validate_targets(admission::ValidationContext {
+        root,
+        rel_dir: &rel_dir,
+        invocation_owners: &invocation_owners,
+        targets: &targets,
+        ownership_fetches: &ownership_fetches,
+        target,
+    });
+    post_processing::apply_admission(
+        validation,
+        &relative_path,
+        &mut targets,
+        &mut capability_errors,
+        &mut skipped_programs,
+    );
 
     if let Some(plan) = &mut rust_plan {
         plan.bind(&mut targets);
@@ -1604,7 +1529,7 @@ pub(super) fn parse_mmakefile_impl(
     let ilbm_scan = collect_ilbm_sources(&content, root, &rel_dir, &scope, dirs);
 
     let mut make_meta_providers = Vec::new();
-    meta_rules.extend(mesa26::generated_order(&targets, target));
+    meta_rules.extend(graphics::generated_order(&targets, target));
     let implicit_meta_rule_count = meta_rules.len();
     native_graph_errors.extend(post_processing::collect_meta_rules_and_apply_llvm(
         &content,

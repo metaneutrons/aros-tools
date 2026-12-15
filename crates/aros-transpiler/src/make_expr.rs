@@ -120,6 +120,11 @@ impl<'a> MakeExprContext<'a> {
         self
     }
 
+    pub(crate) fn proves_undefined(&self, name: &str) -> bool {
+        self.scope.proves_make_undefined_before(name, self.line)
+            && !self.dirs.has_configured_binding_or_uncertainty(name)
+    }
+
     /// Returns a positional local value only when it is safe to expand before
     /// expression evaluation. Conditional values must reach the evaluator so
     /// its `UnsafeVariable` error remains fatal for the complete source lane.

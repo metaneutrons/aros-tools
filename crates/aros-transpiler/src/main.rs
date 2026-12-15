@@ -1620,7 +1620,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         &args.output,
         "skipped-client-archives.txt",
         skipped_client_archives,
-        "module(s) need a genmodule client archive that only modtype=library builds",
+        "module(s) need a genmodule client archive without a supported builder",
     );
     write_report(
         &mut publication,

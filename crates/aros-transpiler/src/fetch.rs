@@ -134,7 +134,7 @@ pub(crate) fn collect_source_fetches(
             Err(reason) => (Vec::new(), vec![reason], scope),
         };
     }
-    match crate::capability::mesa::mesa26::reviewed_fetches(root, relative_dir, target) {
+    match crate::capability::graphics::reviewed_fetches(root, relative_dir, target) {
         Ok(Some(locked)) => (locked, Vec::new(), scope),
         Ok(None) => (fetches, skipped, scope),
         Err(error) => (Vec::new(), vec![error], scope),

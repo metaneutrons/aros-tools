@@ -115,6 +115,13 @@ pub struct VarScope {
     /// because they may come from an included configuration fragment.
     local_names: HashSet<String>,
     inactive_assignments: HashMap<String, usize>,
+    /// The standard AROS configuration wrapper imports the source-derived
+    /// global Make scope represented by `DirVars`.
+    configuration_imports: Vec<usize>,
+    /// Other includes still present in the scanned file may define variables
+    /// that are absent from this positional scope. They block empty-value
+    /// inference until an owning collector expands them.
+    unresolved_include_imports: Vec<usize>,
 }
 
 impl VarScope {
@@ -241,16 +248,37 @@ impl VarScope {
     /// The right-hand side of `name` as written, as of `line`.
     #[must_use]
     pub fn raw_at(&self, name: &str, line: usize) -> Option<String> {
+        self.raw_ref_at(name, line).map(str::to_owned)
+    }
+
+    fn raw_ref_at(&self, name: &str, line: usize) -> Option<&str> {
         if self.has_opaque_assignment_before(name, line)
             || self.has_uncertain_path_value_before(name, line)
         {
             return None;
         }
-        self.raw
+        let binding = self
+            .raw
             .get(name)
-            .and_then(|history| history.iter().rev().find(|(at, _)| *at < line))
-            .map(|(_, v)| v.clone())
-            .or_else(|| self.configuration.get(name).cloned())
+            .and_then(|history| history.iter().rev().find(|(at, _)| *at < line));
+        // An unread import may rebind a previously undefined name. Do not
+        // propagate its synthetic empty assignment across that boundary.
+        if let Some((at, _)) = binding {
+            if self
+                .undefinitions
+                .get(name)
+                .is_some_and(|history| history.contains(at))
+                && self
+                    .unresolved_include_imports
+                    .iter()
+                    .any(|import| at < import && *import < line)
+            {
+                return None;
+            }
+        }
+        binding
+            .map(|(_, v)| v.as_str())
+            .or_else(|| self.configuration.get(name).map(String::as_str))
     }
 
     /// A simple (`:=`) assignment that froze a reference to a variable which
@@ -376,16 +404,7 @@ impl VarScope {
     /// progress. Appending is defined in terms of the value accumulated so
     /// far, not merely the last right-hand side.
     fn latest_raw(&self, name: &str) -> Option<&str> {
-        if self.has_opaque_assignment_before(name, usize::MAX)
-            || self.has_uncertain_path_value_before(name, usize::MAX)
-        {
-            return None;
-        }
-        self.raw
-            .get(name)
-            .and_then(|h| h.last())
-            .map(|(_, value)| value.as_str())
-            .or_else(|| self.configuration.get(name).map(String::as_str))
+        self.raw_ref_at(name, usize::MAX)
     }
 
     /// The value an append (`+=`) extends. An earlier `:=` that froze a
@@ -423,6 +442,21 @@ impl VarScope {
             (None, Some(_)) => false,
             (None, None) => self.configuration.contains_key(name),
         }
+    }
+
+    /// Whether an absent name is explicitly undefined or is absent from a
+    /// complete, recognized source configuration scope at this position.
+    pub(crate) fn proves_make_undefined_before(&self, name: &str, line: usize) -> bool {
+        if self.is_defined_before(name, line) || self.path_is_conditional_at(name, line) {
+            return false;
+        }
+
+        !self.unresolved_include_imports.iter().any(|at| *at < line)
+            && (self.configuration_imports.iter().any(|at| *at < line)
+                || self
+                    .undefinitions
+                    .get(name)
+                    .is_some_and(|history| history.iter().any(|at| *at < line)))
     }
 }
 
@@ -734,6 +768,20 @@ pub(crate) fn directive_tail<'a>(line: &'a str, word: &str) -> Option<&'a str> {
             .next()
             .is_some_and(|character| character.is_whitespace() || character == '('))
     .then(|| tail.trim())
+}
+
+fn make_include_path(line: &str) -> Option<&str> {
+    let trimmed = strip_make_comment(line).trim();
+    ["-sinclude", "sinclude", "-include", "include"]
+        .into_iter()
+        .find_map(|directive| directive_tail(trimmed, directive))
+}
+
+fn is_standard_configuration_include(path: &str) -> bool {
+    matches!(
+        path.trim(),
+        "$(SRCDIR)/config/aros.cfg" | "${SRCDIR}/config/aros.cfg"
+    )
 }
 
 fn split_top_level_comma(raw: &str) -> Option<(&str, &str)> {
@@ -1324,6 +1372,8 @@ fn collect_vars_in_scope(
         frozen_rhs: HashMap::new(),
         local_names: HashSet::new(),
         inactive_assignments: HashMap::new(),
+        configuration_imports: Vec::new(),
+        unresolved_include_imports: Vec::new(),
     };
     let lines = joined.lines().collect::<Vec<_>>();
     let define_scan = scan_define_bodies(&lines);
@@ -1419,6 +1469,18 @@ fn collect_vars_in_scope(
         let line = strip_make_comment(raw_line);
         let trimmed = line.trim();
         if trimmed.starts_with('#') || trimmed.starts_with('%') {
+            continue;
+        }
+        if let Some(include_path) = make_include_path(trimmed) {
+            if branch_state != ConditionalTruth::False {
+                if branch_state == ConditionalTruth::True
+                    && is_standard_configuration_include(include_path)
+                {
+                    scope.configuration_imports.push(line_no);
+                } else {
+                    scope.unresolved_include_imports.push(line_no);
+                }
+            }
             continue;
         }
         if context.is_some()
