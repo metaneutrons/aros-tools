@@ -11,7 +11,9 @@
 //! is the difference between a target that is missing a file and a target that
 //! silently builds a different set than Make would.
 
-use crate::make_expr::{evaluate_make_list, MakeExprContext, MakeExprError};
+use crate::make_expr::{
+    evaluate_source_list, simple_make_variable_reference, MakeExprContext, MakeExprError,
+};
 use crate::parser::macro_arg;
 // `resolve_name` and `macro_sources` are `#[cfg(test)]`: they were the earlier
 // way of reading a declaration's name and file list, kept because their tests
@@ -184,22 +186,6 @@ impl EvaluatedSources {
             _ => None,
         }
     }
-}
-
-fn simple_make_variable_reference(raw: &str) -> Option<&str> {
-    let raw = raw.trim();
-    let body = raw
-        .strip_prefix("$(")
-        .and_then(|value| value.strip_suffix(')'))
-        .or_else(|| {
-            raw.strip_prefix("${")
-                .and_then(|value| value.strip_suffix('}'))
-        })?;
-    (!body.is_empty()
-        && body
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-')))
-    .then_some(body)
 }
 
 /// Splits whitespace-separated Make expressions without breaking a nested
@@ -398,14 +384,8 @@ pub(crate) fn evaluate_macro_sources_with_files(
         let mut values = Vec::new();
         let mut first_error = None;
         for fragment in expand_source_fragments(&raw, context, 32) {
-            match evaluate_make_list(&fragment, context) {
+            match evaluate_source_list(&fragment, context) {
                 Ok(fragment_values) => values.extend(fragment_values),
-                // Only an entire missing list variable can contribute zero words.
-                // Keep path components, substitutions and unread imports strict.
-                Err(MakeExprError::UnresolvedVariables { names, .. })
-                    if matches!(names.as_slice(), [name]
-                        if simple_make_variable_reference(&fragment) == Some(name.as_str())
-                            && context.proves_undefined(name)) => {}
                 Err(error @ MakeExprError::UnsafeVariable { .. }) => {
                     return Err(format!("{key}={raw} cannot be evaluated: {error}"));
                 }

@@ -429,6 +429,17 @@ fn source_lists_empty_only_names_proven_undefined_by_their_scope() {
     assert_eq!(sources.c, ["before", "after"]);
     assert!(sources.diagnostics.is_empty(), "{:#?}", sources.diagnostics);
 
+    assert_eq!(
+        super::evaluate_source_list("$(addprefix src/,$(AFILES))", &context).unwrap(),
+        Vec::<String>::new()
+    );
+    for raw in ["$(UNKNOWN)/file.c", "$(addprefix $(UNKNOWN)/,file.c)"] {
+        assert!(matches!(
+            super::evaluate_source_list(raw, &context),
+            Err(MakeExprError::UnresolvedVariables { .. })
+        ));
+    }
+
     let unread_include = collect_vars(
         "include $(SRCDIR)/config/aros.cfg\nundefine INCLUDED_VALUE\ninclude $(SRCDIR)/$(CURDIR)/vars.mk\nFILES := before $(INCLUDED_VALUE) after\n",
     );
