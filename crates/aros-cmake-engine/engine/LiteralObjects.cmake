@@ -89,8 +89,11 @@ function(aros_compile_literal_object)
     if(NOT compiler_id MATCHES "^(GNU|Clang|AppleClang)$")
         message(FATAL_ERROR "Literal object: ${L_LANGUAGE} requires an audited GNU or Clang driver")
     endif()
+    # Only the engine's validated clock may precede the sealed runner.
+    # An additional compiler launcher still changes the compiler contract.
+    get_property(clock_launcher GLOBAL PROPERTY AROS_CLOCK_LAUNCHER)
     if(NOT "${compiler_arg1}" STREQUAL "" OR
-       NOT "${compiler_launcher}" STREQUAL "")
+       NOT "${compiler_launcher}" STREQUAL "${clock_launcher}")
         message(FATAL_ERROR
             "Literal object: compiler arguments and launchers are not supported")
     endif()
@@ -491,7 +494,7 @@ function(aros_compile_literal_object)
         VERBATIM)
     if(L_OUTPUT_MODE STREQUAL "DEPENDENCIES")
         add_custom_command(OUTPUT "${output}"
-            COMMAND "${CMAKE_COMMAND}"
+            COMMAND ${clock_launcher} "${CMAKE_COMMAND}"
                 "-DCOMMAND_FILE=${command_file}"
                 "-DCOMMAND_ROOT=${command_root}"
                 "-DCOMMAND_SHA256=${command_sha256}"
@@ -507,7 +510,7 @@ function(aros_compile_literal_object)
             list(APPEND object_dependencies "${source_dependency_output}")
         endif()
         add_custom_command(OUTPUT "${output}"
-            COMMAND "${CMAKE_COMMAND}"
+            COMMAND ${clock_launcher} "${CMAKE_COMMAND}"
                 "-DCOMMAND_FILE=${command_file}"
                 "-DCOMMAND_ROOT=${command_root}"
                 "-DCOMMAND_SHA256=${command_sha256}"

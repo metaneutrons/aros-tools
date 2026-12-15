@@ -21,9 +21,10 @@ if(_previous_epoch STREQUAL "")
 else()
     set(ENV{SOURCE_DATE_EPOCH} "${_previous_epoch}")
 endif()
+set(_clock_launcher "${CMAKE_COMMAND}" -E env "SOURCE_DATE_EPOCH=${AROS_SOURCE_DATE_EPOCH}")
+set_property(GLOBAL PROPERTY AROS_CLOCK_LAUNCHER "${_clock_launcher}")
 foreach(_language IN ITEMS C CXX)
-    list(PREPEND CMAKE_${_language}_COMPILER_LAUNCHER
-        "${CMAKE_COMMAND}" -E env "SOURCE_DATE_EPOCH=${AROS_SOURCE_DATE_EPOCH}")
+    list(PREPEND CMAKE_${_language}_COMPILER_LAUNCHER ${_clock_launcher})
 endforeach()
 
 # genmodule reads the wall clock directly, even when SOURCE_DATE_EPOCH is set.
