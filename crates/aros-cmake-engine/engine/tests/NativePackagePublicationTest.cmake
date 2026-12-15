@@ -60,7 +60,7 @@ if(NOT _native_package_clang)
 endif()
 
 function(_native_package_configure case_name expect_success expected_message out_build)
-    set(_build "${_root}/${case_name}")
+    set(_build "${_root}/${case_name}-${out_build}")
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -S "${_fixture}" -B "${_build}" -G Ninja
             "-DCMAKE_C_COMPILER=${_native_package_clang}"
@@ -126,6 +126,40 @@ _native_package_configure(missing-member FALSE "native package is incomplete" _u
     -DNATIVE_PACKAGE_LIMIT=5)
 _native_package_configure(no-present FALSE "native package has no configured members" _unused
     -DNATIVE_PACKAGE_LIMIT=5)
+
+# Exercise the exact publication rule, including an executable path with spaces.
+foreach(_config IN ITEMS Release MinSizeRel Debug RelWithDebInfo)
+    _native_package_configure(exact TRUE "" _stage_${_config}
+        "-DCMAKE_BUILD_TYPE=${_config}" -DFIXTURE_STRIP=ok)
+    set(_dir "${_stage_${_config}}")
+    _native_package_build("${_dir}" TRUE "")
+    file(GLOB _staged "${_dir}/CMakeFiles/aros-package-stage/*/0/fixture.bin")
+    file(READ "${_staged}" _payload)
+    file(READ "${_dir}/member.bin" _source)
+    if(NOT _source STREQUAL "fixture member
+")
+        message(FATAL_ERROR "native package modified the linked input")
+    endif()
+    if(_config MATCHES "^(Release|MinSizeRel)$")
+        if(NOT _payload STREQUAL "release member")
+            message(FATAL_ERROR "release package did not stage target strip output")
+        endif()
+    elseif(NOT _payload STREQUAL _source)
+        message(FATAL_ERROR "debug package lost the original debug input")
+    endif()
+endforeach()
+_native_package_configure(exact FALSE "validated target strip tool" _absent
+    -DCMAKE_BUILD_TYPE=Release -DFIXTURE_STRIP=absent)
+_native_package_configure(exact FALSE "escapes the validated prefix" _outside
+    -DCMAKE_BUILD_TYPE=Release -DFIXTURE_STRIP=outside)
+_native_package_configure(exact TRUE "" _failure
+    -DCMAKE_BUILD_TYPE=Release -DFIXTURE_STRIP=fail)
+file(WRITE "${_failure}/published.pkg" "old")
+_native_package_build("${_failure}" FALSE "strip-failed")
+file(READ "${_failure}/published.pkg" _previous)
+if(NOT _previous STREQUAL "old")
+    message(FATAL_ERROR "failed strip replaced the previous package")
+endif()
 
 # Keep non-native partial package behavior intact.
 _native_package_configure(partial TRUE "" _partial_build)

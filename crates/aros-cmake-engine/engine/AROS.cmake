@@ -7155,6 +7155,23 @@ function(aros_make_package)
     set(_stage_root
         "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/aros-package-stage/${_stage_key}")
     set(STAGED_FILES "")
+    # MetaMake's target link applies TARGET_DEF_STRIP before make_package.
+    # Run the target tool on private release copies only. Never strip the
+    # diagnostic ELF, intermediate archives or the linked core.
+    set(_stage_tool "")
+    if(_native_package AND AROS_TOOLCHAIN STREQUAL "gnu")
+        aros_path_is_executable("${CMAKE_STRIP}" _strip_executable)
+        if(NOT IS_ABSOLUTE "${CMAKE_STRIP}" OR NOT _strip_executable OR
+           NOT IS_ABSOLUTE "${AROS_CROSS_TOOLCHAIN_ROOT}")
+            message(FATAL_ERROR "Native GNU package requires the validated target strip tool")
+        endif()
+        file(REAL_PATH "${AROS_CROSS_TOOLCHAIN_ROOT}" _prefix)
+        file(REAL_PATH "${CMAKE_STRIP}" _stage_tool)
+        cmake_path(IS_PREFIX _prefix "${_stage_tool}" NORMALIZE _owned)
+        if(NOT _owned)
+            message(FATAL_ERROR "Native GNU package strip tool escapes the validated prefix")
+        endif()
+    endif()
     set(STAGE_COMMANDS "")
     list(LENGTH PRESENT _present_count)
     math(EXPR _present_last "${_present_count} - 1")
@@ -7166,9 +7183,19 @@ function(aros_make_package)
         set(_staged_file "${_member_stage_dir}/${member_name}")
         list(APPEND STAGED_FILES "${_staged_file}")
         list(APPEND STAGE_COMMANDS
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${_member_stage_dir}"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "$<TARGET_FILE:${mod}>" "${_staged_file}")
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${_member_stage_dir}")
+        if(_stage_tool)
+            set(_release "$<CONFIG:Release,MinSizeRel>")
+            list(APPEND STAGE_COMMANDS
+                COMMAND "$<IF:${_release},${_stage_tool},${CMAKE_COMMAND}>"
+                        "$<IF:${_release},--strip-unneeded,-E>"
+                        "$<IF:${_release},-R.comment,copy_if_different>"
+                        "$<TARGET_FILE:${mod}>" "$<${_release}:-o>" "${_staged_file}")
+        else()
+            list(APPEND STAGE_COMMANDS
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "$<TARGET_FILE:${mod}>" "${_staged_file}")
+        endif()
     endforeach()
 
     set(_package_limit_arguments "")
@@ -7188,7 +7215,7 @@ function(aros_make_package)
                 ${_package_limit_arguments}
                 -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/BuildPackage.cmake"
                 -- ${STAGED_FILES}
-        DEPENDS ${PRESENT}
+        DEPENDS ${PRESENT} ${_stage_tool}
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/BuildPackage.cmake"
         COMMENT "📦 Packing kickstart package ${ARG_NAME}"
         VERBATIM
