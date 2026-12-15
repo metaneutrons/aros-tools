@@ -557,15 +557,21 @@ add_compile_definitions(
 string(TIMESTAMP AROS_BUILD_DATE_DMY "%d.%m.%Y")
 string(TIMESTAMP AROS_BUILD_DATE_ISO "%Y-%m-%d")
 
+# Native GNU target.cfg leaves GCC's builtin selection to the recipe.
+# A global -ffreestanding also disables builtins, even without -fno-builtin.
+if(NOT (AROS_NATIVE_BUILD_CONTRACT_VALIDATED AND AROS_TOOLCHAIN STREQUAL "gnu"))
+    add_compile_options(-ffreestanding -fno-builtin -fno-strict-aliasing)
+else()
+    # Make records source and generated diagnostics relative to SRCDIR and TOP.
+    add_compile_options("-fmacro-prefix-map=${AROS_SOURCE_DIR}/="
+                        "-fmacro-prefix-map=${CMAKE_BINARY_DIR}/=")
+endif()
 add_compile_options(
-    -ffreestanding
-    -fno-builtin
     # Some Linux distributions configure Clang with stack-protector-strong as
     # a driver default.  A freestanding target has no host runtime providing
     # __stack_chk_fail, and inheriting the host default also makes identical
     # presets produce different objects.  State the bare-metal contract.
     -fno-stack-protector
-    -fno-strict-aliasing
     -fno-common
     -Wall
     -Wextra
@@ -1363,6 +1369,7 @@ function(_aros_add_genmodule_quote_dirs target)
         endif()
     endforeach()
     if(_quotes)
+        set_property(TARGET "${target}" PROPERTY AROS_PRIVATE_MODULE_QUOTES "${_quotes}")
         aros_add_quote_options("${target}" BEFORE ${_quotes})
     endif()
 endfunction()
@@ -4694,12 +4701,17 @@ function(_aros_generate_module_support out_prefix)
         endif()
     endif()
 
+    get_property(_version GLOBAL PROPERTY "AROS_MODULE_VERSION_${GM_MMAKE_ID}")
+    set(_version_args "")
+    if(NOT "${_version}" STREQUAL "")
+        list(APPEND _version_args -v "${_version}")
+    endif()
     set(_libdefs "${_gen_dir}/${GM_TARGET}_libdefs.h")
     add_custom_command(
         OUTPUT "${_libdefs}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_gen_dir}"
         COMMAND "${AROS_HOST_GENMODULE}" ${_opts} -d "${_gen_dir}"
-            writelibdefs "${GM_TARGET}" "${GM_MODTYPE}"
+            ${_version_args} writelibdefs "${GM_TARGET}" "${GM_MODTYPE}"
         WORKING_DIRECTORY "${_source_real}"
         DEPENDS "${AROS_HOST_GENMODULE}" ${_config_inputs}
         COMMENT "Generating exact ${GM_TARGET}.${GM_MODTYPE} libdefs"
@@ -5838,7 +5850,7 @@ function(aros_add_library)
 
     if(RESOLVED_SOURCES)
         if(_has_genmodule)
-            list(APPEND RESOLVED_SOURCES "${_gm_START}" "${_gm_END}")
+            aros_place_module_scaffolding(RESOLVED_SOURCES "${_gm_START};${_gm_END}")
         endif()
         # aros_add_gadget, aros_add_mcc and aros_add_datatype come through here,
         # and their module type is not `library`. The full generation above runs

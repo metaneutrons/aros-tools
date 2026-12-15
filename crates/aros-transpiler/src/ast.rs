@@ -135,6 +135,9 @@ pub struct TargetDefinition {
     /// MetaMake RESIDENT_BEGIN precedes the runtime module's objects only.
     #[serde(default)]
     pub resident_entry: bool,
+    /// Optional MetaMake version= label passed to genmodule writelibdefs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_extra: Option<String>,
     /// `%build_prog(s) detach=yes` adds the native detached startup object.
     #[serde(default)]
     pub detach: bool,

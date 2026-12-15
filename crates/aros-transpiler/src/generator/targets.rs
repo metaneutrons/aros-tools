@@ -55,9 +55,13 @@ pub(super) fn emit_concrete_targets(
         if let Some(form) = target.module_macro {
             writeln!(
                 out,
-                "aros_record_module_macro(OWNER {} FORM {})",
+                "aros_record_module_macro(OWNER {} FORM {}{})",
                 target.mmake_name,
-                form.cmake_form()
+                form.cmake_form(),
+                target
+                    .version_extra
+                    .as_ref()
+                    .map_or_else(String::new, |v| format!(" VERSION_EXTRA {}", cmake_arg(v)))
             )
             .unwrap();
         }

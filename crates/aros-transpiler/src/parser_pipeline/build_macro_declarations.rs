@@ -593,6 +593,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             always_cxx_link,
             no_startup,
             resident_entry: false,
+            version_extra: None,
             detach,
             objc_source_files: sources.objc,
             asm_source_files: sources.asm,

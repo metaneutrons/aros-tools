@@ -42,6 +42,10 @@ struct Cli {
     )]
     ld: Option<PathBuf>,
 
+    /// Collect kernel object sets in the native read-only data layout.
+    #[arg(long, requires = "ld", conflicts_with = "localize_kobj")]
+    kobj: bool,
+
     /// Localize a completed KOBJ using the source macro's plain-nm rules.
     #[arg(long, requires_all = ["nm", "objcopy"], conflicts_with_all = ["ld", "keep_script", "report", "args"])]
     localize_kobj: Option<PathBuf>,
@@ -262,11 +266,14 @@ fn run_direct(
         )
     })?;
     engine::run_direct(
-        cli.ld.expect("clap requires --ld for direct linking"),
-        cli.args,
-        output,
-        cli.report,
-        cli.keep_script,
+        engine::DirectLink {
+            linker: cli.ld.expect("clap requires --ld for direct linking"),
+            args: cli.args,
+            output,
+            report: cli.report,
+            keep_script: cli.keep_script,
+            kobj: cli.kobj,
+        },
         logger,
         diagnostics,
     )

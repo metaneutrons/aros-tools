@@ -781,6 +781,12 @@ impl DependencyGraph {
         // headers-only. A selected client archive retains the full declaration
         // and its source metadata, but does not select the runtime owner.
         for (name, target) in &mut self.targets {
+            // "native" is also a fallback include tag. Its object producer
+            // requires a selected endpoint, just like an explicit #MM alias.
+            // Keep the architecture include paths independent of object choice.
+            if !is_selected(&format!("{name}-native")) {
+                target.arch_sources.retain(|(tag, _, _)| tag != "native");
+            }
             if target.genmodule_abi
                 && matches!(
                     target.module_type,

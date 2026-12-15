@@ -193,6 +193,33 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             _ => None,
         };
 
+        // Make expands an unset optional variable to empty. Keep opaque
+        // assignments, cycles and incomplete composite values diagnostic.
+        let version_extra = match macro_arg(rest, "version")
+            .filter(|raw| {
+                let Some(name) = raw.strip_prefix("$(").and_then(|v| v.strip_suffix(')')) else {
+                    return true;
+                };
+                !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                    || scope.path_is_conditional_at(name, inv.line)
+                    || scope.raw_at(name, inv.line).is_some()
+                    || dirs.expand_with(raw, &|_| None).is_ok()
+            })
+            .map(|raw| dirs.expand_with(&raw, &|name| scope.raw_at(name, inv.line)))
+            .transpose()
+        {
+            Ok(value) => value.filter(|v| !v.is_empty()),
+            Err(missing) => {
+                skipped_programs.push(format!(
+                    "{}:{}: %{} mmake={mmake_raw} unresolved version= {}",
+                    rel_dir.display(),
+                    inv.line + 1,
+                    inv.name,
+                    missing.join(", ")
+                ));
+                continue;
+            }
+        };
         let arch_specific = match resolve_yes_argument(rest, "archspecific", scope, dirs, inv.line)
         {
             Ok(value) => value,
@@ -712,6 +739,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             always_cxx_link,
             no_startup: false,
             resident_entry,
+            version_extra,
             detach: false,
             objc_source_files: sources.objc,
             asm_source_files: sources.asm,

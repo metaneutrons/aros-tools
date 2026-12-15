@@ -474,7 +474,7 @@ endif()
 execute_process(
     COMMAND "${_AROS_NATIVE_KOBJ_COLLECTOR}" --ld "${_AROS_NATIVE_KOBJ_LINKER}"
         --report "${_AROS_NATIVE_KOBJ_REPORT}"
-        -- ${_AROS_NATIVE_KOBJ_LINK_PREFIX} -o "${_AROS_NATIVE_KOBJ_STAGE}"
+        --kobj -- ${_AROS_NATIVE_KOBJ_LINK_PREFIX} -o "${_AROS_NATIVE_KOBJ_STAGE}"
         ${_objects} ${_AROS_NATIVE_KOBJ_LINK_SUFFIX}
     RESULT_VARIABLE _link_result
     TIMEOUT 600

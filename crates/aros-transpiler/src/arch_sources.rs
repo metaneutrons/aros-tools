@@ -606,6 +606,20 @@ pub(crate) fn collect_arch_sources_with_scope(
             }
         };
 
+        let mut compile_options = Vec::new();
+        if target.is_some_and(|t| t.native_kernel_sources_in_target_role) {
+            match resolve_arch_source_scalar(&body, "compiler", &expr_context) {
+                Ok(Some(role)) if role == "kernel" => {
+                    let flags = scope.raw_at("USER_CFLAGS", line).unwrap_or_default();
+                    compile_options = kernel_options(&flags);
+                }
+                Err(reason) => {
+                    rejected.push(arch_source_rejection(&dir, line, &reason, target));
+                    continue;
+                }
+                _ => {}
+            }
+        }
         declarations.push(ArchSourceDecl {
             mainmmake,
             maindir,
@@ -620,12 +634,39 @@ pub(crate) fn collect_arch_sources_with_scope(
             // position after this complete source declaration is accepted.
             include_dirs: Vec::new(),
             defines: Vec::new(),
-            compile_options: Vec::new(),
+            compile_options,
             line,
         });
     }
 
     (declarations, rejected)
+}
+
+// KERNEL_CFLAGS does not inherit TARGET_CFLAGS. The configure default
+// for KERNEL_OPTIMIZATION_CFLAGS is the selected target optimization.
+// Only an explicit reference opts a kernel arch lane into that default.
+fn kernel_options(flags: &str) -> Vec<String> {
+    let mut optimization = Some("-O0");
+    let mut options = Vec::new();
+    for token in flags.split_whitespace() {
+        match token {
+            "$(KERNEL_OPTIMIZATION_CFLAGS)"
+            | "${KERNEL_OPTIMIZATION_CFLAGS}"
+            | "$(OPTIMIZATION_CFLAGS)"
+            | "${OPTIMIZATION_CFLAGS}" => optimization = None,
+            "-O" | "-O0" | "-O1" | "-O2" | "-O3" | "-Os" | "-Og" | "-Oz" | "-Ofast" => {
+                optimization = Some(token);
+            }
+            "-fno-tree-loop-distribute-patterns" | "-ftree-loop-distribute-patterns" => {
+                options.push(token.to_owned());
+            }
+            _ => {}
+        }
+    }
+    if let Some(level) = optimization {
+        options.push(level.to_owned());
+    }
+    options
 }
 
 fn resolve_arch_source_scalar(
@@ -682,7 +723,7 @@ pub(crate) fn bind_declaration_context(
         let flags = crate::flags::collect_flags_at(scope, declaration.line);
         declaration.include_dirs = includes.dirs;
         declaration.defines = flags.defines;
-        declaration.compile_options = flags.compile_options;
+        declaration.compile_options.extend(flags.compile_options);
         if let Some(raw) = declaration.extra_quote_include.take() {
             declaration.extra_quote_include = crate::includes::resolve_include_argument_at(
                 &raw,
@@ -730,6 +771,18 @@ AFILES := \
   asmfiles=$(AFILES) files=$(FILES) \
   arch=x86_64 modname=exec
 ";
+
+    #[test]
+    fn kernel_optimization_requires_a_source_request() {
+        assert_eq!(super::kernel_options(""), ["-O0"]);
+        assert_eq!(super::kernel_options("-O1 -O3"), ["-O3"]);
+        assert_eq!(
+            super::kernel_options(
+                "$(KERNEL_OPTIMIZATION_CFLAGS) -fno-tree-loop-distribute-patterns"
+            ),
+            ["-fno-tree-loop-distribute-patterns"]
+        );
+    }
 
     #[test]
     fn each_gfx_lane_gets_its_own_codegen_flags() {

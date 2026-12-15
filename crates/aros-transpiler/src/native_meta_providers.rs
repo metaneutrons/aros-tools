@@ -387,6 +387,7 @@ mod tests {
             always_cxx_link: false,
             no_startup: false,
             resident_entry: false,
+            version_extra: None,
             detach: false,
             objc_source_files: Vec::new(),
             asm_source_files: Vec::new(),

@@ -37,6 +37,7 @@ enum LinkMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Frontend {
     Direct,
+    KernelObject,
     Driver,
 }
 
@@ -282,15 +283,28 @@ pub fn run_entry(
     run(&request, logger, diagnostics)
 }
 
+pub struct DirectLink {
+    pub linker: PathBuf,
+    pub args: Vec<OsString>,
+    pub output: PathBuf,
+    pub report: Option<PathBuf>,
+    pub keep_script: Option<PathBuf>,
+    pub kobj: bool,
+}
+
 pub fn run_direct(
-    linker: PathBuf,
-    args: Vec<OsString>,
-    output: PathBuf,
-    report: Option<PathBuf>,
-    keep_script: Option<PathBuf>,
+    link: DirectLink,
     logger: &Logger,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> CollectorResult<()> {
+    let DirectLink {
+        linker,
+        args,
+        output,
+        report,
+        keep_script,
+        kobj,
+    } = link;
     let request = EngineRequest {
         name: "aros-collect".into(),
         linker,
@@ -305,7 +319,11 @@ pub fn run_direct(
         ignore_undefined: true,
         report,
         keep_script,
-        frontend: Frontend::Direct,
+        frontend: if kobj {
+            Frontend::KernelObject
+        } else {
+            Frontend::Direct
+        },
     };
     run(&request, logger, diagnostics)
 }
@@ -1004,12 +1022,17 @@ where
         }
     }
     let section_names = object.section_names();
-    let (found, mut reported) = sets::discover(&section_names);
+    let layout = if matches!(request.frontend, Frontend::KernelObject) {
+        sets::Layout::Kernel
+    } else {
+        sets::Layout::Module
+    };
+    let (found, mut reported) = sets::discover_for_layout(&section_names, layout);
     let libreq::Collection {
         requirements,
         skipped,
         merged,
-    } = libreq::discover(&object.symbols);
+    } = libreq::discover_for_layout(&object.symbols, layout);
     reported.extend(skipped);
     if !reported.is_empty() {
         for line in &reported {
@@ -1059,7 +1082,7 @@ where
         return Ok(());
     }
 
-    let script_body = sets::script(&found, object.class, &libreq::script(&requirements));
+    let script_body = sets::script(&found, object.class, &libreq::script(&requirements), layout);
     fs::write(&script, script_body).map_err(|error| {
         failure(
             DiagnosticCode::CollectorSetCollection,
@@ -1128,14 +1151,15 @@ where
             )
         })?;
         if !merged.is_empty() {
-            libreq::verify_words(&object, &output, &bytes, &requirements).map_err(|error| {
-                failure(
-                    DiagnosticCode::CollectorSetCollection,
-                    DiagnosticStage::SetCollection,
-                    format!("{error:#}"),
-                    request_context(request),
-                )
-            })?;
+            libreq::verify_words(&object, &output, &bytes, &requirements, layout.section())
+                .map_err(|error| {
+                    failure(
+                        DiagnosticCode::CollectorSetCollection,
+                        DiagnosticStage::SetCollection,
+                        format!("{error:#}"),
+                        request_context(request),
+                    )
+                })?;
             for message in merged {
                 logger.event(
                     LogLevel::Info,
@@ -1282,6 +1306,7 @@ fn request_context(request: &EngineRequest) -> DiagnosticContext {
         mode: Some(
             match request.frontend {
                 Frontend::Direct => "direct",
+                Frontend::KernelObject => "kobj",
                 Frontend::Driver => match request.mode {
                     LinkMode::Final => "final",
                     LinkMode::Incremental => "incremental",

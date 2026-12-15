@@ -34,6 +34,8 @@ mod module_declarations;
 mod post_processing;
 #[path = "parser_pipeline/program_declarations.rs"]
 mod program_declarations;
+#[path = "parser_pipeline/repository.rs"]
+mod repository;
 #[path = "parser_pipeline/source_scope.rs"]
 mod source_scope;
 
@@ -217,6 +219,9 @@ pub(super) fn parse_mmakefile_impl(
     // after the complete file has been read. Both use the same selected
     // conditional scope but deliberately query it at different positions.
     let mut joined = join_continuations(&local_make_scan.expanded);
+    if let Some(context) = target {
+        repository::resolve_queries(&mut joined, root, context);
+    }
     // Architecture option files. Their contents are tagged with the
     // architecture they belong to, so CMake can keep the ones that apply; the
     // transpiler itself stays target-agnostic.

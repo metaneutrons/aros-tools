@@ -75,7 +75,7 @@ pub struct Collection {
     pub merged: Vec<String>,
 }
 
-pub fn discover(symbols: &[Symbol]) -> Collection {
+pub fn discover_for_layout(symbols: &[Symbol], layout: crate::sets::Layout) -> Collection {
     let mut collection = Collection::default();
     let mut seen: BTreeMap<String, Vec<u32>> = BTreeMap::new();
 
@@ -106,8 +106,25 @@ pub fn discover(symbols: &[Symbol]) -> Collection {
             .push(version);
     }
 
-    for (symbol, mut versions) in seen {
+    // collect-aros prepends nm records. KOBJs retain every marker,
+    // including the bare weak reference alongside an explicit .0.
+    // Order versions numerically so the first PROVIDE always binds the
+    // strongest requirement, even for .9 and .10.
+    let kernel = matches!(layout, crate::sets::Layout::Kernel);
+    let mut groups: Vec<_> = seen.into_iter().collect();
+    if kernel {
+        groups.reverse();
+    }
+    for (symbol, mut versions) in groups {
         versions.sort_unstable();
+        if kernel {
+            collection
+                .requirements
+                .extend(versions.iter().rev().map(|&version| Requirement {
+                    symbol: symbol.clone(),
+                    version,
+                }));
+        }
         versions.dedup();
         let version = *versions.last().unwrap_or(&0);
         // Reported only when two or more *stated* requirements meet, which is
@@ -120,14 +137,16 @@ pub fn discover(symbols: &[Symbol]) -> Collection {
                 "{symbol}: {versions:?} are all required here, publishing {version}"
             ));
         }
-        collection
-            .requirements
-            .push(Requirement { symbol, version });
+        if !kernel {
+            collection
+                .requirements
+                .push(Requirement { symbol, version });
+        }
     }
     collection
 }
 
-/// The script appends one aligned LONG per base at the end of .aros.sets.
+/// The script appends one aligned LONG per requirement at the end of the selected output section.
 /// PROVIDE creates a symbol only when referenced. Check even the anonymous
 /// words and require referenced bases to resolve to their own section offset.
 pub fn verify_words(
@@ -135,16 +154,17 @@ pub fn verify_words(
     output: &Object,
     bytes: &[u8],
     requirements: &[Requirement],
+    section_name: &str,
 ) -> Result<()> {
     ensure!(
         output.kind == 1 && output.machine == input.machine && output.class == input.class,
         "unexpected ELF identity after library collection"
     );
-    let mut sections = output.sections.iter().filter(|s| s.name == ".aros.sets");
-    let section = sections.next().context("missing .aros.sets")?;
+    let mut sections = output.sections.iter().filter(|s| s.name == section_name);
+    let section = sections.next().context("missing set section")?;
     ensure!(
         sections.next().is_none() && section.kind == 1 && section.is_alloc(),
-        "invalid .aros.sets"
+        "invalid set section"
     );
     let size = usize::try_from(section.size)?;
     let start = size
@@ -154,12 +174,12 @@ pub fn verify_words(
                 .checked_mul(4)
                 .context("library table overflow")?,
         )
-        .context("short .aros.sets")?;
+        .context("short set section")?;
     ensure!(start.is_multiple_of(4), "unaligned library requirements");
     let data = bytes
         .get(usize::try_from(section.offset)?..)
         .and_then(|b| b.get(..size))
-        .context("truncated .aros.sets")?;
+        .context("truncated set section")?;
     let referenced: BTreeSet<_> = input
         .symbols
         .iter()
@@ -187,6 +207,14 @@ pub fn verify_words(
             data[offset..offset + 4] == requirement.version.to_le_bytes(),
             "incorrect minimum version for {name}"
         );
+        // Later words are still checked above, but PROVIDE resolves once.
+        if i > 0 && requirements[i - 1].symbol == name {
+            ensure!(
+                requirements[i - 1].version >= requirement.version,
+                "weaker first binding for {name}"
+            );
+            continue;
+        }
         if let Some(binding) = bindings.get(name) {
             ensure!(
                 binding.home == Home::Section(section.index)
@@ -221,6 +249,34 @@ pub fn script(requirements: &[Requirement]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn discover(symbols: &[Symbol]) -> Collection {
+        discover_for_layout(symbols, crate::sets::Layout::Module)
+    }
+
+    #[test]
+    fn kernel_keeps_all_words_with_strongest_binding_first() {
+        let mut bare = absolute("__aros_libreq_SysBase");
+        bare.home = Home::Undefined;
+        let found = discover_for_layout(
+            &[
+                bare,
+                absolute("__aros_libreq_SysBase.0"),
+                absolute("__aros_libreq_SysBase.9"),
+                absolute("__aros_libreq_SysBase.10"),
+                absolute("__aros_libreq_KernelBase.4"),
+            ],
+            crate::sets::Layout::Kernel,
+        );
+        assert_eq!(
+            found
+                .requirements
+                .iter()
+                .map(|r| r.version)
+                .collect::<Vec<_>>(),
+            [10, 9, 0, 0, 4]
+        );
+    }
 
     fn absolute(name: &str) -> Symbol {
         Symbol {
@@ -360,8 +416,9 @@ mod tests {
         reference.value = 8;
         output.symbols = vec![reference];
         let mut bytes = [0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 33, 0, 0, 0];
-        let check =
-            |object: &Object, bytes: &[u8]| verify_words(&input, object, bytes, &requirements);
+        let check = |object: &Object, bytes: &[u8]| {
+            verify_words(&input, object, bytes, &requirements, ".aros.sets")
+        };
         check(&output, &bytes).unwrap();
         assert!(check(&output, &bytes[..15]).is_err());
         bytes[8] = 9;

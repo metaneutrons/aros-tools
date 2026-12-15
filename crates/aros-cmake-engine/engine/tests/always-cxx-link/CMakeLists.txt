@@ -432,7 +432,32 @@ aros_set_default_link_set(
     "exec|fixture-exec|nosysbase|")
 file(WRITE "${CMAKE_BINARY_DIR}/generated_targets.spec-switches.txt"
     "static.commands\tstatic\tnosysbase\nno-startup-program\tstatic\n")
+if(TEST_GNU_TOOLCHAIN AND AROS_NATIVE_BUILD_CONTRACT_VALIDATED)
+    # Model the driver interface alongside the fixture's synthetic archives.
+    set(_compiler "${CMAKE_C_COMPILER}")
+    set(CMAKE_C_COMPILER "${CMAKE_BINARY_DIR}/query-gnu")
+    file(WRITE "${CMAKE_C_COMPILER}" [=[#!/bin/sh
+test "$1" = '-###' || exit 1
+sysbase=-lexec
+runtime='-lposixc -lstdcio -lstdc'
+for arg in "$@"; do
+    case "$arg" in
+        -nosysbase) sysbase= ;;
+        -static) runtime=-lstdc.static ;;
+    esac
+done
+echo collect-aros --start-group -lgcc $sysbase $runtime --end-group -lgcc >&2
+]=])
+    file(CHMOD "${CMAKE_C_COMPILER}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+endif()
 aros_apply_default_link_set()
+if(TEST_GNU_TOOLCHAIN AND AROS_NATIVE_BUILD_CONTRACT_VALIDATED)
+    set(CMAKE_C_COMPILER "${_compiler}")
+    get_target_property(_group no-startup-program LINK_LIBRARIES)
+    if(NOT "${_group}" MATCHES "--start-group;[^;]+libgcc.a;fixture-exec;fixture-stdc.static;--end-group")
+        message(FATAL_ERROR "Native driver order or rescan group missing: ${_group}")
+    endif()
+endif()
 foreach(_program IN ITEMS static.commands-module static.commands-second
         no-startup-program)
     get_target_property(_libraries "${_program}" LINK_LIBRARIES)

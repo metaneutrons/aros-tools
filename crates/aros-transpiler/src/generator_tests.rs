@@ -239,16 +239,23 @@ fn module_macro_metadata_precedes_each_concrete_builder_without_inference() {
     let file = module.join("mmakefile.src");
     fs::write(
         &file,
-        "%build_module mmake=full modname=full modtype=library files=full cxxfiles=extra_cpp objcfiles=extra_objc asmfiles=extra_asm\n\
+        "ifeq ($(ARCH),amiga)\nVERSION := amiga\nendif\n\
+         %build_module mmake=full modname=full modtype=library version=$(VERSION) files=full cxxfiles=extra_cpp objcfiles=extra_objc asmfiles=extra_asm\n\
          %build_module_library mmake=runtime modname=runtime modtype=library files=runtime\n\
          %build_module_abi mmake=abi modname=abi modtype=library\n\
          %build_module mmake=handler modname=handler modtype=handler files=full\n\
-         %build_module mmake=custom modname=custom modtype=resource files=full nostartup=no\n\
+         %build_module mmake=custom modname=custom modtype=resource files=full nostartup=no version=$(AROS_TARGET_PLATFORM)\n\
          %build_module_simple mmake=simple modname=simple modtype=library files=simple\n\
          %build_prog mmake=program progname=program files=program\n",
     )
     .unwrap();
-    let parsed = parse_mmakefile_with_dirs(&file, &tree.0, &DirVars::load(&tree.0)).unwrap();
+    let parsed = crate::parse_mmakefile_with_dirs_and_context(
+        &file,
+        &tree.0,
+        &DirVars::load(&tree.0),
+        &crate::testing::target_context("riscv", "esp32p4", "smp"),
+    )
+    .unwrap();
     assert!(
         parsed.skipped_programs.is_empty(),
         "{:?}",
@@ -262,6 +269,7 @@ fn module_macro_metadata_precedes_each_concrete_builder_without_inference() {
     let cmake = generate_cmake(&graph);
     assert_eq!(cmake.matches("aros_attach_resident_entry(").count(), 2);
     for expected in [
+        "aros_record_module_macro(OWNER custom FORM full VERSION_EXTRA \"esp32p4-riscv\")",
         "aros_attach_resident_entry(\"full\")",
         "aros_attach_resident_entry(\"runtime\")",
         "aros_record_module_macro(OWNER full FORM full)\naros_add_library(\n    TARGET full\n    MMAKE_ID full\n",

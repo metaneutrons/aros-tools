@@ -794,6 +794,7 @@ fn target(name: &str, module_type: ModuleType) -> TargetDefinition {
         always_cxx_link: false,
         no_startup: false,
         resident_entry: false,
+        version_extra: None,
         detach: false,
         objc_source_files: Vec::new(),
         asm_source_files: Vec::new(),
@@ -2141,5 +2142,32 @@ $(GENDIR)/misc/start.elf: $(DATA) $(SRCDIR)/kernel/linker.lds $(SRCDIR)/kernel/c
     ] {
         assert!(source.contains(from));
         assert!(parse(&source.replace(from, to)).is_err(), "accepted {to}");
+    }
+}
+
+#[test]
+fn fallback_include_tag_does_not_select_an_arch_object_producer() {
+    for active in [false, true] {
+        let mut graph = DependencyGraph::new();
+        let mut module = target("demo", ModuleType::Resource);
+        module.arch_sources.push((
+            "native".into(),
+            "arch/all-native/demo".into(),
+            vec!["shared".into()],
+        ));
+        module
+            .arch_includes
+            .push(("native".into(), "headers".into()));
+        graph.add_target(module);
+        let mut selected = BTreeSet::from(["demo".into()]);
+        if active {
+            selected.insert("demo-native".into());
+        }
+        graph
+            .retain_native_selection(&selected, &native_context())
+            .unwrap();
+        let module = &graph.targets["demo"];
+        assert_eq!(module.arch_sources.len(), usize::from(active));
+        assert_eq!(module.arch_includes.len(), 1);
     }
 }
