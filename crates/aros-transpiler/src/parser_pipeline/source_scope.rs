@@ -333,7 +333,7 @@ pub(super) fn reconstruct_literal_source(
                     reconstructed.physical_anchors.push(None);
                     continue;
                 }
-                let resolved_fragment_path = root.join(&fragment_path);
+                let resolved_fragment_path = fragment.resolved_path(root);
                 if std::fs::canonicalize(&resolved_fragment_path)
                     .ok()
                     .as_deref()

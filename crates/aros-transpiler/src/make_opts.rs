@@ -78,7 +78,12 @@ fn tag_from_arch_dir(dir: &str) -> Option<String> {
 ///
 /// `$(SRCDIR)` and `$(CURDIR)` resolve; the target parameters become `*` so the
 /// pattern can be matched against the tree.
-fn to_glob(raw: &str, root: &Path, rel_dir: &str) -> Option<String> {
+fn to_glob_at(
+    raw: &str,
+    root: &Path,
+    rel_dir: &str,
+    local: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
     let mut out = String::with_capacity(raw.len() + 16);
     let mut rest = raw;
     while let Some(start) = rest.find("$(") {
@@ -96,7 +101,18 @@ fn to_glob(raw: &str, root: &Path, rel_dir: &str) -> Option<String> {
             | "AROS_TARGET_ARCH"
             | "AROS_TARGET_PLATFORM"
             | "AROS_TARGET_CPU" => out.push('*'),
-            _ => return None,
+            name => {
+                let value = local(name)?;
+                // Local assignments are literal path fragments. In particular
+                // they may not inject a glob, an absolute path or traversal.
+                let path =
+                    crate::genmodule_header_rules::safe_relative_directory(Path::new(&value))
+                        .ok()?;
+                if path.is_empty() || path != value {
+                    return None;
+                }
+                out.push_str(&path);
+            }
         }
         rest = &after[end + 1..];
     }
@@ -115,11 +131,56 @@ pub fn collect_make_opts(
     rel_dir: &Path,
     root: &Path,
 ) -> (Vec<MakeOptsFile>, Vec<String>) {
+    let mut joined = crate::parser::join_continuations(content);
+    collect_joined_make_opts(&mut joined, rel_dir, root, false)
+}
+
+// Fold literal appends to the same flag variable onto one logical line.
+// This keeps the original declaration positions and Make's assignment order,
+// including later replacements. Do not collapse different variable flavours.
+fn literal_flag_appends(body: &str) -> Option<String> {
+    use crate::make_vars::{strip_make_comment, variable_assignment, AssignmentKind};
+    let joined = crate::parser::join_continuations(body);
+    let mut variable = None;
+    let mut values = Vec::new();
+    for line in joined.lines() {
+        if strip_make_comment(line).trim().is_empty() {
+            continue;
+        }
+        let (name, value, kind) = variable_assignment(line)?;
+        if kind != AssignmentKind::Append
+            || !matches!(name, "USER_CPPFLAGS" | "USER_CFLAGS" | "USER_CXXFLAGS")
+            || variable.is_some_and(|previous| name != previous)
+            || value.contains(['$', '`', ';', '\\'])
+            || line.starts_with('\t')
+        {
+            return None;
+        }
+        variable = Some(name);
+        values.push(value);
+    }
+    Some(format!("{} += {}", variable?, values.join(" ")))
+}
+
+pub(crate) fn collect_joined_make_opts(
+    joined: &mut String,
+    rel_dir: &Path,
+    root: &Path,
+    positional: bool,
+) -> (Vec<MakeOptsFile>, Vec<String>) {
     let rel = rel_dir.to_string_lossy().replace('\\', "/");
     let mut out: Vec<MakeOptsFile> = Vec::new();
     let mut skipped = Vec::new();
 
-    for line in content.lines() {
+    if !joined.contains("make.opts") {
+        return (out, skipped);
+    }
+    let mut projections = Vec::new();
+    let (scope, states) = crate::make_vars::collect_vars_impl(joined, None);
+    for (index, line) in joined.lines().enumerate() {
+        if line.starts_with('\t') {
+            continue;
+        }
         let trimmed = line.trim();
         let Some(raw) = trimmed
             .strip_prefix("-include ")
@@ -132,7 +193,15 @@ pub fn collect_make_opts(
             continue;
         }
 
-        let Some(pattern) = to_glob(raw, root, &rel) else {
+        let local = |name: &str| {
+            if states[index] != crate::make_vars::ConditionalTruth::True
+                || scope.conditionally_assigned_before(name, index)
+            {
+                return None;
+            }
+            scope.path_raw_at(name, index)
+        };
+        let Some(pattern) = to_glob_at(raw, root, &rel, local) else {
             skipped.push(format!("{rel}: {raw}"));
             continue;
         };
@@ -150,7 +219,11 @@ pub fn collect_make_opts(
 
             // The flag collectors do not evaluate conditionals, so a file that
             // has any would be applied unconditionally. Skip and report.
-            if let Ok(body) = read_source(&entry) {
+            let Ok(path) = aros_common::canonical_source_file(root, rel_path) else {
+                skipped.push(format!("{rel_str}: not an owned source file"));
+                continue;
+            };
+            if let Ok(body) = read_source(&path) {
                 if body.lines().any(|l| {
                     let t = l.trim_start();
                     t.starts_with("ifeq")
@@ -161,7 +234,18 @@ pub fn collect_make_opts(
                     skipped.push(format!("{rel_str}: contains Make conditionals"));
                     continue;
                 }
+                if positional
+                    && !pattern.contains(['*', '?', '['])
+                    && states[index] == crate::make_vars::ConditionalTruth::True
+                    && !rel_str.starts_with("arch/")
+                {
+                    if let Some(flags) = literal_flag_appends(&body) {
+                        projections.push((index, flags));
+                        continue;
+                    }
+                }
             } else {
+                skipped.push(format!("{rel_str}: cannot read option file"));
                 continue;
             }
 
@@ -179,12 +263,85 @@ pub fn collect_make_opts(
         }
     }
 
+    if !projections.is_empty() {
+        let mut lines: Vec<_> = joined.lines().collect();
+        for (index, flags) in &projections {
+            lines[*index] = flags;
+        }
+        let trailing = if joined.ends_with('\n') { "\n" } else { "" };
+        *joined = lines.join("\n") + trailing;
+    }
     (out, skipped)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn to_glob(raw: &str, root: &Path, rel_dir: &str) -> Option<String> {
+        to_glob_at(raw, root, rel_dir, |_| None)
+    }
+
+    #[test]
+    fn local_directory_is_bound_at_the_include_line() {
+        let tree = tempfile::tempdir().unwrap();
+        let root = tree.path();
+        for path in ["one", "two"] {
+            std::fs::create_dir(root.join(path)).unwrap();
+            std::fs::write(root.join(path).join("make.opts"), "USER_CPPFLAGS += -DTEST").unwrap();
+        }
+        let include = "-include $(SRCDIR)/$(DIR)/make.opts";
+        let source = format!("{include}\nDIR := one\n{include}\nDIR := two\n{include}");
+        let (files, skipped) = collect_make_opts(&source, Path::new("example"), root);
+        assert_eq!(
+            files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            ["one/make.opts", "two/make.opts"]
+        );
+        assert_eq!(skipped.len(), 1);
+        for binding in [
+            "DIR := *",
+            "DIR := ../one",
+            "DIR := /one",
+            "DIR := one\nifdef SWITCH\nDIR := two\nendif",
+            "DIR := one\nifdef SWITCH",
+            "DIR := $(shell echo one)",
+        ] {
+            let (files, skipped) =
+                collect_make_opts(&format!("{binding}\n{include}"), Path::new("example"), root);
+            assert!(files.is_empty(), "{binding}");
+            assert_eq!(skipped.len(), 1, "{binding}");
+        }
+    }
+
+    #[test]
+    fn exact_flag_appends_reach_only_the_following_declarations() {
+        let tree = tempfile::tempdir().unwrap();
+        let root = tree.path();
+        std::fs::create_dir(root.join("shared")).unwrap();
+        std::fs::write(
+            root.join("shared/make.opts"),
+            "USER_CPPFLAGS += -DONE\nUSER_CPPFLAGS += -DTWO\n",
+        )
+        .unwrap();
+        let source = "DIR := shared\nUSER_CPPFLAGS := -DBEFORE\n-include $(SRCDIR)/$(DIR)/make.opts\nUSER_CPPFLAGS := -DAFTER\n";
+        let mut joined = source.to_owned();
+        let (remaining, skipped) =
+            collect_joined_make_opts(&mut joined, Path::new("example"), root, true);
+        assert!(remaining.is_empty() && skipped.is_empty());
+        assert_eq!(source.lines().count(), joined.lines().count());
+        let scope = crate::make_vars::collect_vars(&joined);
+        let defines = |line| crate::flags::collect_flags_at(&scope, line).defines;
+        assert_eq!(defines(2), ["BEFORE"]);
+        assert_eq!(defines(3), ["BEFORE", "ONE", "TWO"]);
+        assert_eq!(defines(4), ["AFTER"]);
+        for unsupported in [
+            "USER_CPPFLAGS := -DOTHER",
+            "USER_CPPFLAGS += $(UNKNOWN)",
+            "USER_CFLAGS += -g\nUSER_CPPFLAGS += -DA",
+        ] {
+            assert!(literal_flag_appends(unsupported).is_none());
+        }
+    }
 
     #[test]
     fn tag_derivation_matches_the_set_archincludes_forms() {

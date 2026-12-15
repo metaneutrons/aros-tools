@@ -33,15 +33,94 @@ impl DependencyGraph {
     /// Resolve parent identities, retaining child selectors until traversal so
     /// an unrelated unresolved recipe cannot invalidate a selected proof.
     pub(crate) fn native_selection_dependency_edges(&self, context: &TargetContext) -> Edges {
-        let mut edges = Edges::new();
-        for (raw, children) in self.selection_edges(&[], true, context).edges {
+        self.resolved_selection_edges(&[], context).edges
+    }
+
+    fn resolved_selection_edges(
+        &self,
+        diagnostics: &[Diagnostic],
+        context: &TargetContext,
+    ) -> SelectionEdges {
+        let mut result = self.selection_edges(diagnostics, true, context);
+        for (raw, children) in std::mem::take(&mut result.edges) {
             add(
-                &mut edges,
+                &mut result.edges,
                 &endpoint(&raw, context).unwrap_or(raw),
                 children,
             );
         }
-        edges
+        result
+    }
+
+    /// Keep foreign architecture failures if an active endpoint refers to
+    /// them. Unknown owners and selectors can never prove exclusion.
+    pub fn partition_profile_failures(
+        &self,
+        context: &TargetContext,
+        failures: &mut Vec<Diagnostic>,
+    ) -> Vec<Diagnostic> {
+        let (Some(cpu), Some(platform)) = (&context.cpu, &context.platform) else {
+            return Vec::new();
+        };
+        if cpu.is_empty() || platform.is_empty() || failures.is_empty() {
+            return Vec::new();
+        }
+        let profile = (cpu.clone(), platform.clone());
+        let edges = self.native_selection_dependency_edges(context);
+        let mut needed = BTreeMap::new();
+        let mut uncertain = BTreeSet::new();
+        for (owner, deps) in edges {
+            for raw in deps {
+                let Ok(child) = endpoint(&raw, context) else {
+                    // An unresolved selector can only select owners with the same literal prefix.
+                    uncertain.insert(
+                        raw.split_once('$')
+                            .map_or(raw.as_str(), |(prefix, _)| prefix)
+                            .to_owned(),
+                    );
+                    continue;
+                };
+                if child != owner {
+                    needed.entry(child).or_insert_with(|| owner.clone());
+                }
+            }
+        }
+        let mut excluded = Vec::new();
+        failures.retain_mut(|diagnostic| {
+            let Some(location) = &diagnostic.location else {
+                return true;
+            };
+            let Some(owner) = diagnostic
+                .context
+                .as_ref()
+                .and_then(|ctx| ctx.target.as_deref())
+            else {
+                return true;
+            };
+            let Ok(name) = endpoint(owner, context) else {
+                return true;
+            };
+            let Some(arch) = arch_of(std::path::Path::new(&location.path)) else {
+                return true;
+            };
+            if uncertain.iter().any(|prefix| name.starts_with(prefix))
+                || arch_compatible(Some(&arch), Some(&profile))
+                || arch.0.is_empty()
+                || arch.1.is_empty()
+                || location.path.contains('$')
+            {
+                return true;
+            }
+            if needed.contains_key(&name) {
+                use std::fmt::Write as _;
+                let chain = selected_closure::dependency_path(&needed, &name);
+                let _ = write!(diagnostic.message, " (path: {chain})");
+                return true;
+            }
+            excluded.push(diagnostic.clone());
+            false
+        });
+        excluded
     }
 
     /// Existing native endpoint identities, not a claim of capability support.
@@ -271,6 +350,7 @@ impl DependencyGraph {
         for (name, owner, archive) in self
             .external_cmake
             .iter()
+            .filter(|d| !d.host_build)
             .map(|d| (&d.provided_library, &d.mmake_name, &d.provider_target))
             .chain(self.configure_builds.iter().filter_map(|d| {
                 d.provided_library
@@ -480,6 +560,7 @@ pub fn endpoint(raw: &str, context: &TargetContext) -> Result<String> {
         ("AROS_TARGET_FAMILY", context.family.as_deref()),
         ("AROS_TARGET_VARIANT", context.variant.as_deref()),
         ("AROS_TARGET_CPU32", context.cpu32.as_deref()),
+        ("AROS_TOOLCHAIN", context.toolchain.as_deref()),
     ] {
         let expression = format!("${{{name}}}");
         if value.contains(&expression) {
@@ -736,6 +817,9 @@ impl DependencyGraph {
         }
         for declaration in &self.sfd_header_rules {
             add(&mut edges, &declaration.owner, []);
+        }
+        for guard in &self.archive_guards {
+            add(&mut edges, &guard.owner, []);
         }
         for declaration in &self.sdk_text_rules {
             add(

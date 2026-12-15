@@ -6,8 +6,8 @@ use aros_transpiler::{
 };
 use std::path::PathBuf;
 
-const NOUVEAU_DIR: &str = "workbench/hidds/nouveau";
-const SOURCE_PREFIX: &str = "${AROS_SOURCE_DIR}/workbench/hidds/nouveau";
+const NOUVEAU_DIR: &str = "workbench/hidds/nvgfx";
+const SOURCE_PREFIX: &str = "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx";
 
 fn source_root() -> PathBuf {
     common::source_root()
@@ -45,14 +45,14 @@ fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures(
     let expected_includes = [
         "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
         "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
-        "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include",
-        "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/uapi",
-        "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm",
-        "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau",
-        "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau/include",
-        "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau/include/nvkm",
-        "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau/nvkm",
-        "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau/nvkm/subdev/gsp",
+        "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include",
+        "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/uapi",
+        "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm",
+        "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau",
+        "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/include",
+        "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/include/nvkm",
+        "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/nvkm",
+        "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/nvkm/subdev/gsp",
     ]
     .into_iter()
     .map(str::to_owned)
@@ -78,6 +78,10 @@ fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures(
         ("aarch64", "raspi", ""),
         ("riscv64", "opensbi", ""),
     ] {
+        let mut expected_defines = expected_defines.clone();
+        if cpu == "x86_64" {
+            expected_defines.push("CONFIG_X86".into());
+        }
         let context = target_context(cpu, platform, float_abi);
         let parsed = parse_mmakefile_with_dirs_and_context_and_fetches(
             &mmakefile,
@@ -91,7 +95,7 @@ fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures(
             parsed
                 .skipped_programs
                 .iter()
-                .all(|diagnostic| !diagnostic.contains("hidd-nouveau-drm")),
+                .all(|diagnostic| !diagnostic.contains("hidd-nvgfx-drm")),
             "{cpu}: {:#?}",
             parsed.skipped_programs
         );
@@ -99,7 +103,7 @@ fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures(
             parsed
                 .partial_source_lists
                 .iter()
-                .all(|diagnostic| !diagnostic.contains("hidd-nouveau-drm")),
+                .all(|diagnostic| !diagnostic.contains("hidd-nvgfx-drm")),
             "{cpu}: {:#?}",
             parsed.partial_source_lists
         );
@@ -107,24 +111,24 @@ fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures(
         let target = parsed
             .targets
             .iter()
-            .find(|target| target.mmake_name == "hidd-nouveau-drm")
+            .find(|target| target.mmake_name == "hidd-nvgfx-drm")
             .unwrap_or_else(|| panic!("{cpu}: missing Nouveau DRM target: {:#?}", parsed.targets));
         assert_eq!(target.target_name, "drm_nouveau", "{cpu}");
         assert_eq!(target.module_type, ModuleType::LinkLib, "{cpu}");
-        assert_eq!(target.source_files.len(), 825, "{cpu}");
+        assert_eq!(target.source_files.len(), 840, "{cpu}");
         assert_eq!(
             target.source_files.first().map(String::as_str),
-            Some("${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/display/drm_dp_helper"),
+            Some("${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/display/drm_dp_helper"),
             "{cpu}"
         );
         assert_eq!(
-            target.source_files.get(66).map(String::as_str),
-            Some("${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm-aros/nouveau/nouveau_aros_stubs"),
+            target.source_files.get(78).map(String::as_str),
+            Some("${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm-aros/nouveau/nouveau_aros_stubs"),
             "{cpu}"
         );
         assert_eq!(
             target.source_files.last().map(String::as_str),
-            Some("${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau/nvkm/subdev/volt/nv40"),
+            Some("${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/nvkm/subdev/volt/nv40"),
             "{cpu}"
         );
         let missing_sources = target
@@ -164,7 +168,7 @@ fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures(
         graph.add_target(target.clone());
         let cmake = generate_cmake(&graph);
         let target_at = cmake
-            .find("aros_add_linklib(\n    TARGET drm_nouveau\n    MMAKE_ID hidd-nouveau-drm")
+            .find("aros_add_linklib(\n    TARGET drm_nouveau\n    MMAKE_ID hidd-nvgfx-drm")
             .unwrap_or_else(|| panic!("{cpu}: missing generated Nouveau DRM linklib"));
         let target_end = cmake[target_at..].find("\n)\n").unwrap() + target_at;
         let target_block = &cmake[target_at..target_end];
@@ -182,7 +186,7 @@ fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures(
         );
         assert!(
             target_block
-                .contains("${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/display/drm_dp_helper"),
+                .contains("${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/display/drm_dp_helper"),
             "{cpu}: {target_block}"
         );
     }

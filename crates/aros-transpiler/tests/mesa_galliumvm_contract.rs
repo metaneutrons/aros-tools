@@ -8,7 +8,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-const INVENTORY_PATH: &str = "workbench/libs/mesa/libgalliumvm/gallivm-26.2.5.sources";
+const INVENTORY_PATH: &str = "inventories/mesa-26.3.0/gallivm-26.3.0.sources";
 const RECIPE_PATH: &str = "workbench/libs/mesa/libgalliumvm/mmakefile.src";
 
 const EXPECTED_C_SOURCES: &str = "\
@@ -20,15 +20,16 @@ lp_bld_const.c
 lp_bld_conv.c
 lp_bld_coro.c
 lp_bld_flow.c
-lp_bld_format_aos_array.c
+lp_bld_format.c
 lp_bld_format_aos.c
+lp_bld_format_aos_array.c
 lp_bld_format_float.c
 lp_bld_format_s3tc.c
-lp_bld_format.c
 lp_bld_format_soa.c
 lp_bld_format_srgb.c
 lp_bld_format_yuv.c
 lp_bld_gather.c
+lp_bld_init.c
 lp_bld_init_common.c
 lp_bld_intr.c
 lp_bld_ir_common.c
@@ -43,21 +44,22 @@ lp_bld_pack.c
 lp_bld_passmgr.c
 lp_bld_printf.c
 lp_bld_quad.c
-lp_bld_sample_aos.c
 lp_bld_sample.c
+lp_bld_sample_aos.c
 lp_bld_sample_soa.c
 lp_bld_struct.c
 lp_bld_swizzle.c
-lp_bld_tgsi_action.c
 lp_bld_tgsi.c
+lp_bld_tgsi_action.c
 lp_bld_tgsi_info.c
 lp_bld_tgsi_soa.c
 lp_bld_type.c
-lp_bld_init.c";
+";
 
 const EXPECTED_CXX_SOURCES: &str = "\
 lp_bld_debug.cpp
-lp_bld_misc.cpp";
+lp_bld_misc.cpp
+";
 
 #[derive(Debug, PartialEq, Eq)]
 struct GallivmInventory {
@@ -171,7 +173,7 @@ fn parse_inventory(text: &str) -> Result<GallivmInventory, String> {
 fn validate_inventory_files(text: &str, source_dir: &Path) -> Result<GallivmInventory, String> {
     let inventory = parse_inventory(text)?;
     if inventory != expected_inventory() {
-        return Err("Gallivm list differs from the versioned Mesa 26.2.5 inventory".to_owned());
+        return Err("Gallivm list differs from the versioned Mesa 26.3.0 inventory".to_owned());
     }
 
     let canonical_root = source_dir
@@ -209,7 +211,7 @@ fn render_inventory(c: &[String], cxx: &[String]) -> String {
     }
 
     format!(
-        "# Mesa 26.2.5 Gallivm MCJIT inventory\n{}\n{}",
+        "# Mesa 26.3.0 Gallivm MCJIT inventory\n{}\n{}",
         render_section("MESA26_GALLIVM_C_SOURCES", c),
         render_section("MESA26_GALLIVM_CXX_SOURCES", cxx)
     )
@@ -304,13 +306,13 @@ fn logical_make_rules(source: &str) -> Vec<String> {
 #[test]
 fn mesa26_gallivm_has_a_closed_versioned_mcjit_archive_contract() {
     let root = common::source_root();
-    let inventory_path = root.join(INVENTORY_PATH);
+    let inventory_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(INVENTORY_PATH);
     let inventory_text = read_source(&inventory_path).expect("versioned Gallivm inventory");
     assert_eq!(
         inventory_path.file_name().and_then(|name| name.to_str()),
-        Some("gallivm-26.2.5.sources")
+        Some("gallivm-26.3.0.sources")
     );
-    assert!(inventory_text.contains("Mesa 26.2.5 Gallivm MCJIT inventory"));
+    assert!(inventory_text.contains("Mesa 26.3.0 Gallivm MCJIT inventory"));
     let inventory = parse_inventory(&inventory_text).expect("valid Gallivm source inventory");
     assert_eq!(inventory, expected_inventory());
     assert_eq!(inventory.c.len(), 42);
@@ -321,11 +323,61 @@ fn mesa26_gallivm_has_a_closed_versioned_mcjit_archive_contract() {
         .any(|source| source == "lp_bld_init_orc.cpp"));
 
     let recipe = read_source(&root.join(RECIPE_PATH)).expect("Gallivm build recipe");
-    assert!(recipe.contains("include $(SRCDIR)/$(CURDIR)/gallivm-26.2.5.sources"));
-    assert!(recipe.contains("ifneq ($(OPT_MESAGL),26.2.5)"));
-    assert!(recipe.contains("Gallivm requires the reviewed Mesa 26.2.5 source inventory"));
-
-    let gallivm_dependencies = active_meta_dependencies(&recipe, "mesa3d-linklib-galliumvm");
+    assert!(recipe.contains("include $(SRCDIR)/workbench/libs/mesa/llvm.cfg"));
+    assert!(recipe.contains("filter-out gallivm/lp_bld_init_orc.cpp gallivm/f.cpp"));
+    assert_eq!(
+        active_meta_dependencies(&recipe, "mesa3d-linklib-galliumvm"),
+        ["workbench-libs-llvm", "mesa3d-linklib-compiler-generated"]
+    );
+    let profile = aros_transpiler::TargetContext {
+        cpu: Some("x86_64".into()),
+        platform: Some("pc".into()),
+        toolchain: Some("llvm".into()),
+        cpu32: Some("i386".into()),
+        use_mmu: Some("1".into()),
+        float_abi: Some(String::new()),
+        mesa_version: Some("26.3.0".into()),
+        target_llvm_ver: Some("23.1.0".into()),
+        ..Default::default()
+    };
+    let parsed = aros_transpiler::parse_mmakefile_with_dirs_and_context(
+        &root.join(RECIPE_PATH),
+        &root,
+        &aros_transpiler::dirs::DirVars::load(&root),
+        &profile,
+    )
+    .unwrap();
+    assert!(
+        parsed.capability_errors.is_empty(),
+        "{:?}",
+        parsed.capability_errors
+    );
+    let gallivm_dependencies = &parsed
+        .meta_rules
+        .iter()
+        .find(|r| r.name == "mesa3d-linklib-galliumvm")
+        .unwrap()
+        .dependencies[..];
+    let actual = parsed
+        .targets
+        .iter()
+        .find(|t| t.mmake_name == "mesa3d-linklib-galliumvm")
+        .unwrap();
+    for (sources, names) in [
+        (&actual.source_files, &inventory.c),
+        (&actual.cxx_source_files, &inventory.cxx),
+    ] {
+        assert_eq!(sources.len(), names.len());
+        for (stem, name) in sources.iter().zip(names) {
+            assert_eq!(
+                stem,
+                &format!(
+                    "${{AROS_PORTS_DIR}}/mesa/mesa-26.3.0/src/gallium/auxiliary/gallivm/{}",
+                    name.rsplit_once('.').unwrap().0
+                )
+            );
+        }
+    }
     assert_eq!(
         gallivm_dependencies,
         [
@@ -344,22 +396,30 @@ fn mesa26_gallivm_has_a_closed_versioned_mcjit_archive_contract() {
     assert!(archive_rules[0].contains("files=\"$(GALLIVM_SOURCES_C)\""));
     assert!(archive_rules[0].contains("cxxfiles=\"$(GALLIVM_SOURCES_CXX)\""));
 
-    let flags = continued_assignment(&recipe, "USER_CPPFLAGS");
+    let shared = read_source(&root.join("workbench/libs/mesa/llvm.cfg")).unwrap();
+    let flags = continued_assignment(&shared, "USER_CPPFLAGS");
     for flag in [
-        "-DDRAW_LLVM_AVAILABLE=1",
         "-DLLVM_AVAILABLE",
         "-DHAVE_LLVM=$(LLVM_VERSION_HEX)",
-        "-DMESA_LLVM_VERSION_STRING=\\\"$(OPT_LLVM)\\\"",
-        "-DGALLIVM_USE_ORCJIT=0",
-        "-DLLVM_IS_SHARED=0",
-        "-D__AROS__",
+        r#"-DMESA_LLVM_VERSION_STRING=\"$(OPT_LLVM)\""#,
     ] {
         assert!(
             flags.split_whitespace().any(|candidate| candidate == flag),
-            "missing MCJIT/target LLVM flag {flag}: {flags}"
+            "{flag}: {flags}"
         );
     }
-    assert!(!flags.contains("-DGALLIVM_USE_ORCJIT=1"));
+    for flag in [
+        "DRAW_LLVM_AVAILABLE=1",
+        "LLVM_AVAILABLE",
+        "HAVE_LLVM=0x1701",
+        "MESA_LLVM_VERSION_STRING=\"23.1.0\"",
+        "GALLIVM_USE_ORCJIT=0",
+        "LLVM_IS_SHARED=0",
+        "__AROS__",
+    ] {
+        assert!(actual.defines.iter().any(|d| d == flag), "{flag}");
+    }
+    assert!(!actual.defines.iter().any(|d| d == "GALLIVM_USE_ORCJIT=1"));
 
     let llvmpipe = read_source(&root.join("workbench/libs/mesa/libllvmpipe/mmakefile.src"))
         .expect("llvmpipe recipe");
@@ -373,7 +433,9 @@ fn mesa26_gallivm_has_a_closed_versioned_mcjit_archive_contract() {
 
     let compiler = read_source(&root.join("workbench/libs/mesa/libcompiler/mmakefile.src"))
         .expect("Mesa compiler generator recipe");
-    assert!(compiler.contains("include $(SRCDIR)/$(CURDIR)/compiler-26.2.5.sources"));
+    assert!(Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("inventories/mesa-26.3.0/compiler-26.3.0.sources")
+        .is_file());
     assert!(compiler.contains(
         "MESA3DGL_NIR_GENERATED_FILES := $(addprefix $(top_builddir)/$(CUR_MESADIR)/,$(NIR_GENERATED_FILES))"
     ));
@@ -400,7 +462,7 @@ fn gallivm_inventory_validation_rejects_stale_duplicate_escaped_and_nonregular_i
     let stale_text = render_inventory(&stale, &expected.cxx);
     assert!(validate_inventory_files(&stale_text, &source_dir)
         .unwrap_err()
-        .contains("versioned Mesa 26.2.5 inventory"));
+        .contains("versioned Mesa 26.3.0 inventory"));
 
     let mut duplicate = expected.c.clone();
     duplicate.push(duplicate[0].clone());

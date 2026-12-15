@@ -9,7 +9,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::esp_partition::{encode_bound_native_partition_table, NativePartitionArtifact};
+use crate::esp_partition::{encode_revalidated_partition_table, NativePartitionArtifact};
 use crate::flash_plan::{validate_layout, FlashLayout, FlashRange, FlashSlot};
 use crate::native_build_contract::{load_bound_native_build_contract, NativeBuildContract};
 use crate::{open_regular_file_nofollow, sha256_bytes, Sha256Digest, TargetProfile};
@@ -77,8 +77,50 @@ pub fn resolve_bound_native_media(
     profile: &TargetProfile,
     expected_contract_sha256: &Sha256Digest,
 ) -> Result<BoundNativeMedia, String> {
-    let loaded = load_bound_native_build_contract(source_root, relative_contract, profile)
-        .map_err(|error| error.to_string())?;
+    resolve_revalidated_media(
+        source_root,
+        || {
+            load_bound_native_build_contract(source_root, relative_contract, profile)
+                .map_err(|error| error.to_string())
+        },
+        profile,
+        expected_contract_sha256,
+    )
+}
+
+/// Resolve the same inventoried geometry against a pinned producer export.
+///
+/// # Errors
+/// Rejects invalid producer bytes, changed source inputs or inconsistent layouts.
+pub fn resolve_producer_native_media(
+    source_root: &Path,
+    contract_path: &Path,
+    profile: &TargetProfile,
+    expected_contract_sha256: &Sha256Digest,
+) -> Result<BoundNativeMedia, String> {
+    resolve_revalidated_media(
+        source_root,
+        || {
+            crate::native_build_contract::load_producer_native_build_contract(
+                source_root,
+                contract_path,
+                profile,
+                expected_contract_sha256,
+            )
+            .map_err(|error| error.to_string())
+        },
+        profile,
+        expected_contract_sha256,
+    )
+}
+
+fn resolve_revalidated_media(
+    source_root: &Path,
+    reload: impl Fn() -> Result<crate::native_build_contract::LoadedNativeBuildContract, String>,
+    profile: &TargetProfile,
+    expected_contract_sha256: &Sha256Digest,
+) -> Result<BoundNativeMedia, String> {
+    let loaded = reload()?;
     if &loaded.sha256 != expected_contract_sha256 {
         return Err("native media source contract SHA-256 differs".into());
     }
@@ -113,9 +155,9 @@ pub fn resolve_bound_native_media(
     let geometry: NativeEspMediaGeometry = serde_json::from_slice(&bytes)
         .map_err(|error| format!("invalid media geometry: {error}"))?;
     geometry.validate(&loaded.contract)?;
-    let mut partition = encode_bound_native_partition_table(
+    let mut partition = encode_revalidated_partition_table(
         source_root,
-        relative_contract,
+        &reload,
         profile,
         expected_contract_sha256,
         geometry.partition_table_offset,
@@ -127,8 +169,7 @@ pub fn resolve_bound_native_media(
         &partition.artifact.source.partitions,
     )?;
     validate_layout(&layout)?;
-    let revalidated = load_bound_native_build_contract(source_root, relative_contract, profile)
-        .map_err(|error| error.to_string())?;
+    let revalidated = reload()?;
     if revalidated != loaded {
         return Err("native media source contract changed during resolution".into());
     }
@@ -199,8 +240,16 @@ impl NativeEspMediaGeometry {
             }
             Ok(result)
         };
-        let core = selected(&contract.media.core_partition)?;
-        let package = selected(&contract.media.package_partition)?;
+        let crate::native_build_contract::NativeMediaLayout::Split {
+            core_partition,
+            package_partition,
+            ..
+        } = &contract.media.layout
+        else {
+            return Err("split partition geometry cannot represent an embedded BSP".into());
+        };
+        let core = selected(core_partition)?;
+        let package = selected(package_partition)?;
         if core.kind != self.core_partition_kind
             || core.subtype != self.core_partition_subtype
             || package.kind != self.package_partition_kind
@@ -266,4 +315,59 @@ impl NativeEspMediaGeometry {
                 .collect(),
         })
     }
+}
+
+/// Resolve a paired application and its optional separate desktop volume.
+///
+/// The two roots keep board sources and producer-owned control data distinct.
+/// No split-image assembler or active OTA slot selection is involved.
+///
+/// # Errors
+/// Rejects a split contract, changed inputs or disagreement with the bound table.
+pub fn resolve_profile_embedded_media(
+    root: &Path,
+    producer: &Path,
+    profile: &TargetProfile,
+    expected: &Sha256Digest,
+) -> Result<
+    (
+        NativePartitionArtifact,
+        crate::native_build_contract::EmbeddedMedia,
+    ),
+    String,
+> {
+    let reload = || {
+        crate::native_build_contract::load_profile_producer_contract(
+            root, producer, profile, expected,
+        )
+        .map_err(|e| e.to_string())
+    };
+    let loaded = reload()?;
+    let crate::native_build_contract::NativeMediaLayout::Embedded {
+        flash_bytes,
+        partition_table_offset,
+        ..
+    } = loaded.contract.media.layout
+    else {
+        return Err("expected paired application slots".into());
+    };
+    let mut partition = encode_revalidated_partition_table(
+        root,
+        reload,
+        profile,
+        expected,
+        partition_table_offset,
+        flash_bytes,
+    )?;
+    if reload()? != loaded {
+        return Err("native media changed during resolution".into());
+    }
+    let media = loaded
+        .embedded_media
+        .ok_or("missing paired application geometry")?;
+    if partition.artifact.sha256 != media.partition_table_sha256 {
+        return Err("paired media and partition encoder disagree".into());
+    }
+    partition.binding.geometry_origin = "validated-embedded-media";
+    Ok((partition, media))
 }

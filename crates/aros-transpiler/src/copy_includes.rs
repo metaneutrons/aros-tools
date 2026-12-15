@@ -194,6 +194,9 @@ pub struct CopyIncludesDecl {
     pub source_dir: String,
     /// Glob patterns or explicit file names, relative to `source_dir`.
     pub patterns: Vec<String>,
+    /// Literal headers staged only when present in the selected source.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub optional_patterns: Vec<String>,
     /// File names selected by the source list but deliberately not staged.
     ///
     /// MetaMake commonly expresses this as `$(filter-out name.h,$(call
@@ -221,8 +224,8 @@ fn default_copy_target() -> String {
 #[path = "copy_includes_make.rs"]
 mod make_expression;
 use make_expression::{
-    collect_local_assignments, outer_make_function, resolve_file_list, split_assignment,
-    split_make_words, split_top_level_arguments, substitute,
+    collect_local_assignments, outer_make_function, resolve_file_list, split_make_words,
+    split_top_level_arguments, substitute,
 };
 
 /// Parses the header-staging directives of one `mmakefile.src`.
@@ -249,13 +252,23 @@ pub fn collect_copy_includes(content: &str, rel_dir: &Path) -> CopyIncludesScan 
 pub(crate) fn collect_copy_includes_with_scope(
     content: &str,
     rel_dir: &Path,
+    root: &Path,
+    dirs: &crate::dirs::DirVars,
     scope: &VarScope,
     target: Option<&TargetContext>,
 ) -> CopyIncludesScan {
-    let external = |name: &str| {
-        scope
-            .raw_at(name, usize::MAX)
+    let lookup = |name: &str| {
+        make_expression::map_var(name)
+            .map(str::to_owned)
+            .or_else(|| scope.raw_at(name, usize::MAX))
             .or_else(|| target.and_then(|context| context.value_of(name)))
+    };
+    let expression = crate::MakeExprContext::new(scope, dirs, usize::MAX, root, rel_dir)
+        .with_lookup(&lookup)
+        .with_literal_source_wildcards();
+    let external = |name: &str| {
+        let raw = lookup(name)?;
+        Some(crate::evaluate_make_expr(&raw, &expression).unwrap_or(raw))
     };
     collect_copy_includes_with_lookup(content, rel_dir, Some(&external))
 }
@@ -340,7 +353,15 @@ fn collect_copy_includes_with_lookup(
                 body.push(' ');
                 body.push_str(t.trim_end_matches('\\').trim());
             }
-            resolve_directive(&body, &base, &vars, external, &mut decls, &mut skipped);
+            resolve_directive(
+                &body,
+                &base,
+                &vars,
+                external,
+                preceding_optional_header(&lines[..i]),
+                &mut decls,
+                &mut skipped,
+            );
             i = j + 1;
             continue;
         }
@@ -420,7 +441,9 @@ fn collect_copy_includes_with_lookup(
             None => {}
         }
 
-        if let Some((lhs, rhs, append)) = split_assignment(payload) {
+        if let Some((lhs, rhs, append)) =
+            crate::make_vars::local_assignment(payload, |name| vars.contains_key(name))
+        {
             let name = lhs.trim().to_owned();
             if !name.is_empty() && !name.contains(char::is_whitespace) {
                 let entry = vars.entry(name.clone()).or_default();
@@ -671,6 +694,23 @@ fn split_top_level_arguments_preserving_space(expression: &str) -> Option<Vec<&s
     })
 }
 
+// Make indexes words from one. Keep the second argument unevaluated so
+// recipes can index their ordered prerequisite list without re-tokenising it.
+fn word_selector<'a>(
+    arguments: &'a str,
+    vars: &HashMap<String, String>,
+    external: ExternalVarLookup<'_>,
+) -> Option<(usize, &'a str)> {
+    let parts = split_top_level_arguments(arguments)?;
+    let [index, words] = parts.as_slice() else {
+        return None;
+    };
+    let number = resolve_scalar_make_expression(index, vars, external)?
+        .parse::<usize>()
+        .ok()?;
+    Some((number.checked_sub(1)?, words.trim()))
+}
+
 fn resolve_scalar_make_expression(
     raw: &str,
     vars: &HashMap<String, String>,
@@ -692,24 +732,9 @@ fn resolve_scalar_make_expression(
         return Some(text.replace(&from, &replacement));
     }
     if let Some(arguments) = outer_make_function(expression, "word") {
-        let arguments = split_top_level_arguments(arguments)?;
-        if arguments.len() != 2 {
-            return None;
-        }
-        let index: usize = resolve_scalar_make_expression(arguments[0], vars, external)?
-            .parse()
-            .ok()?;
-        if index == 0 {
-            return None;
-        }
-        let words = resolve_scalar_make_expression(arguments[1], vars, external)?;
-        return Some(
-            words
-                .split_whitespace()
-                .nth(index - 1)
-                .unwrap_or("")
-                .to_owned(),
-        );
+        let (index, raw_words) = word_selector(arguments, vars, external)?;
+        let words = resolve_scalar_make_expression(raw_words, vars, external)?;
+        return Some(words.split_whitespace().nth(index).unwrap_or("").to_owned());
     }
     (!expression.contains("$(")).then(|| expression.to_owned())
 }
@@ -1059,7 +1084,7 @@ fn parse_adhoc_rule(line: &str, mmakefile: &str, line_no: usize) -> Option<Parse
     }
     // GNU Make target-specific variable assignment, not a file-producing
     // rule: `output.h: PRIVATE_SCRIPT := $(PYTHON) generator.py`.
-    if split_assignment(prereqs.trim()).is_some() {
+    if crate::make_vars::assignment_tokens(prereqs.trim()).is_some() {
         return None;
     }
 
@@ -1195,6 +1220,50 @@ fn parse_bison_output(
     })
 }
 
+// The stdout runner already writes a sibling temporary and renames it
+// only after success. Accept only the same output, never a general shell
+// pipeline or a move between unrelated paths.
+fn script_stdout_destination(raw: &str) -> bool {
+    matches!(
+        raw.split_whitespace().collect::<Vec<_>>().as_slice(),
+        ["$@"] | ["$@.tmp", "&&", "mv", "-f", "$@.tmp", "$@"]
+    )
+}
+
+// A cleanup list alone is not proof of output ownership. Require each
+// companion to have one recipe-less rule depending solely on the primary
+// output. The caller also checks that the generator receives every path.
+fn companion_rule(
+    lines: &[&str],
+    companion: &str,
+    primary: &str,
+    resolve: &impl Fn(&str) -> Result<String, String>,
+) -> bool {
+    let mut found = false;
+    for (index, line) in lines.iter().enumerate() {
+        if line.starts_with('\t') || line.trim_start().starts_with('#') {
+            continue;
+        }
+        let Some((lhs, rhs)) = line.split_once(':') else {
+            continue;
+        };
+        if resolve(lhs.trim()).as_deref() != Ok(companion) {
+            continue;
+        }
+        if found
+            || resolve(rhs.trim()).as_deref() != Ok(primary)
+            || lines[index + 1..]
+                .iter()
+                .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+                .is_some_and(|line| line.starts_with('\t'))
+        {
+            return false;
+        }
+        found = true;
+    }
+    found
+}
+
 /// A rule of the shape `$(GENDIR)/... : <inputs>` whose single recipe line is
 /// `$(PYTHON) <script> <args>`.
 ///
@@ -1272,7 +1341,7 @@ fn parse_script_output(
         Ok(value) => value,
         Err(reason) => return Some(Err(format!("{base}: target {reason}"))),
     };
-    let outputs: Vec<String> = rendered_outputs
+    let mut outputs: Vec<String> = rendered_outputs
         .split_whitespace()
         .map(str::to_owned)
         .collect();
@@ -1296,17 +1365,47 @@ fn parse_script_output(
         }
     }
 
+    // GNU Make $^ keeps first occurrence order and excludes order-only inputs.
+    let mut seen = std::collections::HashSet::new();
+    depends.retain(|path| seen.insert(path.clone()));
+
     let mut command = python_recipe
         .trim_start_matches('@')
         .strip_prefix("$(Q)")
         .unwrap_or_else(|| python_recipe.trim_start_matches('@'))
         .trim();
-    if let Some(without_failure) = command.strip_suffix(" || ($(RM) $@; false)") {
-        command = without_failure.trim_end();
+    let cleanup = command.split_once(" || ($(RM) ");
+    if let Some((invocation, tail)) = cleanup {
+        let Some(list) = tail.strip_suffix("; false)") else {
+            return Some(Err(format!(
+                "{base}: malformed generator cleanup for {output}"
+            )));
+        };
+        let mut paths = list.split_whitespace();
+        if paths.next_back() != Some("$@") {
+            return Some(Err(format!(
+                "{base}: cleanup omits primary output {output}"
+            )));
+        }
+        for raw in paths {
+            let Ok(path) = resolve(raw) else {
+                return Some(Err(format!("{base}: unresolved companion `{raw}`")));
+            };
+            if outputs.contains(&path)
+                || Path::new(&path).parent() != Path::new(&output).parent()
+                || !companion_rule(lines, &path, &output, &resolve)
+            {
+                return Some(Err(format!(
+                    "{base}: unproven companion `{raw}` for {output}"
+                )));
+            }
+            outputs.push(path);
+        }
+        command = invocation.trim_end();
     }
 
-    let stdout = if let Some((invocation, destination)) = command.rsplit_once('>') {
-        if destination.trim() != "$@" {
+    let stdout = if let Some((invocation, destination)) = command.split_once('>') {
+        if !script_stdout_destination(destination) {
             return Some(Err(format!(
                 "{base}: {output} redirects Python output to unsupported `{}`",
                 destination.trim()
@@ -1349,6 +1448,11 @@ fn parse_script_output(
             continue;
         }
         let resolved = match raw {
+            word if word.contains("$^") => outer_make_function(word, "word")
+                .and_then(|arguments| word_selector(arguments, vars, external))
+                .filter(|(_, list)| *list == "$^")
+                .and_then(|(index, _)| depends.get(index).cloned())
+                .ok_or_else(|| format!("{base}: {output} cannot select prerequisite `{raw}`")),
             "$<" => depends
                 .first()
                 .cloned()
@@ -1371,7 +1475,17 @@ fn parse_script_output(
     let Some(script) = expanded_words.first().cloned() else {
         return Some(Err(format!("{base}: {output} has no script to run")));
     };
-    let arguments = expanded_words.into_iter().skip(1).collect();
+    let arguments: Vec<_> = expanded_words.into_iter().skip(1).collect();
+    if cleanup.is_some()
+        && outputs.len() > 1
+        && outputs
+            .iter()
+            .any(|path| !arguments.contains(path) || depends.contains(path))
+    {
+        return Some(Err(format!(
+            "{base}: cleanup paths are not distinct generator output arguments for {output}"
+        )));
+    }
 
     let mut consumer_source_stems = Vec::new();
     for raw in lines {
@@ -1419,12 +1533,54 @@ fn parse_script_output(
     }))
 }
 
+// A wildcard test immediately before a header declaration can make one
+// literal append conditional on the presence of that exact source header.
+fn preceding_optional_header<'a>(lines: &[&'a str]) -> Option<(&'a str, &'a str, &'a str)> {
+    let mut previous = lines
+        .iter()
+        .rev()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty() && !line.starts_with('#'));
+    if previous.next()? != "endif" {
+        return None;
+    }
+    let (name, header, append) = crate::make_vars::local_assignment(previous.next()?, |_| false)?;
+    let header = header.trim();
+    if !append
+        || !header
+            .as_bytes()
+            .first()
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+        || !header
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.'))
+    {
+        return None;
+    }
+    let condition = previous
+        .next()?
+        .strip_prefix("ifneq ")?
+        .trim()
+        .strip_prefix('(')?
+        .strip_suffix(')')?;
+    let arguments = split_top_level_arguments(condition)?;
+    let [probe, empty] = arguments.as_slice() else {
+        return None;
+    };
+    if !empty.trim().is_empty() {
+        return None;
+    }
+    let path = outer_make_function(probe.trim(), "wildcard")?.trim();
+    Some((name.trim(), header, path))
+}
+
 /// Resolves one `%copy_includes` directive against the current variable state.
 fn resolve_directive(
     body: &str,
     base: &str,
     vars: &HashMap<String, String>,
     external: ExternalVarLookup<'_>,
+    optional_header: Option<(&str, &str, &str)>,
     decls: &mut Vec<CopyIncludesDecl>,
     skipped: &mut Vec<String>,
 ) {
@@ -1444,7 +1600,7 @@ fn resolve_directive(
     let (source_dir, flatten) = match dir {
         Some(d) => {
             let d = substitute(&d, vars, external, 8);
-            if d.starts_with("${") {
+            if d.starts_with("${") && !d.contains("$(") {
                 // An absolute CMake location, e.g. a directory inside a port
                 // unpacked by %fetch.
                 (d, true)
@@ -1458,7 +1614,7 @@ fn resolve_directive(
         None => (base.to_owned(), false),
     };
 
-    let patterns = if flatten {
+    let mut patterns: Vec<String> = if flatten {
         resolved
             .patterns
             .iter()
@@ -1481,11 +1637,39 @@ fn resolve_directive(
         return;
     }
 
+    let optional = optional_header.and_then(|(variable, header, probe)| {
+        let include_variable = raw_includes
+            .trim()
+            .strip_prefix("$(")
+            .and_then(|raw| raw.strip_suffix(')'));
+        let probe = substitute(probe, vars, external, 8);
+        let source = if source_dir.starts_with("${") {
+            source_dir.clone()
+        } else {
+            format!("${{AROS_SOURCE_DIR}}/{source_dir}")
+        };
+        if include_variable != Some(variable)
+            || probe != format!("{}/{header}", source.trim_end_matches('/'))
+        {
+            return None;
+        }
+        let index = patterns.iter().rposition(|pattern| pattern == header)?;
+        Some((header, index))
+    });
+    let mut optional_patterns = Vec::new();
+    if let Some((header, index)) = optional {
+        patterns.remove(index);
+        if !patterns.iter().any(|pattern| pattern == header) {
+            optional_patterns.push(header.to_owned());
+        }
+    }
+
     decls.push(CopyIncludesDecl {
         name,
         dest,
         source_dir,
         patterns,
+        optional_patterns,
         excludes,
         flatten,
         proven_empty: false,

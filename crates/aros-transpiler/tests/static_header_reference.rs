@@ -1,7 +1,9 @@
-//! Opt-in parity check for the source-owned network SDK header copies.
+//! Source parity check for the source-owned network SDK header copies.
 //!
 //! This checks one actual Make owner against its declared source headers and
 //! byte copies. It is not a network-library build or a full SDK qualification.
+
+mod common;
 
 use aros_transpiler::{
     dirs::DirVars, generate_cmake, parse_mmakefile_with_dirs_and_context, DependencyGraph,
@@ -10,7 +12,7 @@ use aros_transpiler::{
 use std::{
     collections::BTreeMap,
     fs,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Output},
 };
 
@@ -23,20 +25,20 @@ const INCLUDE_GLOBS: &[&str] = &[
     "bsdsocket/*.h",
     "clib/*.h",
     "defines/*.h",
+    "dnssd/*.h",
     "libraries/*.h",
     "net/*.h",
     "netinet/*.h",
     "proto/*.h",
     "sys/*.h",
 ];
-const INCLUDE_LIST_ASSIGNMENT: &str = "INCLUDES      := $(call WILDCARD, *.h arpa/*.h bsdsocket/*.h clib/*.h defines/*.h libraries/*.h net/*.h netinet/*.h proto/*.h sys/*.h)";
+const INCLUDE_LIST_ASSIGNMENT: &str = "INCLUDES      := $(call WILDCARD, *.h arpa/*.h bsdsocket/*.h clib/*.h defines/*.h dnssd/*.h libraries/*.h net/*.h netinet/*.h proto/*.h sys/*.h)";
 
 #[test]
-#[ignore = "requires explicit AROS_TEST_P4_SOURCE_ROOT"]
 fn actual_p4_network_header_owner_matches_exact_source_tree() {
     use std::fmt::Write as _;
 
-    let source_root = required_source_root();
+    let source_root = common::source_root();
     let makefile_path = source_root.join(SOURCE_RELATIVE);
     assert!(
         makefile_path.is_file(),
@@ -217,14 +219,6 @@ include("{}/AROS.cmake")
     fs::remove_file(&staged_output).expect("remove only a fixture-generated header");
     build_owner(&build);
     assert_staged_bytes(&build, &expected_headers);
-}
-
-fn required_source_root() -> PathBuf {
-    let value = std::env::var_os("AROS_TEST_P4_SOURCE_ROOT")
-        .unwrap_or_else(|| panic!("AROS_TEST_P4_SOURCE_ROOT must be set explicitly"));
-    PathBuf::from(value)
-        .canonicalize()
-        .unwrap_or_else(|error| panic!("AROS_TEST_P4_SOURCE_ROOT must name a directory: {error}"))
 }
 
 fn enumerate_header_patterns(include_root: &Path) -> BTreeMap<String, Vec<u8>> {

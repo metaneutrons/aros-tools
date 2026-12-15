@@ -53,7 +53,8 @@ It is not a multi-architecture emulator frontend. Physical boards need their
 own boot evidence.
 
 The native PC BIOS ISO path has a fresh-build and QEMU user-mode qualification
-on macOS ARM64, plus a separate strict llvmpipe/LLVM-11 shader/JIT run. See the
+on macOS ARM64. The retained evidence includes the retired LLVM 11
+llvmpipe shader/JIT run. LLVM 23.1.0 guest qualification is pending. See the
 [qualified inputs and limits](https://github.com/metaneutrons/aros-tools/blob/main/docs/qualifications/bm3-pc-bios.md).
 This is not a physical-board or UEFI qualification.
 

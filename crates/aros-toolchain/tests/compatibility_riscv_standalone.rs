@@ -641,9 +641,13 @@ fn rejects_invalid_cxx_collector_forms_with_a_valid_c_artifact() {
         let before = snapshot_directory(&output_root);
         let error = verify_standalone_outputs_with_compilers(&request, &compilers).unwrap_err();
         assert_ax0703(&error, None);
-        assert!(error
-            .to_string()
-            .contains("lacks its required collector symbol"));
+        // The ELF reader rejects an out-of-range section before collector validation.
+        let expected = if section == 7 {
+            "standalone output is not a supported little-endian ELF object"
+        } else {
+            "lacks its required collector symbol"
+        };
+        assert!(error.to_string().contains(expected), "{symbol}: {error}");
         assert_eq!(snapshot_directory(&output_root), before);
     }
 }

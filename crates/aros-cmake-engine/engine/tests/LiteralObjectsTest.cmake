@@ -177,6 +177,15 @@ _literal_assert_native_roots("${_LITERAL_TEST_BUILD}" native-helper-false FALSE)
 _literal_build("${_LITERAL_TEST_BUILD}" native-helper-false TRUE "")
 _literal_configure(native-missing-helper FALSE "native source selection validator is required")
 
+_literal_configure(clock-launcher FALSE "compiler arguments and launchers are not supported")
+_literal_configure(clock TRUE "")
+_literal_build("${_LITERAL_TEST_BUILD}" clock TRUE "")
+file(STRINGS "${_LITERAL_TEST_BUILD}/declared-build/gen/literal/main.o" _stamp
+    REGEX "Dec 14 2026 22:00:49")
+if(NOT _stamp)
+    message(FATAL_ERROR "The literal object did not use the configured UTC epoch")
+endif()
+
 _literal_configure(success TRUE "")
 _literal_assert_native_roots("${_LITERAL_TEST_BUILD}" classic-no-selection FALSE)
 set(_build "${_LITERAL_TEST_BUILD}")

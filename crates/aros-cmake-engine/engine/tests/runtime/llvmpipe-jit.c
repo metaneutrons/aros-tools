@@ -162,9 +162,9 @@ static int renderer_is_expected(const GLubyte *renderer)
         out("[llvmpipe-jit] FAIL: GL_RENDERER does not contain llvmpipe\n");
         return 0;
     }
-    if (!strstr(name, "LLVM 11.0.0,"))
+    if (!strstr(name, "LLVM 23.1.0,"))
     {
-        out("[llvmpipe-jit] FAIL: GL_RENDERER does not identify LLVM 11.0.0\n");
+        out("[llvmpipe-jit] FAIL: GL_RENDERER does not identify LLVM 23.1.0\n");
         return 0;
     }
     return 1;
@@ -376,9 +376,9 @@ cleanup:
     if (window)
         CloseWindow(window);
     if (result == 0)
-        out("=== LLVMPipe LLVM 11 GLSL/JIT PROBE PASS ===\n");
+        out("=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE PASS ===\n");
     else
-        out("=== LLVMPipe LLVM 11 GLSL/JIT PROBE FAIL ===\n");
+        out("=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE FAIL ===\n");
 
     return result;
 }

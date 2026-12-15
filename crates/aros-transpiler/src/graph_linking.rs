@@ -67,6 +67,33 @@ fn selected_client_only_runtime_owner(graph: &DependencyGraph, target: &TargetDe
 }
 
 impl DependencyGraph {
+    // Traverse only concrete, source-written aggregate edges. Stop at the
+    // first actual build declaration. Its own prerequisites are not SDK
+    // exports. bind_explicit_meta_provenance resolves selected variants.
+    fn sdk_archive_members(&self) -> std::collections::BTreeSet<&str> {
+        use std::collections::{BTreeSet, HashMap, HashSet};
+        let mut edges = HashMap::<&str, Vec<&str>>::new();
+        for (root, dep) in &self.explicit_meta_edges {
+            if !dep.contains('$') {
+                edges.entry(root).or_default().push(dep);
+            }
+        }
+        let mut pending = vec!["linklibs", "core-linklibs"];
+        let mut seen = HashSet::new();
+        let mut members = BTreeSet::new();
+        while let Some(id) = pending.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            if self.targets.contains_key(id) {
+                members.insert(id);
+            } else if let Some(deps) = edges.get(id) {
+                pending.extend(deps);
+            }
+        }
+        members
+    }
+
     pub fn add_packages(&mut self, decls: Vec<crate::packages::PackageDecl>) {
         self.packages.extend(decls);
     }
@@ -195,7 +222,7 @@ impl DependencyGraph {
                 }
             }
         }
-        for declaration in &self.external_cmake {
+        for declaration in self.external_cmake.iter().filter(|build| !build.host_build) {
             by_name
                 .entry(declaration.provided_library.clone())
                 .or_default()
@@ -230,7 +257,19 @@ impl DependencyGraph {
 
         let mut unresolved = Vec::new();
         let mut resolved: Vec<(String, Vec<String>)> = Vec::new();
-        let mut promote_canonical = Vec::new();
+        // An explicit native SDK aggregate is itself a consumer, even when
+        // no in-tree program links the archive. Never promote private lanes
+        // or guess between colliding providers of the same archive.
+        let mut promote_canonical: Vec<String> = self
+            .sdk_archive_members()
+            .into_iter()
+            .filter_map(|id| {
+                let provider = self.targets.get(id)?;
+                let owners = by_name.get(&provider.target_name)?;
+                (needs_canonical_link_archive(provider) && owners.len() == 1 && owners[0].0 == id)
+                    .then(|| id.to_owned())
+            })
+            .collect();
         let mut link_option_edges = Vec::new();
         let mut rejected_link_options = Vec::new();
         let mut resolved_typed_uselibs = Vec::new();
@@ -416,6 +455,37 @@ impl DependencyGraph {
             if let Some(t) = self.targets.get_mut(&mmake) {
                 t.link_libs = ids;
             }
+        }
+        // A target-side wildcard may select one complete declared archive
+        // group. Preserve its position and let its interface own the rescan.
+        for (owner, target) in &mut self.targets {
+            target.link_options.retain_mut(|item| {
+                let Some(prefix) = crate::flags::archive_group_prefix(item) else {
+                    return true;
+                };
+                let mut candidates = self.external_cmake.iter().filter(|build| {
+                    !build.host_build && build.library_group && build.provided_library == prefix
+                });
+                if let (Some(group), None) = (candidates.next(), candidates.next()) {
+                    let stem = format!("{}/lib/lib{prefix}", group.install_prefix);
+                    if !group.library_products.is_empty()
+                        && group.library_products.iter().all(|file| {
+                            file.strip_prefix(&stem).is_some_and(|tail| {
+                                !tail.contains('/') && tail.strip_suffix(".a").is_some()
+                            })
+                        })
+                    {
+                        link_option_edges.push((owner.clone(), group.mmake_name.clone()));
+                        item.clone_from(&group.provider_target);
+                        return true;
+                    }
+                }
+                unresolved.push(format!(
+                    "{}: {owner} archive pattern {item} has no unique complete target group",
+                    target.dir_path.display()
+                ));
+                false
+            });
         }
         for (mmake, name) in rejected_link_options {
             if let Some(target) = self.targets.get_mut(&mmake) {

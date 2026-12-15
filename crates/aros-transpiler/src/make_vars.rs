@@ -23,6 +23,7 @@ use crate::parser::TargetContext;
 /// treated as unresolvable.
 const MAX_DEPTH_FOR_IMMEDIATE_EXPANSION: usize = 16;
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 const CLOSED_TARGET_MAKE_SELECTORS: &[&str] =
     aros_common::native_build_contract::NATIVE_RESERVED_MAKE_VARIABLES;
@@ -60,6 +61,9 @@ fn initial_make_configuration(
 /// to generate the build at all. 16 declarations across 9 mmakefiles read a
 /// variable that is reassigned later in the same file.
 pub struct VarScope {
+    /// Source tree in which file tests may inspect literal source paths.
+    condition_source_root: Option<PathBuf>,
+    condition_ports_root: Option<PathBuf>,
     /// Literal source configuration loaded before this file, not command-line
     /// overrides. Local assignment history shadows these defaults.
     configuration: std::collections::BTreeMap<String, String>,
@@ -101,12 +105,16 @@ pub struct VarScope {
     /// Simply-expanded paths whose RHS read an unresolved branch. Preserve
     /// that uncertainty even when the legacy raw collector freezes a value.
     uncertain_path_values: HashMap<String, Vec<usize>>,
+    // Before immediate substitution, so flag resolution can distinguish
+    // unknown replacements from optional additions at the definition line.
+    frozen_rhs: HashMap<usize, String>,
     /// Names introduced as file-local switches, including an assignment in a
     /// branch proven false and explicitly commented-out `#NAME=value` feature
     /// toggles. Once seen, absence of an active assignment has GNU Make's
     /// ordinary empty value. Names never introduced by the file remain unknown
     /// because they may come from an included configuration fragment.
     local_names: HashSet<String>,
+    inactive_assignments: HashMap<String, usize>,
 }
 
 impl VarScope {
@@ -160,6 +168,16 @@ impl VarScope {
                         .any(|(at, _)| *at < line && reset.is_none_or(|reset| *at > reset))
                 })
             || self.has_uncertain_path_value_before(name, line)
+    }
+
+    /// Optional macro arguments may be omitted only when an earlier
+    /// assignment was explicitly excluded and no other definition is possible.
+    pub(crate) fn inactive_local_before(&self, name: &str, line: usize) -> bool {
+        self.inactive_assignments
+            .get(name)
+            .is_some_and(|at| *at < line)
+            && !self.is_defined_before(name, line)
+            && !self.path_is_conditional_at(name, line)
     }
 
     pub(crate) fn is_known_local(&self, name: &str) -> bool {
@@ -267,6 +285,11 @@ impl VarScope {
             .get(name)
             .and_then(|history| history.iter().rev().find(|(at, _)| *at < line))
             .map(|(at, value)| (value.clone(), *at))
+    }
+
+    pub(crate) fn frozen_flag_rhs(&self, name: &str, line: usize) -> Option<(&str, usize)> {
+        let (_, assigned) = self.frozen_raw_at(name, line)?;
+        Some((self.frozen_rhs.get(&assigned)?.as_str(), assigned))
     }
 
     pub(crate) fn path_raw_at(&self, name: &str, line: usize) -> Option<String> {
@@ -425,7 +448,20 @@ enum VariableFlavor {
 /// two icon lists are built incrementally, and treating their `+=` lines as
 /// either invalid or ordinary assignments silently drops 118 generated files.
 pub(crate) fn variable_assignment(line: &str) -> Option<(&str, &str, AssignmentKind)> {
-    let trimmed = line.trim();
+    let (name, value, kind) = assignment_tokens(line)?;
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return None;
+    }
+    Some((name, value, kind))
+}
+
+/// Read the first assignment operator. Collectors that allow dotted names
+/// still reject rules and target-specific bindings here.
+pub(crate) fn assignment_tokens(line: &str) -> Option<(&str, &str, AssignmentKind)> {
+    let trimmed = strip_make_comment(line).trim();
     let (at, width, kind) = [
         ("::=", AssignmentKind::SimpleSet),
         (":=", AssignmentKind::SimpleSet),
@@ -438,14 +474,21 @@ pub(crate) fn variable_assignment(line: &str) -> Option<(&str, &str, AssignmentK
     .min_by_key(|(at, _, _)| *at)?;
 
     let name = trimmed[..at].trim();
-    if name.is_empty()
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-    {
+    if name.is_empty() || name.contains([':', '!']) || name.contains(char::is_whitespace) {
         return None;
     }
     Some((name, trimmed[at + width..].trim(), kind))
+}
+
+pub(crate) fn local_assignment(
+    line: &str,
+    defined: impl FnOnce(&str) -> bool,
+) -> Option<(&str, &str, bool)> {
+    let (name, value, kind) = assignment_tokens(line)?;
+    if matches!(kind, AssignmentKind::SetIfUnset) && defined(name) {
+        return None;
+    }
+    Some((name, value, matches!(kind, AssignmentKind::Append)))
 }
 
 /// Parses the literal undefine NAME form supported by source-scoped Make
@@ -812,8 +855,138 @@ fn expand_condition_function(
                     .join(" "),
             )
         }
+        "if" | "word" | "words" | "subst" => {
+            evaluate_condition_expression(&format!("$({body})"), scope, context, line)
+        }
+        "wildcard" => {
+            if let Some(root) = scope.condition_ports_root.as_deref() {
+                let dirs = crate::dirs::DirVars::from_config_text("");
+                let pattern = evaluate_with_dirs(args, scope, context, line, &dirs)?;
+                if pattern.starts_with("${AROS_PORTS_DIR}/") {
+                    // A missing intermediate component proves absence only
+                    // below a known materialised directory variable.
+                    let anchor = args.trim().split_once('/').and_then(|(base, _)| {
+                        evaluate_with_dirs(base, scope, context, line, &dirs)
+                    });
+                    return port_file_test(root, &pattern, anchor.as_deref());
+                }
+            }
+            scope.condition_source_root.as_ref()?;
+            evaluate_condition_expression(&format!("$({body})"), scope, context, line)
+        }
+        "shell" => numeric_test_exit_status(args, scope, context, line),
         _ => None,
     }
+}
+
+// A missing literal file is evidence only inside a materialized directory.
+// Never infer that a cold port selected a fallback inventory.
+fn port_file_test(root: &Path, pattern: &str, anchor: Option<&str>) -> Option<String> {
+    let relative = pattern.strip_prefix("${AROS_PORTS_DIR}/")?;
+    if relative.contains(['*', '?', '[', '$', '\\'])
+        || relative.contains(char::is_whitespace)
+        || relative
+            .split('/')
+            .any(|part| matches!(part, "" | "." | ".."))
+    {
+        return None;
+    }
+    let mut path = root.canonicalize().ok()?;
+    let anchor = anchor.and_then(|value| value.strip_prefix("${AROS_PORTS_DIR}/"));
+    let mut materialized = false;
+    let mut prefix = std::path::PathBuf::new();
+    for component in Path::new(relative).parent()?.components() {
+        path.push(component);
+        prefix.push(component);
+        match path.symlink_metadata() {
+            Ok(meta) if meta.is_dir() => {
+                materialized |= anchor.is_some_and(|base| prefix == Path::new(base));
+            }
+            Err(err) if materialized && err.kind() == std::io::ErrorKind::NotFound => {
+                return Some(String::new());
+            }
+            _ => return None,
+        }
+    }
+    path.push(Path::new(relative).file_name()?);
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() || meta.is_dir() => Some(pattern.to_owned()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Some(String::new()),
+        _ => None,
+    }
+}
+
+// Interpret the exit status of a numeric test directly. Other shell forms,
+// including file/string tests and arbitrary commands, remain unknown.
+fn numeric_test_exit_status(
+    args: &str,
+    scope: &VarScope,
+    context: &TargetContext,
+    line: usize,
+) -> Option<String> {
+    let (test, echo) = args.split_once(';')?;
+    if !echo.split_whitespace().eq(["echo", "$$?"]) {
+        return None;
+    }
+    let test = test.trim().strip_prefix("test ")?;
+    let expanded = evaluate_condition_expression(test, scope, context, line)?;
+    let words = expanded.split_whitespace().collect::<Vec<_>>();
+    let [left, operator, right] = words.as_slice() else {
+        return None;
+    };
+    let left = left.parse::<i64>().ok()?;
+    let right = right.parse::<i64>().ok()?;
+    let success = match *operator {
+        "-eq" => left == right,
+        "-ne" => left != right,
+        "-gt" => left > right,
+        "-ge" => left >= right,
+        "-lt" => left < right,
+        "-le" => left <= right,
+        _ => return None,
+    };
+    Some(if success { "0" } else { "1" }.to_owned())
+}
+
+fn evaluate_condition_expression(
+    raw: &str,
+    scope: &VarScope,
+    context: &TargetContext,
+    line: usize,
+) -> Option<String> {
+    evaluate_with_dirs(raw, scope, context, line, &crate::dirs::DirVars::default())
+}
+
+fn evaluate_with_dirs(
+    raw: &str,
+    scope: &VarScope,
+    context: &TargetContext,
+    line: usize,
+    dirs: &crate::dirs::DirVars,
+) -> Option<String> {
+    let empty_path = Path::new("");
+    let lookup = |name: &str| {
+        scope
+            .raw_at(name, line)
+            .or_else(|| context.value(name))
+            .or_else(|| scope.local_names.contains(name).then(String::new))
+    };
+    let guard = |name: &str| {
+        scope
+            .path_is_conditional_at(name, line)
+            .then(|| "assigned inside an unevaluated Make conditional".to_owned())
+    };
+    let root = scope.condition_source_root.as_deref();
+    let expression =
+        crate::MakeExprContext::new(scope, dirs, line, root.unwrap_or(empty_path), empty_path)
+            .with_lookup(&lookup)
+            .with_guard(&guard);
+    let expression = if root.is_some() {
+        expression.with_literal_source_wildcards()
+    } else {
+        expression.without_filesystem()
+    };
+    crate::evaluate_make_expr(raw, &expression).ok()
 }
 
 fn expand_condition_reference(
@@ -905,6 +1078,24 @@ fn expand_condition_operand(
     Some(output.trim().to_owned())
 }
 
+// A variable whose value is an unknown directory followed by a literal
+// subpath is never empty. This proves only emptiness, not the directory.
+fn has_literal_subpath(operand: &str, scope: &VarScope, line: usize) -> bool {
+    let Some(name) = operand.strip_prefix("$(").and_then(|s| s.strip_suffix(')')) else {
+        return false;
+    };
+    if !is_scoped_variable_name(name) || scope.path_is_conditional_at(name, line) {
+        return false;
+    }
+    let Some(raw) = scope.path_raw_at(name, line) else {
+        return false;
+    };
+    let Some((root, suffix)) = raw.strip_prefix("$(").and_then(|s| s.split_once(")/")) else {
+        return false;
+    };
+    is_scoped_variable_name(root) && suffix.split('/').all(crate::dirs::literal_path_component)
+}
+
 pub(crate) fn evaluate_conditional(
     directive: &str,
     args: &str,
@@ -914,6 +1105,11 @@ pub(crate) fn evaluate_conditional(
 ) -> ConditionalTruth {
     let value = match directive {
         "ifeq" | "ifneq" => equality_operands(args).and_then(|(left, right)| {
+            if (left.is_empty() && has_literal_subpath(right, scope, line))
+                || (right.is_empty() && has_literal_subpath(left, scope, line))
+            {
+                return Some(false);
+            }
             Some(
                 expand_condition_operand(
                     left,
@@ -980,6 +1176,15 @@ pub(crate) fn collect_vars_impl(
     context: Option<&TargetContext>,
 ) -> (VarScope, Vec<ConditionalTruth>) {
     collect_vars_impl_with_forward_locals(joined, context, false)
+}
+
+pub(crate) fn collect_vars_with_source(
+    joined: &str,
+    context: Option<&TargetContext>,
+    source: &Path,
+    ports: Option<&Path>,
+) -> (VarScope, Vec<ConditionalTruth>) {
+    collect_vars_in_scope(joined, context, false, Some(source), ports)
 }
 
 #[derive(Clone, Debug)]
@@ -1078,7 +1283,33 @@ pub(crate) fn collect_vars_impl_with_forward_locals(
     context: Option<&TargetContext>,
     forward_locals: bool,
 ) -> (VarScope, Vec<ConditionalTruth>) {
+    collect_vars_in_scope(joined, context, forward_locals, None, None)
+}
+
+pub(crate) fn collect_port_scope(
+    joined: &str,
+    target: &TargetContext,
+    dirs: &crate::dirs::DirVars,
+) -> (VarScope, Vec<ConditionalTruth>) {
+    collect_vars_in_scope(
+        joined,
+        Some(target),
+        true,
+        None,
+        dirs.materialized_path("AROS_PORTS_DIR"),
+    )
+}
+
+fn collect_vars_in_scope(
+    joined: &str,
+    context: Option<&TargetContext>,
+    forward_locals: bool,
+    source: Option<&Path>,
+    ports: Option<&Path>,
+) -> (VarScope, Vec<ConditionalTruth>) {
     let mut scope = VarScope {
+        condition_source_root: source.map(Path::to_owned),
+        condition_ports_root: ports.map(Path::to_owned),
         configuration: initial_make_configuration(context),
         assignments: HashMap::new(),
         raw: HashMap::new(),
@@ -1090,7 +1321,9 @@ pub(crate) fn collect_vars_impl_with_forward_locals(
         opaque_all_assignments: Vec::new(),
         path_replacements: HashMap::new(),
         uncertain_path_values: HashMap::new(),
+        frozen_rhs: HashMap::new(),
         local_names: HashSet::new(),
+        inactive_assignments: HashMap::new(),
     };
     let lines = joined.lines().collect::<Vec<_>>();
     let define_scan = scan_define_bodies(&lines);
@@ -1254,6 +1487,12 @@ pub(crate) fn collect_vars_impl_with_forward_locals(
             continue;
         };
         scope.local_names.insert(var_name.to_owned());
+        if branch_state == ConditionalTruth::False && kind != AssignmentKind::Undefine {
+            scope
+                .inactive_assignments
+                .entry(var_name.to_owned())
+                .or_insert(line_no);
+        }
 
         if branch_state == ConditionalTruth::Unknown {
             scope
@@ -1359,6 +1598,15 @@ pub(crate) fn collect_vars_impl_with_forward_locals(
                 )
             })
         {
+            if kind == AssignmentKind::SimpleSet
+                && scalar_references(value).all(|name| {
+                    !scope.path_is_conditional_at(name, line_no)
+                        || (scope.conditionally_appended_only_before(name, line_no)
+                            && scope.raw_at(name, line_no).is_some())
+                })
+            {
+                scope.frozen_rhs.insert(line_no, value.to_owned());
+            }
             scope
                 .uncertain_path_values
                 .entry(var_name.to_owned())
@@ -1434,7 +1682,7 @@ pub(crate) fn collect_vars_impl_with_forward_locals(
 /// Returns the bounded variable names nested in Make references. Function and
 /// substitution bodies are scanned recursively so uncertainty can propagate
 /// through a simply-expanded assignment without evaluating Make functions.
-fn scoped_variable_references(value: &str) -> Vec<String> {
+pub(crate) fn scoped_variable_references(value: &str) -> Vec<String> {
     fn collect(value: &str, depth: usize, names: &mut Vec<String>) {
         if depth == 0 {
             return;
@@ -1514,7 +1762,7 @@ fn scoped_variable_references(value: &str) -> Vec<String> {
     names
 }
 
-fn is_scoped_variable_name(name: &str) -> bool {
+pub(crate) fn is_scoped_variable_name(name: &str) -> bool {
     !name.is_empty()
         && name.chars().all(|character| {
             character.is_ascii_alphanumeric() || character == '_' || character == '-'

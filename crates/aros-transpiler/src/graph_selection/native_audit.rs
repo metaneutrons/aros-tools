@@ -1,10 +1,10 @@
 //! Native dependency graph audit, optional-edge validation and contract roots.
 
 use super::{
-    add, arch_compatible, arch_of, endpoint, failure, has_public_link_archive,
+    arch_compatible, arch_of, endpoint, failure, has_public_link_archive,
     inventory_has_public_link_archive, inventory_runtime_name, supports_genmodule_client_archives,
     target_runtime_name, ArosError, BTreeMap, BTreeSet, DependencyGraph, Diagnostic,
-    DiagnosticCode, DiagnosticSet, DiagnosticStage, Edges, ModuleType, NativeBuildContract,
+    DiagnosticCode, DiagnosticSet, DiagnosticStage, ModuleType, NativeBuildContract,
     NativeMetaAbsence, NativeOptionalMetaDependency, Result, TargetContext,
 };
 
@@ -20,14 +20,7 @@ impl DependencyGraph {
         diagnostics: &[Diagnostic],
     ) -> super::super::NativeGraphAudit {
         let mut report = super::super::NativeGraphAudit::new(roots);
-        let mut edges = Edges::new();
-        for (raw, dependencies) in self.selection_edges(diagnostics, true, context).edges {
-            add(
-                &mut edges,
-                &endpoint(&raw, context).unwrap_or(raw),
-                dependencies,
-            );
-        }
+        let edges = self.resolved_selection_edges(diagnostics, context).edges;
         let concrete: BTreeSet<_> = self
             .selection_edges(&[], false, context)
             .edges
@@ -295,6 +288,10 @@ impl DependencyGraph {
         family!(
             "sfd-header",
             self.sfd_header_rules.iter().map(|rule| rule.owner.as_str())
+        );
+        family!(
+            "archive-guard",
+            self.archive_guards.iter().map(|rule| rule.owner.as_str())
         );
         family!(
             "source-literal-text",
@@ -687,16 +684,51 @@ impl DependencyGraph {
             }
             roots.extend(candidates);
         }
-        let packages: Vec<_> = self
+        // AROSARCHDIR is target-relative. A different architecture can
+        // legitimately use the same rendered output in its own build.
+        let applicable =
+            |file: &str| arch_compatible(arch_of(std::path::Path::new(file)).as_ref(), Some(&arch));
+        let declarations: Vec<_> = self
             .packages
             .iter()
             .filter(|package| package.mmake == contract.package.target)
             .collect();
-        let [package] = packages.as_slice() else {
+        let [package] = declarations.as_slice() else {
             return Err(failure(
                 "native package requires one exact source declaration",
             ));
         };
+        if matches!(
+            contract.media.layout,
+            aros_common::native_build_contract::NativeMediaLayout::Embedded { .. }
+        ) {
+            let [link] = self.embedded_links.as_slice() else {
+                return Err(failure(
+                    "native core requires one source-proven binary object link",
+                ));
+            };
+            let providers: Vec<_> = self
+                .packages
+                .iter()
+                .filter(|p| applicable(&p.file) && p.output.eq_ignore_ascii_case(&link.package))
+                .map(|p| &p.file)
+                .collect();
+            if package.is_kickstart
+                || package.file != contract.package.recipe
+                || package.output != link.package
+                || providers.as_slice() != [&package.file]
+                || self
+                    .literal_object_groups
+                    .iter()
+                    .flat_map(|group| &group.objects)
+                    .any(|object| object.output.eq_ignore_ascii_case(&link.object))
+            {
+                return Err(failure(format!(
+                    "native binary object requires a unique matching package and output: expected {} from {}, got {} from {}, applicable providers {providers:?}",
+                    link.package, contract.package.recipe, package.output, package.file
+                )));
+            }
+        }
         let expected: BTreeSet<_> = package
             .members
             .iter()

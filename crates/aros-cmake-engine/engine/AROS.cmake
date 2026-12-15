@@ -36,6 +36,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/SdkObjects.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/LiteralObjects.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/AssemblyHeaders.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SourceArchives.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/ArchiveGuards.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/PythonGenerators.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/Mesa26GalliumCoreAPI.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/TransitiveHeaderBindings.cmake")
@@ -418,9 +419,11 @@ if(_aros_module_linker)
         # The inventory-bound collector is the toolchain's own front end. It
         # reads its linker and emulation from the compiler-bound descriptor
         # and refuses the direct `--ld` form that aros-collect takes.
-        set(_aros_link "\"${AROS_COLLECT_BIN}\"")
+        # Request the collector's second pass. A plain -r leaves the set
+        # functions and library version symbols unresolved in the module.
+        set(_aros_link "\"${AROS_COLLECT_BIN}\" -Ur")
     else()
-        set(_aros_link "\"${AROS_COLLECT_BIN}\" --ld \"${_aros_module_linker}\" --")
+        set(_aros_link "\"${AROS_COLLECT_BIN}\" --ld \"${_aros_module_linker}\" -- -r")
     endif()
 
     set(_aros_c_builtins_link_arg "")
@@ -445,9 +448,9 @@ if(_aros_module_linker)
             " \"${AROS_CROSS_TOOLCHAIN_BUILTINS_ARCHIVE}\"")
     endif()
     set(CMAKE_C_LINK_EXECUTABLE
-        "${_aros_link} -r --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>${_aros_c_builtins_link_arg}")
+        "${_aros_link} --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>${_aros_c_builtins_link_arg}")
     set(CMAKE_C_CREATE_SHARED_MODULE
-        "${_aros_link} -r --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>${_aros_c_builtins_link_arg}")
+        "${_aros_link} --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>${_aros_c_builtins_link_arg}")
     if(AROS_CROSS_TOOLCHAIN_ROOT)
         if(NOT AROS_CROSS_TOOLCHAIN_CXX_RUNTIME_LIBRARIES)
             message(FATAL_ERROR
@@ -497,14 +500,14 @@ if(_aros_module_linker)
         # archives explicitly, so this partial link has neither driver defaults
         # nor host-PATH resolution.
         set(_aros_cxx_partial_link
-            "${_aros_link} -r --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> \"${_aros_cxx_startup_output}\" <OBJECTS> -o <TARGET> <LINK_LIBRARIES> --start-group${_aros_cxx_runtime_link_args} --end-group")
+            "${_aros_link} --sysroot=\"${AROS_TARGET_SYSROOT}\" <LINK_FLAGS> \"${_aros_cxx_startup_output}\" <OBJECTS> -o <TARGET> <LINK_LIBRARIES> --start-group${_aros_cxx_runtime_link_args} --end-group")
         set(CMAKE_CXX_LINK_EXECUTABLE "${_aros_cxx_partial_link}")
         set(CMAKE_CXX_CREATE_SHARED_MODULE "${_aros_cxx_partial_link}")
     else()
         set(CMAKE_CXX_LINK_EXECUTABLE
-            "${_aros_link} -r <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
+            "${_aros_link} <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
         set(CMAKE_CXX_CREATE_SHARED_MODULE
-            "${_aros_link} -r <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
+            "${_aros_link} <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
     endif()
 endif()
 
@@ -551,18 +554,23 @@ add_compile_definitions(
 # $(shell date '+<fmt>'); the transpiler maps those two formats onto these
 # variables. Evaluated once per configure rather than per compile, so a build
 # is at least consistent within itself.
-string(TIMESTAMP AROS_BUILD_DATE_DMY "%d.%m.%Y")
-string(TIMESTAMP AROS_BUILD_DATE_ISO "%Y-%m-%d")
+include("${CMAKE_CURRENT_LIST_DIR}/BuildTimestamp.cmake")
 
+# Native GNU target.cfg leaves GCC's builtin selection to the recipe.
+# A global -ffreestanding also disables builtins, even without -fno-builtin.
+if(NOT (AROS_NATIVE_BUILD_CONTRACT_VALIDATED AND AROS_TOOLCHAIN STREQUAL "gnu"))
+    add_compile_options(-ffreestanding -fno-builtin -fno-strict-aliasing)
+else()
+    # Make records source and generated diagnostics relative to SRCDIR and TOP.
+    add_compile_options("-fmacro-prefix-map=${AROS_SOURCE_DIR}/="
+                        "-fmacro-prefix-map=${CMAKE_BINARY_DIR}/=")
+endif()
 add_compile_options(
-    -ffreestanding
-    -fno-builtin
     # Some Linux distributions configure Clang with stack-protector-strong as
     # a driver default.  A freestanding target has no host runtime providing
     # __stack_chk_fail, and inheriting the host default also makes identical
     # presets produce different objects.  State the bare-metal contract.
     -fno-stack-protector
-    -fno-strict-aliasing
     -fno-common
     -Wall
     -Wextra
@@ -612,19 +620,35 @@ function(_aros_configure_default_sdk_header_context)
     set(AROS_DEFAULT_POSIXC_INCLUDE
         "$<$<NOT:$<BOOL:$<TARGET_PROPERTY:AROS_NO_POSIXC_HEADERS>>>:${AROS_SDK_INCLUDE_DIR}/aros/posixc>")
     set(AROS_DEFAULT_POSIXC_INCLUDE "${AROS_DEFAULT_POSIXC_INCLUDE}" PARENT_SCOPE)
-    if(AROS_TOOLCHAIN STREQUAL "gnu")
-        include_directories(SYSTEM
-            "${AROS_DEFAULT_POSIXC_INCLUDE}"
-            "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
-        set(_aros_default_namespace_includes "")
-    else()
-        set(_aros_default_namespace_includes
-            "${AROS_DEFAULT_POSIXC_INCLUDE}"
-            "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+    # GCC ignores -I duplicates of implicit system roots. Only mark the
+    # namespaces SYSTEM when the common SDK root is itself implicit. With
+    # a separate SDK tree, -I would otherwise outrank both namespaces.
+    set(_sysroot "${CMAKE_SYSROOT}")
+    if(CMAKE_SYSROOT_COMPILE)
+        set(_sysroot "${CMAKE_SYSROOT_COMPILE}")
     endif()
+    if(AROS_CROSS_TOOLCHAIN_ROOT)
+        set(_sysroot "${AROS_TARGET_SYSROOT}")
+    endif()
+    set(_implicit_sdk "${_sysroot}/include")
+    cmake_path(NORMAL_PATH _implicit_sdk)
+    set(_namespaces "${AROS_DEFAULT_POSIXC_INCLUDE}" "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+    set(_client_headers ${_namespaces})
+    if(AROS_TOOLCHAIN STREQUAL "gnu")
+        list(PREPEND _client_headers "${AROS_GENINC_DIR}")
+    endif()
+    set(AROS_CLIENT_HEADER_PATHS "${_client_headers}" PARENT_SCOPE)
+    set(_system FALSE)
+    if(AROS_TOOLCHAIN STREQUAL "gnu" AND _sysroot AND
+       _implicit_sdk STREQUAL AROS_SDK_INCLUDE_DIR)
+        set(_system TRUE)
+        include_directories(SYSTEM ${_namespaces})
+        set(_namespaces "")
+    endif()
+    set(AROS_SYSTEM_NAMESPACES "${_system}" PARENT_SCOPE)
     include_directories(
         "${AROS_GENINC_DIR}"
-        ${_aros_default_namespace_includes}
+        ${_namespaces}
         "${AROS_SDK_INCLUDE_DIR}"
         "${AROS_SOURCE_DIR}/compiler/include"
         "${AROS_SOURCE_DIR}/arch/all-native/include"
@@ -780,17 +804,23 @@ endfunction()
 function(aros_copy_includes)
     set(options FLATTEN ALLOW_FOREIGN_ARCH PROVEN_EMPTY)
     set(oneValueArgs NAME DEST SOURCE)
-    set(multiValueArgs PATTERNS EXCLUDES)
+    set(multiValueArgs PATTERNS OPTIONAL_PATTERNS EXCLUDES)
     cmake_parse_arguments(CI "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
     if(CI_PROVEN_EMPTY AND (NOT CI_NAME OR NOT "${CI_NAME}" MATCHES "^[A-Za-z0-9][A-Za-z0-9_-]*$" OR
-            NOT CI_DEST STREQUAL "." OR NOT CI_SOURCE OR CI_PATTERNS OR CI_EXCLUDES OR
+            NOT CI_DEST STREQUAL "." OR NOT CI_SOURCE OR CI_PATTERNS OR CI_OPTIONAL_PATTERNS OR CI_EXCLUDES OR
             CI_FLATTEN OR CI_UNPARSED_ARGUMENTS))
         message(FATAL_ERROR "Empty include copy: requires one named, proven empty source declaration")
     endif()
-    if(NOT CI_DEST OR NOT CI_SOURCE OR (NOT CI_PATTERNS AND NOT CI_PROVEN_EMPTY))
+    if(NOT CI_DEST OR NOT CI_SOURCE OR (NOT CI_PATTERNS AND NOT CI_OPTIONAL_PATTERNS AND NOT CI_PROVEN_EMPTY))
         return()
     endif()
+
+    foreach(_optional_header IN LISTS CI_OPTIONAL_PATTERNS)
+        if(NOT _optional_header MATCHES "^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+            message(FATAL_ERROR "${CI_NAME}: invalid optional header name '${_optional_header}'")
+        endif()
+    endforeach()
 
     # Headers from another architecture must not reach the SDK: they land under
     # the same name as the right ones and whichever is copied last wins.
@@ -881,14 +911,18 @@ function(aros_copy_includes)
             return()
         endif()
 
-        foreach(_pattern IN LISTS CI_PATTERNS)
-            if(_pattern MATCHES "[*?\\[]")
+        foreach(_pattern IN LISTS CI_PATTERNS CI_OPTIONAL_PATTERNS)
+            set(_optional "")
+            if(_pattern IN_LIST CI_OPTIONAL_PATTERNS AND NOT _pattern IN_LIST CI_PATTERNS)
+                set(_optional OPTIONAL_LITERAL)
+            endif()
+            if(_optional OR _pattern MATCHES "[*?\\[]")
                 set(_glob_args
                     NAME "${CI_NAME}"
                     SOURCE "${SRC_ABS}"
                     DEST "${CI_DEST}"
                     PATTERN "${_pattern}"
-                    FETCH "${_fetch_owner}")
+                    FETCH "${_fetch_owner}" ${_optional})
                 if(CI_EXCLUDES)
                     list(APPEND _glob_args EXCLUDES ${CI_EXCLUDES})
                 endif()
@@ -945,7 +979,7 @@ function(aros_copy_includes)
     endif()
 
     set(FOUND "")
-    foreach(pat IN LISTS CI_PATTERNS)
+    foreach(pat IN LISTS CI_PATTERNS CI_OPTIONAL_PATTERNS)
         file(GLOB matches RELATIVE "${SRC_ABS}" "${SRC_ABS}/${pat}")
         list(APPEND FOUND ${matches})
     endforeach()
@@ -1160,6 +1194,17 @@ function(aros_copy_dir_recursive)
         add_custom_target("${_copy_target}" DEPENDS "${_stamp}")
     endif()
     add_dependencies("${CDR_NAME}" "${_copy_target}")
+    # Directory copies into the shared header roots are producers too.
+    # Depend on the copy action, not the aggregate and its unrelated siblings.
+    foreach(_root IN ITEMS "${AROS_GENINC_DIR}" "${AROS_SDK_INCLUDE_DIR}")
+        if(IS_ABSOLUTE "${_root}")
+            cmake_path(IS_PREFIX _root "${_destination}" NORMALIZE _public_headers)
+            if(_public_headers)
+                _aros_register_genmodule_public_includes("${_copy_target}")
+                break()
+            endif()
+        endif()
+    endforeach()
     set_property(TARGET "${CDR_NAME}" PROPERTY
         AROS_RECURSIVE_COPY_TARGET "${_copy_target}")
 endfunction()
@@ -1169,7 +1214,7 @@ endfunction()
 # fetch completion stamp.  Keep the list as one real build-time staging rule
 # instead of letting cache state decide which headers enter the graph.
 function(_aros_materialize_deferred_header_glob)
-    set(options FLATTEN)
+    set(options FLATTEN OPTIONAL_LITERAL)
     set(oneValueArgs NAME SOURCE DEST PATTERN FETCH)
     set(multiValueArgs EXCLUDES)
     cmake_parse_arguments(DHG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
@@ -1185,7 +1230,11 @@ function(_aros_materialize_deferred_header_glob)
         message(FATAL_ERROR
             "${DHG_NAME}: deferred header glob has no declared owner or fetch target")
     endif()
-    if(NOT DHG_PATTERN MATCHES "[*?\\[]")
+    if(DHG_OPTIONAL_LITERAL)
+        if(NOT DHG_PATTERN MATCHES "^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+            message(FATAL_ERROR "${DHG_NAME}: invalid optional header name '${DHG_PATTERN}'")
+        endif()
+    elseif(NOT DHG_PATTERN MATCHES "[*?\\[]")
         message(FATAL_ERROR
             "${DHG_NAME}: deferred header staging requires a glob pattern")
     endif()
@@ -1240,6 +1289,7 @@ function(_aros_materialize_deferred_header_glob)
                 "-DAROS_STAGE_HEADERS_PATTERN=${DHG_PATTERN}"
                 "-DAROS_STAGE_HEADERS_EXCLUDES=${_excludes}"
                 "-DAROS_STAGE_HEADERS_FLATTEN=${_flatten}"
+                "-DAROS_STAGE_HEADERS_OPTIONAL_LITERAL=${DHG_OPTIONAL_LITERAL}"
                 "-DAROS_STAGE_HEADERS_SDK_ROOT=${AROS_SDK_INCLUDE_DIR}"
                 "-DAROS_STAGE_HEADERS_GEN_ROOT=${AROS_GENINC_DIR}"
                 "-DAROS_STAGE_HEADERS_STAMP=${_stamp}"
@@ -1318,6 +1368,7 @@ function(_aros_add_genmodule_quote_dirs target)
         endif()
     endforeach()
     if(_quotes)
+        set_property(TARGET "${target}" PROPERTY AROS_PRIVATE_MODULE_QUOTES "${_quotes}")
         aros_add_quote_options("${target}" BEFORE ${_quotes})
     endif()
 endfunction()
@@ -1719,6 +1770,8 @@ endfunction()
 # <mod>_libdefs.h under the SDK, from where the private header is only reachable
 # through the search path.
 function(aros_apply_includes target_name)
+    # The port header owners may be declared later in the generated file.
+    set_property(GLOBAL APPEND PROPERTY AROS_SDK_CONSUMERS "${target_name}")
     set(oneValueArgs MODULE_DIR)
     set(multiValueArgs INCLUDES ARCH_INCLUDES)
     cmake_parse_arguments(INC "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
@@ -1763,10 +1816,8 @@ function(aros_apply_includes target_name)
     endif()
 
     # Reproduce these libc namespaces in their semantic order before the
-    # common SDK root. GNU marks the default namespace paths SYSTEM above;
-    # declaration-local requests retain that classification. The
-    # fixed order is semantic; do not inherit a reversed order from an
-    # assignment assembled through several Make variables.
+    # common SDK root. The fixed order is semantic. Do not inherit a
+    # reversed order from an assignment assembled through several Make variables.
     foreach(_namespace IN ITEMS
             "${AROS_SDK_INCLUDE_DIR}/aros/posixc"
             "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
@@ -1811,12 +1862,14 @@ function(aros_apply_includes target_name)
 
     if(NAMESPACE_DIRS)
         list(REMOVE_DUPLICATES NAMESPACE_DIRS)
-        if(AROS_TOOLCHAIN STREQUAL "gnu")
-            target_include_directories(${target_name} SYSTEM BEFORE PRIVATE
-                ${NAMESPACE_DIRS})
+        if(AROS_SYSTEM_NAMESPACES)
+            target_include_directories(${target_name} SYSTEM BEFORE PRIVATE ${NAMESPACE_DIRS})
         else()
-            target_include_directories(${target_name} BEFORE PRIVATE
-                ${NAMESPACE_DIRS})
+            set(_angle_namespaces ${NAMESPACE_DIRS})
+            if(AROS_TOOLCHAIN STREQUAL "gnu")
+                list(PREPEND _angle_namespaces "${AROS_GENINC_DIR}")
+            endif()
+            target_include_directories(${target_name} BEFORE PRIVATE ${_angle_namespaces})
         endif()
     endif()
 
@@ -1974,7 +2027,13 @@ function(_aros_bind_link_libraries target_name)
         if(lib STREQUAL "debug" OR lib STREQUAL "optimized" OR lib STREQUAL "general")
             # Avoid CMake build-type keywords
         elseif(TARGET ${lib})
-            list(APPEND CLEAN_LIBS "${lib}")
+            get_target_property(_archive "${lib}" AROS_GENERATED_ARCHIVE)
+            if(_archive)
+                add_dependencies("${target_name}" "${lib}")
+                list(APPEND CLEAN_LIBS "${_archive}")
+            else()
+                list(APPEND CLEAN_LIBS "${lib}")
+            endif()
             get_target_property(_namespace_includes "${lib}"
                 AROS_CLIENT_NAMESPACE_INCLUDES)
             if(_namespace_includes AND
@@ -2114,8 +2173,52 @@ function(aros_apply_link_options target_name)
     if(TARGET "${target_name}" AND ARGN)
         target_link_directories("${target_name}" PRIVATE
             "${AROS_DEVELOPER_LIB_DIR}")
-        target_link_libraries("${target_name}" PRIVATE ${ARGN})
+        # CMake normally appends transitive interface libraries after all
+        # direct operands. An explicit archive pattern occupies a position
+        # in the native link line, including relative to later -l options.
+        set(_ordered "")
+        foreach(_item IN LISTS ARGN)
+            if(TARGET "${_item}")
+                get_property(_group TARGET "${_item}" PROPERTY AROS_ORDERED_ARCHIVE_GROUP)
+                if(_group)
+                    add_dependencies("${target_name}" "${_item}")
+                    list(APPEND _ordered "${_group}")
+                    continue()
+                endif()
+            endif()
+            list(APPEND _ordered "${_item}")
+        endforeach()
+        target_link_libraries("${target_name}" PRIVATE ${_ordered})
     endif()
+endfunction()
+
+# MetaMake library prerequisites order compilation without linking the
+# archives. Carry only the public header contract across these edges. Walk
+# from providers after all edges exist, stopping at non-library consumers.
+function(_aros_bind_external_headers)
+    get_property(_providers GLOBAL PROPERTY AROS_EXTERNAL_HEADER_PROVIDERS)
+    foreach(_provider IN LISTS _providers)
+        get_property(_interface TARGET "${_provider}" PROPERTY AROS_EXTERNAL_INTERFACE_TARGET)
+        get_property(_dirs TARGET "${_interface}" PROPERTY INTERFACE_INCLUDE_DIRECTORIES)
+        set(_queue "${_provider}")
+        set(_seen "")
+        while(_queue)
+            list(POP_FRONT _queue _node)
+            get_property(_consumers TARGET "${_node}" PROPERTY AROS_HEADER_CONSUMERS)
+            foreach(_consumer IN LISTS _consumers)
+                if(_consumer IN_LIST _seen)
+                    continue()
+                endif()
+                list(APPEND _seen "${_consumer}")
+                add_dependencies("${_consumer}" "${_provider}")
+                target_include_directories("${_consumer}" PRIVATE ${_dirs})
+                get_target_property(_kind "${_consumer}" TYPE)
+                if(_kind STREQUAL "STATIC_LIBRARY")
+                    list(APPEND _queue "${_consumer}")
+                endif()
+            endforeach()
+        endwhile()
+    endforeach()
 endfunction()
 
 # Attach a generated MetaMake edge and mirror it to %build_progs members.
@@ -2155,15 +2258,15 @@ function(aros_add_target_dependency target_name dependency)
     # quoted-include semantics and avoiding directory-wide global includes.
     get_property(_generated_include TARGET "${dependency}"
         PROPERTY AROS_GENERATED_INCLUDE_DIRECTORY)
+    get_target_property(_dependency_type "${dependency}" TYPE)
+    get_property(_external TARGET "${dependency}" PROPERTY AROS_EXTERNAL_INTERFACE_TARGET SET)
     set(_include_consumers "${target_name}")
     get_target_property(_sdk_objects "${target_name}" AROS_SDK_OBJECT_COMPILE_TARGETS)
     if(_sdk_objects AND NOT _sdk_objects STREQUAL "_sdk_objects-NOTFOUND")
         list(APPEND _include_consumers ${_sdk_objects})
     endif()
-    get_target_property(_literal_objects "${target_name}" AROS_LITERAL_OBJECT_COMPILE_TARGETS)
-    if(_literal_objects AND NOT _literal_objects STREQUAL "_literal_objects-NOTFOUND")
-        list(APPEND _include_consumers ${_literal_objects})
-    endif()
+    _aros_literal_header_consumers("${target_name}" _literal_consumers)
+    list(APPEND _include_consumers ${_literal_consumers})
 
     get_target_property(_members "${target_name}" AROS_PROGRAM_GROUP_MEMBERS)
     if(_members AND NOT _members STREQUAL "_members-NOTFOUND")
@@ -2177,19 +2280,24 @@ function(aros_add_target_dependency target_name dependency)
         if(NOT "${_consumer}" STREQUAL "${target_name}")
             add_dependencies("${_consumer}" "${dependency}")
         endif()
+        get_target_property(_consumer_type "${_consumer}" TYPE)
+        if(NOT _consumer_type MATCHES
+                "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$")
+            continue()
+        endif()
+        if(_external OR _dependency_type STREQUAL "STATIC_LIBRARY")
+            set_property(TARGET "${dependency}" APPEND PROPERTY
+                AROS_HEADER_CONSUMERS "${_consumer}")
+        endif()
         if(_generated_include)
-            get_target_property(_consumer_type "${_consumer}" TYPE)
-            if(_consumer_type MATCHES
-                    "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$")
-                get_target_property(_attached "${_consumer}"
-                    AROS_GENERATED_DEPENDENCY_INCLUDE_DIRS)
-                if(NOT "${_generated_include}" IN_LIST _attached)
-                    aros_add_quote_options("${_consumer}" BEFORE
-                        "-iquote${_generated_include}")
-                    set_property(TARGET "${_consumer}" APPEND PROPERTY
-                        AROS_GENERATED_DEPENDENCY_INCLUDE_DIRS
-                        "${_generated_include}")
-                endif()
+            get_target_property(_attached "${_consumer}"
+                AROS_GENERATED_DEPENDENCY_INCLUDE_DIRS)
+            if(NOT "${_generated_include}" IN_LIST _attached)
+                aros_add_quote_options("${_consumer}" BEFORE
+                    "-iquote${_generated_include}")
+                set_property(TARGET "${_consumer}" APPEND PROPERTY
+                    AROS_GENERATED_DEPENDENCY_INCLUDE_DIRS
+                    "${_generated_include}")
             endif()
         endif()
     endforeach()
@@ -2248,6 +2356,9 @@ function(aros_bind_c_startup_target target_name)
         aros_add_target_dependency(aros-c-detach-objects "${_include_target}")
     endforeach()
     aros_add_target_dependency("${target_name}" "${AROS_C_STARTUP_TARGET}")
+    # The startup aggregate publishes detach.o even for builds without
+    # detached programs. Only detached programs link this object.
+    aros_add_target_dependency("${target_name}" "${AROS_C_DETACH_TARGET}")
 endfunction()
 
 function(aros_attach_program_startup target_name no_startup)
@@ -2979,10 +3090,10 @@ endfunction()
 # output tree. External consumers share the generated public SDK header barrier.
 function(aros_build_external_cmake)
     set(oneValueArgs MMAKE_ID SOURCE_DIR BINARY_DIR INSTALL_PREFIX
-        FETCH_TARGET PROVIDED_LIBRARY)
+        FETCH_TARGET PROVIDED_LIBRARY INSTALL_SUBDIR)
     set(multiValueArgs OPTIONS LIBRARY_PRODUCTS HEADER_PRODUCTS
         AUXILIARY_PRODUCTS PUBLIC_INCLUDE_DIRS BUILD_TARGETS INSTALL_COMPONENTS HOST_TOOLS COMPILE_DEFINES)
-    cmake_parse_arguments(PARSE_ARGV 0 EC "LIBRARY_GROUP" "${oneValueArgs}" "${multiValueArgs}")
+    cmake_parse_arguments(PARSE_ARGV 0 EC "LIBRARY_GROUP;HOST_BUILD" "${oneValueArgs}" "${multiValueArgs}")
 
     if(EC_UNPARSED_ARGUMENTS OR EC_KEYWORDS_MISSING_VALUES)
         message(FATAL_ERROR
@@ -3139,7 +3250,12 @@ function(aros_build_external_cmake)
     if(EC_LIBRARY_GROUP AND NOT EC_BUILD_TARGETS)
         message(FATAL_ERROR "${EC_MMAKE_ID}: component library group requires explicit build targets")
     endif()
-    if(EC_BUILD_TARGETS AND NOT EC_INSTALL_COMPONENTS)
+    if(EC_INSTALL_SUBDIR)
+        if(NOT EC_INSTALL_SUBDIR MATCHES "^[A-Za-z0-9_][A-Za-z0-9_-]*$" OR
+           NOT EC_BUILD_TARGETS OR EC_INSTALL_COMPONENTS OR EC_LIBRARY_GROUP)
+            message(FATAL_ERROR "${EC_MMAKE_ID}: invalid staged subdirectory install")
+        endif()
+    elseif(EC_BUILD_TARGETS AND NOT EC_INSTALL_COMPONENTS)
         message(FATAL_ERROR "${EC_MMAKE_ID}: selective build requires explicit install components")
     endif()
     foreach(_component IN LISTS EC_BUILD_TARGETS EC_INSTALL_COMPONENTS)
@@ -3316,6 +3432,18 @@ function(aros_build_external_cmake)
         "-DCMAKE_C_FLAGS=${_C_flags}"
         "-DCMAKE_CXX_FLAGS=${_CXX_flags}"
         "-DCMAKE_ASM_FLAGS=${_ASM_flags}")
+    if(EC_HOST_BUILD)
+        if(EC_HOST_TOOLS OR EC_COMPILE_DEFINES OR EC_LIBRARY_GROUP)
+            message(FATAL_ERROR "${EC_MMAKE_ID}: host library cannot consume target options")
+        endif()
+        if(AROS_HOST_CC)
+            set(_native_cc "${AROS_HOST_CC}")
+        else()
+            find_program(_native_cc NAMES cc REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+        endif()
+        set(_forced_options "-DCMAKE_C_COMPILER=${_native_cc}"
+            "-DBUILD_SHARED_LIBS=OFF" "-DCMAKE_INSTALL_PREFIX=${_prefix}")
+    endif()
     set(_host_inputs "")
     set(_host_keys "")
     foreach(_binding IN LISTS EC_HOST_TOOLS)
@@ -3366,7 +3494,9 @@ function(aros_build_external_cmake)
     # including additions/deletions, and change this shared byproduct only
     # when its contents change. Reconfiguring alone must not rebuild LLVM.
     set(_sdk_contract "${CMAKE_BINARY_DIR}/gen/external-cmake/sdk.contract")
-    if(NOT TARGET aros-external-sdk-contract)
+    if(EC_HOST_BUILD)
+        set(_sdk_contract "")
+    elseif(NOT TARGET aros-external-sdk-contract)
         add_custom_target(aros-external-sdk-contract
             COMMAND "${CMAKE_COMMAND}"
                 "-DSDK_ROOT=${AROS_SDK_INCLUDE_DIR}"
@@ -3380,12 +3510,31 @@ function(aros_build_external_cmake)
             AROS_EXTERNAL_SDK_CHECK TRUE)
     endif()
     set(_stamp "${_binary}/.aros-${EC_MMAKE_ID}-installed")
-    set(_build_command "${CMAKE_COMMAND}" --build "${_binary}")
+    # Apple ranlib refreshes the archive index timestamp on install. Keep
+    # configure, build and install under the same deterministic environment.
+    set(_external_cmake "${CMAKE_COMMAND}" -E env ZERO_AR_DATE=1 "${CMAKE_COMMAND}")
+    set(_build_command ${_external_cmake} --build "${_binary}")
     set(_install_commands "")
-    if(EC_BUILD_TARGETS)
+    if(EC_INSTALL_SUBDIR)
+        # Isolate incidental upstream installs (private headers, examples).
+        # Only the products bound to this provider may enter the public prefix.
+        set(_stage "${_binary}/install")
+        list(REMOVE_ITEM _forced_options "-DCMAKE_INSTALL_PREFIX=${_prefix}")
+        list(APPEND _forced_options "-DCMAKE_INSTALL_PREFIX=${_stage}")
+        list(APPEND _build_command --target ${EC_BUILD_TARGETS})
+        list(APPEND _install_commands COMMAND ${_external_cmake} --install
+            "${_binary}/${EC_INSTALL_SUBDIR}")
+        foreach(_product IN LISTS _products)
+            cmake_path(RELATIVE_PATH _product BASE_DIRECTORY "${_prefix}" OUTPUT_VARIABLE _relative)
+            cmake_path(GET _product PARENT_PATH _parent)
+            list(APPEND _install_commands
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${_parent}"
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_stage}/${_relative}" "${_product}")
+        endforeach()
+    elseif(EC_BUILD_TARGETS)
         list(APPEND _build_command --target ${EC_BUILD_TARGETS})
         foreach(_component IN LISTS EC_INSTALL_COMPONENTS)
-            list(APPEND _install_commands COMMAND "${CMAKE_COMMAND}" --install "${_binary}" --component "${_component}")
+            list(APPEND _install_commands COMMAND ${_external_cmake} --install "${_binary}" --component "${_component}")
         endforeach()
         list(APPEND _install_commands COMMAND "${CMAKE_COMMAND}" -E make_directory "${_prefix}/lib")
         foreach(_library IN LISTS _library_products)
@@ -3394,7 +3543,7 @@ function(aros_build_external_cmake)
                 "${_binary}/lib/${_archive_name}" "${_library}")
         endforeach()
     else()
-        list(APPEND _install_commands COMMAND "${CMAKE_COMMAND}" --install "${_binary}")
+        list(APPEND _install_commands COMMAND ${_external_cmake} --install "${_binary}")
     endif()
     add_custom_command(
         OUTPUT "${_stamp}" ${_products}
@@ -3403,7 +3552,7 @@ function(aros_build_external_cmake)
         # removed option from surviving in the nested CMakeCache.txt.
         COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_binary}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_binary}" "${_prefix}"
-        COMMAND "${CMAKE_COMMAND}" -S "${_source}" -B "${_binary}"
+        COMMAND ${_external_cmake} -S "${_source}" -B "${_binary}"
             -G "${CMAKE_GENERATOR}"
             ${EC_OPTIONS}
             ${_forced_options}
@@ -3426,6 +3575,9 @@ function(aros_build_external_cmake)
     add_custom_target("${EC_MMAKE_ID}"
         DEPENDS "${_stamp}" ${_products})
 
+    if(EC_HOST_BUILD)
+        return()
+    endif()
     add_library("${_interface_target}" INTERFACE)
     add_dependencies("${_interface_target}" "${EC_MMAKE_ID}")
     if(EC_LIBRARY_GROUP)
@@ -3451,8 +3603,9 @@ function(aros_build_external_cmake)
         set(CMAKE_LINK_GROUP_USING_aros_rescan_SUPPORTED TRUE
             CACHE INTERNAL "AROS rescan group support" FORCE)
         list(JOIN _library_products "," _group_libraries)
-        target_link_libraries("${_interface_target}" INTERFACE
-            "$<LINK_GROUP:aros_rescan,${_group_libraries}>")
+        set(_group "$<LINK_GROUP:aros_rescan,${_group_libraries}>")
+        target_link_libraries("${_interface_target}" INTERFACE "${_group}")
+        set_property(TARGET "${_interface_target}" PROPERTY AROS_ORDERED_ARCHIVE_GROUP "${_group}")
     else()
         target_link_libraries("${_interface_target}" INTERFACE "${_expected_archive}")
     endif()
@@ -3460,6 +3613,13 @@ function(aros_build_external_cmake)
         ${_public_include_dirs})
     set_property(TARGET "${EC_MMAKE_ID}" PROPERTY
         AROS_EXTERNAL_INTERFACE_TARGET "${_interface_target}")
+    if(EC_HEADER_PRODUCTS)
+        get_property(_registered GLOBAL PROPERTY AROS_EXTERNAL_HEADER_PROVIDERS SET)
+        if(NOT _registered)
+            cmake_language(DEFER CALL _aros_bind_external_headers)
+        endif()
+        set_property(GLOBAL APPEND PROPERTY AROS_EXTERNAL_HEADER_PROVIDERS "${EC_MMAKE_ID}")
+    endif()
 endfunction()
 
 # aros_generate_defines_header(OWNER <mmake> OUTPUT <file>
@@ -4273,46 +4433,6 @@ function(_aros_module_output_name out_var base_name default_suffix requested_suf
     set(${out_var} "${_result}" PARENT_SCOPE)
 endfunction()
 
-# _aros_attach_genmodule_public_includes()
-#
-# Public genmodule headers live in a shared namespace.  A direct Ninja build of
-# a consumer must not race the declaration which owns that namespace, notably
-# for arosx: the ABI-only library config and the usbclass implementation config
-# describe different APIs under the same name.  Once all generated targets are
-# known, attach the authoritative header barrier to every compiled target.
-function(_aros_attach_genmodule_public_includes)
-    if(NOT TARGET aros-genmodule-public-includes)
-        return()
-    endif()
-
-    get_property(_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-    foreach(_target IN LISTS _targets)
-        if(_target STREQUAL "aros-genmodule-public-includes")
-            continue()
-        endif()
-        get_target_property(_type "${_target}" TYPE)
-        get_target_property(_external_interface "${_target}" AROS_EXTERNAL_INTERFACE_TARGET)
-        get_target_property(_sdk_check "${_target}" AROS_EXTERNAL_SDK_CHECK)
-        if(_type MATCHES "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$" OR
-           _external_interface OR _sdk_check)
-            add_dependencies("${_target}" aros-genmodule-public-includes)
-        endif()
-    endforeach()
-endfunction()
-
-function(_aros_register_genmodule_public_includes include_target)
-    if(NOT TARGET aros-genmodule-public-includes)
-        add_custom_target(aros-genmodule-public-includes)
-    endif()
-    add_dependencies(aros-genmodule-public-includes "${include_target}")
-
-    get_property(_scheduled GLOBAL PROPERTY AROS_GENMODULE_INCLUDE_BARRIER_SCHEDULED)
-    if(NOT _scheduled)
-        set_property(GLOBAL PROPERTY AROS_GENMODULE_INCLUDE_BARRIER_SCHEDULED TRUE)
-        cmake_language(DEFER CALL _aros_attach_genmodule_public_includes)
-    endif()
-endfunction()
-
 # _aros_generate_module_support(<prefix>
 #     TARGET <module-name> MMAKE_ID <target-id> DIRECTORY <source-dir>
 #     MODTYPE <type> [MODSUFFIX <suffix>] [ABI])
@@ -4344,6 +4464,15 @@ set(AROS_GENMODULE_MODTYPES
 # every module builder's argument list: the two places that need it both have
 # the id, and eight builder signatures do not have to learn a field they only
 # forward.
+function(aros_set_module_include_directory owner directory)
+    cmake_path(IS_PREFIX AROS_GEN_DIR "${directory}" NORMALIZE _inside)
+    if(NOT _inside OR "${directory}" STREQUAL "${AROS_GEN_DIR}")
+        message(FATAL_ERROR "${owner} declares an unsafe module header directory")
+    endif()
+    string(SHA256 _id "${owner}")
+    set_property(GLOBAL PROPERTY "AROS_MODULE_INCLUDE_${_id}" "${directory}")
+endfunction()
+
 function(aros_set_module_config mmake config)
     string(MAKE_C_IDENTIFIER "${mmake}" _key)
     set_property(GLOBAL PROPERTY "AROS_MODULE_CONFIG_${_key}" "${config}")
@@ -4480,18 +4609,27 @@ function(_aros_generate_module_support out_prefix)
     # outputs. Normalize and deduplicate only this producer's publication
     # roots; each distinct root still receives the generated headers.
     set(_public_roots "")
-    foreach(_public_root
-            "${AROS_SDK_INCLUDE_DIR}"
-            "${AROS_GENINC_DIR}"
-            "${AROS_DEVELOPER_INCLUDE_DIR}")
-        cmake_path(ABSOLUTE_PATH _public_root
-            BASE_DIRECTORY "${CMAKE_BINARY_DIR}" NORMALIZE
-            OUTPUT_VARIABLE _normalized_public_root)
-        list(FIND _public_roots "${_normalized_public_root}" _root_index)
-        if(_root_index EQUAL -1)
-            list(APPEND _public_roots "${_normalized_public_root}")
-        endif()
-    endforeach()
+    # Explicitly selected foreign modules still get their private headers.
+    # Their ABI must never overwrite the selected platform's shared SDK.
+    aros_arch_path_matches(_audit_arch_ok "${_module_dir}")
+    string(SHA256 _include_key "${GM_MMAKE_ID}")
+    get_property(_declared_root GLOBAL PROPERTY "AROS_MODULE_INCLUDE_${_include_key}")
+    if(_declared_root)
+        list(APPEND _public_roots "${_declared_root}")
+    elseif(_audit_arch_ok)
+        foreach(_public_root
+                "${AROS_SDK_INCLUDE_DIR}"
+                "${AROS_GENINC_DIR}"
+                "${AROS_DEVELOPER_INCLUDE_DIR}")
+            cmake_path(ABSOLUTE_PATH _public_root
+                BASE_DIRECTORY "${CMAKE_BINARY_DIR}" NORMALIZE
+                OUTPUT_VARIABLE _normalized_public_root)
+            list(FIND _public_roots "${_normalized_public_root}" _root_index)
+            if(_root_index EQUAL -1)
+                list(APPEND _public_roots "${_normalized_public_root}")
+            endif()
+        endforeach()
+    endif()
     set(_publish_dirs "")
     foreach(_public_root IN LISTS _public_roots)
         list(APPEND _publish_dirs
@@ -4503,6 +4641,9 @@ function(_aros_generate_module_support out_prefix)
         list(APPEND _private_headers "${_private}")
         foreach(_public_root IN LISTS _public_roots)
             set(_public "${_public_root}/${_rel}")
+            if(_declared_root)
+                _aros_genmodule_header_check_output("${_public}" "${CMAKE_BINARY_DIR}" "${GM_MMAKE_ID}")
+            endif()
             list(APPEND _published_headers "${_public}")
             list(APPEND _publish_commands
                 COMMAND "${CMAKE_COMMAND}" -E copy_if_different
@@ -4523,7 +4664,9 @@ function(_aros_generate_module_support out_prefix)
         # these paths from a same-named, non-ABI config.  Remove only the outputs
         # this exact declaration owns; Ninja will now require the rule below and
         # cannot consume the transient wrong arosx headers.
-        file(REMOVE ${_published_headers})
+        if(_published_headers)
+            file(REMOVE ${_published_headers})
+        endif()
         add_custom_command(
             OUTPUT ${_private_headers} ${_published_headers}
             COMMAND "${CMAKE_COMMAND}" -E make_directory
@@ -4536,7 +4679,7 @@ function(_aros_generate_module_support out_prefix)
             COMMENT "Generating exact ${GM_TARGET}.${GM_MODTYPE} ABI headers"
             VERBATIM)
         set(_includes_target "${GM_MMAKE_ID}-includes-generated")
-        add_custom_target("${_includes_target}" DEPENDS ${_published_headers})
+        add_custom_target("${_includes_target}" DEPENDS ${_private_headers} ${_published_headers})
         # The bootstrap copies were removed above, so these exist only once
         # the build ran. Record the owner of each for configure-time consumers
         # that need to name a header before it is written (AHI).
@@ -4557,12 +4700,17 @@ function(_aros_generate_module_support out_prefix)
         endif()
     endif()
 
+    get_property(_version GLOBAL PROPERTY "AROS_MODULE_VERSION_${GM_MMAKE_ID}")
+    set(_version_args "")
+    if(NOT "${_version}" STREQUAL "")
+        list(APPEND _version_args -v "${_version}")
+    endif()
     set(_libdefs "${_gen_dir}/${GM_TARGET}_libdefs.h")
     add_custom_command(
         OUTPUT "${_libdefs}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_gen_dir}"
         COMMAND "${AROS_HOST_GENMODULE}" ${_opts} -d "${_gen_dir}"
-            writelibdefs "${GM_TARGET}" "${GM_MODTYPE}"
+            ${_version_args} writelibdefs "${GM_TARGET}" "${GM_MODTYPE}"
         WORKING_DIRECTORY "${_source_real}"
         DEPENDS "${AROS_HOST_GENMODULE}" ${_config_inputs}
         COMMENT "Generating exact ${GM_TARGET}.${GM_MODTYPE} libdefs"
@@ -4579,7 +4727,6 @@ function(_aros_generate_module_support out_prefix)
     # no such broad output and therefore resolve directly to the reference.
     # Check both the declaration directory and the config directory: MetaMake
     # permits those to differ, and the broad scanner owns the latter.
-    aros_arch_path_matches(_audit_arch_ok "${_module_dir}")
     if(_audit_arch_ok)
         get_filename_component(_conf_dir "${_conf}" DIRECTORY)
         file(RELATIVE_PATH _conf_rel "${AROS_SOURCE_DIR}" "${_conf_dir}")
@@ -5016,8 +5163,7 @@ function(aros_add_module_abi)
         LINKER_LANGUAGE C)
     target_include_directories("${ARG_MMAKE_ID}-linklib" BEFORE PRIVATE
         "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-        "${AROS_DEFAULT_POSIXC_INCLUDE}"
-        "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+        ${AROS_CLIENT_HEADER_PATHS})
     _aros_add_genmodule_quote_dirs("${ARG_MMAKE_ID}-linklib"
         "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
     add_dependencies("${ARG_MMAKE_ID}-linklib" "${_gm_INCLUDES_TARGET}")
@@ -5134,6 +5280,39 @@ function(aros_add_module_headers)
         "${ARG_MMAKE_ID}-includes")
     _aros_genmodule_alias(includes-all "${ARG_MMAKE_ID}-includes")
     _aros_register_genmodule_public_includes("${_gm_INCLUDES_TARGET}")
+endfunction()
+
+# A renamed client archive can share its secondary name with an explicitly
+# linked static implementation. Native ar updates that second archive with
+# both sets of members. Keep one writer, and keep the primary stub-only.
+function(_aros_publish_client_archive owner directory name suffix libraries uses)
+    set(_provider "linklibs-${name}")
+    if("${name}" IN_LIST uses AND "${_provider}" IN_LIST libraries AND TARGET "${_provider}")
+        get_target_property(_implementation "${_provider}" AROS_DEFAULT_ARCHIVE)
+        if(_implementation STREQUAL name AND "${suffix}" STREQUAL "" AND
+           "${directory}" STREQUAL "${AROS_DEVELOPER_LIB_DIR}")
+            get_property(_client TARGET "${_provider}" PROPERTY AROS_SECONDARY_ARCHIVE_CLIENT)
+            if(_client)
+                message(FATAL_ERROR
+                    "${owner}: secondary archive of ${_provider} is already owned by ${_client}")
+            endif()
+            set_property(TARGET "${_provider}" PROPERTY AROS_SECONDARY_ARCHIVE_CLIENT "${owner}")
+            # The implementation already depends on the client (the native
+            # linklibs alias). Reuse its compiled objects without a reverse
+            # dependency or a second archive writer.
+            _aros_claim_linklib_archive("${_provider}" "${directory}" "${name}")
+            target_sources("${_provider}" PRIVATE "$<TARGET_OBJECTS:${owner}>")
+            set_target_properties("${_provider}" PROPERTIES
+                OUTPUT_NAME "${name}" ARCHIVE_OUTPUT_DIRECTORY "${directory}")
+            return()
+        endif()
+    endif()
+    _aros_claim_linklib_archive("${owner}" "${directory}" "${name}${suffix}")
+    set(_output "${directory}/lib${name}${suffix}.a")
+    add_custom_command(TARGET "${owner}" POST_BUILD
+        BYPRODUCTS "${_output}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:${owner}>" "${_output}"
+        COMMENT "Publishing ${name} client link library" VERBATIM)
 endfunction()
 
 # Macro: aros_add_library
@@ -5259,8 +5438,7 @@ function(aros_add_library)
             LINKER_LANGUAGE C)
         target_include_directories("${ARG_MMAKE_ID}-linklib" BEFORE PRIVATE
             "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-            "${AROS_DEFAULT_POSIXC_INCLUDE}"
-            "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+            ${AROS_CLIENT_HEADER_PATHS})
         _aros_add_genmodule_quote_dirs("${ARG_MMAKE_ID}-linklib"
             "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
         _aros_add_genmodule_config_header_dependencies(
@@ -5311,8 +5489,7 @@ function(aros_add_library)
             __AROS_MODNAME__=${ARG_TARGET})
         target_include_directories("${ARG_MMAKE_ID}" BEFORE PRIVATE
             "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-            "${AROS_DEFAULT_POSIXC_INCLUDE}"
-            "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+            ${AROS_CLIENT_HEADER_PATHS})
         _aros_add_genmodule_quote_dirs("${ARG_MMAKE_ID}"
             "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
         set_target_properties("${ARG_MMAKE_ID}" PROPERTIES
@@ -5411,8 +5588,7 @@ function(aros_add_library)
             target_include_directories(
                 "${ARG_MMAKE_ID}-linklib-objects" BEFORE PRIVATE
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-                "${AROS_DEFAULT_POSIXC_INCLUDE}"
-                "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+                ${AROS_CLIENT_HEADER_PATHS})
             _aros_add_genmodule_quote_dirs(
                 "${ARG_MMAKE_ID}-linklib-objects"
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
@@ -5577,8 +5753,7 @@ function(aros_add_library)
             endif()
             target_include_directories("${_client_target}" BEFORE PRIVATE
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-                "${AROS_DEFAULT_POSIXC_INCLUDE}"
-                "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+                ${AROS_CLIENT_HEADER_PATHS})
             _aros_add_genmodule_quote_dirs("${_client_target}"
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
             target_compile_definitions("${_client_target}" PRIVATE
@@ -5602,21 +5777,20 @@ function(aros_add_library)
                 "${ARG_MMAKE_ID}-includes" "${_gm_GENMODFILES_TARGET}")
         endforeach()
 
+        # Classic <mmake>-linklib builds both LINKLIB and RELLINKLIB.
+        # Keep the second archive an ordering dependency only. Never pass it
+        # to a normal client link or manufacture a suppressed variant.
+        if(_normal_client_has_archive AND _relative_client_has_archive)
+            add_dependencies("${ARG_MMAKE_ID}-linklib" "${ARG_MMAKE_ID}-linklib-rel")
+        endif()
+
         # Both required source spellings share one compilation owner per
         # variant. Never suppress the module spelling to conceal a collision.
         if(NOT _client_archive_name_lower STREQUAL _client_module_name_lower)
             if(_normal_client_has_archive)
-            _aros_claim_linklib_archive("${ARG_MMAKE_ID}-linklib"
-                "${_client_archive_dir}" "${ARG_TARGET}${_client_libsuffix}")
-            set(_linklib_alias
-                "${_client_archive_dir}/lib${ARG_TARGET}${_client_libsuffix}.a")
-            add_custom_command(TARGET "${ARG_MMAKE_ID}-linklib" POST_BUILD
-                BYPRODUCTS "${_linklib_alias}"
-                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                    "$<TARGET_FILE:${ARG_MMAKE_ID}-linklib>"
-                    "${_linklib_alias}"
-                COMMENT "Publishing ${ARG_TARGET} client link library"
-                VERBATIM)
+                _aros_publish_client_archive(
+                    "${ARG_MMAKE_ID}-linklib" "${_client_archive_dir}" "${ARG_TARGET}"
+                    "${_client_libsuffix}" "${ARG_LIBS}" "${ARG_USELIBS}")
             endif()
             if(_relative_client_has_archive)
                 _aros_claim_linklib_archive("${ARG_MMAKE_ID}-linklib-rel"
@@ -5675,7 +5849,7 @@ function(aros_add_library)
 
     if(RESOLVED_SOURCES)
         if(_has_genmodule)
-            list(APPEND RESOLVED_SOURCES "${_gm_START}" "${_gm_END}")
+            aros_place_module_scaffolding(RESOLVED_SOURCES "${_gm_START};${_gm_END}")
         endif()
         # aros_add_gadget, aros_add_mcc and aros_add_datatype come through here,
         # and their module type is not `library`. The full generation above runs
@@ -5733,8 +5907,7 @@ function(aros_add_library)
         if(_has_genmodule)
             target_include_directories(${ARG_MMAKE_ID} BEFORE PRIVATE
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
-                "${AROS_DEFAULT_POSIXC_INCLUDE}"
-                "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+                ${AROS_CLIENT_HEADER_PATHS})
             _aros_add_genmodule_quote_dirs(${ARG_MMAKE_ID}
                 "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}")
             _aros_add_genmodule_config_header_dependencies(
@@ -6439,6 +6612,35 @@ function(aros_add_linklib)
                 "${ARG_MMAKE_ID}" "${_private_output_dir}" "${ARG_TARGET}")
         endif()
         add_library(${ARG_MMAKE_ID} STATIC ${RESOLVED_SOURCES})
+        # Native inventories identify required units, but only a registered
+        # producer can supply one. Neither a partial archive nor a stale file
+        # from a previous build satisfies this contract. Gate only the consumer.
+        set(_generated_root "${AROS_BUILD_DIR}/gen")
+        foreach(_stem IN LISTS _ordinary_c_sources)
+            cmake_path(IS_PREFIX _generated_root "${_stem}" NORMALIZE _in_gen)
+            if(NOT _in_gen)
+                continue()
+            endif()
+            if(NOT _stem MATCHES "[.]c$")
+                string(APPEND _stem ".c")
+            endif()
+            get_source_file_property(_generated "${_stem}" GENERATED)
+            if(NOT _generated OR NOT _stem IN_LIST RESOLVED_SOURCES)
+                set(_guard "${ARG_MMAKE_ID}-missing-generator")
+                add_custom_target("${_guard}"
+                    COMMAND "${CMAKE_COMMAND}" -E echo
+                        "${ARG_MMAKE_ID}: missing CMake producer for ${_stem}"
+                    COMMAND "${CMAKE_COMMAND}" -E false VERBATIM)
+                add_dependencies("${ARG_MMAKE_ID}" "${_guard}")
+                break()
+            endif()
+        endforeach()
+        # Both default and explicitly canonical implementations can own
+        # the SDK archive shared with a renamed client. Private and lib32
+        # implementations must never be redirected to it.
+        if(NOT ARG_VARIANT_32BIT AND NOT _private_output_dir)
+            set_property(TARGET "${ARG_MMAKE_ID}" PROPERTY AROS_DEFAULT_ARCHIVE "${ARG_TARGET}")
+        endif()
         set_target_properties(${ARG_MMAKE_ID} PROPERTIES LINKER_LANGUAGE C)
         if(ARG_VARIANT_32BIT)
             aros_apply_32bit_isa("${ARG_MMAKE_ID}")
@@ -6467,8 +6669,7 @@ function(aros_add_linklib)
             # ordering for these generated client sources explicitly.
             target_include_directories(${ARG_MMAKE_ID} BEFORE PRIVATE
                 ${_genmodule_include_dirs}
-                "${AROS_DEFAULT_POSIXC_INCLUDE}"
-                "${AROS_SDK_INCLUDE_DIR}/aros/stdc")
+                ${AROS_CLIENT_HEADER_PATHS})
             _aros_add_genmodule_quote_dirs(${ARG_MMAKE_ID}
                 ${_genmodule_include_dirs})
             add_dependencies(${ARG_MMAKE_ID} ${_genmodule_targets})
@@ -6965,6 +7166,23 @@ function(aros_make_package)
     set(_stage_root
         "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/aros-package-stage/${_stage_key}")
     set(STAGED_FILES "")
+    # MetaMake's target link applies TARGET_DEF_STRIP before make_package.
+    # Run the target tool on private release copies only. Never strip the
+    # diagnostic ELF, intermediate archives or the linked core.
+    set(_stage_tool "")
+    if(_native_package AND AROS_TOOLCHAIN STREQUAL "gnu")
+        aros_path_is_executable("${CMAKE_STRIP}" _strip_executable)
+        if(NOT IS_ABSOLUTE "${CMAKE_STRIP}" OR NOT _strip_executable OR
+           NOT IS_ABSOLUTE "${AROS_CROSS_TOOLCHAIN_ROOT}")
+            message(FATAL_ERROR "Native GNU package requires the validated target strip tool")
+        endif()
+        file(REAL_PATH "${AROS_CROSS_TOOLCHAIN_ROOT}" _prefix)
+        file(REAL_PATH "${CMAKE_STRIP}" _stage_tool)
+        cmake_path(IS_PREFIX _prefix "${_stage_tool}" NORMALIZE _owned)
+        if(NOT _owned)
+            message(FATAL_ERROR "Native GNU package strip tool escapes the validated prefix")
+        endif()
+    endif()
     set(STAGE_COMMANDS "")
     list(LENGTH PRESENT _present_count)
     math(EXPR _present_last "${_present_count} - 1")
@@ -6976,9 +7194,19 @@ function(aros_make_package)
         set(_staged_file "${_member_stage_dir}/${member_name}")
         list(APPEND STAGED_FILES "${_staged_file}")
         list(APPEND STAGE_COMMANDS
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${_member_stage_dir}"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "$<TARGET_FILE:${mod}>" "${_staged_file}")
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${_member_stage_dir}")
+        if(_stage_tool)
+            set(_release "$<CONFIG:Release,MinSizeRel>")
+            list(APPEND STAGE_COMMANDS
+                COMMAND "$<IF:${_release},${_stage_tool},${CMAKE_COMMAND}>"
+                        "$<IF:${_release},--strip-unneeded,-E>"
+                        "$<IF:${_release},-R.comment,copy_if_different>"
+                        "$<TARGET_FILE:${mod}>" "$<${_release}:-o>" "${_staged_file}")
+        else()
+            list(APPEND STAGE_COMMANDS
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "$<TARGET_FILE:${mod}>" "${_staged_file}")
+        endif()
     endforeach()
 
     set(_package_limit_arguments "")
@@ -6998,7 +7226,7 @@ function(aros_make_package)
                 ${_package_limit_arguments}
                 -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/BuildPackage.cmake"
                 -- ${STAGED_FILES}
-        DEPENDS ${PRESENT}
+        DEPENDS ${PRESENT} ${_stage_tool}
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/BuildPackage.cmake"
         COMMENT "📦 Packing kickstart package ${ARG_NAME}"
         VERBATIM
@@ -7015,6 +7243,7 @@ function(aros_make_package)
         add_custom_target(${ARG_NAME} DEPENDS "${ARG_OUTPUT}")
     endif()
 
+    set_property(TARGET "${ARG_NAME}" PROPERTY AROS_PACKAGE_OUTPUT "${ARG_OUTPUT}")
     get_property(_pkgs GLOBAL PROPERTY AROS_PACKAGE_TARGETS)
     list(APPEND _pkgs ${ARG_NAME})
     set_property(GLOBAL PROPERTY AROS_PACKAGE_TARGETS "${_pkgs}")

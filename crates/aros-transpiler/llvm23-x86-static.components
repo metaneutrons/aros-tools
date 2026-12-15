@@ -1,4 +1,4 @@
-# LLVM 23 CMake dependency expansion for Mesa's static X86 MCJIT roots.
+# LLVM 23 CMake dependency expansion for Mesa's static X86 MCJIT and pass pipeline roots.
 # See docs/llvm23-static-components.md; explicit closed products, not a wildcard.
 LLVMBitWriter
 LLVMAnalysis
@@ -65,3 +65,5 @@ LLVMX86AsmParser
 LLVMX86Disassembler
 LLVMX86TargetMCA
 LLVMMCA
+LLVMPasses
+LLVMHipStdPar

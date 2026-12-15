@@ -22,7 +22,11 @@ if(NOT IS_DIRECTORY "${AROS_STAGE_HEADERS_SOURCE}")
     message(FATAL_ERROR
         "fetched header source directory does not exist: ${AROS_STAGE_HEADERS_SOURCE}")
 endif()
-if(NOT AROS_STAGE_HEADERS_PATTERN MATCHES "[*?\\[]")
+if(AROS_STAGE_HEADERS_OPTIONAL_LITERAL)
+    if(NOT AROS_STAGE_HEADERS_PATTERN MATCHES "^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+        message(FATAL_ERROR "invalid optional header name: ${AROS_STAGE_HEADERS_PATTERN}")
+    endif()
+elseif(NOT AROS_STAGE_HEADERS_PATTERN MATCHES "[*?\\[]")
     message(FATAL_ERROR
         "fetched header staging requires a glob pattern: ${AROS_STAGE_HEADERS_PATTERN}")
 endif()

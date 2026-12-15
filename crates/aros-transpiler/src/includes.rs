@@ -68,24 +68,8 @@ pub struct IncludeSet {
 /// Make variables that carry an include path we can map onto a CMake location.
 fn map_known_var(name: &str) -> Option<&'static str> {
     match name {
-        "SRCDIR" => Some("${AROS_SOURCE_DIR}"),
-        "TOP" => Some("${AROS_BUILD_DIR}"),
-        "GENINCDIR" => Some("${CMAKE_BINARY_DIR}/GENINCDIR"),
-        // Third-party sources fetched via %fetch. Modules that build against
-        // them reach their headers through variables rooted here, e.g.
-        // ACPICASRCDIR := $(PORTSDIR)/acpica/$(ACPICAARCHBASE).
-        "PORTSDIR" => Some("${AROS_PORTS_DIR}"),
-        "PORTSSOURCEDIR" => Some("${AROS_PORTS_SOURCE_DIR}"),
-        // Generated output root. OBJDIR is handled separately because GNU
-        // Make defines it as $(GENDIR)/$(CURDIR), not as an alias of GENDIR.
-        "GENDIR" => Some("${CMAKE_BINARY_DIR}/gen"),
         "AROS_INCLUDES" => Some("${AROS_SDK_INCLUDE_DIR}"),
-        // Target parameters are passed through as CMake variables so the
-        // transpiler stays target-agnostic.
-        "CPU" => Some("${AROS_TARGET_CPU}"),
-        "ARCH" => Some("${AROS_TARGET_PLATFORM}"),
-        "FAMILY" => Some("${AROS_TARGET_FAMILY}"),
-        _ => None,
+        _ => crate::dirs::target_parameter(name).or_else(|| crate::dirs::build_location(name)),
     }
 }
 
@@ -134,7 +118,9 @@ fn collect_flag_vars(content: &str) -> HashMap<String, Vec<String>> {
         }
 
         // Match `NAME :=`, `NAME +=` or `NAME =` at the start of the line.
-        let Some((lhs, rhs, append)) = split_assignment(payload) else {
+        let Some((lhs, rhs, append)) =
+            crate::make_vars::local_assignment(payload, |name| vars.contains_key(name))
+        else {
             continue;
         };
         let name = lhs.trim().to_owned();
@@ -155,22 +141,6 @@ fn collect_flag_vars(content: &str) -> HashMap<String, Vec<String>> {
     }
 
     vars
-}
-
-/// Splits a Make assignment, returning `(lhs, rhs, is_append)`.
-fn split_assignment(line: &str) -> Option<(&str, &str, bool)> {
-    if let Some((l, r)) = line.split_once(":=") {
-        return Some((l, r, false));
-    }
-    if let Some((l, r)) = line.split_once("+=") {
-        return Some((l, r, true));
-    }
-    // A plain `=` must not swallow `==` or rule syntax.
-    let (l, r) = line.split_once('=')?;
-    if l.contains(':') || l.is_empty() {
-        return None;
-    }
-    Some((l, r, false))
 }
 
 /// Expands `$(VAR)` references inside a raw token list.
@@ -276,11 +246,7 @@ fn to_cmake_path(raw: &str, rel_dir: &Path) -> Result<String, String> {
         if name == "CURDIR" {
             resolved.push_str(&dir);
         } else if name == "OBJDIR" {
-            resolved.push_str("${CMAKE_BINARY_DIR}/gen");
-            if !dir.is_empty() {
-                resolved.push('/');
-                resolved.push_str(&dir);
-            }
+            resolved.push_str(&crate::dirs::object_directory(&dir));
         } else if let Some(m) = map_known_var(name) {
             resolved.push_str(m);
         } else {
@@ -364,23 +330,21 @@ const INCLUDE_FLAG_VARIABLES: [&str; 3] = ["USER_INCLUDES", "USER_CPPFLAGS", "US
 /// Flags that introduce an include directory as the following token.
 const SEPARATE_FLAGS: [&str; 4] = ["-I", "-isystem", "-idirafter", "-iquote"];
 
+/// Keep the same option grammar when comparing imported and local paths.
+fn include_operand<'a>(token: &'a str, expect_path: &mut bool) -> Option<&'a str> {
+    if std::mem::take(expect_path) {
+        return Some(token);
+    }
+    *expect_path = SEPARATE_FLAGS.contains(&token);
+    token.strip_prefix("-I").filter(|path| !path.is_empty())
+}
+
 /// Extracts include directories from an expanded token list.
 fn tokens_to_dirs(tokens: &[String], rel_dir: &Path, set: &mut IncludeSet) {
     let mut expect_path = false;
     for tok in tokens {
-        if expect_path {
-            expect_path = false;
-            push_dir(tok, rel_dir, set);
-            continue;
-        }
-        if SEPARATE_FLAGS.contains(&tok.as_str()) {
-            expect_path = true;
-            continue;
-        }
-        if let Some(rest) = tok.strip_prefix("-I") {
-            if !rest.is_empty() {
-                push_dir(rest, rel_dir, set);
-            }
+        if let Some(raw) = include_operand(tok, &mut expect_path) {
+            push_dir(raw, rel_dir, set);
             continue;
         }
         // A bare $(TARGET_X_INCLUDES) reference asks for architecture includes.
@@ -442,14 +406,39 @@ pub(crate) fn collect_includes_at(
     line: usize,
     rel_dir: &Path,
 ) -> IncludeSet {
+    declaration_includes(content, scope, line, rel_dir, None)
+}
+
+#[path = "imported_include_paths.rs"]
+mod imported_paths;
+pub(crate) use imported_paths::ImportedPaths;
+
+fn scoped_include_tokens(scope: &VarScope, name: &str, line: usize) -> Option<Vec<String>> {
+    if scope.conditionally_assigned_before(name, line) {
+        return None;
+    }
+    let raw = scope.raw_at(name, line)?;
+    let mut tokens = Vec::new();
+    let mut guard = vec![name.to_owned()];
+    expand_scoped_tokens(&raw, scope, line, 8, &mut guard, &mut tokens);
+    Some(tokens)
+}
+
+pub(crate) fn declaration_includes(
+    content: &str,
+    scope: &VarScope,
+    line: usize,
+    rel_dir: &Path,
+    imports: Option<&ImportedPaths<'_>>,
+) -> IncludeSet {
     let mut set = IncludeSet::default();
     for name in INCLUDE_FLAG_VARIABLES {
         if scope.conditionally_assigned_before(name, line) {
             set.unresolved.push(format!("$({name})"));
-        } else if let Some(raw) = scope.raw_at(name, line) {
-            let mut tokens = Vec::new();
-            let mut guard = vec![name.to_owned()];
-            expand_scoped_tokens(&raw, scope, line, 8, &mut guard, &mut tokens);
+        } else if let Some(mut tokens) = scoped_include_tokens(scope, name, line) {
+            if let Some(imports) = imports {
+                imports.resolve(&mut tokens, name, line, rel_dir);
+            }
             tokens_to_dirs(&tokens, rel_dir, &mut set);
         }
     }
@@ -923,10 +912,10 @@ USER_CFLAGS := -I$(SRCDIR)/later\n";
 
     #[test]
     fn reports_unresolved_variables_instead_of_guessing() {
-        let src = "USER_INCLUDES := -I$(AROS_CONTRIB_INCLUDES) -I$(SRCDIR)/rom/ok\n";
+        let src = "USER_INCLUDES := -I$(UNKNOWN_EXTERNAL_INCLUDES) -I$(SRCDIR)/rom/ok\n";
         let set = collect_includes(src, &dir("x"));
         assert_eq!(set.dirs, vec!["${AROS_SOURCE_DIR}/rom/ok"]);
-        assert_eq!(set.unresolved, vec!["$(AROS_CONTRIB_INCLUDES)"]);
+        assert_eq!(set.unresolved, vec!["$(UNKNOWN_EXTERNAL_INCLUDES)"]);
     }
 
     #[test]
@@ -946,10 +935,76 @@ USER_CFLAGS := -I$(SRCDIR)/later\n";
         );
     }
 
+    #[test]
+    fn resolves_all_supported_target_parameters_in_include_paths() {
+        let src = "USER_INCLUDES := -I$(SRCDIR)/arch/$(AROS_TARGET_ARCH)-$(AROS_TARGET_VARIANT)-$(AROS_TARGET_CPU32)-$(AROS_TARGET_ICONSET)\n";
+        let set = collect_includes(src, &dir("x"));
+        assert_eq!(
+            set.dirs,
+            [
+                "${AROS_SOURCE_DIR}/arch/${AROS_TARGET_PLATFORM}-${AROS_TARGET_VARIANT}-${AROS_TARGET_CPU32}-${AROS_TARGET_ICONSET}"
+            ]
+        );
+        assert!(set.unresolved.is_empty());
+    }
+
+    #[test]
+    fn guition_kernel_defines_match_native_make_for_both_panels() {
+        let root = std::path::PathBuf::from(std::env::var_os("AROS_TEST_SOURCE_ROOT").unwrap());
+        let arch = root.join("arch/riscv-esp32p4");
+        let board = std::fs::read_to_string(arch.join("board/board.mk")).unwrap();
+        let kernel = std::fs::read_to_string(arch.join("kernel/mmakefile.src")).unwrap();
+        let include = "include $(SRCDIR)/arch/riscv-esp32p4/board/board.mk";
+        assert_eq!(kernel.matches(include).count(), 1);
+        let joined = crate::parser::join_continuations(&kernel.replace(include, &board));
+        for panel in ["v1", "v2"] {
+            let name = format!("jc1060p470c-{panel}");
+            let output = std::process::Command::new("make")
+                .current_dir(&arch)
+                .args([
+                    "-s",
+                    "-f",
+                    "board/board.mk",
+                    "--eval=probe:;@echo $(P4_BOARD_CPPFLAGS)",
+                    "probe",
+                ])
+                .arg(format!("P4_BOARD={name}"))
+                .args(["P4_FLASH_LAYOUT=factory", "P4_BOARD_FLASH_MIB=16", "TOP="])
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let expected = String::from_utf8(output.stdout)
+                .unwrap()
+                .split_whitespace()
+                .map(|arg| arg.strip_prefix("-D").unwrap().to_owned())
+                .collect::<Vec<_>>();
+            assert!(expected.contains(&format!("P4_JC1060_PANEL_{}=1", panel.to_uppercase())));
+            let context = crate::TargetContext {
+                variant: Some("smp".into()),
+                make_variables: [
+                    ("P4_BOARD".into(), name),
+                    ("P4_FLASH_LAYOUT".into(), "factory".into()),
+                    ("P4_BOARD_FLASH_MIB".into(), "16".into()),
+                ]
+                .into(),
+                ..crate::TargetContext::default()
+            };
+            let (scope, _) = crate::make_vars::collect_vars_impl(&joined, Some(&context));
+            let (decls, unresolved) = collect_arch_flag_decls(&joined, &scope);
+            assert!(unresolved.is_empty(), "{unresolved:?}");
+            assert_eq!(decls.len(), 1);
+            assert_eq!(decls[0].defines, expected);
+        }
+    }
+
     const BOARD_DECLARATION: &str = r#"
-P4_BOARD ?= d1001
-ifeq ($(P4_BOARD),d1001)
-P4_BOARD_CPPFLAGS := -DP4_BOARD_D1001=1
+P4_BOARD ?= fixture
+ifeq ($(P4_BOARD),fixture)
+P4_BOARD_CPPFLAGS := -DP4_BOARD_FIXTURE=1
 endif
 
 %set_archincludes mainmmake=kernel-kernel maindir=rom/kernel \
@@ -970,7 +1025,7 @@ endif
         );
 
         let context = crate::TargetContext {
-            make_variables: [("P4_BOARD".to_owned(), "d1001".to_owned())].into(),
+            make_variables: [("P4_BOARD".to_owned(), "fixture".to_owned())].into(),
             ..crate::TargetContext::default()
         };
         let (scope, _) = crate::make_vars::collect_vars_impl(BOARD_DECLARATION, Some(&context));
@@ -981,7 +1036,7 @@ endif
         assert_eq!(decl.modname, "kernel");
         assert_eq!(decl.tag, "esp32p4-riscv");
         assert_eq!(decl.pri, 10);
-        assert_eq!(decl.defines, ["P4_BOARD_D1001=1"]);
+        assert_eq!(decl.defines, ["P4_BOARD_FIXTURE=1"]);
         assert!(decl.dir.is_empty() && decl.compile_options.is_empty());
         // The directory half is untouched by the flag half.
         let dirs = collect_arch_decls(BOARD_DECLARATION, &dir("arch/riscv-esp32p4/kernel"));
@@ -1019,4 +1074,20 @@ endif
             .iter()
             .all(|item| item.contains("modname=kernel")));
     }
+}
+
+#[test]
+fn configured_developer_paths_preserve_search_order() {
+    let set = collect_includes(
+        "USER_INCLUDES := -I$(AROS_CONTRIB_INCLUDES) -I$(AROS_DEVELOPER)/include\n",
+        Path::new("x"),
+    );
+    assert_eq!(
+        set.dirs,
+        [
+            "${AROS_DEVELOPER_SDK_DIR}/Extras/include",
+            "${AROS_DEVELOPER_DIR}/include"
+        ]
+    );
+    assert!(set.unresolved.is_empty());
 }

@@ -251,6 +251,7 @@ mod tests {
             "architecture-metadata",
             "assembly-header",
             "architecture-objects",
+            "archive-guard",
             "make-meta-provider",
             "fetch",
             "host-c-file",

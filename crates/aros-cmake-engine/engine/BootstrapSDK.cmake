@@ -2,6 +2,41 @@
 
 include("${CMAKE_CURRENT_LIST_DIR}/Executable.cmake")
 
+# Standalone builds consume the same header template as configure.
+# Read only literal top-level defaults. Do not execute shell fragments or
+# accidentally select a value from a different platform's case arm.
+function(aros_native_config_header output flavour platform_abi exec_smp privilege)
+    set(_configure "${AROS_SOURCE_DIR}/configure.in")
+    set(_template "${AROS_SOURCE_DIR}/config/config.h.in")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_configure}")
+    foreach(_name IN ITEMS aros_amigaos_compliance aros_nominal_width
+            aros_nominal_height aros_nominal_depth aros_nesting_supervisor
+            aros_serial_debug aros_palm_debug_hack)
+        file(STRINGS "${_configure}" _defaults REGEX "^${_name}=")
+        list(LENGTH _defaults _count)
+        if(NOT _count EQUAL 1 OR NOT _defaults MATCHES "^${_name}=([0-9]+|\"[0-9]+\")$")
+            message(FATAL_ERROR "Ambiguous native configure default for ${_name}")
+        endif()
+        string(REPLACE "\"" "" ${_name} "${CMAKE_MATCH_1}")
+    endforeach()
+    set(aros_flavour_uc "${flavour}")
+    set(PLATFORM_EXECSMP "${platform_abi}")
+    set(ENABLE_EXECSMP "${exec_smp}")
+    set(PLATFORM_RISCVMMODE "${privilege}")
+    set(aros_enable_mmu 0)
+    if(AROS_ENABLE_MMU)
+        set(aros_enable_mmu 1)
+    endif()
+    foreach(_disabled IN ITEMS aros_mungwall_debug aros_stack_debug aros_modules_debug)
+        set(${_disabled} 0)
+    endforeach()
+    foreach(_unused IN ITEMS CLASSIC_VARIANT_DEFINE PLATFORM_EXECWXSEG
+            DO_XSHM_SUPPORT DO_VIDMODE_SUPPORT ENABLE_DBUS ENABLE_X11)
+        set(${_unused} "")
+    endforeach()
+    configure_file("${_template}" "${output}" @ONLY)
+endfunction()
+
 # Platform ABI padding is independent of whether this kernel enables SMP.
 # configure sets PLATFORM_EXECSMP for these targets even in uniprocessor builds.
 # Omitting it changes public Exec/pthread layouts relative to released libc++.
@@ -24,6 +59,23 @@ function(aros_platform_abi_config cpu platform output)
             "No platform ABI contract is known for '${platform}-${cpu}'; "
             "mirror configure's PLATFORM_EXECSMP before enabling this target")
     endif()
+endfunction()
+
+# Mirror configure.in's PLATFORM_RISCVMMODE selection. The firmware entry
+# privilege determines the CSR set and trap return instruction independently
+# of SMP, paging, compiler family and the board profile.
+function(aros_riscv_privilege_config cpu platform output)
+    set(_define "")
+    if(cpu MATCHES "^riscv(32|64)?$")
+        if(platform MATCHES "^(esp32p4|virt)$" AND NOT cpu STREQUAL "riscv64")
+            set(_define "#define __AROSPLATFORM_RISCV_MMODE__")
+        elseif(NOT platform MATCHES "^(sbi|opensbi)$")
+            message(FATAL_ERROR
+                "No RISC-V privilege contract for '${platform}-${cpu}'; "
+                "check configure.in before enabling this target")
+        endif()
+    endif()
+    set(${output} "${_define}" PARENT_SCOPE)
 endfunction()
 
 # aros_generate_asm_header(<sdk_inc> <geninc>)
@@ -344,6 +396,8 @@ function(aros_bootstrap_sdk_includes)
 
     aros_platform_abi_config("${AROS_TARGET_CPU}" "${AROS_TARGET_PLATFORM}"
         _aros_platform_abi)
+    aros_riscv_privilege_config("${AROS_TARGET_CPU}" "${AROS_TARGET_PLATFORM}"
+        _aros_riscv_privilege)
     # The SMP execution path is a separate switch from the ABI padding above.
     # Only a native contract declares it, through ENABLE_EXECSMP.
     set(_aros_exec_smp "")
@@ -351,16 +405,22 @@ function(aros_bootstrap_sdk_includes)
         set(_aros_exec_smp "#define __AROSEXEC_SMP__")
     endif()
 
-    # 14 of the 20 values config/config.h.in substitutes are still missing from
-    # this file, and a missing macro is silently zero in `#if`. See OPEN-POINTS
-    # point 35 for the list and what each one would change.
     set(CONFIG_H "${SDK_INC}/aros/config.h")
     # This header is consumed below, during the same configure pass, by
     # aros_generate_asm_header().  file(GENERATE) defers the write until the
     # generation phase and therefore makes a pristine build depend on a stale
     # config.h from an earlier configure.  The contents contain no generator
     # expressions, so publish them immediately and deterministically.
-    file(WRITE "${CONFIG_H}"
+    # Standalone Exec also depends on unconditional source definitions such
+    # as DEBUG_TIMESTAMP. Never substitute a partial header for a real tree.
+    if(AROS_NATIVE_BUILD_CONTRACT_VALIDATED OR
+       (_aros_flavour STREQUAL "AROS_FLAVOUR_STANDALONE" AND
+        (EXISTS "${AROS_SOURCE_DIR}/config/config.h.in" OR
+         EXISTS "${AROS_SOURCE_DIR}/configure.in")))
+        aros_native_config_header("${CONFIG_H}" "${_aros_flavour}"
+            "${_aros_platform_abi}" "${_aros_exec_smp}" "${_aros_riscv_privilege}")
+    else()
+        file(WRITE "${CONFIG_H}"
 "/* AROS-NX v0.1.0: Auto-generated aros/config.h */
 #ifndef AROS_CONFIG_H
 #define AROS_CONFIG_H
@@ -377,6 +437,7 @@ function(aros_bootstrap_sdk_includes)
 /* Public ABI padding; this does not enable the SMP execution path. */
 ${_aros_platform_abi}
 ${_aros_exec_smp}
+${_aros_riscv_privilege}
 
 #define AROS_NOMINAL_WIDTH              640
 #define AROS_NOMINAL_HEIGHT             480
@@ -387,6 +448,7 @@ ${_aros_exec_smp}
 
 #endif /* AROS_CONFIG_H */
 ")
+    endif()
 
     # 7. Run pure-Rust aros-genmodule to generate proto/, clib/, defines/,
     #    interface/ and the per-module <mod>_libdefs.h.

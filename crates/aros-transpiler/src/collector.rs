@@ -16,6 +16,7 @@
 //! layout rather than the tree's; deciding that needs the fetches, which is why
 //! it sits here rather than with the ordinary source resolution.
 
+pub(crate) mod port_inventory;
 use crate::includes::collect_includes_at;
 use crate::local_make_includes::LocalMakeIncludeScan;
 use crate::make_expr::MakeExprContext;
@@ -168,31 +169,82 @@ pub(crate) fn all_sources_are_fetch_owned(
             .all(|source| owns_fetched_source(source, fetches))
 }
 
+/// Replay a single literal owner in the bounded variable-only projection.
+/// The caller separately verifies the archive recipe and its source inventory.
+pub(crate) fn port_declaration_flags(
+    root: &Path,
+    dirs: &crate::dirs::DirVars,
+    rel_dir: &Path,
+    owner: &str,
+    target: &TargetContext,
+) -> Result<crate::flags::FlagSet, String> {
+    use crate::local_make_includes::{
+        inline_make_includes, LocalMakeFragmentPolicy, LocalMakeIncludeLimits,
+    };
+    let relative = rel_dir.join("mmakefile.src");
+    let text = read_source(&root.join(&relative)).map_err(|error| error.to_string())?;
+    let scan = inline_make_includes(
+        &text,
+        root,
+        &relative,
+        LocalMakeIncludeLimits::default(),
+        LocalMakeFragmentPolicy::SafeVariableScopes,
+        &std::collections::BTreeMap::new(),
+        &std::collections::BTreeMap::new(),
+        Some(target),
+    );
+    if let Some(issue) = scan.issues.first() {
+        return Err(issue.to_string());
+    }
+    let joined = join_continuations(&scan.expanded);
+    let (scope, states) = crate::make_vars::collect_port_scope(&joined, target, dirs);
+    let mut skipped = Vec::new();
+    let mut declarations = select_target_invocations(&joined, Some(&states), rel_dir, &mut skipped)
+        .into_iter()
+        .filter(|inv| {
+            is_concrete_build_invocation(&inv.name)
+                && crate::parser::macro_arg(&inv.args, "mmake").as_deref() == Some(owner)
+        });
+    let declaration = declarations
+        .next()
+        .ok_or_else(|| format!("no active declaration for {owner}"))?;
+    if declarations.next().is_some() {
+        return Err(format!("ambiguous flag owner {owner}"));
+    }
+    Ok(crate::flags::collect_flags_at(&scope, declaration.line))
+}
+
 pub(crate) fn declaration_owned_port_scope(
     plain: &LocalMakeIncludeScan,
-    candidate: &LocalMakeIncludeScan,
+    candidate: &mut LocalMakeIncludeScan,
     target: Option<&TargetContext>,
     dirs: &crate::dirs::DirVars,
     root: &Path,
     rel_dir: &Path,
     fetches: &[crate::fetch::FetchDecl],
-) -> bool {
-    let Some(target) = target else {
-        return false;
-    };
+) -> Option<(Vec<String>, Option<crate::rust_rules::Plan>)> {
+    let target = target?;
     if candidate.expanded == plain.expanded
         || candidate.fragments.is_empty()
         || !candidate.issues.is_empty()
     {
-        return false;
+        return None;
     }
 
+    port_inventory::expand_manifest(
+        &mut candidate.expanded,
+        target,
+        dirs,
+        root,
+        rel_dir,
+        fetches,
+    );
     let plain_joined = join_continuations(&plain.expanded);
     let candidate_joined = join_continuations(&candidate.expanded);
     let (plain_scope, plain_states) =
         collect_vars_impl_with_forward_locals(&plain_joined, Some(target), true);
     let (candidate_scope, candidate_states) =
-        collect_vars_impl_with_forward_locals(&candidate_joined, Some(target), true);
+        crate::make_vars::collect_port_scope(&candidate_joined, target, dirs);
     let mut ignored = Vec::new();
     let plain_invocations =
         select_target_invocations(&plain_joined, Some(&plain_states), rel_dir, &mut ignored)
@@ -217,9 +269,29 @@ pub(crate) fn declaration_owned_port_scope(
             .zip(&plain_invocations)
             .any(|(candidate, plain)| candidate.name != plain.name || candidate.args != plain.args)
     {
-        return false;
+        return None;
     }
 
+    let mut generated_rules = Vec::new();
+    let inventory = port_inventory::Inventory {
+        joined: &candidate_joined,
+        states: &candidate_states,
+        scope: &candidate_scope,
+        root,
+        rel_dir,
+        dirs,
+        fetches,
+    };
+    let rust = match crate::rust_rules::collect(&inventory, target) {
+        Ok(graph) => graph,
+        Err(reason) => {
+            eprintln!(
+                "{}: rejected Rust archive graph: {reason}",
+                rel_dir.display()
+            );
+            return None;
+        }
+    };
     let mut newly_resolved = false;
     for (candidate_invocation, plain_invocation) in
         candidate_invocations.iter().zip(&plain_invocations)
@@ -232,16 +304,16 @@ pub(crate) fn declaration_owned_port_scope(
             root,
             rel_dir,
         );
-        let Ok(candidate_sources) = evaluate_macro_sources(
+        let candidate_sources = evaluate_macro_sources(
             &candidate_invocation.args,
             &candidate_vars,
             &candidate_context,
-        ) else {
-            return false;
-        };
+        )
+        .ok()?;
         if !candidate_sources.declared || candidate_sources.is_empty() {
-            return false;
+            return None;
         }
+        let rules = inventory.generated(candidate_invocation, &candidate_sources, rust.as_ref())?;
         let plain_vars = plain_scope.snapshot(plain_invocation.line);
         let plain_context =
             MakeExprContext::new(&plain_scope, dirs, plain_invocation.line, root, rel_dir);
@@ -256,10 +328,14 @@ pub(crate) fn declaration_owned_port_scope(
         {
             if source.starts_with("${AROS_PORTS_DIR}/") {
                 if !owns_fetched_source(source, fetches) {
-                    return false;
+                    return None;
+                }
+            } else if port_inventory::is_generated(source) {
+                if rules.is_empty() || !candidate_sources.c.contains(source) {
+                    return None;
                 }
             } else if !is_existing_in_tree_source(source, root, rel_dir) {
-                return false;
+                return None;
             }
             let existed = plain_sources.as_ref().is_some_and(|sources| {
                 sources
@@ -273,6 +349,7 @@ pub(crate) fn declaration_owned_port_scope(
             newly_resolved |= !existed;
         }
 
+        generated_rules.extend(rules);
         let candidate_includes = collect_includes_at(
             &candidate_joined,
             &candidate_scope,
@@ -280,20 +357,20 @@ pub(crate) fn declaration_owned_port_scope(
             rel_dir,
         );
         if !candidate_includes.unresolved.is_empty() {
-            return false;
+            return None;
         }
         let plain_includes =
             collect_includes_at(&plain_joined, &plain_scope, plain_invocation.line, rel_dir);
         for directory in &candidate_includes.dirs {
             if directory.starts_with("${AROS_PORTS_DIR}/") {
                 if !owns_fetched_source(directory, fetches) {
-                    return false;
+                    return None;
                 }
                 newly_resolved |= !plain_includes.dirs.contains(directory);
             }
         }
     }
-    newly_resolved
+    newly_resolved.then_some((generated_rules, rust))
 }
 
 /// Source extensions an evaluated stem may name in the source tree.

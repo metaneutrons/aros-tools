@@ -1,10 +1,8 @@
-//! The one `%build_with_cmake` declaration: CUnit.
+//! Admission of external projects declared with `%build_with_cmake`.
 //!
-//! An upstream CMake project, fetched and built with its own build system. The
-//! downstream helper drives that build; what is decided here is that the
-//! declaration is the audited one, with the audited options, and that its fetch
-//! edge and product closure are exact. Everything else stays out of the
-//! executable graph.
+//! The downstream helper configures, builds and installs these projects.
+//! Each declaration binds the evaluated source and prefix to its owning fetch
+//! and identifies the products available to the translated build graph.
 
 use super::normalized_make_capability_block;
 use crate::ast::ExternalCMakeDecl;
@@ -13,118 +11,43 @@ use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
 use crate::parser::{evaluate_name, macro_arg, macro_argument_names, Invocation, TargetContext};
 use std::path::Path;
 
-pub(crate) const AOM_DECLARED_CAPABILITY: &str = "\
-LIBAOM_CMAKEOPTIONS := -DBUILD_SHARED_LIBS=OFF -DENABLE_NASM=ON -DENABLE_APPS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_TESTS=OFF -DENABLE_TOOLS=OFF -DCONFIG_AV1_ENCODER=0 -DCONFIG_AV1_DECODER=1 -DCONFIG_MULTITHREAD=0\n\
-ifneq (,$(findstring x86_64,$(AROS_TARGET_CPU)))\n\
-ifeq ($(NASM),)\n\
-LIBAOM_TARGET_CPU=generic\n\
-endif\n\
-else\n\
-ifneq (,$(findstring i386,$(AROS_TARGET_CPU)))\n\
-ifeq ($(NASM),)\n\
-LIBAOM_TARGET_CPU=generic\n\
-endif\n\
-endif\n\
-endif\n\
-ifeq ($(LIBAOM_TARGET_CPU),)\n\
-LIBAOM_CMAKEOPTIONS += -DAOM_TARGET_CPU=$(AROS_TARGET_CPU)\n\
-else\n\
-LIBAOM_CMAKEOPTIONS += -DAOM_TARGET_CPU=$(LIBAOM_TARGET_CPU)\n\
-endif\n\
-ifneq (,$(findstring arm,$(AROS_TARGET_CPU)))\n\
-AOM_NOCPUDETECT=yes\n\
-LIBAOM_CMAKEOPTIONS += -DENABLE_NEON=0\n\
-endif\n\
-ifneq (,$(findstring riscv64,$(AROS_TARGET_CPU)))\n\
-AOM_NOCPUDETECT=yes\n\
-else\n\
-ifneq (,$(findstring riscv,$(AROS_TARGET_CPU)))\n\
-LIBAOM_CMAKEOPTIONS += -DENABLE_RVV=0\n\
-AOM_NOCPUDETECT=yes\n\
-endif\n\
-endif\n\
-ifneq (,$(findstring ppc,$(AROS_TARGET_CPU)))\n\
-AOM_NOCPUDETECT=yes\n\
-endif\n\
-ifeq ($(AOM_NOCPUDETECT),yes)\n\
-LIBAOM_CMAKEOPTIONS += -DCONFIG_RUNTIME_CPU_DETECT=0\n\
-endif\n\
-LIBAOM_LDFLAGS+=$(TARGET_CXX_LDFLAGS)\n\
-ifneq ($(TARGET_CXX_LIBS),)\n\
-LIBAOM_LDFLAGS+=-Wl,--start-group $(TARGET_CXX_LIBS) -Wl,--end-group\n\
-endif";
-
-pub(crate) const AOM_COMMON_OPTIONS: &[&str] = &[
-    "-DBUILD_SHARED_LIBS=OFF",
-    "-DENABLE_NASM=ON",
-    "-DENABLE_APPS=OFF",
-    "-DENABLE_EXAMPLES=OFF",
-    "-DENABLE_TESTS=OFF",
-    "-DENABLE_TOOLS=OFF",
-    "-DCONFIG_AV1_ENCODER=0",
-    "-DCONFIG_AV1_DECODER=1",
-    "-DCONFIG_MULTITHREAD=0",
-    // config/make-cmake.tmpl supplies this legacy default outside
-    // LIBAOM_CMAKEOPTIONS. Make it explicit in the standalone capability.
-    "-DCMAKE_BUILD_TYPE=Release",
-];
-
-pub(crate) fn aom_profile_options(
-    target: Option<&TargetContext>,
-) -> std::result::Result<Vec<String>, String> {
-    let Some(target) = target else {
-        return Err("AOM capability requires a concrete target profile".to_owned());
-    };
-    let profile = (
-        target.cpu.as_deref(),
-        target.platform.as_deref(),
-        target.toolchain.as_deref(),
-        target.cpu32.as_deref(),
-        target.use_mmu.as_deref(),
-        target.float_abi.as_deref(),
-    );
-    let specific: &[&str] = match profile {
-        (Some("arm"), Some("raspi"), Some("llvm"), Some(""), Some("1"), Some("hard")) => &[
-            "-DAOM_TARGET_CPU=arm",
-            "-DENABLE_NEON=0",
-            "-DCONFIG_RUNTIME_CPU_DETECT=0",
-        ],
-        (Some("x86_64"), Some("pc"), Some("llvm"), Some("i386"), Some("1"), Some(""))
-        | (Some("aarch64"), Some("raspi"), Some("llvm"), Some(""), Some("1"), Some("")) => {
-            // The legacy expression expands to `aarch64`, but the audited
-            // migration contract deliberately retains the probe-proven scalar
-            // configuration shared with the reproducible x86_64 profile.
-            &["-DAOM_TARGET_CPU=generic"]
-        }
-        (Some("riscv64"), Some("opensbi"), Some("llvm"), Some(""), Some("1"), Some("")) => {
-            &["-DAOM_TARGET_CPU=riscv64", "-DCONFIG_RUNTIME_CPU_DETECT=0"]
-        }
-        _ => {
-            return Err(format!(
-                "AOM capability does not support target profile cpu={} platform={} toolchain={} cpu32={} use_mmu={} float_abi={}",
-                target.cpu.as_deref().unwrap_or("<unset>"),
-                target.platform.as_deref().unwrap_or("<unset>"),
-                target.toolchain.as_deref().unwrap_or("<unset>"),
-                target.cpu32.as_deref().unwrap_or("<unset>"),
-                target.use_mmu.as_deref().unwrap_or("<unset>"),
-                target.float_abi.as_deref().unwrap_or("<unset>")
-            ));
-        }
-    };
-    Ok(AOM_COMMON_OPTIONS
-        .iter()
-        .chain(specific)
-        .map(|option| (*option).to_owned())
-        .collect())
+#[cfg(test)]
+pub(crate) use contracts::AOM_COMMON_OPTIONS;
+fn evaluate_path(
+    invocation: &Invocation,
+    expression_context: &MakeExprContext<'_>,
+    key: &str,
+) -> Result<String, String> {
+    let raw = macro_arg(&invocation.args, key)
+        .ok_or_else(|| format!("missing required {key}= argument"))?;
+    let value = evaluate_make_expr(&raw, expression_context)
+        .map_err(|reason| format!("{key}={raw} cannot be evaluated: {reason}"))?;
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(format!("{key}={raw} expanded to an empty value"));
+    }
+    Ok(value.to_owned())
 }
 
-/// Parses one deliberately narrow `%build_with_cmake` capability.
-///
-/// Generic external-project passthrough would let a newly added host compiler,
-/// source tree or install prefix silently execute in target builds. Each
-/// admitted declaration must match its complete audited arguments, owning
-/// fetch and target-profile contract. Everything else remains an explicit
-/// skip with a precise diagnostic.
+fn evaluate_options(
+    invocation: &Invocation,
+    expression_context: &MakeExprContext<'_>,
+) -> Result<Vec<String>, String> {
+    let options_raw = macro_arg(&invocation.args, "extraoptions")
+        .ok_or_else(|| "missing required extraoptions= argument".to_owned())?;
+    evaluate_make_list(&options_raw, expression_context)
+        .map_err(|reason| format!("extraoptions={options_raw} cannot be evaluated: {reason}"))
+}
+
+mod contracts;
+use contracts::{Library, Options, Patch, LIBRARIES};
+
+pub(crate) fn owns_directory(dir: &Path) -> bool {
+    LIBRARIES
+        .iter()
+        .any(|entry| dir == Path::new(entry.directory))
+}
+
 pub(crate) fn parse(
     invocation: &Invocation,
     expression_context: &MakeExprContext<'_>,
@@ -132,362 +55,175 @@ pub(crate) fn parse(
     fetches: &[FetchDecl],
     target: Option<&TargetContext>,
     make_source: &str,
-) -> std::result::Result<ExternalCMakeDecl, String> {
-    const CUNIT_MMAKE: &str = "linklibs-yes-cunit";
-    const CUNIT_SOURCE: &str = "${AROS_PORTS_DIR}/cunit/cunit-3.5.5";
-    const CUNIT_PREFIX: &str = "${AROS_BUILD_DIR}/SYS/Developer/SDK/Extras";
-    const CUNIT_FETCH: &str = "cunit-fetch";
-    const DECLARED_OPTIONS: &[&str] = &[
-        "-DCUNIT_DISABLE_EXAMPLES=yes",
-        "-DCMAKE_BUILD_TYPE=DEBUG",
-        "-Wno-error=dev",
-    ];
-
-    let mmake_raw = macro_arg(&invocation.args, "mmake")
-        .ok_or_else(|| "missing required mmake= argument".to_owned())?;
-    let mmake = evaluate_name(&mmake_raw, expression_context)
-        .map_err(|reason| format!("mmake={mmake_raw} is unresolved: {reason}"))?;
-    if relative_dir == Path::new("workbench/classes/datatypes/heic")
-        && mmake == "datatypes-heic-linklibs-aom"
-    {
-        return parse_aom(
-            invocation,
-            expression_context,
-            target,
-            make_source,
-            fetches,
-            relative_dir,
-            mmake,
-        );
-    }
-    if relative_dir != Path::new("compiler/cunit") || mmake != CUNIT_MMAKE {
-        return Err(format!(
-            "unsupported external-CMake capability (modelled: compiler/cunit mmake={CUNIT_MMAKE}; workbench/classes/datatypes/heic mmake=datatypes-heic-linklibs-aom)"
-        ));
-    }
-
-    let argument_names = macro_argument_names(&invocation.args);
-    let mut unique_names = argument_names.clone();
-    unique_names.sort();
-    unique_names.dedup();
-    if unique_names.len() != argument_names.len() {
-        return Err("duplicate macro argument".to_owned());
-    }
-    let mut expected_names = vec!["extraoptions", "mmake", "prefix", "srcdir"];
-    expected_names.sort_unstable();
-    if unique_names != expected_names {
-        return Err(format!(
-            "argument set [{}] does not match audited CUnit capability [{}]",
-            unique_names.join(", "),
-            expected_names.join(", ")
-        ));
-    }
-
-    let evaluate_path = |key: &str| -> std::result::Result<String, String> {
-        let raw = macro_arg(&invocation.args, key)
-            .ok_or_else(|| format!("missing required {key}= argument"))?;
-        let value = evaluate_make_expr(&raw, expression_context)
-            .map_err(|reason| format!("{key}={raw} cannot be evaluated: {reason}"))?;
-        let value = value.trim();
-        if value.is_empty() {
-            return Err(format!("{key}={raw} expanded to an empty value"));
-        }
-        Ok(value.to_owned())
-    };
-    let source_dir = evaluate_path("srcdir")?;
-    if source_dir != CUNIT_SOURCE {
-        return Err(format!(
-            "srcdir resolves to {source_dir}, expected {CUNIT_SOURCE}"
-        ));
-    }
-    let install_prefix = evaluate_path("prefix")?;
-    if install_prefix != CUNIT_PREFIX {
-        return Err(format!(
-            "prefix resolves to {install_prefix}, expected {CUNIT_PREFIX}"
-        ));
-    }
-
-    let options_raw = macro_arg(&invocation.args, "extraoptions")
-        .ok_or_else(|| "missing required extraoptions= argument".to_owned())?;
-    let options = evaluate_make_list(&options_raw, expression_context)
-        .map_err(|reason| format!("extraoptions={options_raw} cannot be evaluated: {reason}"))?;
-    if options != DECLARED_OPTIONS {
-        return Err(format!(
-            "extraoptions resolve to [{}], expected [{}]",
-            options.join(" "),
-            DECLARED_OPTIONS.join(" ")
-        ));
-    }
-
-    let matching_fetches: Vec<_> = fetches
+) -> Result<ExternalCMakeDecl, String> {
+    let raw = macro_arg(&invocation.args, "mmake").ok_or("missing required mmake= argument")?;
+    let mmake = evaluate_name(&raw, expression_context)
+        .map_err(|why| format!("mmake={raw} is unresolved: {why}"))?;
+    let contract = LIBRARIES
         .iter()
-        .filter(|fetch| fetch.name == CUNIT_FETCH)
-        .collect();
-    let [fetch] = matching_fetches.as_slice() else {
-        return Err(format!(
-            "requires exactly one %fetch mmake={CUNIT_FETCH} declaration, found {}",
-            matching_fetches.len()
-        ));
-    };
-    for (field, actual, expected) in [
-        ("archive", fetch.archive.as_str(), "cunit-3.5.5"),
-        ("suffixes", fetch.suffixes.as_str(), "tar.bz2"),
-        (
-            "location",
-            fetch.location.as_str(),
-            "${AROS_PORTS_SOURCE_DIR}",
-        ),
-        (
-            "destination",
-            fetch.destination.as_str(),
-            "${AROS_PORTS_DIR}/cunit",
-        ),
-        (
-            "patches_specs",
-            fetch.patches.as_str(),
-            "cunit-3.5.5-aros.diff:cunit-3.5.5:-f,-p1",
-        ),
-        (
-            "patches_origins",
-            fetch.patch_origins.as_str(),
-            "${AROS_SOURCE_DIR}/compiler/cunit",
-        ),
-        ("base", fetch.base.as_str(), ""),
-        ("declaring directory", fetch.dir.as_str(), "compiler/cunit"),
-    ] {
-        if actual != expected {
-            return Err(format!(
-                "%{CUNIT_FETCH} {field} is {actual}, expected {expected}"
-            ));
-        }
-    }
-
-    Ok(ExternalCMakeDecl {
-        mmake_name: mmake,
-        source_dir,
-        binary_dir: "${AROS_BUILD_DIR}/gen/external-cmake/compiler/cunit".to_owned(),
-        install_prefix: install_prefix.clone(),
-        fetch_target: CUNIT_FETCH.to_owned(),
-        local_patch_files: vec![
-            "${AROS_SOURCE_DIR}/compiler/cunit/cunit-3.5.5-aros.diff".to_owned()
-        ],
-        provided_library: "cunit".to_owned(),
-        provider_target: "linklibs-yes-cunit-external-cunit".to_owned(),
-        library_products: vec![format!("{install_prefix}/lib/libcunit.a")],
-        header_products: [
-            "Automated.h",
-            "AutomatedJUnitXml.h",
-            "Basic.h",
-            "CUAssert.h",
-            "CUCurses.h",
-            "CUError.h",
-            "CUnit.h",
-            "CUnitCI.h",
-            "CUnitCITypes.h",
-            "CUnit_intl.h",
-            "Console.h",
-            "MessageHandlers.h",
-            "MyMem.h",
-            "Simple.h",
-            "TestDB.h",
-            "TestFixture.h",
-            "TestRun.h",
-            "Util.h",
-            "wxWidget.h",
-        ]
-        .into_iter()
-        .map(|header| format!("{install_prefix}/include/CUnit/{header}"))
-        .collect(),
-        // CUnit also installs build-system source files and CMake package
-        // metadata, but no AROS target consumes them. Only public, repaired
-        // capability products belong in this contract.
-        auxiliary_products: Vec::new(),
-        public_include_dirs: vec![format!("{install_prefix}/include")],
-        options: vec![
-            "-DCUNIT_DISABLE_EXAMPLES=yes".to_owned(),
-            "-DCMAKE_BUILD_TYPE=DEBUG".to_owned(),
-            "-Wno-error=dev".to_owned(),
-        ],
-        build_targets: Vec::new(),
-        install_components: Vec::new(),
-        library_group: false,
-        host_tools: Vec::new(),
-        compile_defines: Vec::new(),
-        dir_path: relative_dir.to_path_buf(),
-    })
+        .find(|c| relative_dir == Path::new(c.directory) && mmake == c.owner)
+        .ok_or_else(|| format!("unsupported external-CMake capability for {mmake}"))?;
+    contract.bind(invocation, expression_context, fetches, target, make_source)
 }
 
-pub(crate) fn parse_aom(
-    invocation: &Invocation,
-    expression_context: &MakeExprContext<'_>,
-    target: Option<&TargetContext>,
-    make_source: &str,
-    fetches: &[FetchDecl],
-    relative_dir: &Path,
-    mmake: String,
-) -> std::result::Result<ExternalCMakeDecl, String> {
-    const AOM_FETCH: &str = "linklibs-aom-fetch";
-    const AOM_SOURCE: &str = "${AROS_PORTS_DIR}/libaom/libaom-3.15.3";
-    const AOM_PREFIX: &str = "${AROS_BUILD_DIR}/SYS/Developer";
-
-    let argument_names = macro_argument_names(&invocation.args);
-    let mut unique_names = argument_names.clone();
-    unique_names.sort();
-    unique_names.dedup();
-    if unique_names.len() != argument_names.len() {
-        return Err("duplicate macro argument".to_owned());
-    }
-    let mut expected_names = vec![
-        "extraoptions",
-        "extraldflags",
-        "mmake",
-        "package",
-        "prefix",
-        "srcdir",
-    ];
-    expected_names.sort_unstable();
-    if unique_names != expected_names {
-        return Err(format!(
-            "argument set [{}] does not match audited AOM capability [{}]",
-            unique_names.join(", "),
-            expected_names.join(", ")
-        ));
-    }
-
-    for (key, expected) in [
-        ("package", "aom"),
-        ("srcdir", "$(AOMARCHSRCDIR)"),
-        ("prefix", "$(AROS_DEVELOPER)"),
-        ("extraoptions", "$(LIBAOM_CMAKEOPTIONS)"),
-        ("extraldflags", "$(LIBAOM_LDFLAGS)"),
-    ] {
-        let actual = macro_arg(&invocation.args, key)
-            .ok_or_else(|| format!("missing required {key}= argument"))?;
-        if actual != expected {
+impl Library {
+    fn bind(
+        &self,
+        invocation: &Invocation,
+        ctx: &MakeExprContext<'_>,
+        fetches: &[FetchDecl],
+        target: Option<&TargetContext>,
+        make_source: &str,
+    ) -> Result<ExternalCMakeDecl, String> {
+        let mut names = macro_argument_names(&invocation.args);
+        names.sort();
+        let mut expected = vec!["extraoptions", "mmake", "prefix", "srcdir"];
+        expected.extend(self.arguments.iter().map(|(name, _)| *name));
+        expected.sort_unstable();
+        if names.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err("duplicate macro argument".into());
+        }
+        if names != expected {
+            return Err(format!("argument set {names:?} differs from {expected:?}"));
+        }
+        for (name, expected) in self.arguments {
+            let value = macro_arg(&invocation.args, name).unwrap_or_default();
+            if &value != expected {
+                return Err(format!("{name} uses `{value}`, expected `{expected}`"));
+            }
+        }
+        let mut matching = fetches.iter().filter(|f| f.name == self.fetch);
+        let fetch = matching
+            .next()
+            .filter(|_| matching.next().is_none())
+            .ok_or_else(|| format!("requires exactly one %fetch mmake={}", self.fetch))?;
+        let archive = &fetch.archive;
+        let destination = format!("${{AROS_PORTS_DIR}}/{}", self.port);
+        let origin = format!("${{AROS_SOURCE_DIR}}/{}", self.directory);
+        let (patches, local_patch_files) = match self.patch {
+            Patch::None => ("::".to_owned(), Vec::new()),
+            Patch::Local(options) => (
+                format!("{archive}-aros.diff:{archive}:{options}"),
+                vec![format!("{origin}/{archive}-aros.diff")],
+            ),
+        };
+        for (key, value, expected) in [
+            ("archive", archive.as_str(), self.archive),
+            ("suffixes", fetch.suffixes.as_str(), self.suffix),
+            (
+                "location",
+                fetch.location.as_str(),
+                "${AROS_PORTS_SOURCE_DIR}",
+            ),
+            (
+                "destination",
+                fetch.destination.as_str(),
+                destination.as_str(),
+            ),
+            ("patches_specs", fetch.patches.as_str(), patches.as_str()),
+            (
+                "patches_origins",
+                fetch.patch_origins.as_str(),
+                origin.as_str(),
+            ),
+            ("base", fetch.base.as_str(), ""),
+            ("declaring directory", fetch.dir.as_str(), self.directory),
+        ] {
+            if value != expected {
+                return Err(format!(
+                    "%fetch {} {key} is {value}, expected {expected}",
+                    self.fetch
+                ));
+            }
+        }
+        let version = archive.rsplit_once('-').map_or("", |(_, version)| version);
+        if !fetch.origins.split_whitespace().eq(self
+            .origins
+            .iter()
+            .map(|origin| origin.replace("@VERSION@", version)))
+        {
+            return Err("archive_origins differs from source contract".to_owned());
+        }
+        let source_dir = evaluate_path(invocation, ctx, "srcdir")?;
+        if source_dir != format!("{destination}/{archive}") {
             return Err(format!(
-                "{key} uses `{actual}`, expected audited form `{expected}`"
+                "srcdir resolves to {source_dir}, outside the declared fetch"
             ));
         }
-    }
-
-    let declared_block = normalized_make_capability_block(
-        make_source,
-        "LIBAOM_CMAKEOPTIONS :=",
-        "%build_with_cmake",
-    )
-    .ok_or_else(|| "AOM option/extraldflags capability block is missing".to_owned())?;
-    if declared_block != AOM_DECLARED_CAPABILITY {
-        return Err(
-            "AOM option/extraldflags declaration block differs from audited capability".to_owned(),
-        );
-    }
-
-    let evaluate_path = |key: &str| -> std::result::Result<String, String> {
-        let raw = macro_arg(&invocation.args, key)
-            .ok_or_else(|| format!("missing required {key}= argument"))?;
-        let value = evaluate_make_expr(&raw, expression_context)
-            .map_err(|reason| format!("{key}={raw} cannot be evaluated: {reason}"))?;
-        let value = value.trim();
-        if value.is_empty() {
-            return Err(format!("{key}={raw} expanded to an empty value"));
-        }
-        Ok(value.to_owned())
-    };
-    let source_dir = evaluate_path("srcdir")?;
-    if source_dir != AOM_SOURCE {
-        return Err(format!(
-            "srcdir resolves to {source_dir}, expected {AOM_SOURCE}"
-        ));
-    }
-    let install_prefix = evaluate_path("prefix")?;
-    if install_prefix != AOM_PREFIX {
-        return Err(format!(
-            "prefix resolves to {install_prefix}, expected {AOM_PREFIX}"
-        ));
-    }
-    let options = aom_profile_options(target)?;
-
-    let matching_fetches: Vec<_> = fetches
-        .iter()
-        .filter(|fetch| fetch.name == AOM_FETCH)
-        .collect();
-    let [fetch] = matching_fetches.as_slice() else {
-        return Err(format!(
-            "requires exactly one %fetch mmake={AOM_FETCH} declaration, found {}",
-            matching_fetches.len()
-        ));
-    };
-    for (field, actual, expected) in [
-        ("archive", fetch.archive.as_str(), "libaom-3.15.3"),
-        ("suffixes", fetch.suffixes.as_str(), "tar.gz"),
-        (
-            "archive_origins",
-            fetch.origins.as_str(),
-            "https://storage.googleapis.com/aom-releases",
-        ),
-        (
-            "location",
-            fetch.location.as_str(),
-            "${AROS_PORTS_SOURCE_DIR}",
-        ),
-        (
-            "destination",
-            fetch.destination.as_str(),
-            "${AROS_PORTS_DIR}/libaom",
-        ),
-        ("patches_specs", fetch.patches.as_str(), "::"),
-        (
-            "patches_origins",
-            fetch.patch_origins.as_str(),
-            "${AROS_SOURCE_DIR}/workbench/classes/datatypes/heic",
-        ),
-        ("base", fetch.base.as_str(), ""),
-        (
-            "declaring directory",
-            fetch.dir.as_str(),
-            "workbench/classes/datatypes/heic",
-        ),
-    ] {
-        if actual != expected {
+        let install_prefix = evaluate_path(invocation, ctx, "prefix")?;
+        if install_prefix != self.prefix {
             return Err(format!(
-                "%fetch mmake={AOM_FETCH} {field} is {actual}, expected {expected}"
+                "prefix resolves to {install_prefix}, expected {}",
+                self.prefix
             ));
         }
+        let options = match self.options {
+            Options::Literal(expected) => {
+                let options = evaluate_options(invocation, ctx)?;
+                if options != expected {
+                    return Err(format!(
+                        "extraoptions resolve to {options:?}, expected {expected:?}"
+                    ));
+                }
+                options
+            }
+            Options::Profile {
+                first,
+                block,
+                resolve,
+                option_variable,
+            } => {
+                if macro_arg(&invocation.args, "extraoptions").as_deref() != Some(option_variable) {
+                    return Err("extraoptions uses unexpected profile variable".into());
+                }
+                if normalized_make_capability_block(make_source, first, "%build_with_cmake")
+                    .as_deref()
+                    != Some(block)
+                {
+                    return Err(
+                        "option/linker declaration block differs from audited capability".into(),
+                    );
+                }
+                resolve(target)?
+            }
+        };
+        let lib = self.link_name;
+        let owner = self.owner;
+        Ok(ExternalCMakeDecl {
+            mmake_name: owner.into(),
+            source_dir,
+            binary_dir: format!(
+                "${{AROS_BUILD_DIR}}/gen/external-cmake/{}{}",
+                self.directory, self.build_suffix
+            ),
+            fetch_target: fetch.name.clone(),
+            local_patch_files,
+            provided_library: lib.into(),
+            provider_target: format!("{owner}-external-{lib}"),
+            library_products: vec![format!("{install_prefix}/lib/lib{lib}.a")],
+            header_products: self
+                .headers
+                .iter()
+                .map(|name| format!("{install_prefix}/include/{}/{name}", self.header_dir))
+                .collect(),
+            auxiliary_products: self
+                .auxiliary
+                .iter()
+                .map(|name| format!("{install_prefix}/{name}"))
+                .collect(),
+            public_include_dirs: vec![format!("{install_prefix}/include")],
+            install_prefix,
+            options,
+            host_build: false,
+            install_subdir: None,
+            build_targets: Vec::new(),
+            install_components: Vec::new(),
+            library_group: false,
+            host_tools: Vec::new(),
+            compile_defines: Vec::new(),
+            dir_path: self.directory.into(),
+        })
     }
-
-    Ok(ExternalCMakeDecl {
-        mmake_name: mmake,
-        source_dir,
-        binary_dir: "${AROS_BUILD_DIR}/gen/external-cmake/workbench/classes/datatypes/heic/aom"
-            .to_owned(),
-        install_prefix: install_prefix.clone(),
-        fetch_target: AOM_FETCH.to_owned(),
-        local_patch_files: Vec::new(),
-        provided_library: "aom".to_owned(),
-        provider_target: "datatypes-heic-linklibs-aom-external-aom".to_owned(),
-        library_products: vec![format!("{install_prefix}/lib/libaom.a")],
-        header_products: [
-            "aom.h",
-            "aom_codec.h",
-            "aom_decoder.h",
-            "aom_frame_buffer.h",
-            "aom_image.h",
-            "aom_integer.h",
-            "aomdx.h",
-        ]
-        .into_iter()
-        .map(|header| format!("{install_prefix}/include/aom/{header}"))
-        .collect(),
-        auxiliary_products: vec![format!("{install_prefix}/lib/pkgconfig/aom.pc")],
-        public_include_dirs: vec![format!("{install_prefix}/include")],
-        options,
-        build_targets: Vec::new(),
-        install_components: Vec::new(),
-        library_group: false,
-        host_tools: Vec::new(),
-        compile_defines: Vec::new(),
-        dir_path: relative_dir.to_path_buf(),
-    })
 }
 
 #[cfg(test)]
@@ -519,6 +255,52 @@ mod tests {
             crate::fetch::collect_fetches_with_scope(&content, relative_dir, &scope);
         assert!(skipped_fetches.is_empty(), "{skipped_fetches:#?}");
         (invocation, scope, fetches)
+    }
+
+    #[test]
+    fn reads_options_from_the_upstream_target_cmake_macro() {
+        let root = root();
+        let relative_dir = Path::new("workbench/libs/llvm");
+        let content = read_source(&root.join(relative_dir).join("mmakefile.src")).unwrap();
+        let joined = join_continuations(&content);
+        let mut profile = target_context("x86_64", "pc", "");
+        profile.target_llvm_ver = Some(String::new());
+        profile
+            .make_variables
+            .insert("LLVM_TARGET_CPU".into(), "X86".into());
+        profile
+            .make_variables
+            .insert("HOSTGENDIR".into(), "${AROS_BUILD_DIR}/gen-host".into());
+        let (scope, states) = collect_vars_impl(&joined, Some(&profile));
+        let invocation =
+            select_target_invocations(&joined, Some(&states), relative_dir, &mut Vec::new())
+                .into_iter()
+                .find(|invocation| {
+                    invocation.name == "build_with_cmake"
+                        && super::macro_arg(&invocation.args, "mmake").as_deref()
+                            == Some("workbench-libs-llvm")
+                })
+                .unwrap();
+        let directory_vars = dirs();
+        let expression_context = MakeExprContext::new(
+            &scope,
+            &directory_vars,
+            invocation.line,
+            &root,
+            relative_dir,
+        );
+        let options = super::evaluate_options(&invocation, &expression_context).unwrap();
+        assert!(options
+            .iter()
+            .any(|option| option == "-DLLVM_TARGET_ARCH=x86_64"));
+        assert_eq!(
+            options
+                .iter()
+                .filter_map(|option| option.strip_prefix("-DLLVM_ENABLE_RTTI="))
+                .collect::<Vec<_>>(),
+            ["ON"],
+            "the target must receive exactly one explicit RTTI setting"
+        );
     }
 
     #[test]
@@ -637,9 +419,69 @@ mod tests {
         assert!(parse(&changed, &fetches).contains("argument set"));
 
         let mut changed_fetches = fetches;
+        let origins = std::mem::replace(
+            &mut changed_fetches[0].origins,
+            "https://invalid.example".into(),
+        );
+        assert!(parse(&invocation, &changed_fetches).contains("archive_origins"));
+        changed_fetches[0].origins = origins;
         changed_fetches[0].archive = "cunit-unreviewed".to_owned();
         assert!(parse(&invocation, &changed_fetches).contains("archive is"));
 
         assert!(parse(&invocation, &[]).contains("exactly one"));
+    }
+
+    #[test]
+    fn library_binding_uses_the_declared_products_and_paths() {
+        use super::{Library, Options, Patch};
+        let spec = Library {
+            directory: "components/example",
+            owner: "example-sdk",
+            link_name: "demo",
+            fetch: "download",
+            port: "demo",
+            archive: "demo-1",
+            suffix: "tar.gz",
+            origins: &["cache://"],
+            patch: Patch::None,
+            prefix: "${AROS_BUILD_DIR}/SYS/Developer",
+            build_suffix: "/debug",
+            header_dir: "api",
+            headers: &["demo.h"],
+            auxiliary: &["share/demo.txt"],
+            arguments: &[],
+            options: Options::Literal(&["-DSAMPLE=1"]),
+        };
+        let dir = Path::new(spec.directory);
+        let source="%fetch mmake=download archive=demo-1 destination=$(PORTSDIR)/demo location=$(PORTSSOURCEDIR) archive_origins=cache:// suffixes=tar.gz
+%build_with_cmake mmake=example-sdk srcdir=$(PORTSDIR)/demo/demo-1 extraoptions=-DSAMPLE=1 prefix=$(AROS_DEVELOPER)
+";
+        let (scope, states) = collect_vars_impl(source, None);
+        let invocation = select_target_invocations(source, Some(&states), dir, &mut Vec::new())
+            .into_iter()
+            .find(|i| i.name == "build_with_cmake")
+            .unwrap();
+        let (fetches, skipped) = crate::fetch::collect_fetches_with_scope(source, dir, &scope);
+        assert!(skipped.is_empty());
+        let base = root();
+        let vars = dirs();
+        let ctx = MakeExprContext::new(&scope, &vars, invocation.line, &base, dir);
+        let product = spec
+            .bind(&invocation, &ctx, &fetches, None, source)
+            .unwrap();
+        assert_eq!(product.provider_target, "example-sdk-external-demo");
+        assert_eq!(
+            product.library_products,
+            [format!("{}/lib/libdemo.a", spec.prefix)]
+        );
+        assert_eq!(
+            product.header_products,
+            [format!("{}/include/api/demo.h", spec.prefix)]
+        );
+        assert_eq!(
+            product.auxiliary_products,
+            [format!("{}/share/demo.txt", spec.prefix)]
+        );
+        assert!(product.binary_dir.ends_with("/components/example/debug"));
     }
 }

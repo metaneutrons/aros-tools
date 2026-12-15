@@ -68,6 +68,7 @@ pub struct ResolvedScriptOutput {
 /// Dependency Graph for parallel target building and cycle detection.
 #[derive(Debug, Default)]
 pub struct DependencyGraph {
+    pub rust_plans: Vec<crate::rust_rules::Plan>,
     pub assembly_headers: Vec<crate::assembly_headers::AssemblyHeaderDecl>,
     pub arch_endpoint_effects: Vec<crate::arch_endpoint_effects::ArchEndpointEffect>,
     /// Selected client archive endpoints in their source declaration spelling,
@@ -94,8 +95,11 @@ pub struct DependencyGraph {
     pub host_header_rules: Vec<crate::host_header_rules::HostHeaderRuleDecl>,
     /// SDK text outputs owned by concrete source recipes and fetch inputs.
     pub sdk_text_rules: Vec<crate::sdk_text_rules::SdkTextRuleDecl>,
+    pub archive_guards: Vec<crate::archive_guards::ArchiveGuard>,
     /// Source-owned SDK headers generated from local SFD descriptions.
     pub sfd_header_rules: Vec<crate::sfd_header_rules::SfdHeaderRuleDecl>,
+    /// Host tools producing a finite set of data files from source pattern rules.
+    pub host_batches: Vec<crate::host_c_file_rules::batch::Batch>,
     /// Complete multi-output text products with source/fetch ownership.
     pub source_text_rules: Vec<crate::source_text_rules::SourceTextRuleDecl>,
     /// Local source-value products, not guessed constants or shell execution.
@@ -104,6 +108,7 @@ pub struct DependencyGraph {
     pub source_literal_text_rules: Vec<crate::source_literal_text_rules::SourceLiteralTextRuleDecl>,
     pub sdk_file_copies: Vec<crate::sdk_file_copies::SdkFileCopyDecl>,
     pub sdk_object_groups: Vec<crate::sdk_objects::SdkObjectGroupDecl>,
+    pub embedded_links: Vec<crate::literal_objects::EmbeddedLink>,
     pub literal_object_groups: Vec<crate::literal_objects::LiteralObjectGroupDecl>,
     /// Diagnostic/source provenance only; these are intentionally absent from
     /// native provider registries until all file prerequisites are bound.
@@ -549,3 +554,32 @@ pub use audit::NativeGraphAudit;
 #[cfg(test)]
 #[path = "graph_tests.rs"]
 mod tests;
+
+impl DependencyGraph {
+    /// Resolve staging order before emission. Generic headers precede
+    /// architecture-specific overrides, preserving order within each class.
+    pub(crate) fn header_copy_plan(&self) -> Vec<(&CopyIncludesDecl, bool)> {
+        let mut ordered: Vec<_> = self.copy_includes.iter().collect();
+        ordered.sort_by_key(|item| {
+            item.source_dir.starts_with("arch/") || item.source_dir.contains("/arch/")
+        });
+        ordered
+            .into_iter()
+            .map(|item| (item, copy_includes_allows_foreign_arch(item)))
+            .collect()
+    }
+}
+/// Whether a public header deliberately lives below a foreign architecture
+/// directory but is part of the architecture-independent SDK API.
+///
+/// `hidd/unixio.h` is consumed by the native PC and Sam440 serial/parallel
+/// drivers as well as hosted targets. Keep this exception exact so unrelated
+/// foreign CPU and ASM headers retain the collision protection in AROS.cmake.
+fn copy_includes_allows_foreign_arch(decl: &crate::copy_includes::CopyIncludesDecl) -> bool {
+    decl.source_dir == "arch/all-unix/hidd/unixio/include"
+        && decl.dest == "hidd"
+        && decl.patterns == ["*.h"]
+        && decl.excludes.is_empty()
+        && decl.optional_patterns.is_empty()
+        && decl.flatten
+}

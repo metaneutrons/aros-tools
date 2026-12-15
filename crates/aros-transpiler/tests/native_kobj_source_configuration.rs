@@ -1,6 +1,6 @@
 //! Explicit local source probe, not a full graph or P4 payload qualification.
 
-use aros_common::{native_build_contract::load_bound_native_build_contract, TargetProfile};
+use aros_transpiler::source_header_pipeline::SourceHeaderPipelineStep;
 use aros_transpiler::{
     ast::ParsedMmakefile, dirs::DirVars, kobj_scoped_inputs::ScopedMakeWords,
     parse_mmakefile_with_dirs_and_context, DependencyGraph, ModuleType, TargetContext,
@@ -10,29 +10,18 @@ use std::path::{Path, PathBuf};
 fn selected_source_context() -> (PathBuf, TargetContext) {
     let root =
         PathBuf::from(std::env::var_os("AROS_TEST_P4_SOURCE").expect("select isolated source"));
-    let expected = std::env::var("AROS_TEST_NATIVE_CONTRACT_SHA256").expect("pin contract bytes");
-    let profiles = TargetProfile::load_from_file(&root.join("aros-targets.toml")).unwrap();
-    let profile = profiles
+    let (profile, loaded) = guition::load(&root);
+    let inputs = loaded
+        .contract
+        .inputs
         .iter()
-        .find(|profile| profile.name == "esp32p4-d1001")
-        .unwrap();
-    let loaded = load_bound_native_build_contract(
-        &root,
-        Path::new(profile.native_build_contract.as_deref().unwrap()),
-        profile,
-    )
-    .unwrap();
-    assert_eq!(loaded.sha256.as_str(), expected);
+        .map(|input| (input.path.clone(), input.sha256.clone()))
+        .collect::<std::collections::BTreeMap<_, _>>();
     let generated_make_templates =
         aros_common::native_make_template::resolve_generated_make_templates(
             &root,
             &loaded.contract.generated_make_templates,
-            &loaded
-                .contract
-                .inputs
-                .iter()
-                .map(|input| (input.path.clone(), input.sha256.clone()))
-                .collect(),
+            &inputs,
         )
         .unwrap();
     let selectors = profile.transpiler.as_ref().unwrap();
@@ -41,6 +30,7 @@ fn selected_source_context() -> (PathBuf, TargetContext) {
         .make_variables_for_host(aros_common::target::native_host_key().unwrap_or(""))
         .unwrap();
     let target = TargetContext {
+        native_link_contract: Some(std::sync::Arc::new(loaded.contract.clone())),
         cpu: Some(loaded.contract.abi.source_cpu),
         platform: Some(profile.platform.clone()),
         family: Some(selectors.family.clone()),
@@ -49,6 +39,15 @@ fn selected_source_context() -> (PathBuf, TargetContext) {
         cpu32: Some(selectors.cpu32.clone()),
         use_mmu: Some(if selectors.use_mmu { "1" } else { "0" }.into()),
         float_abi: profile.float_abi.clone(),
+        native_producer_dir: Some(
+            PathBuf::from(std::env::var_os("AROS_TEST_NATIVE_PRODUCER").unwrap())
+                .canonicalize()
+                .unwrap(),
+        ),
+        native_configuration_inputs: inputs
+            .into_iter()
+            .map(|(path, digest)| (path, digest.to_string()))
+            .collect(),
         make_variables,
         make_include_bindings: loaded.contract.make_include_bindings,
         generated_make_templates,
@@ -67,7 +66,51 @@ fn parse_native_file(path: &Path, root: &Path, target: &TargetContext) -> Parsed
 
 #[test]
 #[ignore = "requires an explicitly selected isolated P4 source and contract digest"]
-fn selected_p4_execbase_header_has_a_complete_non_smp_source_pipeline() {
+fn selected_native_release_uses_only_bound_optimization() {
+    let (root, mut target) = selected_source_context();
+    let dirs = DirVars::load(&root);
+    let resolve = |target: &TargetContext| {
+        aros_transpiler::generator::native_release_options(&root, target, &dirs)
+    };
+    assert_eq!(
+        resolve(&target).unwrap(),
+        "add_compile_options(\"$<$<CONFIG:Release>:-O2>\")\n"
+    );
+    let producer = tempfile::tempdir().unwrap();
+    target.native_producer_dir = Some(producer.path().canonicalize().unwrap());
+    let binding = target.make_include_bindings["config/aros.cfg"].clone();
+    let path = producer.path().join(&binding);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    for option in [
+        "-Os",
+        "-Os -DNDEBUG",
+        "-O9",
+        "-O2;message(FATAL_ERROR)",
+        "$(UNKNOWN)",
+    ] {
+        let config = format!("OPTIMIZATION_CFLAGS := {option}\n");
+        std::fs::write(&path, &config).unwrap();
+        assert!(resolve(&target).is_err(), "accepted unsealed input");
+        target.native_configuration_inputs.insert(
+            binding.clone(),
+            aros_common::sha256_bytes(config.as_bytes()).to_string(),
+        );
+        if option == "-Os" {
+            assert_eq!(
+                resolve(&target).unwrap(),
+                "add_compile_options(\"$<$<CONFIG:Release>:-Os>\")\n"
+            );
+        } else {
+            assert!(resolve(&target).is_err(), "accepted {option}");
+        }
+    }
+    target.native_link_contract = None;
+    assert!(resolve(&target).unwrap().is_empty());
+}
+
+#[test]
+#[ignore = "requires an explicitly selected isolated P4 source and contract digest"]
+fn selected_p4_execbase_header_has_a_complete_smp_source_pipeline() {
     let (root, target) = selected_source_context();
     let parsed = parse_native_file(&root.join("compiler/include/mmakefile.src"), &root, &target);
     let pipeline = parsed
@@ -75,7 +118,29 @@ fn selected_p4_execbase_header_has_a_complete_non_smp_source_pipeline() {
         .iter()
         .find(|pipeline| pipeline.owner == "includes-execbase_h")
         .unwrap_or_else(|| panic!("missing execbase pipeline: {parsed:#?}"));
-    assert_eq!(pipeline.steps.len(), 2);
+    assert_eq!(pipeline.steps.len(), 7);
+    let substitutions = pipeline.steps[1..6]
+        .iter()
+        .map(|step| match step {
+            SourceHeaderPipelineStep::ReplaceWholeLineInPlace {
+                token, replacement, ..
+            } => (token.as_str(), replacement.as_str()),
+            other @ SourceHeaderPipelineStep::Copy { .. } => {
+                panic!("expected in-place SED operation, got {other:?}");
+            }
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        substitutions,
+        [
+            ("ThisTask;", "    IPTR         SMPPrivate1;"),
+            ("Quantum;", "    WORD         SMPPrivate2;"),
+            ("Elapsed;", "    WORD         SMPPrivate3;"),
+            ("IDNestCnt;", "    UBYTE        SMPPrivate4;"),
+            ("TDNestCnt;", "    UBYTE        SMPPrivate5;"),
+        ]
+    );
+
     assert_eq!(
         pipeline.source_prerequisite,
         "${AROS_SOURCE_DIR}/compiler/include/exec/execbase.inc"
@@ -145,6 +210,16 @@ fn selected_p4_literal_object_rules_preserve_source_flags_and_native_sdk() {
         expected.extend(lane);
         expected.extend(lane);
         assert_eq!(group.objects[0].arguments, expected);
+        // The source view still records both lanes. Only the aggregate's
+        // repeated ISA is omitted from the compiler invocation.
+        expected.drain(1..4);
+        assert_eq!(
+            group.objects[0]
+                .compiler_arguments()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            expected
+        );
     }
 }
 
@@ -163,11 +238,12 @@ fn selected_p4_startup_objects_preserve_source_lanes_and_declaration_flags() {
         .iter()
         .find(|group| group.owner == "linklibs-startup")
         .unwrap_or_else(|| panic!("missing startup producer: {parsed:#?}"));
-    assert_eq!(group.objects.len(), 8, "{:#?}", group.objects);
+    assert_eq!(group.objects.len(), 9, "{:#?}", group.objects);
     for (stem, language, lane, xopen) in [
         ("startup", "C", "", false),
         ("cxx-startup", "C", "", false),
         ("detach", "C", "", false),
+        ("relbases", "C", "", false),
         ("elf-startup", "C", "", false),
         ("nixmain", "C", "nix/", true),
         ("static-cxx-ops", "CXX", "cxx/", true),
@@ -219,6 +295,7 @@ fn selected_p4_startup_objects_preserve_source_lanes_and_declaration_flags() {
 #[ignore = "requires an explicitly selected isolated P4 source and contract digest"]
 fn selected_p4_core_members_have_source_bound_native_configuration() {
     let (root, target) = selected_source_context();
+    let loaded_config = &target.make_include_bindings["config/aros.cfg"];
     let members = [
         ("rom/kernel/mmakefile.src", "kernel"),
         ("rom/task/mmakefile.src", "task"),
@@ -257,8 +334,9 @@ fn selected_p4_core_members_have_source_bound_native_configuration() {
         );
         assert!(
             matches!(
-                inputs.kernel_kobj_ldscript,
-                ScopedMakeWords::KnownEmpty { .. }
+                &inputs.kernel_kobj_ldscript,
+                ScopedMakeWords::Exact { words, .. }
+                    if words == &["-T", "${AROS_SOURCE_DIR}/arch/riscv-esp32p4/boot/kobj-romtag.ld"]
             ),
             "{relative}: {:?}",
             inputs.kernel_kobj_ldscript
@@ -278,7 +356,7 @@ fn selected_p4_core_members_have_source_bound_native_configuration() {
         assert!(inputs
             .included_configuration_files
             .iter()
-            .any(|file| file.path == "arch/riscv-esp32p4/native-kobj-config.mk"));
+            .any(|file| &file.path == loaded_config));
     }
 }
 
@@ -286,7 +364,7 @@ fn selected_p4_core_members_have_source_bound_native_configuration() {
 #[ignore = "requires selected isolated source and pinned contract"]
 fn selected_source_gallium_projects_headers_without_runtime_or_client_archive() {
     let (root, target) = selected_source_context();
-    for mesa_version in [None, Some("20.0.8".to_owned())] {
+    for mesa_version in [None, Some("20.0.8".to_owned()), Some("26.3.0".to_owned())] {
         let selected = TargetContext {
             mesa_version,
             ..target.clone()
@@ -315,5 +393,101 @@ fn selected_source_gallium_projects_headers_without_runtime_or_client_archive() 
                 module.mmake_name, module.target_name, module.genmodule_abi
             );
         }
+    }
+}
+
+#[path = "../../aros-common/tests/support/guition.rs"]
+mod guition;
+
+#[test]
+#[ignore = "requires a pinned native producer"]
+fn selected_p4_embedded_link() {
+    let (root, target) = selected_source_context();
+    let contract = target.native_link_contract.as_ref().unwrap();
+    let kernel = parse_native_file(&root.join(&contract.core.recipe), &root, &target);
+    let package = parse_native_file(&root.join(&contract.package.recipe), &root, &target);
+    let link = kernel
+        .embedded_link
+        .unwrap_or_else(|| panic!("{:?}", kernel.native_graph_errors));
+    let producers: Vec<_> = package
+        .packages
+        .iter()
+        .filter(|p| p.mmake == contract.package.target)
+        .collect();
+    assert_eq!(producers.len(), 1);
+    assert_eq!(link.package, producers[0].output);
+    assert_eq!(link.object, "${AROS_BUILD_DIR}/gen/rom/boot/ota-bsp.o");
+    assert_eq!(link.format, "elf32-littleriscv");
+    assert_eq!(link.architecture, "riscv");
+    assert_eq!(
+        link.rename,
+        ".data=.p4_bsp,alloc,load,readonly,data,contents"
+    );
+    let mut graph = DependencyGraph::new();
+    graph.embedded_links.push(link);
+    let output = aros_transpiler::generate_cmake(&graph);
+    assert!(output
+        .contains("set(AROS_CORE_BINARY_OBJECT \"${AROS_BUILD_DIR}/gen/rom/boot/ota-bsp.o\")"));
+}
+
+#[test]
+#[ignore = "requires an explicitly selected isolated P4 source and contract digest"]
+fn selected_p4_module_definitions_match_native_board_rules() {
+    let (root, target) = selected_source_context();
+    let arch = root.join("arch/riscv-esp32p4");
+    let mut make = std::process::Command::new("make");
+    make.current_dir(&arch).args([
+        "-s",
+        "-f",
+        "board/board.mk",
+        "--eval=probe:;@echo $(P4_BOARD_SETUP) $(P4_BOARD_CPPFLAGS)",
+        "probe",
+        "TOP=",
+    ]);
+    for name in [
+        "P4_PROFILE",
+        "P4_BOARD",
+        "P4_PANEL",
+        "P4_BOARD_FLASH_MIB",
+        "P4_FLASH_LAYOUT",
+    ] {
+        if let Some(value) = target.make_variables.get(name) {
+            make.arg(format!("{name}={value}"));
+        }
+    }
+    let output = make.output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let native = String::from_utf8(output.stdout).unwrap();
+    let (setup, flags) = native.trim().split_once(' ').unwrap();
+    let expected: Vec<_> = flags
+        .split_whitespace()
+        .map(|arg| arg.strip_prefix("-D").unwrap().to_owned())
+        .collect();
+    assert!(!expected.is_empty());
+    for (directory, owner) in [
+        ("board", "kernel-esp32p4board"),
+        ("flashdisk", "kernel-flashdisk"),
+        ("flash", "kernel-flash"),
+        ("i2c", "kernel-hidd-i2c-esp32p4"),
+        ("network", "kernel-esphosted-probe"),
+    ] {
+        let parsed = parse_native_file(&arch.join(directory).join("mmakefile.src"), &root, &target);
+        let module = parsed
+            .targets
+            .iter()
+            .find(|module| module.mmake_name == owner)
+            .unwrap();
+        if directory == "board" {
+            assert_eq!(module.source_files, ["esp32p4board", setup]);
+        }
+        assert!(
+            module.defines.starts_with(&expected),
+            "{owner}: {:?}",
+            module.defines
+        );
     }
 }

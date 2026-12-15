@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 include("${CMAKE_CURRENT_LIST_DIR}/EngineTestTree.cmake")
 
 set(_repo "${AROS_TEST_TREE}")
+set(_tool_inputs "${_repo}")
 include("${AROS_TEST_ENGINE_DIR}/Executable.cmake")
 set(_fixture "${CMAKE_CURRENT_LIST_DIR}/sfdc-host-tool")
 set(_perl "/usr/bin/perl")
@@ -21,7 +22,7 @@ function(_sfdc_configure name expect_success expected_message)
         "-DAROS_SOURCE_DIR=${AROS_TEST_TREE}"
         "-DAROS_RUST_TOOLS_DIR=${AROS_TEST_TOOLS_DIR}"
         ${AROS_TEST_TOOL_ARGS}
-            "-DAROS_REPO_ROOT=${_repo}"
+            "-DAROS_REPO_ROOT=${_tool_inputs}"
             "-DHOST_PERL=${_perl}"
             "-DSFDC_HOST_TOOL_CASE=${name}"
         RESULT_VARIABLE _result
@@ -45,11 +46,14 @@ endfunction()
 
 file(SHA256 "${_repo}/tools/sfdc/main.pl" _main_before)
 file(SHA256 "${_repo}/tools/sfdc/CLib.pl" _class_before)
-file(SHA256 "${_repo}/tools/sfdc/sfdc-host.inputs" _manifest_before)
 file(TIMESTAMP "${_repo}/tools/sfdc/main.pl" _main_time_before UTC)
 
 _sfdc_configure("" TRUE "")
 set(_build "${CONFIGURED_BUILD}")
+# The nominal case materializes the sealed inventory from the native recipe.
+# Exercise malicious and mutable inputs on copies of this measured snapshot.
+set(_tool_inputs "${_build}/.aros-native-sfdc-source")
+file(SHA256 "${_tool_inputs}/tools/sfdc/sfdc-host.inputs" _manifest_before)
 set(_output "${_build}/hosttools/sfdc")
 set(_hostile_path "/tmp/aros-sfdc-inherited-path-must-not-be-used")
 
@@ -175,7 +179,7 @@ endif()
 
 file(SHA256 "${_repo}/tools/sfdc/main.pl" _main_after)
 file(SHA256 "${_repo}/tools/sfdc/CLib.pl" _class_after)
-file(SHA256 "${_repo}/tools/sfdc/sfdc-host.inputs" _manifest_after)
+file(SHA256 "${_tool_inputs}/tools/sfdc/sfdc-host.inputs" _manifest_after)
 file(TIMESTAMP "${_repo}/tools/sfdc/main.pl" _main_time_after UTC)
 if(NOT _main_before STREQUAL _main_after OR
    NOT _class_before STREQUAL _class_after OR

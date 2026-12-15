@@ -211,7 +211,7 @@ function(aros_build_ahi)
     endforeach()
 
     set(_source_dir_lexical "${_source_root_lexical}/workbench/devs/AHI")
-    set(_source_manifest_lexical "${_source_dir_lexical}/ahi-build.inputs")
+    set(_source_manifest_lexical "${_engine_root_lexical}/manifests/ahi-build.inputs")
     set(_product_manifest_lexical
         "${_engine_root_lexical}/manifests/ahi-${AB_MODE}.install")
     set(_expected_binary_lexical
@@ -239,7 +239,7 @@ function(aros_build_ahi)
     _aros_ahi_real_path("${_expected_prefix_lexical}" _expected_prefix)
     _aros_ahi_real_path("${_expected_sfdc_lexical}" _expected_sfdc)
     cmake_path(IS_PREFIX _source_root "${_source_dir}" NORMALIZE _source_owned)
-    cmake_path(IS_PREFIX _source_dir "${_source_manifest}" NORMALIZE _source_manifest_owned)
+    cmake_path(IS_PREFIX _engine_root "${_source_manifest}" NORMALIZE _source_manifest_owned)
     cmake_path(IS_PREFIX _engine_root "${_product_manifest}" NORMALIZE _product_manifest_owned)
     cmake_path(IS_PREFIX _build_root "${_binary_dir}" NORMALIZE _binary_owned)
     cmake_path(IS_PREFIX _build_root "${_install_prefix}" NORMALIZE _prefix_owned)
@@ -251,7 +251,7 @@ function(aros_build_ahi)
         message(FATAL_ERROR "AHI: audited paths escape their owning tree")
     endif()
     if(NOT _source_dir STREQUAL "${_source_root}/workbench/devs/AHI" OR
-       NOT _source_manifest STREQUAL "${_source_dir}/ahi-build.inputs" OR
+       NOT _source_manifest STREQUAL "${_engine_root}/manifests/ahi-build.inputs" OR
        NOT _product_manifest STREQUAL
            "${_engine_root}/manifests/ahi-${AB_MODE}.install" OR
        NOT _binary_dir STREQUAL _expected_binary OR
@@ -337,7 +337,7 @@ function(aros_build_ahi)
         list(APPEND _install_outputs "${_product}")
     endforeach()
     list(LENGTH _product_relative _product_count)
-    if((AB_MODE STREQUAL "x86_64" AND NOT _product_count EQUAL 73) OR
+    if((AB_MODE STREQUAL "x86_64" AND NOT _product_count EQUAL 75) OR
        ((AB_MODE STREQUAL "arm" OR AB_MODE STREQUAL "aarch64") AND
         NOT _product_count EQUAL 85))
         message(FATAL_ERROR "AHI: product count differs from audited ${AB_MODE} capability")

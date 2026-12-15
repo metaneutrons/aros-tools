@@ -455,7 +455,7 @@ fn non_local_include_families_are_left_for_their_existing_collectors() {
 }
 
 #[test]
-fn real_btcore_fragment_is_a_generic_31_source_assignment() {
+fn real_btcore_fragment_matches_its_source_inventory() {
     let root = common::source_root();
     let mmake = Path::new("rom/bluetooth/stack/mmakefile.src");
     let content = fs::read_to_string(root.join(mmake)).unwrap();
@@ -484,7 +484,23 @@ fn real_btcore_fragment_is_a_generic_31_source_assignment() {
         .map(|line| line.trim_end_matches('\\').trim())
         .filter(|line| !line.is_empty() && !line.contains(":="))
         .collect::<Vec<_>>();
-    assert_eq!(source_stems.len(), 31);
+    let additions = ["core/codec/sbc_encoder", "profiles/a2dp/a2dp_source"];
+    let mut expected = 31;
+    for stem in additions {
+        let present = root
+            .join("rom/bluetooth/stack")
+            .join(format!("{stem}.c"))
+            .is_file();
+        assert_eq!(source_stems.contains(&stem), present, "{stem}");
+        expected += usize::from(present);
+    }
+    assert_eq!(source_stems.len(), expected);
+    let joined = aros_transpiler::parser::join_continuations(&result.expanded);
+    let actual = joined
+        .lines()
+        .find_map(|line| line.strip_prefix("BTCORE_FILES :="))
+        .unwrap();
+    assert_eq!(actual.split_whitespace().collect::<Vec<_>>(), source_stems);
     assert!(source_stems.contains(&"core/buffer/endian"));
     assert!(source_stems.contains(&"protocols/rfcomm/rfcomm"));
     assert!(source_stems.contains(&"protocols/sdp/sdp_server"));
@@ -580,8 +596,44 @@ fn strict_tree_inventory_enables_only_audited_plain_source_fragments() {
         accepted,
         [
             "rom/bluetooth/stack/mmakefile.src -> rom/bluetooth/stack/core.files",
-            "workbench/hidds/nouveau/mmakefile.src -> workbench/hidds/nouveau/nouveau-libdrm.sources",
+            "workbench/hidds/amdgpu/mmakefile.src -> workbench/hidds/amdgpu/sources.drm.mak",
+            "workbench/hidds/nvgfx/mmakefile.src -> workbench/hidds/nvgfx/sources.drm.mak",
             "workbench/libs/zstd/mmakefile.src -> workbench/libs/zstd/zstd-1.5.7.files",
         ]
+        .into_iter()
+        .filter(|edge| root.join(edge.split_once(" -> ").unwrap().1).is_file())
+        .collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn grouped_source_lists_require_complete_local_ownership() {
+    let tree = TempDir::new().unwrap();
+    let root = tree.path();
+    for file in ["mod/a.c", "mod/sub/b.c", "outside.c"] {
+        write(&root.join(file), "");
+    }
+    let input = "include $(SRCDIR)/$(CURDIR)/items.mk\n";
+    for (second, accepted) in [
+        ("B_SOURCES = sub/b", true),
+        ("B_SOURCES = missing", false),
+        ("B_SOURCES = ../outside", false),
+        ("B_SOURCES = $(OTHER)", false),
+        ("B_SOURCES += sub/b", false),
+        ("B_SOURCES = sub/b\nA_SOURCES = a", false),
+        ("CFLAGS = a", false),
+        ("B_SOURCES = sub/b\ninclude hidden.mk", false),
+    ] {
+        write(
+            &root.join("mod/items.mk"),
+            &format!("A_SOURCES = a\n{second}\n"),
+        );
+        let result = scan(root, "mod/mmakefile.src", input);
+        assert_eq!(
+            result.expanded.contains("A_SOURCES = a"),
+            accepted,
+            "{second}"
+        );
+        assert_eq!(result.issues.is_empty(), accepted, "{second}");
+    }
 }

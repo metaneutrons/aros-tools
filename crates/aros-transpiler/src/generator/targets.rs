@@ -16,6 +16,13 @@ pub(super) fn emit_concrete_targets(
     let mut concrete_targets: Vec<_> = graph.targets.values().collect();
     concrete_targets.sort_by(|a, b| a.mmake_name.cmp(&b.mmake_name));
     for target in concrete_targets {
+        if graph
+            .rust_plans
+            .iter()
+            .any(|p| p.archives.contains_key(&target.mmake_name))
+        {
+            continue;
+        }
         let macro_name = match target.module_type {
             ModuleType::Library => "aros_add_library",
             ModuleType::Abi => "aros_add_module_abi",
@@ -48,9 +55,13 @@ pub(super) fn emit_concrete_targets(
         if let Some(form) = target.module_macro {
             writeln!(
                 out,
-                "aros_record_module_macro(OWNER {} FORM {})",
+                "aros_record_module_macro(OWNER {} FORM {}{})",
                 target.mmake_name,
-                form.cmake_form()
+                form.cmake_form(),
+                target
+                    .version_extra
+                    .as_ref()
+                    .map_or_else(String::new, |v| format!(" VERSION_EXTRA {}", cmake_arg(v)))
             )
             .unwrap();
         }
@@ -341,6 +352,14 @@ pub(super) fn emit_concrete_targets(
         }
 
         writeln!(out, ")").unwrap();
+        if target.resident_entry {
+            writeln!(
+                out,
+                "aros_attach_resident_entry({})",
+                cmake_arg(&target.mmake_name)
+            )
+            .unwrap();
+        }
         for product in graph
             .sdk_program_outputs
             .iter()

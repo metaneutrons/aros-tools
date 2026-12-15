@@ -429,6 +429,7 @@ fn hidd_group(
             output,
             language: "C".into(),
             arguments,
+            aggregate_isa: None,
             dependency: None,
             line: invocation_line + 1,
         });
@@ -468,6 +469,7 @@ fn ordinary_object(
         output: output.to_owned(),
         language: "C".into(),
         arguments,
+        aggregate_isa: None,
         dependency: None,
         line: rule_line + 1,
     })
@@ -1791,36 +1793,23 @@ $(OBJDIR)/%.o : %.c\n\
     #[test]
     #[ignore = "requires AROS_P4_SOURCE_ROOT to point at the selected, source-bound P4 checkout"]
     fn actual_p4_six_hidd_and_openurl_projection_probe() {
-        use aros_common::{native_build_contract::load_bound_native_build_contract, TargetProfile};
+        check_actual_p4_six_hidd_and_openurl_projection_probe(
+            crate::testing::GuitionContract::Build,
+        );
+    }
+    #[test]
+    #[ignore = "requires a pinned Guition SDK producer"]
+    fn sdk_actual_p4_six_hidd_and_openurl_projection_probe() {
+        check_actual_p4_six_hidd_and_openurl_projection_probe(crate::testing::GuitionContract::Sdk);
+    }
+    fn check_actual_p4_six_hidd_and_openurl_projection_probe(
+        contract: crate::testing::GuitionContract,
+    ) {
         use std::path::PathBuf;
 
         let root =
             PathBuf::from(std::env::var_os("AROS_P4_SOURCE_ROOT").expect("set P4 source root"));
-        let profiles = TargetProfile::load_from_file(&root.join("aros-targets.toml")).unwrap();
-        let profile = profiles
-            .iter()
-            .find(|profile| profile.name == "esp32p4-d1001")
-            .unwrap();
-        let binding = load_bound_native_build_contract(
-            &root,
-            Path::new(profile.native_build_contract.as_deref().unwrap()),
-            profile,
-        )
-        .unwrap();
-        let selectors = profile.transpiler.as_ref().unwrap();
-        let target = TargetContext {
-            cpu: Some(binding.contract.abi.source_cpu),
-            platform: Some(profile.platform.clone()),
-            family: Some(selectors.family.clone()),
-            variant: Some(selectors.variant.clone()),
-            toolchain: Some(selectors.toolchain.clone()),
-            cpu32: Some(selectors.cpu32.clone()),
-            use_mmu: Some(if selectors.use_mmu { "1" } else { "0" }.into()),
-            float_abi: profile.float_abi.clone(),
-            make_variables: binding.contract.make_variables,
-            make_include_bindings: binding.contract.make_include_bindings,
-            ..TargetContext::default()
-        };
+        let target = contract.context(&root);
         let mut dirs = DirVars::load(&root);
         dirs.bind_native_target_tool_roles();
         for relative in [
@@ -1833,12 +1822,12 @@ $(OBJDIR)/%.o : %.c\n\
         ] {
             let relative = Path::new(relative);
             let content = fs::read_to_string(root.join(relative).join("mmakefile.src")).unwrap();
-            let scan = crate::local_make_includes::inline_native_make_configuration(
+            let scan = crate::local_make_includes::inline_native_make_configuration_for_context(
                 &content,
                 &root,
                 &relative.join("mmakefile.src"),
                 crate::local_make_includes::LocalMakeIncludeLimits::default(),
-                &target.make_include_bindings,
+                &target,
             );
             assert!(
                 scan.issues.is_empty(),
@@ -1858,12 +1847,12 @@ $(OBJDIR)/%.o : %.c\n\
 
         let relative = Path::new("external/openurl/libopenurl");
         let content = fs::read_to_string(root.join(relative).join("mmakefile.src")).unwrap();
-        let scan = crate::local_make_includes::inline_native_make_configuration(
+        let scan = crate::local_make_includes::inline_native_make_configuration_for_context(
             &content,
             &root,
             &relative.join("mmakefile.src"),
             crate::local_make_includes::LocalMakeIncludeLimits::default(),
-            &target.make_include_bindings,
+            &target,
         );
         assert!(scan.issues.is_empty(), "{:#?}", scan.issues);
         let joined = join_continuations(&scan.expanded);

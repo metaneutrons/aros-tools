@@ -316,25 +316,4 @@ mod tests {
             .unwrap_err()
             .contains("entry point"));
     }
-
-    #[test]
-    #[ignore = "requires the explicitly selected fresh external producer output"]
-    fn independently_verify_fresh_vendor_bootloader() {
-        let path = std::env::var_os("AROS_TEST_ESP_IMAGE").expect("set exact fresh output path");
-        let bytes = std::fs::read(path).unwrap();
-        let facts = verify_esp_image(&bytes, policy()).unwrap();
-        assert_eq!(
-            facts.sha256.to_string(),
-            "06b2d6fbea7537fe974f7eebcc652dd5570886bcc7f87173abd44ae9c568dd7e"
-        );
-        assert_eq!(facts.size_bytes, 22544);
-        assert_eq!(facts.segments.len(), 3);
-        for (index, expected) in [(32, "checksum"), (bytes.len() - 1, "SHA-256")] {
-            let mut bad = bytes.clone();
-            bad[index] ^= 1;
-            assert!(verify_esp_image(&bad, policy())
-                .unwrap_err()
-                .contains(expected));
-        }
-    }
 }

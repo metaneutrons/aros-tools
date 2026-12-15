@@ -461,3 +461,31 @@ fn symlinked_template_inputs_are_rejected_before_cache_mutation() {
     assert!(refresh(&request, &CancellationToken::default()).is_err());
     assert!(!request.cache_dir.join("genmf").exists());
 }
+
+#[test]
+fn legacy_source_bytes_use_genmf_listfile_and_a_distinct_cache_identity() {
+    let (_temporary, request) = fixture();
+    let input = request.source_dir.join("rom/mmakefile");
+    fs::write(&input, b"# \xa9 \xa4\n%build_program one\n").unwrap();
+    fs::write(
+        request.source_dir.join("tools/genmf/genmf.py"),
+        r#"
+from pathlib import Path
+import sys
+assert sys.argv[2] == "--listfile"
+source, output = map(Path, Path(sys.argv[3]).read_text().split())
+output.write_bytes(source.read_bytes())
+"#,
+    )
+    .unwrap();
+    let refreshed = refresh(&request, &CancellationToken::default()).unwrap();
+    let entry = &refreshed.entries[0];
+    assert_eq!(
+        fs::read(entry.generation_dir.join("expansion.mk")).unwrap(),
+        fs::read(input).unwrap()
+    );
+    assert_eq!(
+        select(&request).unwrap().entries[0].identity.options,
+        ["listfile-iso-8859-15-v1"]
+    );
+}

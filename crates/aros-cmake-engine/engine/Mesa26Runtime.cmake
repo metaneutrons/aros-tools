@@ -12,7 +12,7 @@ function(aros_configure_mesa26_runtime)
         _aros_native_source_selection_validated(_consumer_selected)
         return()
     endif()
-    if(NOT AROS_MESA_VERSION STREQUAL "26.0.0" OR
+    if(NOT AROS_MESA_VERSION STREQUAL "26.3.0" OR
        NOT TARGET workbench-libs-gl)
         return()
     endif()
@@ -30,12 +30,12 @@ function(aros_configure_mesa26_runtime)
     get_target_property(_loader_name workbench-libs-gl OUTPUT_NAME)
     get_target_property(_implementation_name mesa3dgl-library OUTPUT_NAME)
     if(NOT _loader_name STREQUAL "gl.library" OR
-       NOT _implementation_name STREQUAL "mesa3dgl26-0.library")
+       NOT _implementation_name STREQUAL "mesa3dgl26-3.library")
         message(FATAL_ERROR
             "Mesa26 runtime identity mismatch: ${_loader_name}, ${_implementation_name}")
     endif()
     set(_selection "${CMAKE_BINARY_DIR}/gen/mesa26-runtime/GL.default")
-    file(GENERATE OUTPUT "${_selection}" CONTENT "mesa3dgl26-0\n")
+    file(GENERATE OUTPUT "${_selection}" CONTENT "mesa3dgl26-3\n")
     set(_env_dir "${AROS_SYS_DIR}/Prefs/Env-Archive/SYS")
     set(_env_output "${_env_dir}/GL.default")
     add_custom_command(OUTPUT "${_env_output}"

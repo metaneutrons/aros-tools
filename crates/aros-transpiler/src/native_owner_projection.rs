@@ -234,7 +234,13 @@ impl NativeOwnerProjection {
             .map(|input| (input.path.clone(), input.sha256.to_string()))
             .collect();
         let mut snapshots = BTreeMap::new();
-        let (bytes, policy) = load_policy(root, path, invocation.profile, &sealed, &mut snapshots)?;
+        let (bytes, policy) = load_policy(
+            context.input_root(root, path),
+            path,
+            invocation.profile,
+            &sealed,
+            &mut snapshots,
+        )?;
         validate_policy_identity(&policy, invocation.profile, files.len())?;
         load_evidence_sources(root, &policy, &sealed, &mut snapshots)?;
         let project = load_project(root, &policy, &sealed, &mut snapshots)?;
@@ -412,7 +418,7 @@ impl NativeOwnerProjection {
             &self.ignored_directories,
             &self.excluded_paths,
         )?;
-        verify_snapshot_digests(root, &self.snapshots)
+        verify_snapshot_digests(root, &self.architecture_context, &self.snapshots)
     }
 }
 
@@ -894,11 +900,17 @@ fn retain_template_snapshots(
 
 fn verify_snapshot_digests(
     root: &Path,
+    context: &TargetContext,
     snapshots: &BTreeMap<String, String>,
 ) -> Result<(), String> {
     for (path, digest) in snapshots {
         let mut recaptured = BTreeMap::new();
-        let bytes = read_snapshot(root, path, 8 * 1024 * 1024, &mut recaptured)?;
+        let bytes = read_snapshot(
+            context.input_root(root, path),
+            path,
+            8 * 1024 * 1024,
+            &mut recaptured,
+        )?;
         if aros_common::sha256_bytes(&bytes).as_str() != digest {
             return Err(format!("MetaMake projection input changed: {path}"));
         }
@@ -1702,7 +1714,7 @@ $(GENINCDIR)/generated/table.h : $(OBJDIR)/table.s | $(GENINCDIR)/generated
         for path in [
             "live/mmakefile.src",
             // The engine's in-tree build tree and its generated recipe.
-            "build/esp32p4-d1001/SDK/include/mmakefile.src",
+            "build/esp32p4-guition/SDK/include/mmakefile.src",
             // A source directory that merely shares the basename.
             "vendor/build/mmakefile.src",
             // A sibling build tree of another profile is not excluded.
@@ -1712,7 +1724,7 @@ $(GENINCDIR)/generated/table.h : $(OBJDIR)/table.s | $(GENINCDIR)/generated
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(file, "#MM root\n").unwrap();
         }
-        let excluded = BTreeSet::from(["build/esp32p4-d1001".to_owned()]);
+        let excluded = BTreeSet::from(["build/esp32p4-guition".to_owned()]);
         let found = discover_meta_files(root.path(), &BTreeSet::new(), &excluded).unwrap();
         assert_eq!(
             found,

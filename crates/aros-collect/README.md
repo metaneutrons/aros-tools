@@ -46,6 +46,21 @@ therefore leaves an existing good output untouched. Temporary files are
 removed unless `COLLECT_AROS_DEBUG` is set; an explicitly requested retained
 script is never treated as temporary.
 
+## Library requirements
+
+Each versioned `__aros_libreq_<base>.<version>` states a minimum. A bare
+weak reference contributes zero. The collector writes the numeric maximum
+for each base as a 32-bit word. When different nonzero minima coincide,
+it checks the resulting words in the staged ELF and the section offsets of
+the referenced names before publication. GNU ld may omit an unreferenced
+`PROVIDE` symbol. Its word is still checked.
+
+Successful reductions appear as `collection.libreq.merged` events at log
+level `info`. The direct CLI's `--report` records skipped set entries and
+invalid library markers, including versions outside the unsigned 32-bit
+range. Native KOBJ publication rejects a nonempty report. An incorrect
+word or binding fails collection before the object can be published.
+
 ## KOBJ symbol localization
 
 After a collected partial link, the native engine can apply the source

@@ -2,15 +2,15 @@
 
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
-    apply_mesa_compile_contract, capability_diagnostic_with_owner, collect_includes_at,
-    declaration_flags_at, declaration_global_link_options, evaluate_linklib_list,
-    evaluate_macro_sources, evaluate_make_expr, evaluate_name, exact_mmake_target,
-    expand_file_list, implicit_module_meta_rules, is_explicit_genmodule_only, macro_arg,
-    map_linklib_object_sources, read_genmodule_linklib_config, read_genmodule_linklib_config_files,
+    apply_mesa_compile_contract, capability_diagnostic_with_owner, declaration_flags_at,
+    declaration_global_link_options, evaluate_linklib_list, evaluate_macro_sources,
+    evaluate_make_expr, evaluate_name, exact_mmake_target, expand_file_list,
+    implicit_module_meta_rules, is_explicit_genmodule_only, macro_arg, map_linklib_object_sources,
+    read_genmodule_linklib_config, read_genmodule_linklib_config_files,
     record_partial_source_lists, render_meta_token, resolve_module_suffix,
-    resolve_module_target_dir, resolve_yes_argument, safe_build_tree_output_directory,
-    sanitize_ident, wildcard_c_sources, EvaluatedSources, GenmoduleConfigFacts, GenmoduleLinklibs,
-    MakeExprContext, ModuleType, Path, TargetDefinition,
+    resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
+    safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, EvaluatedSources,
+    GenmoduleConfigFacts, GenmoduleLinklibs, MakeExprContext, ModuleType, Path, TargetDefinition,
 };
 use crate::ast::ModuleMacroForm;
 use crate::capability::mesa::mesa26;
@@ -32,7 +32,6 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         joined,
         scope,
         flag_set,
-        include_set,
         invocations,
         re_libs,
         opts_arch_includes,
@@ -85,6 +84,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
         let mut declaration_flags = declaration_flags_at(
+            rel_dir,
             scope,
             inv.line,
             target,
@@ -92,34 +92,43 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             opts_link_options,
             opts_spec_switches,
         );
-        let mut declaration_includes = target.map_or_else(
-            || include_set.clone(),
-            |_| collect_includes_at(joined, scope, inv.line, rel_dir),
-        );
+        if let Some(paths) = inputs.imported_paths {
+            paths.resolve_link_directory(&mut declaration_flags, scope, inv.line, rel_dir);
+        }
+        let mut declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);
-        let headers_projection = if let Err(reason) = if inv.name == "build_module_abi" {
+        let runtime = if inv.name == "build_module_abi" {
             Ok(false)
         } else {
             apply_mesa_compile_contract(
+                root,
+                dirs,
                 rel_dir,
                 &mmake_name,
                 target,
                 &mut declaration_flags,
                 &mut declaration_includes,
             )
-        } {
+            .and_then(|bound| {
+                if !bound && target.is_some() {
+                    verify_local_runtime_inputs(parent_dir, &inv.args, joined, inputs.states)?;
+                }
+                Ok(bound)
+            })
+        };
+        let headers_projection = if let Err(reason) = runtime {
             capability_errors.push(capability_diagnostic_with_owner(
                 relative_path,
                 Some(inv.line + 1),
                 mmake_owner.as_deref(),
                 format!(
-                    "%{} mmake={mmake_raw} no longer matches the Mesa compile capability: {reason}",
+                    "%{} mmake={mmake_raw} cannot provide runtime products: {reason}",
                     inv.name
                 ),
             ));
             skipped_programs.push(format!(
-                "{}:{}: %{} mmake={mmake_raw} Mesa 20.0.8 compile contract skipped: {reason}",
+                "{}:{}: %{} mmake={mmake_raw} runtime skipped: {reason}",
                 rel_dir.display(),
                 inv.line + 1,
                 inv.name
@@ -184,6 +193,33 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             _ => None,
         };
 
+        // Make expands an unset optional variable to empty. Keep opaque
+        // assignments, cycles and incomplete composite values diagnostic.
+        let version_extra = match macro_arg(rest, "version")
+            .filter(|raw| {
+                let Some(name) = raw.strip_prefix("$(").and_then(|v| v.strip_suffix(')')) else {
+                    return true;
+                };
+                !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                    || scope.path_is_conditional_at(name, inv.line)
+                    || scope.raw_at(name, inv.line).is_some()
+                    || dirs.expand_with(raw, &|_| None).is_ok()
+            })
+            .map(|raw| dirs.expand_with(&raw, &|name| scope.raw_at(name, inv.line)))
+            .transpose()
+        {
+            Ok(value) => value.filter(|v| !v.is_empty()),
+            Err(missing) => {
+                skipped_programs.push(format!(
+                    "{}:{}: %{} mmake={mmake_raw} unresolved version= {}",
+                    rel_dir.display(),
+                    inv.line + 1,
+                    inv.name,
+                    missing.join(", ")
+                ));
+                continue;
+            }
+        };
         let arch_specific = match resolve_yes_argument(rest, "archspecific", scope, dirs, inv.line)
         {
             Ok(value) => value,
@@ -197,6 +233,23 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
                 continue;
             }
         };
+        // build_module_core defaults nostartup to yes. Handlers supply
+        // their own entry even with that default (config/make.tmpl).
+        let resident_entry = !headers_projection
+            && !is_abi
+            && mod_type_str != "handler"
+            && match resolve_no_argument(rest, "nostartup", scope, dirs, inv.line) {
+                Ok(disabled) => !disabled,
+                Err(reason) => {
+                    skipped_programs.push(format!(
+                        "{}:{}: %{} mmake={mmake_raw} {reason}",
+                        rel_dir.display(),
+                        inv.line + 1,
+                        inv.name
+                    ));
+                    continue;
+                }
+            };
         let always_cxx_link =
             match resolve_yes_argument(rest, "alwayscxxlink", scope, dirs, inv.line) {
                 Ok(value) => value,
@@ -368,11 +421,31 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         // generates no scaffolding at all -- silently, because a module with no
         // config is a legitimate hand-written one.
         let config_arg = macro_arg(&inv.args, "conffile");
+        let module_include_dir = match macro_arg(&inv.args, "includedir") {
+            None => None,
+            Some(raw) => match evaluate_make_expr(raw.trim_matches('"'), &expression_context) {
+                Ok(path) if path == "${AROS_SDK_INCLUDE_DIR}" => None,
+                Ok(path)
+                    if path.starts_with("${AROS_BUILD_DIR}/gen/")
+                        && safe_build_tree_output_directory(&path) =>
+                {
+                    Some(path)
+                }
+                _ => {
+                    skipped_programs.push(format!("{}:{}: %{} mmake={mmake_raw} includedir={raw} lacks a safe generated directory",rel_dir.display(),inv.line+1,inv.name));
+                    continue;
+                }
+            },
+        };
         let config_file = config_arg.as_ref().and_then(|raw| {
             let raw = raw.trim().trim_matches('"');
             match evaluate_make_expr(raw, &expression_context) {
                 Ok(value) => {
-                    let value = value.trim().trim_matches('"').to_owned();
+                    let value = value
+                        .trim()
+                        .trim_matches('"')
+                        .trim_start_matches("./")
+                        .to_owned();
                     if value.is_empty() || value.contains(char::is_whitespace) {
                         skipped_programs.push(format!(
                             "{}: %{} mmake={mmake_raw} conffile={raw} is not one path",
@@ -404,12 +477,21 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         if headers_projection && config_arg.is_some() && config_file.is_none() {
             continue;
         }
-        let config_override_arg = macro_arg(&inv.args, "confoverride");
+        let config_override_arg = macro_arg(&inv.args, "confoverride").filter(|arg| {
+            !arg.trim_matches('"')
+                .strip_prefix("$(")
+                .and_then(|value| value.strip_suffix(')'))
+                .is_some_and(|name| scope.inactive_local_before(name, inv.line))
+        });
         let config_override_file = config_override_arg.as_ref().and_then(|raw| {
             let raw = raw.trim().trim_matches('"');
             match evaluate_make_expr(raw, &expression_context) {
                 Ok(value) => {
-                    let value = value.trim().trim_matches('"').to_owned();
+                    let value = value
+                        .trim()
+                        .trim_matches('"')
+                        .trim_start_matches("./")
+                        .to_owned();
                     if value.is_empty() || value.contains(char::is_whitespace) {
                         skipped_programs.push(format!(
                             "{}: %{} mmake={mmake_raw} confoverride={raw} is not one path",
@@ -480,12 +562,23 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         };
         let config_path = config_file.as_deref().and_then(source_path);
         let override_path = config_override_file.as_deref().and_then(source_path);
-        let config_facts = config_path.map_or_else(
+        let config_facts = match config_path.map_or_else(
             || read_genmodule_linklib_config(parent_dir, &mod_name, override_path.as_deref()),
             |config_path| {
                 read_genmodule_linklib_config_files(&config_path, override_path.as_deref())
             },
-        );
+        ) {
+            Ok(facts) => facts,
+            Err(reason) => {
+                capability_errors.push(capability_diagnostic_with_owner(
+                    relative_path,
+                    Some(inv.line + 1),
+                    mmake_owner.as_deref(),
+                    reason,
+                ));
+                continue;
+            }
+        };
         // Only readable, exact source paths can enter the header projection.
         // Genmodule still validates their complete syntax and exported products;
         // this is not proof that the runtime or a client archive is buildable.
@@ -627,7 +720,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         let kobj_scoped_inputs = (!is_abi && !headers_projection)
             .then(|| capture_kobj_inputs(inv, &mod_name))
             .flatten();
-        let parsed_target = TargetDefinition {
+        let mut parsed_target = TargetDefinition {
             mmake_name,
             target_name: mod_name,
             module_type,
@@ -645,14 +738,12 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             cxx_source_files: sources.cxx,
             always_cxx_link,
             no_startup: false,
+            resident_entry,
+            version_extra,
             detach: false,
             objc_source_files: sources.objc,
             asm_source_files: sources.asm,
-            use_libs: if headers_projection {
-                Vec::new()
-            } else {
-                use_libs
-            },
+            use_libs,
             dependencies: Vec::new(),
             dir_path: rel_dir.clone(),
             target_dir,
@@ -663,12 +754,9 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             linklib_name,
             config_file,
             config_override_file,
+            module_include_dir,
             genmodule_linklibs,
-            config_relative_libraries: if headers_projection {
-                Vec::new()
-            } else {
-                config_relative_libraries
-            },
+            config_relative_libraries,
             canonical_linklib_output: false,
             canonical_linklib_eligible: false,
             linklib_output_dir,
@@ -693,10 +781,87 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             arch_source_options: Vec::new(),
             selection_headers_only: false,
         };
+        if headers_projection {
+            parsed_target.project_to_module_headers();
+        }
         if source_inventory_only {
             source_inventory_targets.push((&parsed_target).into());
         } else {
             targets.push(parsed_target);
         }
     }
+}
+
+/// A literal local C file needs a source or a producer. Leave generated,
+/// path-qualified and expression-based inventories to source resolution.
+fn verify_local_runtime_inputs(
+    dir: &std::path::Path,
+    args: &str,
+    content: &str,
+    states: Option<&[crate::make_vars::ConditionalTruth]>,
+) -> std::result::Result<(), String> {
+    let Some(files) = macro_arg(args, "files") else {
+        return Ok(());
+    };
+    if files.contains('$')
+        || macro_arg(args, "srcdir").is_some()
+        || macro_arg(args, "archspecific").is_some()
+    {
+        return Ok(());
+    }
+    for stem in files.split_whitespace() {
+        if !stem
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+        {
+            continue;
+        }
+        let source = format!("{stem}.c");
+        if !dir.join(&source).is_file()
+            && !crate::make_lines::logical_lines(content, states)
+                .iter()
+                .any(|line| {
+                    if line.state != crate::make_vars::ConditionalTruth::True
+                        || line.text.starts_with('\t')
+                    {
+                        return false;
+                    }
+                    let statement = line.text.split('#').next().unwrap_or_default();
+                    statement.split_once(':').is_some_and(|(lhs, rhs)| {
+                        !rhs.starts_with('=')
+                            && !lhs.contains('=')
+                            && lhs.split_whitespace().any(|target| {
+                                target == source
+                                    || target.strip_prefix("./") == Some(source.as_str())
+                            })
+                    })
+                })
+        {
+            return Err(format!(
+                "missing local runtime source {source} without a declared producer"
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn runtime_source_requires_an_active_exact_rule() {
+    use crate::make_vars::ConditionalTruth::{False, True};
+    let temp = tempfile::tempdir().unwrap();
+    let check = |line: &str, state| {
+        verify_local_runtime_inputs(temp.path(), "files=sample", line, Some(&[state]))
+    };
+    for line in [
+        "# sample.c:",
+        "notsample.c:",
+        "sample.c:=value",
+        "\techo sample.c:",
+        "OTHER = sample.c:",
+        "other/sample.c:",
+    ] {
+        assert!(check(line, True).is_err(), "{line}");
+    }
+    assert!(check("sample.c:", False).is_err());
+    assert!(check("other.c ./sample.c: input", True).is_ok());
 }

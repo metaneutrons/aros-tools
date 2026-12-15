@@ -29,26 +29,47 @@ fn declarations_for(
     root: &Path,
     dirs: &DirVars,
     context: &TargetContext,
-) -> Vec<ConfigureBuildDecl> {
-    let mut declarations = Vec::new();
-    for file in [
-        "tools/ADFlib/mmakefile.src",
-        "workbench/network/WirelessManager/wpa_supplicant/mmakefile.src",
-    ] {
-        let parsed = parse_mmakefile_with_dirs_and_context(&root.join(file), root, dirs, context)
-            .unwrap_or_else(|reason| panic!("{file}: {reason}"));
+) -> (
+    Vec<aros_transpiler::ast::ExternalCMakeDecl>,
+    ConfigureBuildDecl,
+) {
+    let parse = |file: &str| {
+        parse_mmakefile_with_dirs_and_context(&root.join(file), root, dirs, context)
+            .unwrap_or_else(|reason| panic!("{file}: {reason}"))
+    };
+    let adf = parse("tools/ADFlib/mmakefile.src");
+    let wireless = parse("workbench/network/WirelessManager/wpa_supplicant/mmakefile.src");
+    for parsed in [&adf, &wireless] {
+        assert!(
+            parsed.capability_errors.is_empty(),
+            "{:?}",
+            parsed.capability_errors
+        );
         assert!(
             parsed
                 .skipped_programs
                 .iter()
-                .all(|diagnostic| !diagnostic.contains("%build_with_configure")),
-            "{file}: {:#?}",
+                .all(|d| !d.contains("%build_with_")),
+            "{:?}",
             parsed.skipped_programs
         );
-        declarations.extend(parsed.configure_builds);
     }
-    declarations.sort_by(|left, right| left.mmake_name.cmp(&right.mmake_name));
-    declarations
+    assert_eq!(adf.fetches.len(), 1);
+    assert_eq!(adf.fetches[0].archive, "v0.10.7");
+    assert_eq!(
+        adf.fetches[0].checksums,
+        "v0.10.7.tar.gz=sha256:7670749f3da56c6321ec14a879f69ed12e8c6cb57fcced70f20926c67b4367d6"
+    );
+    assert_eq!(
+        adf.fetches[0].patches,
+        "adflib-0.10.7-aros.diff:ADFlib-0.10.7:-f,-p1"
+    );
+    assert_eq!(wireless.configure_builds.len(), 1);
+    assert_eq!(adf.external_cmake.len(), 2);
+    (
+        adf.external_cmake,
+        wireless.configure_builds.into_iter().next().unwrap(),
+    )
 }
 
 #[test]
@@ -65,40 +86,53 @@ fn configure_contracts_are_exact_for_every_current_architecture() {
     ] {
         let declarations =
             declarations_for(&root, &dirs, &target_context(cpu, platform, float_abi));
-        assert_eq!(declarations.len(), 3, "{cpu}: {declarations:#?}");
+
         profiles.push(declarations);
     }
 
     assert!(profiles.windows(2).all(|pair| pair[0] == pair[1]));
-    let declarations = &profiles[0];
+    let (libs, wireless) = &profiles[0];
+    assert_eq!(wireless.mmake_name, "workbench-network-wirelessmanager");
+    assert_eq!(libs[0].mmake_name, "host-adflib");
+    assert!(libs[0].host_build);
+    assert_eq!(libs[0].install_prefix, "${AROS_BUILD_DIR}/hosttools");
+    assert_eq!(libs[1].mmake_name, "linklib-adflib");
+    assert!(!libs[1].host_build);
+    assert_eq!(libs[1].install_prefix, "${AROS_BUILD_DIR}/SYS/Developer");
+    assert_eq!(libs[1].provider_target, "linklib-adflib-external-adf");
+    for product in libs {
+        assert_eq!(product.fetch_target, "host-adflib-fetch");
+        assert_eq!(product.provided_library, "adf");
+        assert_eq!(
+            product.library_products,
+            [format!("{}/lib/libadf.a", product.install_prefix)]
+        );
+        assert_eq!(product.header_products.len(), 30);
+        assert_eq!(
+            product
+                .header_products
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            30
+        );
+        for header in [
+            "adflib.h",
+            "adf_dev_driver.h",
+            "adf_dev_drivers.h",
+            "adf_env.h",
+        ] {
+            assert!(product
+                .header_products
+                .contains(&format!("{}/include/adf/{header}", product.install_prefix)));
+        }
+        assert_eq!(product.build_targets, ["adf"]);
+        assert_eq!(product.install_subdir.as_deref(), Some("src"));
+    }
     assert_eq!(
-        declarations
-            .iter()
-            .map(|declaration| declaration.mmake_name.as_str())
-            .collect::<Vec<_>>(),
-        [
-            "host-adflib",
-            "linklib-adflib",
-            "workbench-network-wirelessmanager",
-        ]
+        wireless.input_manifest,
+        "${AROS_CMAKE_ENGINE_DIR}/manifests/wirelessmanager-configure.inputs"
     );
-
-    let host = &declarations[0];
-    assert_eq!(host.mode, "adflib-host");
-    assert_eq!(host.private_products.len(), 1);
-    assert_eq!(host.install_products.len(), 23);
-    assert!(host.provided_library.is_none());
-
-    let target = &declarations[1];
-    assert_eq!(target.mode, "adflib-target");
-    assert_eq!(target.provided_library.as_deref(), Some("adf"));
-    assert_eq!(
-        target.provider_target.as_deref(),
-        Some("linklib-adflib-configure-adf")
-    );
-    assert_eq!(target.install_products.len(), 23);
-
-    let wireless = &declarations[2];
     assert_eq!(wireless.mode, "wirelessmanager");
     assert_eq!(wireless.private_products.len(), 3);
     assert_eq!(wireless.dependency_targets, ["linklibs-mui"]);
@@ -114,14 +148,20 @@ fn configure_contracts_generate_real_products_and_a_link_provider() {
     let dirs = DirVars::load(&root);
     let declarations = declarations_for(&root, &dirs, &target_context("x86_64", "pc", ""));
     let mut graph = DependencyGraph::new();
-    for declaration in declarations {
-        graph.add_configure_build(declaration);
+    for declaration in declarations.0 {
+        graph.add_external_cmake(declaration);
     }
-
+    graph.add_configure_build(declarations.1);
     let cmake = generate_cmake(&graph);
-    assert_eq!(cmake.matches("aros_build_configure(").count(), 3, "{cmake}");
-    assert!(cmake.contains("    MMAKE_ID host-adflib\n    MODE \"adflib-host\""));
-    assert!(cmake.contains("    MMAKE_ID linklib-adflib\n    MODE \"adflib-target\""));
+    assert_eq!(cmake.matches("aros_build_configure(").count(), 1, "{cmake}");
+    assert_eq!(
+        cmake.matches("aros_build_external_cmake(").count(),
+        2,
+        "{cmake}"
+    );
+    assert_eq!(cmake.matches("    HOST_BUILD\n").count(), 1);
+    assert!(cmake.contains("    MMAKE_ID host-adflib\n"));
+    assert!(cmake.contains("    MMAKE_ID linklib-adflib\n"));
     assert!(cmake.contains("    PROVIDED_LIBRARY \"adf\""));
     assert!(cmake
         .contains("    MMAKE_ID workbench-network-wirelessmanager\n    MODE \"wirelessmanager\""));
@@ -148,16 +188,16 @@ fn configure_contracts_fail_closed_for_an_unapproved_profile() {
     .unwrap();
 
     assert!(parsed.configure_builds.is_empty());
-    assert_eq!(
-        parsed
-            .skipped_programs
-            .iter()
-            .filter(|diagnostic| diagnostic.contains("%build_with_configure"))
-            .count(),
-        2
-    );
-    assert!(parsed.skipped_programs.iter().all(|diagnostic| {
-        !diagnostic.contains("%build_with_configure")
-            || diagnostic.contains("does not support target profile")
-    }));
+    assert!(parsed.external_cmake.is_empty());
+    for name in ["host-adflib", "linklib-adflib"] {
+        assert!(
+            parsed
+                .capability_errors
+                .iter()
+                .any(|d| d.message.contains(name)
+                    && d.message.contains("does not support target profile")),
+            "{:?}",
+            parsed.capability_errors
+        );
+    }
 }

@@ -379,6 +379,23 @@ mod tests {
     }
 
     #[test]
+    fn archive_members_follow_flat_object_wildcard_order() {
+        let mut graph = crate::graph::DependencyGraph::default();
+        for (directory, hidd) in [("a", "usb"), ("b", "hid")] {
+            graph.add_hidd_stubs(vec![HiddStubsDecl {
+                directory: directory.into(),
+                hidd: hidd.into(),
+                sources: vec![format!("{directory}/{hidd}_stubs")],
+            }]);
+        }
+        assert!(graph.resolve_hidd_stubs().is_empty());
+        assert_eq!(
+            graph.targets["linklibs-hiddstubs"].source_files,
+            ["b/hid_stubs", "a/usb_stubs"]
+        );
+    }
+
+    #[test]
     fn the_serial_stubs_resolve_through_modname() {
         let (decls, skipped) = collect("workbench/hidds/serial");
         assert!(skipped.is_empty(), "{skipped:?}");

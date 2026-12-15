@@ -347,6 +347,15 @@ impl DependencyGraph {
             return reports;
         }
 
+        // WILDCARD expands the flat $(GENDIR)/lib/hidd/*.o directory.
+        // Source checkout traversal order is unrelated to archive order.
+        sources.sort_by_key(|source| {
+            std::path::Path::new(source)
+                .with_extension("o")
+                .file_name()
+                .map(std::ffi::OsStr::to_owned)
+        });
+
         self.targets.insert(
             MMAKE.to_owned(),
             TargetDefinition {
@@ -362,6 +371,8 @@ impl DependencyGraph {
                 cxx_source_files: Vec::new(),
                 always_cxx_link: false,
                 no_startup: false,
+                resident_entry: false,
+                version_extra: None,
                 detach: false,
                 objc_source_files: Vec::new(),
                 asm_source_files: Vec::new(),
@@ -379,6 +390,7 @@ impl DependencyGraph {
                 linklib_name: None,
                 config_file: None,
                 config_override_file: None,
+                module_include_dir: None,
                 genmodule_linklibs: None,
                 config_relative_libraries: Vec::new(),
                 linklib_output_dir: None,

@@ -33,7 +33,7 @@ fn target_context(cpu: &str, platform: &str, float_abi: &str) -> TargetContext {
 fn production_nouveau_libdrm_is_exact_for_all_current_architectures() {
     let root = source_root();
     let dirs = DirVars::load(&root);
-    let mmakefile = root.join("workbench/hidds/nouveau/mmakefile.src");
+    let mmakefile = root.join("workbench/hidds/nvgfx/mmakefile.src");
 
     for (cpu, platform, float_abi) in [
         ("x86_64", "pc", ""),
@@ -49,7 +49,7 @@ fn production_nouveau_libdrm_is_exact_for_all_current_architectures() {
             parsed
                 .skipped_local_make_includes
                 .iter()
-                .all(|issue| !issue.contains("nouveau-libdrm.sources")),
+                .all(|issue| !issue.contains("sources.drm.mak")),
             "{cpu}: {:#?}",
             parsed.skipped_local_make_includes
         );
@@ -57,7 +57,7 @@ fn production_nouveau_libdrm_is_exact_for_all_current_architectures() {
             parsed
                 .skipped_programs
                 .iter()
-                .all(|issue| !issue.contains("hidd-nouveau-libdrm")),
+                .all(|issue| !issue.contains("hidd-nvgfx-libdrm")),
             "{cpu}: {:#?}",
             parsed.skipped_programs
         );
@@ -65,7 +65,7 @@ fn production_nouveau_libdrm_is_exact_for_all_current_architectures() {
         let target = parsed
             .targets
             .iter()
-            .find(|target| target.mmake_name == "hidd-nouveau-libdrm")
+            .find(|target| target.mmake_name == "hidd-nvgfx-libdrm")
             .unwrap_or_else(|| panic!("{cpu}: missing libdrm target: {:#?}", parsed.targets));
         assert_eq!(target.target_name, "libdrm_nouveau", "{cpu}");
         assert_eq!(target.module_type, ModuleType::LinkLib, "{cpu}");
@@ -79,7 +79,7 @@ fn production_nouveau_libdrm_is_exact_for_all_current_architectures() {
         );
         for source in &target.source_files {
             assert!(
-                root.join("workbench/hidds/nouveau")
+                root.join("workbench/hidds/nvgfx")
                     .join(source)
                     .with_extension("c")
                     .is_file(),
@@ -92,12 +92,12 @@ fn production_nouveau_libdrm_is_exact_for_all_current_architectures() {
             [
                 "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
                 "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/uapi",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm/nouveau/include",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/drm",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/include/libdrm/nouveau",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nouveau/libdrm",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/uapi",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/include",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/libdrm/nouveau",
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/libdrm",
             ],
             "{cpu}"
         );

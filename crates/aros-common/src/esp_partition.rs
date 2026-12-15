@@ -12,9 +12,11 @@ use serde::Serialize;
 use crate::{sha256_bytes, Sha256Digest};
 
 mod native;
+pub(crate) use native::encode_revalidated_partition_table;
 mod source;
 pub use native::{
-    encode_bound_native_partition_table, NativePartitionArtifact, NativePartitionBinding,
+    encode_bound_native_partition_table, encode_producer_native_partition_table,
+    NativePartitionArtifact, NativePartitionBinding,
 };
 pub use source::{parse_esp_partition_source, EspPartitionSource};
 

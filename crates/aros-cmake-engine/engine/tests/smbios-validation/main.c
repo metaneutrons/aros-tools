@@ -46,6 +46,13 @@ int main(void)
     set_checksum(smbios2, sizeof(smbios2), 4);
     assert(SMBIOS_EntryPointValid(smbios2, 2,
         smbios2 + sizeof(smbios2)));
+    assert(!SMBIOS_EntryPointValid(NULL, 2, NULL));
+    assert(!SMBIOS_EntryPointValid(smbios2, 2, smbios2 + sizeof(smbios2) - 1));
+    assert(!SMBIOS_EntryPointValid(smbios2, 2, smbios2));
+    assert(!SMBIOS_EntryPointValid(smbios2, 3, NULL));
+    smbios2[5] = 0x41;
+    assert(!SMBIOS_EntryPointValid(smbios2, 2, NULL));
+    smbios2[5] = sizeof(smbios2);
     smbios2[0x15]++;
     set_checksum(smbios2, sizeof(smbios2), 4);
     assert(!SMBIOS_EntryPointValid(smbios2, 2,

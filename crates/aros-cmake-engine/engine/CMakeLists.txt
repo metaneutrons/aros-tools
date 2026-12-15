@@ -212,9 +212,9 @@ set(GCC_CONFIG_FLOAT_ABI "" CACHE STRING
     "MetaMake ARM floating-point ABI (for example hard or soft)")
 
 # Upstream selectors. The CMake path passes an explicit empty value unless
-# configured otherwise, so MetaMake can apply its own defaults. Direct CLI
-# callers may omit a selector entirely; the transpiler never invents a Mesa,
-# target-LLVM, or Rust version for them.
+# configured otherwise. Generic MetaMake declarations retain their source
+# defaults. The audited target LLVM provider selects its supported release
+# when no version was requested.
 set(AROS_MESA_VERSION "" CACHE STRING
     "MetaMake OPT_MESAGL selector passed to aros-transpiler")
 set(AROS_TARGET_LLVM_VER "" CACHE STRING
@@ -228,10 +228,9 @@ set(AROS_TARGET_RUST_VER "" CACHE STRING
 
 # MetaMake calls the compound machine/CPU selector AROS_TARGET_PLATFORM. Keep
 # that legacy spelling distinct from this build's machine-only platform value
-# so generated meta-target names expand unambiguously. configure.in replaces
-# the machine by the variant on every platform but pc (esp32p4 smp is
-# smp-riscv); the transpiler's TargetContext::legacy_platform() matches this.
-if(NOT AROS_TARGET_VARIANT STREQUAL "" AND NOT AROS_TARGET_PLATFORM STREQUAL "pc")
+# so generated meta-target names expand unambiguously. Match configure.in
+# and TargetContext::legacy_platform() for SMP and PC builds.
+if(NOT AROS_TARGET_VARIANT MATCHES "^(smp)?$" AND NOT AROS_TARGET_PLATFORM STREQUAL "pc")
     set(AROS_TARGET_LEGACY_PLATFORM
         "${AROS_TARGET_VARIANT}-${AROS_TARGET_CPU}")
 else()
@@ -279,9 +278,9 @@ if(_aros_ahi_supported_profile)
         message(FATAL_ERROR
             "AHI requires the explicit executable Perl interpreter ${AROS_HOST_PERL}")
     endif()
-    include("${AROS_CMAKE_ENGINE_DIR}/SfdcHostTool.cmake")
+    include("${AROS_CMAKE_ENGINE_DIR}/SfdHeaders.cmake")
     include("${AROS_CMAKE_ENGINE_DIR}/AhiBuild.cmake")
-    aros_build_host_sfdc(PERL "${AROS_HOST_PERL}")
+    _aros_sfd_prepare_tool()
 endif()
 
 include("${AROS_CMAKE_ENGINE_DIR}/Icons.cmake")
@@ -744,6 +743,16 @@ if(_n_icon_targets OR _n_icon_outputs)
         "${_n_icon_outputs} unique .info output rule(s)")
 endif()
 
+# A parallel build of includes and linklibs must respect the same ordering
+# as native Make. Order the actual compile targets, not only their aggregates.
+if(TARGET ports-includes)
+    get_property(_consumers GLOBAL PROPERTY AROS_SDK_CONSUMERS)
+    list(REMOVE_DUPLICATES _consumers)
+    foreach(_consumer IN LISTS _consumers)
+        add_dependencies("${_consumer}" ports-includes)
+    endforeach()
+endif()
+
 # 4b. Attach the generated headers recorded in GeneratedHeaders.cmake to the
 #     targets that include them. Done here because the targets only exist once
 #     generated_targets.cmake has run.
@@ -963,15 +972,30 @@ if(AROS_NATIVE_BUILD_CONTRACT)
     if(NOT _native_verify_executable)
         message(FATAL_ERROR "Native core requires the owned aros-verify executable")
     endif()
+    aros_resolve_direct_collector(_native_collector)
     foreach(_module IN LISTS _native_core_modules)
         aros_add_source_native_kobj(NAME "${_module}-native-kobj"
             OWNER "${_module}"
             OUTPUT "${AROS_BOOT_ARCH_DIR}/kobjs/${_module}.o"
-            LINKER "${AROS_LINKER_BIN}" COLLECTOR "${AROS_COLLECT_BIN}"
+            LINKER "${AROS_LINKER_BIN}" COLLECTOR "${_native_collector}"
             NM "${CMAKE_NM}" OBJCOPY "${CMAKE_OBJCOPY}"
             LIBDIR "${AROS_DEVELOPER_LIB_DIR}")
     endforeach()
+    set(_binary_args "")
+    if(AROS_NATIVE_BUILD_MEDIA_APPLICATION_SLOTS)
+        set(_binary_target "native-binary-${AROS_TARGET_PROFILE}")
+        aros_add_native_binary_object(
+            NAME "${_binary_target}" PRODUCER "${AROS_NATIVE_BUILD_PACKAGE_TARGET}"
+            PACKAGE "${AROS_CORE_BINARY_PACKAGE}" OUTPUT "${AROS_CORE_BINARY_OBJECT}"
+            OBJCOPY "${CMAKE_OBJCOPY}" FORMAT "${AROS_CORE_BINARY_FORMAT}"
+            ARCH "${AROS_CORE_BINARY_ARCH}" SECTION "${AROS_CORE_BINARY_SECTION}"
+            RECIPE "${AROS_SOURCE_DIR}/${AROS_NATIVE_BUILD_CORE_RECIPE}")
+        set(_binary_args BINARY_TARGET "${_binary_target}")
+    elseif(DEFINED AROS_CORE_BINARY_OBJECT)
+        message(FATAL_ERROR "Unexpected binary input for a split native core")
+    endif()
     aros_add_native_core(
+        ${_binary_args}
         NAME "native-core-link-${AROS_TARGET_PROFILE}"
         OUTPUT "${AROS_BOOT_ARCH_DIR}/core.elf"
         LINKER_SCRIPT "${AROS_SOURCE_DIR}/${AROS_NATIVE_BUILD_CORE_LINKER_SCRIPT}"
@@ -982,14 +1006,17 @@ if(AROS_NATIVE_BUILD_CONTRACT)
     set(_native_core_report "${AROS_BOOT_ARCH_DIR}/core.verified.json")
     set(_native_contract_deps "${AROS_NATIVE_BUILD_CONTRACT_PATH}")
     foreach(_input IN LISTS AROS_NATIVE_BUILD_INPUT_PATHS)
-        list(APPEND _native_contract_deps "${AROS_SOURCE_DIR}/${_input}")
+        _aros_native_input_root(_input_root "${AROS_SOURCE_DIR}" "${_input}")
+        list(APPEND _native_contract_deps "${_input_root}/${_input}")
     endforeach()
-    file(RELATIVE_PATH _native_contract_relative "${AROS_SOURCE_DIR}"
+    _aros_native_producer_arguments(_native_verify_args)
+    _aros_native_input_root(_catalogue_root "${AROS_SOURCE_DIR}" "aros-targets.toml")
+    file(RELATIVE_PATH _native_contract_relative "${_catalogue_root}"
         "${AROS_NATIVE_BUILD_CONTRACT_PATH}")
     add_custom_command(
         OUTPUT "${_native_core_report}"
         COMMAND "${CMAKE_COMMAND}" -E rm -f "${_native_core_report}"
-        COMMAND "${AROS_VERIFY_BIN}" native-core
+        COMMAND "${AROS_VERIFY_BIN}" native-core ${_native_verify_args}
                 --source "${AROS_SOURCE_DIR}" --profile "${AROS_TARGET_PROFILE}"
                 --contract "${_native_contract_relative}"
                 --contract-sha256 "${AROS_NATIVE_BUILD_CONTRACT_SHA256}"

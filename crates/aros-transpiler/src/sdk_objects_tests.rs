@@ -164,7 +164,7 @@ fn sdk_objects_collect_plain_nix_and_cxx_lanes_with_positional_flags() {
 }
 
 #[test]
-fn sdk_objects_implicit_lane_uses_prerequisites_from_other_aggregates() {
+fn sdk_objects_implicit_lane_ignores_prerequisites_from_other_aggregates() {
     let fixture = Fixture::new();
     fixture.source("same", "c");
     let mut source = String::new();
@@ -182,11 +182,11 @@ fn sdk_objects_implicit_lane_uses_prerequisites_from_other_aggregates() {
         .unwrap();
     assert!(requested.objects[0]
         .intermediate
-        .ends_with("/alternate/same.o"));
+        .ends_with("/startup/same.o"));
 }
 
 #[test]
-fn sdk_objects_implicit_lane_uses_known_objects_from_rejected_aggregates() {
+fn sdk_objects_implicit_lane_ignores_known_objects_from_rejected_aggregates() {
     let fixture = Fixture::new();
     fixture.source("same", "c");
     let mut source = String::new();
@@ -204,7 +204,7 @@ fn sdk_objects_implicit_lane_uses_known_objects_from_rejected_aggregates() {
         .unwrap();
     assert!(requested.objects[0]
         .intermediate
-        .ends_with("/alternate/same.o"));
+        .ends_with("/startup/same.o"));
 }
 
 #[test]

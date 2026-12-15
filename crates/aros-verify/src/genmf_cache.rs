@@ -34,6 +34,7 @@ const CACHE_NAMESPACE: &str = "genmf";
 const CACHE_VERSION: &str = "v1";
 const EXPANSION_FILE: &str = "expansion.mk";
 const RECEIPT_FILE: &str = "receipt.json";
+const LISTFILE_MODE: &str = "listfile-iso-8859-15-v1";
 const MAX_INPUT_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_EXPANSION_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_INTERPRETER_BYTES: u64 = 256 * 1024 * 1024;
@@ -816,7 +817,14 @@ fn select_entry(
     generator: GenmfInputIdentity,
     interpreter: GenmfInterpreterIdentity,
 ) -> Result<GenmfCacheEntrySelection, GenmfCacheError> {
-    let source = capture_input(source_dir, &source_path)?;
+    let (source, bytes) = capture_input_bytes(source_dir, &source_path)?;
+    // GenMF's positional interface uses the host locale. Only its native
+    // listfile interface explicitly decodes and writes ISO-8859-15.
+    let mode = if bytes.is_ascii() {
+        "template-source-output-v1"
+    } else {
+        LISTFILE_MODE
+    };
     let identity = GenmfExpansionIdentity {
         schema: "aros-genmf-expansion-identity-v1".to_owned(),
         format: "genmf-expansion-v1".to_owned(),
@@ -824,7 +832,7 @@ fn select_entry(
         templates: templates.to_vec(),
         generator,
         interpreter,
-        options: vec!["template-source-output-v1".to_owned()],
+        options: vec![mode.to_owned()],
     };
     let canonical = serde_json::to_vec(&identity)
         .map_err(|_| GenmfCacheError::state("cannot encode GenMF expansion identity"))?;
@@ -837,6 +845,13 @@ fn select_entry(
 }
 
 fn capture_input(source_dir: &Path, path: &Path) -> Result<GenmfInputIdentity, GenmfCacheError> {
+    capture_input_bytes(source_dir, path).map(|(identity, _)| identity)
+}
+
+fn capture_input_bytes(
+    source_dir: &Path,
+    path: &Path,
+) -> Result<(GenmfInputIdentity, Vec<u8>), GenmfCacheError> {
     let relative_path = portable_relative_path(source_dir, path)?;
     let (_, bytes) = measure_regular_file_bounded(path, MAX_INPUT_BYTES)
         .map_err(|_| {
@@ -847,10 +862,13 @@ fn capture_input(source_dir: &Path, path: &Path) -> Result<GenmfInputIdentity, G
         .ok_or_else(|| {
             GenmfCacheError::input(format!("GenMF input '{relative_path}' is missing"))
         })?;
-    Ok(GenmfInputIdentity {
-        relative_path,
-        sha256: sha256_bytes(&bytes).to_string(),
-    })
+    Ok((
+        GenmfInputIdentity {
+            relative_path,
+            sha256: sha256_bytes(&bytes).to_string(),
+        },
+        bytes,
+    ))
 }
 
 fn portable_relative_path(source_dir: &Path, path: &Path) -> Result<String, GenmfCacheError> {
@@ -1167,9 +1185,31 @@ fn generate_output(
     let mut command = Command::new(&selection.python_resolved_path);
     command
         .arg(selection.source_dir.join("tools/genmf/genmf.py"))
-        .arg(template)
-        .arg(&entry.source_path)
-        .arg(&output)
+        .arg(template);
+    if entry.identity.options == [LISTFILE_MODE] {
+        // Listfile records split on whitespace. Stage exact input bytes under
+        // private relative names even when the checkout path contains spaces.
+        let (identity, bytes) = capture_input_bytes(&selection.source_dir, &entry.source_path)?;
+        if identity != entry.identity.source {
+            return Err(GenmfCacheError::input(
+                "GenMF source changed after selection",
+            ));
+        }
+        fs::write(temporary.path().join("input.src"), bytes)
+            .and_then(|()| {
+                fs::write(
+                    temporary.path().join("pairs"),
+                    format!("input.src ./{EXPANSION_FILE}\n"),
+                )
+            })
+            .map_err(|_| GenmfCacheError::state("cannot stage GenMF listfile inputs"))?;
+        command
+            .current_dir(temporary.path())
+            .args(["--listfile", "pairs"]);
+    } else {
+        command.arg(&entry.source_path).arg(&output);
+    }
+    command
         .env_clear()
         .env("LC_ALL", "C")
         .env("PYTHONNOUSERSITE", "1")

@@ -1635,6 +1635,11 @@ fn make_expansion_names(raw: &str) -> Option<BTreeSet<String>> {
     Some(names)
 }
 
+mod locations;
+pub(crate) use locations::{
+    build_location, literal_path_component, object_directory, target_parameter,
+};
+
 #[cfg(test)]
 mod tests {
     use super::{split_assignment, DirVars};

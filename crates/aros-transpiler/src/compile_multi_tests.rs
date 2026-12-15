@@ -970,3 +970,112 @@ fn refuses_symlinked_common_make_tail_even_when_target_bytes_match() {
         "{rejected:#?}"
     );
 }
+
+#[test]
+fn missing_dependency_declaration_remains_visible_after_an_unsafe_include() {
+    let source = valid_source().split_once(".PHONY:").unwrap().0.replace(
+        "CPPFLAGS := -DCPP_ONLY=1",
+        "CPPFLAGS := -I$(PORTSDIR)/pkg/include",
+    );
+    assert_rejected(&source, "missing physical %include_deps");
+    assert_rejected(&source, "compile-multi path is not closed");
+}
+
+#[test]
+#[ignore = "requires a pinned native SDK contract and the matching AROS source"]
+fn fetched_batch_binds_real_headers_and_dependency_owner() {
+    let root = crate::testing::root();
+    let target = crate::testing::GuitionContract::Sdk.context(&root);
+    let mut dirs = DirVars::load(&root);
+    dirs.bind_native_target_tool_roles();
+    let recipe = Path::new("workbench/libs/libssh/mmakefile.src");
+    let source = fs::read_to_string(root.join(recipe)).unwrap();
+    let (groups, errors) = collect(&source, recipe, &root, &dirs, Some(&target));
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].owner, "linklibs-ssh-glue");
+    assert_eq!(groups[0].objects.len(), 4);
+
+    for object in &groups[0].objects {
+        for args in [
+            &object.arguments,
+            &object.dependency.as_ref().unwrap().arguments,
+        ] {
+            for arg in [
+                r#"-DMBEDTLS_CONFIG_FILE="mbedtls_aros_config.h""#,
+                r#"-DGLOBAL_CLIENT_CONFIG="ENVARC:SSH/ssh_config""#,
+                "-I${AROS_PORTS_DIR}/libssh/libssh-0.12.2/include",
+            ] {
+                assert!(args.iter().any(|a| a == arg), "{args:?}");
+            }
+        }
+    }
+    for (from, to, reason) in [
+        (
+            "#MM linklibs-ssh-glue : libssh-fetch",
+            "#MM linklibs-ssh-glue : unrelated",
+            "edge",
+        ),
+        (
+            "libssh-genversion workbench-libs-mbedtls",
+            "workbench-libs-mbedtls",
+            "edge",
+        ),
+        (
+            "-I$(LIBSSH_INCDIR)",
+            "-I$(PORTSDIR)/foreign/inc",
+            "must be below",
+        ),
+        (
+            "objs=\"$(LIBSSH_GLUE_OBJ)\"",
+            "objs=\"other.o\"",
+            "object list",
+        ),
+        (
+            "agent auth base64",
+            "libssh_threads_aros auth base64",
+            "collision",
+        ),
+        (
+            "ENVARC:SSH/ssh_config",
+            "ENVARC:SSH/ssh_config;false",
+            "safe literal",
+        ),
+        (
+            "%fetch mmake=",
+            "%fetch mmake=other\n%fetch mmake=",
+            "archive neighbor",
+        ),
+    ] {
+        let changed = source.replacen(from, to, 1);
+        assert_ne!(source, changed);
+        let (groups, errors) = collect(&changed, recipe, &root, &dirs, Some(&target));
+        assert!(
+            groups.is_empty() && errors.iter().any(|e| e.reason.contains(reason)),
+            "{from}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn string_definitions_preserve_one_literal_argv_word_in_both_contexts() {
+    let source = valid_source().replace(
+        "-DCPP_ONLY=1",
+        r#"-DHEADER='"api.h"' -DSETTING=\"VOL:dir/file\""#,
+    );
+    let (groups, errors) = Fixture::new().collect(&source);
+    assert!(errors.is_empty(), "{errors:?}");
+    for object in &groups[0].objects {
+        for args in [
+            &object.arguments,
+            &object.dependency.as_ref().unwrap().arguments,
+        ] {
+            assert!(args
+                .windows(2)
+                .any(|pair| pair == [r#"-DHEADER="api.h""#, r#"-DSETTING="VOL:dir/file""#]));
+        }
+    }
+    for injected in ["api;cmd", "api|cmd", "api`cmd`", "api\\tail", "api\"quote"] {
+        assert_rejected(&source.replace("api.h", injected), "safe literal");
+    }
+}

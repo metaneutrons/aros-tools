@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "profile": "esp32p4-d1001",
-  "board": "d1001",
+  "profile": "esp32p4-fixture",
+  "board": "fixture",
   "source_baseline": "763a536f26a5e94176c821d48cedbcbff03b4189",
   "qualification": "experimental-unqualified",
   "inputs": [

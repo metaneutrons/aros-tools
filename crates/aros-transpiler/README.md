@@ -55,7 +55,7 @@ by searching rendered diagnostic text.
 
 Coverage gaps outside a recognised capability remain reports beside the
 generated CMake graph. `generated_targets.coverage.json` indexes every report,
-including zero-count reports, under stable `AT1001`–`AT1032` codes and explicit
+including zero-count reports, under stable `AT1001`–`AT1033` codes and explicit
 `info` or `warning` severity. This is deliberately not a hidden baseline:
 counts are current observations, not accepted-count pins. Gaps must remain
 visible until they are either modelled or promoted to a release gate.
@@ -68,6 +68,27 @@ or directory-sync error is fatal and restores the previous generation when
 rollback succeeds. Tests inject both a staging failure and a mid-commit
 failure. The embedded fingerprint registry also has a non-panicking startup
 validation gate before any source scanning begins.
+
+## Generator recipes and option files
+
+The Python recipe collector expands `$^` in first-occurrence order, omits
+order-only prerequisites and indexes that list from one for `$(word N,$^)`.
+An unproven index rejects the recipe. A direct redirect to `$@` and the
+sequence `> $@.tmp && mv -f $@.tmp $@` use the same atomic stdout runner.
+The engine checks every declared output of a direct generator. A zero exit
+status with a missing output fails the build.
+
+A companion named in a failure cleanup must be passed to the generator
+and have its own recipe-free dependency on the primary output in the same
+directory. An existing generator owner keeps its outputs. Parsing a rule
+alone does not select it for execution.
+
+Local directory variables in `make.opts` includes are resolved at the
+include line. Literal appends to one compiler flag variable can be folded
+into that line, preserving subsequent assignments and source positions.
+Native configurations retain their separate sealed include scope. A cold
+port tree cannot prove the absence of a nested directory. Supply the
+materialised port directory with `--ports-dir` to evaluate such conditions.
 
 ## Local logging
 
@@ -85,3 +106,41 @@ Levels are `off`, `error`, `warn`, `info`, `debug`, and `trace`; formats are
 `AROS_TRANSPILER_LOG_FILE`. JSONL records use `aros-transpiler-log-v1` and omit
 ambient timestamps and host identity so local logs remain explicit
 observations, not inputs to deterministic artifacts.
+
+## Separate producer exports
+
+Pass `--native-producer <directory>` with the native profile and the
+independently obtained `--native-contract-sha256` or
+`--native-consumer-contract-sha256`. CMake takes the canonical directory
+in `AROS_NATIVE_PRODUCER` together with the corresponding absolute contract
+path and digest. The directory must be disjoint from the AROS checkout.
+Both inventory and graph export use the same selection. The producer owns
+the profile document and contract JSON. Make inputs stay in the checkout.
+A missing profile, ambiguous name, digest mismatch or changed input fails
+selection. No producer files are copied to AROS.
+
+## Producer-bound source tests
+
+The native checkout supplies source files. A separate producer export directory
+supplies `aros-targets.toml` and the relative contract paths declared by each
+profile. Set `AROS_TEST_NATIVE_PRODUCER` to that directory. The loader checks
+the export against the independently pinned digest, selected ABI and actual
+checkout inputs. Missing exports fail the corresponding qualification tests.
+
+Run the Guition checks once per SMP board. Select `jc1060p470c-v1` or
+`jc1060p470c-v2` with `AROS_TEST_P4_BOARD` and use the matching
+`AROS_TEST_NATIVE_CONTRACT_SHA256`. The ARM SoftFloat SDK comparison reads
+the `arm-raspi` consumer export and `AROS_TEST_ARM_CONTRACT_SHA256`. The
+independent little-endian and big-endian comparisons still run separately.
+
+The common and media tests use the same Guition selection. Set
+`AROS_TEST_P4_SOURCE` and `AROS_TEST_NATIVE_MEDIA_SOURCE` to the verified
+checkout, and `AROS_TEST_P4_SOURCE_EXPECTED_HEAD` to the independently
+checked fork revision. Supply the consumer digest in
+`AROS_TEST_NATIVE_CONSUMER_SHA256` and the media input digest in
+`AROS_TEST_NATIVE_MEDIA_CONTRACT_SHA256`. The latter must match the selected
+build contract. The media tests additionally require the fresh vendor
+bootloader, its independent digest, and the vendor partition table.
+Only the profile and contract documents belong to the producer directory.
+Source inputs, including the partition CSV and geometry, are measured in
+the checkout. An export alone cannot qualify a board.

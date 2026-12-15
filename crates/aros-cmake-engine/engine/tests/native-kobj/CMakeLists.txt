@@ -41,7 +41,15 @@ set(_libdir "${AROS_DEVELOPER_LIB_DIR}")
 set(_full_output "${CMAKE_CURRENT_BINARY_DIR}/out/full.kobj")
 set(_simple_output "${CMAKE_CURRENT_BINARY_DIR}/out/simple.kobj")
 
-if(NATIVE_KOBJ_CASE STREQUAL "positive")
+if(NATIVE_KOBJ_CASE MATCHES "^(positive|missing-root|engine-script|escaping-script)$")
+    set(_script "${AROS_SOURCE_DIR}/link.ld")
+    if(NATIVE_KOBJ_CASE STREQUAL "missing-root")
+        set(AROS_SOURCE_DIR "")
+    elseif(NATIVE_KOBJ_CASE STREQUAL "engine-script")
+        set(_script "${CMAKE_CURRENT_SOURCE_DIR}/link.ld")
+    elseif(NATIVE_KOBJ_CASE STREQUAL "escaping-script")
+        set(_script "${AROS_SOURCE_DIR}/escape.ld")
+    endif()
     aros_record_module_macro(OWNER full_owner FORM full)
     aros_add_native_kobj(
         NAME full_kobj OWNER full_owner FORM full OUTPUT "${_full_output}"
@@ -58,7 +66,7 @@ if(NATIVE_KOBJ_CASE STREQUAL "positive")
         USELIBS foo arossupport foo
         DEFNAME_LIBS deflib
         KOBJ_FLAGS -m riscvelf_aros --emit-relocs
-        LDSCRIPT -T "${CMAKE_CURRENT_SOURCE_DIR}/link.ld"
+        LDSCRIPT -T "${_script}"
         USER_FLAGS --no-undefined
         DEPENDS "${_generated_object}" "${_duplicate_arch_object}")
 

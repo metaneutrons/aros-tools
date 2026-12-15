@@ -5,7 +5,63 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
+const SDK_TEMPLATES: &str = include_str!("../config/sdk-control/templates.json");
+
+/// Require all selectors of a named distribution, including on SDK-only loads.
+/// A fixed-board export must never impersonate a named distribution.
+pub(crate) fn validate_preset(
+    profile: &TargetProfile,
+    variables: &std::collections::BTreeMap<String, String>,
+) -> std::result::Result<(), String> {
+    #[derive(Deserialize)]
+    struct Policy {
+        presets: HashMap<String, HashMap<String, String>>,
+    }
+    let policy: Policy = serde_json::from_str(SDK_TEMPLATES).map_err(|e| e.to_string())?;
+    if let Some(preset) = policy.presets.get(&profile.name) {
+        for (key, value) in preset {
+            if variables.get(key) != Some(value) {
+                return Err(format!("{} requires {key}={value}", profile.name));
+            }
+        }
+        let builtin = TargetProfile::parse_config(BUILT_IN_CONFIG, BUILT_IN_CONFIG_PATH)
+            .map_err(|e| e.to_string())?;
+        let expected = builtin
+            .targets
+            .iter()
+            .find(|p| p.name == profile.name)
+            .ok_or("missing built-in preset")?;
+        if expected != profile {
+            return Err("distribution target differs from the built-in profile".into());
+        }
+    } else if variables.get("P4_PROFILE").is_some_and(|v| v != "custom") {
+        return Err("unexpected distribution profile".into());
+    }
+    if profile.platform == "esp32p4" && variables.get("P4_BOARD") != Some(&profile.bsp) {
+        return Err("P4 board differs from the selected wiring".into());
+    }
+    Ok(())
+}
+
 const BUILT_IN_CONFIG_PATH: &str = "<built-in aros-targets.toml>";
+/// Versioned, checkout-independent SDK inputs for the toolchain producer.
+#[must_use]
+pub fn sdk_control_bundle() -> serde_json::Value {
+    serde_json::json!({
+        "schema": 1,
+        "profiles": BUILT_IN_CONFIG,
+        "templates": SDK_TEMPLATES,
+        "assets": {
+            "sdk-control/guition/config.mk": include_str!("../config/sdk-control/guition/config.mk"),
+            "sdk-control/guition/probes/application.c": include_str!("../config/sdk-control/guition/probes/application.c"),
+            "sdk-control/guition/probes/application.cpp": include_str!("../config/sdk-control/guition/probes/application.cpp"),
+            "sdk-control/llvm/config.mk": include_str!("../config/sdk-control/llvm/config.mk"),
+            "sdk-control/llvm/probes/application.c": include_str!("../config/sdk-control/llvm/probes/application.c"),
+            "sdk-control/llvm/probes/application.cpp": include_str!("../config/sdk-control/llvm/probes/application.cpp")
+        }
+    })
+}
+
 const BUILT_IN_CONFIG: &str = include_str!("../config/aros-targets.toml");
 
 /// Current native host key shared by producer inspection and consumer lookup.
@@ -451,7 +507,15 @@ mod tests {
                 .iter()
                 .map(|profile| profile.name.as_str())
                 .collect::<Vec<_>>(),
-            ["pc-x86_64", "rpi-aarch64", "arm-raspi", "opensbi-riscv64"]
+            [
+                "pc-x86_64",
+                "rpi-aarch64",
+                "arm-raspi",
+                "opensbi-riscv64",
+                "esp32p4-guition",
+                "esp32p4-jc1060p470c-v1",
+                "esp32p4-jc1060p470c-v2"
+            ]
         );
         assert!(config
             .targets

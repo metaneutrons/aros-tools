@@ -29,6 +29,6 @@ int main(void)
         bug("[llvmpipe-jit] FAIL: probe returned %ld\n", (long)result);
         return RETURN_FAIL;
     }
-    bug("=== LLVMPipe LLVM 11 GLSL/JIT PROBE EXIT PASS ===\n");
+    bug("=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE EXIT PASS ===\n");
     return RETURN_OK;
 }

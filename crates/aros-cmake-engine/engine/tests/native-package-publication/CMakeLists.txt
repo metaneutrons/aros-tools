@@ -77,6 +77,32 @@ else()
     message(FATAL_ERROR "unknown native package fixture case: ${NATIVE_PACKAGE_CASE}")
 endif()
 
+if(DEFINED FIXTURE_STRIP)
+    set(AROS_TOOLCHAIN gnu)
+    set(AROS_CROSS_TOOLCHAIN_ROOT "${CMAKE_CURRENT_BINARY_DIR}/tool prefix")
+    file(MAKE_DIRECTORY "${AROS_CROSS_TOOLCHAIN_ROOT}")
+    set(CMAKE_STRIP "${AROS_CROSS_TOOLCHAIN_ROOT}/target-strip")
+    if(FIXTURE_STRIP STREQUAL "outside")
+        set(CMAKE_STRIP "${CMAKE_CURRENT_BINARY_DIR}/mock-tool.sh")
+    elseif(NOT FIXTURE_STRIP STREQUAL "absent")
+        file(WRITE "${CMAKE_STRIP}" [=[#!/bin/sh
+set -eu
+test "$#" = 5
+test "$1" = --strip-unneeded
+test "$2" = -R.comment
+test "$4" = -o
+test "$(cat "$3")" = "fixture member"
+printf 'release member' > "$5"
+]=])
+        if(FIXTURE_STRIP STREQUAL "fail")
+            file(APPEND "${CMAKE_STRIP}" "echo strip-failed >&2
+exit 1
+")
+        endif()
+        file(CHMOD "${CMAKE_STRIP}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+    endif()
+endif()
+
 aros_make_package(
     NAME "${_package_name}"
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/published.pkg"

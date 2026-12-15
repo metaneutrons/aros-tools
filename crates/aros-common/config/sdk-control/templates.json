@@ -1,0 +1,835 @@
+{
+  "common": {
+    "contract": {
+      "generated_make_templates": {
+        "compiler/include/geninc.cfg": {
+          "configure_source": "configure.in",
+          "template": "compiler/include/geninc.cfg.in"
+        }
+      },
+      "host_file_generators": [],
+      "host_make_variables": {
+        "linux-aarch64": {
+          "AROS_HOST_ARCH": "linux",
+          "AROS_HOST_CPU": "aarch64"
+        },
+        "linux-x86_64": {
+          "AROS_HOST_ARCH": "linux",
+          "AROS_HOST_CPU": "x86_64"
+        },
+        "macos-aarch64": {
+          "AROS_HOST_ARCH": "darwin",
+          "AROS_HOST_CPU": "aarch64"
+        }
+      },
+      "inputs": [
+        "Makefile.in",
+        "aros-targets.toml",
+        "compiler/crt/stdc/mmakefile.src",
+        "compiler/include/geninc.cfg.in",
+        "compiler/include/mmakefile.src",
+        "compiler/libinit/mmakefile.src",
+        "compiler/mmakefile.src",
+        "compiler/startup/mmakefile.src",
+        "config/aros.cfg",
+        "config/config.h.in",
+        "config/host.cfg.in",
+        "config/llvm_def",
+        "config/make-autotools.tmpl",
+        "config/make-cmake.tmpl",
+        "config/make-meson.tmpl",
+        "config/make.cfg.in",
+        "config/make.tmpl",
+        "config/target.cfg.in",
+        "configure.in",
+        "mmake.config.in",
+        "rom/exec/mmakefile.src",
+        "sdk-control/@PROFILE@/metamake.json",
+        "tools/MetaMake/cache.c",
+        "tools/MetaMake/dirnode.c",
+        "tools/MetaMake/project.c",
+        "tools/MetaMake/var.c",
+        "tools/genmf/genmf.py",
+        "workbench/classes/datatypes/wav/gsm/mmakefile.src",
+        "workbench/libs/charset/charset.conf",
+        "workbench/libs/charset/include/charset.h",
+        "workbench/libs/charset/mmakefile.src",
+        "workbench/libs/mesa/mesa_def",
+        "workbench/network/stacks/AROSTCP/bsdsocket/stack.cfg"
+      ],
+      "kernel_compiler_role": "target",
+      "make_variables": {
+        "AROS_TARGET_ICONSET": "Gorilla",
+        "AROS_TARGET_TOOLCHAIN": "yes",
+        "AROS_TOOLCHAIN_RELEASE": "0",
+        "CROSSTOOLS_PORTS_INCLUDES": "ports-includes",
+        "ECHO": "echo",
+        "FLAVOUR": "standalone",
+        "INCLUDE_FILES": "",
+        "JPEGXL_TOOLCHAINSUPPORT": "",
+        "NOUVEAU_TOOLCHAINSUPPORT": "",
+        "OBJC_TARGET": "no-objc",
+        "PCI_HIDD_TARGET": "",
+        "ROM_OPTIMIZATION_CFLAGS": "",
+        "STARTUP_DEBUG": "0",
+        "TARGET_LIBATOMIC": "yes",
+        "TARGET_UNITTESTS": "no"
+      },
+      "metamake_projection": "sdk-control/@PROFILE@/metamake.json",
+      "native_sdk_link_probes": {
+        "c": {
+          "libraries": []
+        },
+        "cxx": {
+          "libraries": []
+        }
+      },
+      "optional_meta_dependencies": [
+        {
+          "dependency": "includes-${AROS_TARGET_CPU}",
+          "recipe": "compiler/mmakefile.src",
+          "target": "includes"
+        },
+        {
+          "dependency": "includes-${AROS_TARGET_PLATFORM}",
+          "recipe": "compiler/mmakefile.src",
+          "target": "includes"
+        },
+        {
+          "dependency": "includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}",
+          "recipe": "compiler/mmakefile.src",
+          "target": "includes"
+        },
+        {
+          "dependency": "includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_VARIANT}",
+          "recipe": "compiler/mmakefile.src",
+          "target": "includes"
+        },
+        {
+          "dependency": "includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}-${AROS_TARGET_VARIANT}",
+          "recipe": "compiler/mmakefile.src",
+          "target": "includes"
+        },
+        {
+          "dependency": "linklibs-${AROS_TARGET_CPU}",
+          "recipe": "compiler/mmakefile.src",
+          "target": "linklibs"
+        },
+        {
+          "dependency": "linklibs-${AROS_TARGET_PLATFORM}",
+          "recipe": "compiler/mmakefile.src",
+          "target": "linklibs"
+        },
+        {
+          "dependency": "linklibs-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}",
+          "recipe": "compiler/mmakefile.src",
+          "target": "linklibs"
+        },
+        {
+          "dependency": "linklibs-${AROS_TARGET_PLATFORM}-${AROS_TARGET_VARIANT}",
+          "recipe": "compiler/mmakefile.src",
+          "target": "linklibs"
+        },
+        {
+          "dependency": "linklibs-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}-${AROS_TARGET_VARIANT}",
+          "recipe": "compiler/mmakefile.src",
+          "target": "linklibs"
+        },
+        {
+          "dependency": "linklibs-startup-${AROS_TARGET_CPU}",
+          "recipe": "compiler/startup/mmakefile.src",
+          "target": "core-linklibs"
+        }
+      ],
+      "roots": [
+        "core-linklibs",
+        "includes",
+        "linklibs"
+      ]
+    },
+    "policy": {
+      "architecture_hook_families": [
+        "module",
+        "linklib",
+        "set-archincludes"
+      ],
+      "closed_environment": true,
+      "configuration_source": "mmake.config.in",
+      "declared_absent": [
+        "DEBUG",
+        "EBFPACKEDEXES",
+        "LLVM_CMAKE_FILES",
+        "MESA3DGL_GALLIUMCORE",
+        "OPT_HOST_ALSA",
+        "OPT_HOST_ANDROIDGFX",
+        "OPT_HOST_PULSEAUDIO",
+        "OPT_HOST_SDLGFX",
+        "OPT_HOST_X11GFX",
+        "OPT_HOST_X11_HOSTGL",
+        "STACK_MODULE_RTLIBS"
+      ],
+      "evidence_sources": [
+        "Makefile.in",
+        "configure.in",
+        "config/host.cfg.in",
+        "config/target.cfg.in",
+        "config/make.cfg.in",
+        "config/config.h.in",
+        "compiler/include/geninc.cfg.in",
+        "tools/MetaMake/dirnode.c",
+        "tools/MetaMake/cache.c",
+        "tools/MetaMake/var.c",
+        "tools/MetaMake/project.c",
+        "tools/genmf/genmf.py",
+        "workbench/network/stacks/AROSTCP/bsdsocket/stack.cfg"
+      ],
+      "host_environment": [
+        {
+          "bindings": [
+            {
+              "name": "AROS_HOST_ARCH",
+              "value": "darwin"
+            },
+            {
+              "name": "AROS_HOST_CPU",
+              "value": "aarch64"
+            }
+          ],
+          "host": "macos-aarch64"
+        },
+        {
+          "bindings": [
+            {
+              "name": "AROS_HOST_ARCH",
+              "value": "linux"
+            },
+            {
+              "name": "AROS_HOST_CPU",
+              "value": "aarch64"
+            }
+          ],
+          "host": "linux-aarch64"
+        },
+        {
+          "bindings": [
+            {
+              "name": "AROS_HOST_ARCH",
+              "value": "linux"
+            },
+            {
+              "name": "AROS_HOST_CPU",
+              "value": "x86_64"
+            }
+          ],
+          "host": "linux-x86_64"
+        }
+      ],
+      "kind": "native-metamake-policy-v1",
+      "out_of_source": true,
+      "project": "AROS",
+      "schema_version": 1,
+      "template": "config/make.tmpl"
+    }
+  },
+  "defaults": {
+    "llvm": {
+      "contract": {
+        "generated_make_templates": {
+          "compiler/include/geninc.cfg": {
+            "substitutions": {
+              "@ENABLE_EXECSMP@": ""
+            }
+          }
+        },
+        "make_include_bindings": {
+          "config/aros.cfg": "sdk-control/llvm/config.mk"
+        },
+        "make_variables": {
+          "KERNEL_TOOLCHAIN": "llvm",
+          "TARGET_BINUTILS_VER": "",
+          "TARGET_GCC_VER": ""
+        },
+        "native_sdk_link_probes": {
+          "c": {
+            "source": "sdk-control/llvm/probes/application.c"
+          },
+          "cxx": {
+            "source": "sdk-control/llvm/probes/application.cpp"
+          }
+        },
+        "optional_meta_dependencies": [
+          {
+            "dependency": "includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}-${AROS_TARGET_VARIANT}",
+            "recipe": "arch/aarch64-native/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          },
+          {
+            "dependency": "kernel-exec-includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}-${AROS_TARGET_VARIANT}",
+            "recipe": "arch/aarch64-native/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          },
+          {
+            "dependency": "kernel-kernel-includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}-${AROS_TARGET_VARIANT}",
+            "recipe": "arch/aarch64-native/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          },
+          {
+            "dependency": "kernel-rtas-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}",
+            "recipe": "arch/aarch64-native/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          },
+          {
+            "dependency": "includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}-${AROS_TARGET_VARIANT}",
+            "recipe": "arch/arm-native/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          },
+          {
+            "dependency": "kernel-exec-includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}-${AROS_TARGET_VARIANT}",
+            "recipe": "arch/arm-native/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          },
+          {
+            "dependency": "kernel-kernel-includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}-${AROS_TARGET_VARIANT}",
+            "recipe": "arch/arm-native/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          },
+          {
+            "dependency": "kernel-rtas-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}",
+            "recipe": "arch/arm-native/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          },
+          {
+            "dependency": "includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}-${AROS_TARGET_VARIANT}",
+            "recipe": "arch/ppc-chrp/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          },
+          {
+            "dependency": "kernel-exec-includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}-${AROS_TARGET_VARIANT}",
+            "recipe": "arch/ppc-chrp/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          },
+          {
+            "dependency": "kernel-kernel-includes-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}-${AROS_TARGET_VARIANT}",
+            "recipe": "arch/ppc-chrp/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          },
+          {
+            "dependency": "kernel-rtas-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}",
+            "recipe": "arch/ppc-chrp/exec/mmakefile.src",
+            "target": "kernel-exec-@PLATFORM@-@ARCH@"
+          }
+        ],
+        "schema": "aros-sdk-consumer-contract-v1",
+        "target": {
+          "abi": {
+            "elf_flags_mask": 4294967295,
+            "flavour": "standalone",
+            "platform_smp": true,
+            "use_mmu": true
+          }
+        }
+      },
+      "policy": {
+        "substitutions": [
+          {
+            "name": "@aros_target_suffix@",
+            "value": ""
+          },
+          {
+            "name": "@mmake_ignore_dirs@",
+            "value": ""
+          }
+        ]
+      }
+    }
+  },
+  "families": {
+    "esp32p4": "guition"
+  },
+  "profiles": {
+    "arm-raspi": {
+      "contract": {
+        "inputs": [
+          "arch/aarch64-native/exec/mmakefile.src",
+          "arch/arm-all/arm-aeabi/mmakefile.src",
+          "arch/arm-all/exec/mmakefile.src",
+          "arch/arm-all/include/mmakefile.src",
+          "arch/arm-all/posixc/mmakefile.src",
+          "arch/arm-all/stdc/mmakefile.src",
+          "arch/arm-native/exec/mmakefile.src",
+          "arch/ppc-chrp/exec/mmakefile.src",
+          "arch/riscv-native/exec/mmakefile.src",
+          "sdk-control/llvm/config.mk",
+          "sdk-control/llvm/probes/application.c",
+          "sdk-control/llvm/probes/application.cpp",
+          "tools/crosstools/llvm/mmakefile.src",
+          "scripts/fetch.sh"
+        ],
+        "make_variables": {
+          "AROS_TARGET_BOOTLOADER": "",
+          "TARGET_USELOGRES": "no"
+        },
+        "target": {
+          "abi": {
+            "arm_arm_isa": 1,
+            "arm_cpu_arch": 10,
+            "arm_cpu_profile": 65,
+            "arm_fp_arch": 5,
+            "arm_simd_arch": 2,
+            "arm_thumb_isa": 2,
+            "arm_vfp_args": 1,
+            "compiler_arch": "armv7-a+fp",
+            "compiler_fpu": "neon-vfpv4",
+            "elf_flags_value": 83887104,
+            "elf_machine": 40,
+            "float_abi": "hard",
+            "pointer_width": 32,
+            "source_cpu": "arm"
+          },
+          "target_triple": "arm-unknown-aros"
+        }
+      },
+      "family": "llvm",
+      "policy": {
+        "environment": [
+          {
+            "name": "AROS_TARGET_CPU",
+            "value": "arm"
+          },
+          {
+            "name": "AROS_TARGET_ARCH",
+            "value": "raspi"
+          },
+          {
+            "name": "AROS_TARGET_VARIANT",
+            "value": ""
+          },
+          {
+            "name": "AROS_TARGET_CPU32",
+            "value": ""
+          },
+          {
+            "name": "AROS_TARGET_ICONSET",
+            "value": "Gorilla"
+          },
+          {
+            "name": "AROS_TARGET_BOOTLOADER",
+            "value": ""
+          }
+        ],
+        "global_snapshots": [
+          {
+            "configured_path": "$(TOP)/bin/$(AROS_HOST_ARCH)-$(AROS_HOST_CPU)/gen/host/config/host.cfg",
+            "source": "config/host.cfg.in",
+            "text": "# Actual host selectors are explicit host_environment bindings.\n"
+          },
+          {
+            "configured_path": "$(TOP)/bin/$(AROS_TARGET_ARCH)-$(AROS_TARGET_CPU)/gen/config/target.cfg",
+            "source": "config/target.cfg.in",
+            "text": "CPU := arm\nARCH := raspi\nFAMILY := \nAROS_TARGET_PLATFORM := raspi-arm\nAROS_TOOLCHAIN := llvm\nUSE_MMU := 1\nOPT_MESAGL := @MESA@\nAROS_TOOLCHAIN_RELEASE := 0\nCROSSTOOLS_PORTS_INCLUDES := ports-includes\nFLAVOUR := standalone\nKERNEL_TOOLCHAIN := llvm\nTARGET_LIBATOMIC := yes\nTARGET_USELOGRES := no\nTARGET_BINUTILS_VER := \nTARGET_GCC_VER := \nAROS_TARGET_ICONSET := Gorilla\nAROS_TARGET_BOOTLOADER := \nAROS_TARGET_TOOLCHAIN := yes\nPCI_HIDD_TARGET := \nJPEGXL_TOOLCHAINSUPPORT := \nNOUVEAU_TOOLCHAINSUPPORT := \nOBJC_TARGET := no-objc\nTARGET_UNITTESTS := no\nTARGET_HOSTTESTS := @HOSTTESTS@\nSTARTUP_DEBUG := 0\nTARGET_RUST := no\nTARGET_RUST_VER := 1.98.1\nTARGET_LLVM_VER := 23.1.0\nTARGET_LLVM_RUNTIMES_STYLE := umbrella\n"
+          }
+        ]
+      }
+    },
+    "guition": {
+      "contract": {
+        "abi": {
+          "abi": "ilp32f",
+          "code_model": "medany",
+          "flavour": "standalone",
+          "isa": "rv32imafc_zicsr_zifencei_zaamo_zalrsc",
+          "platform_smp": true,
+          "source_cpu": "riscv",
+          "target_triple": "riscv-aros",
+          "use_mmu": false
+        },
+        "generated_make_templates": {
+          "compiler/include/geninc.cfg": {
+            "substitutions": {
+              "@ENABLE_EXECSMP@": "#define __AROSEXEC_SMP__"
+            }
+          }
+        },
+        "inputs": [
+          "arch/riscv-all/binutils_def",
+          "arch/riscv-all/crt/posixc/mmakefile.src",
+          "arch/riscv-all/crt/stdc/mmakefile.src",
+          "arch/riscv-all/exec/mmakefile.src",
+          "arch/riscv-all/gcc_def",
+          "arch/riscv-all/include/mmakefile.src",
+          "arch/riscv-all/kernel/mmakefile.src",
+          "arch/riscv-esp32p4/board/board.mk",
+          "arch/riscv-esp32p4/exec/mmakefile.src",
+          "arch/riscv-esp32p4/mmakefile.src",
+          "sdk-control/@PROFILE@/board.mk",
+          "sdk-control/guition/config.mk",
+          "sdk-control/guition/probes/application.c",
+          "sdk-control/guition/probes/application.cpp",
+          "arch/riscv-esp32p4/boot/kobj-romtag.ld",
+          "tools/crosstools/gnu/mmakefile.src"
+        ],
+        "make_include_bindings": {
+          "arch/riscv-esp32p4/board/board.mk": "sdk-control/@PROFILE@/board.mk",
+          "config/aros.cfg": "sdk-control/guition/config.mk"
+        },
+        "make_variables": {
+          "AROS_TARGET_BOOTLOADER": "",
+          "KERNEL_TOOLCHAIN": "gnu",
+          "P4_BOARD": "@BOARD@",
+          "TARGET_BINUTILS_VER": "2.47",
+          "TARGET_GCC_VER": "16.2.0",
+          "TARGET_USELOGRES": "no"
+        },
+        "native_sdk_link_probes": {
+          "c": {
+            "source": "sdk-control/guition/probes/application.c"
+          },
+          "cxx": {
+            "source": "sdk-control/guition/probes/application.cpp"
+          }
+        },
+        "schema": "aros-native-consumer-contract-v2"
+      },
+      "family": "guition",
+      "policy": {
+        "environment": [
+          {
+            "name": "AROS_TARGET_CPU",
+            "value": "riscv"
+          },
+          {
+            "name": "AROS_TARGET_ARCH",
+            "value": "esp32p4"
+          },
+          {
+            "name": "AROS_TARGET_VARIANT",
+            "value": "smp"
+          },
+          {
+            "name": "AROS_TARGET_CPU32",
+            "value": ""
+          },
+          {
+            "name": "AROS_TARGET_ICONSET",
+            "value": "Gorilla"
+          },
+          {
+            "name": "AROS_TARGET_BOOTLOADER",
+            "value": ""
+          }
+        ],
+        "global_snapshots": [
+          {
+            "configured_path": "$(TOP)/bin/$(AROS_HOST_ARCH)-$(AROS_HOST_CPU)/gen/host/config/host.cfg",
+            "source": "config/host.cfg.in",
+            "text": "# Actual host selectors are explicit host_environment bindings.\n"
+          },
+          {
+            "configured_path": "$(TOP)/bin/$(AROS_TARGET_ARCH)-$(AROS_TARGET_CPU)-smp/gen/config/target.cfg",
+            "source": "config/target.cfg.in",
+            "text": "CPU := riscv\nARCH := esp32p4\nFAMILY := \nAROS_TARGET_PLATFORM := esp32p4-riscv\nAROS_TOOLCHAIN := gnu\nUSE_MMU := 0\nOPT_MESAGL := @MESA@\nAROS_TOOLCHAIN_RELEASE := 0\nCROSSTOOLS_PORTS_INCLUDES := ports-includes\nFLAVOUR := standalone\nKERNEL_TOOLCHAIN := gnu\nTARGET_LIBATOMIC := yes\nTARGET_USELOGRES := no\nTARGET_RUST := no\nTARGET_RUST_VER := 1.98.1\nTARGET_LLVM_VER := 23.1.0\nTARGET_LLVM_RUNTIMES_STYLE := umbrella\nTARGET_BINUTILS_VER := 2.47\nTARGET_GCC_VER := 16.2.0\nAROS_TARGET_TOOLCHAIN := yes\nPCI_HIDD_TARGET := \nJPEGXL_TOOLCHAINSUPPORT := \nNOUVEAU_TOOLCHAINSUPPORT := \nOBJC_TARGET := no-objc\nTARGET_UNITTESTS := no\nTARGET_HOSTTESTS := @HOSTTESTS@\n"
+          }
+        ],
+        "substitutions": [
+          {
+            "name": "@aros_target_suffix@",
+            "value": "-smp"
+          },
+          {
+            "name": "@mmake_ignore_dirs@",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "pc-x86_64": {
+      "contract": {
+        "companion_roles": [
+          {
+            "compiler_options": [
+              "--target=i386-unknown-aros"
+            ],
+            "library_dir": "lib32",
+            "required_runtime_library": "clang_rt.builtins-i386",
+            "selector_cpu": "i386",
+            "target": {
+              "abi": {
+                "elf_class": 1,
+                "elf_machine": 3,
+                "endian": "little",
+                "pointer_width": 32,
+                "source_cpu": "i386"
+              },
+              "target_triple": "i386-unknown-aros"
+            }
+          }
+        ],
+        "inputs": [
+          "arch/aarch64-native/exec/mmakefile.src",
+          "arch/all-pc/hidds/hidd/make.opts",
+          "arch/all-pc/kernel/make.opts",
+          "arch/all-pc/timer/make.opts",
+          "arch/arm-native/exec/mmakefile.src",
+          "arch/i386-all/debug/make.opts",
+          "arch/i386-all/include/mmakefile.src",
+          "arch/ppc-chrp/exec/mmakefile.src",
+          "arch/riscv-native/exec/mmakefile.src",
+          "arch/x86_64-all/debug/make.opts",
+          "arch/x86_64-all/exec/mmakefile.src",
+          "arch/x86_64-all/gcc_def",
+          "arch/x86_64-all/include/mmakefile.src",
+          "arch/x86_64-all/posixc/mmakefile.src",
+          "arch/x86_64-all/utility/make.opts",
+          "arch/x86_64-pc/exec/mmakefile.src",
+          "sdk-control/llvm/config.mk",
+          "sdk-control/llvm/probes/application.c",
+          "sdk-control/llvm/probes/application.cpp",
+          "tools/crosstools/llvm/mmakefile.src",
+          "scripts/fetch.sh"
+        ],
+        "make_variables": {
+          "AROS_TARGET_BOOTLOADER": "grub2gfx",
+          "TARGET_USELOGRES": "yes"
+        },
+        "target": {
+          "abi": {
+            "compiler_code_model": "large",
+            "compiler_red_zone": false,
+            "elf_flags_value": 0,
+            "elf_machine": 62,
+            "pointer_width": 64,
+            "source_cpu": "x86_64"
+          },
+          "target_triple": "x86_64-unknown-aros"
+        }
+      },
+      "family": "llvm",
+      "policy": {
+        "environment": [
+          {
+            "name": "AROS_TARGET_CPU",
+            "value": "x86_64"
+          },
+          {
+            "name": "AROS_TARGET_ARCH",
+            "value": "pc"
+          },
+          {
+            "name": "AROS_TARGET_VARIANT",
+            "value": ""
+          },
+          {
+            "name": "AROS_TARGET_CPU32",
+            "value": "i386"
+          },
+          {
+            "name": "AROS_TARGET_ICONSET",
+            "value": "Gorilla"
+          },
+          {
+            "name": "AROS_TARGET_BOOTLOADER",
+            "value": "grub2gfx"
+          }
+        ],
+        "global_snapshots": [
+          {
+            "configured_path": "$(TOP)/bin/$(AROS_HOST_ARCH)-$(AROS_HOST_CPU)/gen/host/config/host.cfg",
+            "source": "config/host.cfg.in",
+            "text": "# Actual host selectors are explicit host_environment bindings.\n"
+          },
+          {
+            "configured_path": "$(TOP)/bin/$(AROS_TARGET_ARCH)-$(AROS_TARGET_CPU)/gen/config/target.cfg",
+            "source": "config/target.cfg.in",
+            "text": "CPU := x86_64\nARCH := pc\nFAMILY := \nAROS_TARGET_PLATFORM := pc-x86_64\nAROS_TOOLCHAIN := llvm\nUSE_MMU := 1\nOPT_MESAGL := @MESA@\nAROS_TOOLCHAIN_RELEASE := 0\nCROSSTOOLS_PORTS_INCLUDES := ports-includes\nFLAVOUR := standalone\nKERNEL_TOOLCHAIN := llvm\nTARGET_LIBATOMIC := yes\nTARGET_USELOGRES := yes\nTARGET_BINUTILS_VER := \nTARGET_GCC_VER := \nAROS_TARGET_ICONSET := Gorilla\nAROS_TARGET_BOOTLOADER := grub2gfx\nAROS_TARGET_TOOLCHAIN := yes\nPCI_HIDD_TARGET := \nJPEGXL_TOOLCHAINSUPPORT := \nNOUVEAU_TOOLCHAINSUPPORT := \nOBJC_TARGET := no-objc\nTARGET_UNITTESTS := no\nTARGET_HOSTTESTS := @HOSTTESTS@\nSTARTUP_DEBUG := 0\nTARGET_RUST := no\nTARGET_RUST_VER := 1.98.1\nTARGET_LLVM_VER := 23.1.0\nTARGET_LLVM_RUNTIMES_STYLE := umbrella\n"
+          }
+        ]
+      }
+    },
+    "rpi-aarch64": {
+      "contract": {
+        "inputs": [
+          "arch/aarch64-all/exec/mmakefile.src",
+          "arch/aarch64-all/include/mmakefile.src",
+          "arch/aarch64-all/stdc/mmakefile.src",
+          "arch/aarch64-native/exec/mmakefile.src",
+          "arch/arm-native/exec/mmakefile.src",
+          "arch/ppc-chrp/exec/mmakefile.src",
+          "arch/riscv-native/exec/mmakefile.src",
+          "sdk-control/llvm/config.mk",
+          "sdk-control/llvm/probes/application.c",
+          "sdk-control/llvm/probes/application.cpp",
+          "tools/crosstools/llvm/mmakefile.src",
+          "scripts/fetch.sh"
+        ],
+        "make_variables": {
+          "AROS_TARGET_BOOTLOADER": "",
+          "TARGET_USELOGRES": "no"
+        },
+        "target": {
+          "abi": {
+            "compiler_code_model": "large",
+            "compiler_pic": false,
+            "compiler_pie": false,
+            "elf_flags_value": 0,
+            "elf_machine": 183,
+            "pointer_width": 64,
+            "source_cpu": "aarch64"
+          },
+          "target_triple": "aarch64-unknown-aros"
+        }
+      },
+      "family": "llvm",
+      "policy": {
+        "environment": [
+          {
+            "name": "AROS_TARGET_CPU",
+            "value": "aarch64"
+          },
+          {
+            "name": "AROS_TARGET_ARCH",
+            "value": "raspi"
+          },
+          {
+            "name": "AROS_TARGET_VARIANT",
+            "value": ""
+          },
+          {
+            "name": "AROS_TARGET_CPU32",
+            "value": ""
+          },
+          {
+            "name": "AROS_TARGET_ICONSET",
+            "value": "Gorilla"
+          },
+          {
+            "name": "AROS_TARGET_BOOTLOADER",
+            "value": ""
+          }
+        ],
+        "global_snapshots": [
+          {
+            "configured_path": "$(TOP)/bin/$(AROS_HOST_ARCH)-$(AROS_HOST_CPU)/gen/host/config/host.cfg",
+            "source": "config/host.cfg.in",
+            "text": "# Actual host selectors are explicit host_environment bindings.\n"
+          },
+          {
+            "configured_path": "$(TOP)/bin/$(AROS_TARGET_ARCH)-$(AROS_TARGET_CPU)/gen/config/target.cfg",
+            "source": "config/target.cfg.in",
+            "text": "CPU := aarch64\nARCH := raspi\nFAMILY := \nAROS_TARGET_PLATFORM := raspi-aarch64\nAROS_TOOLCHAIN := llvm\nUSE_MMU := 1\nOPT_MESAGL := @MESA@\nAROS_TOOLCHAIN_RELEASE := 0\nCROSSTOOLS_PORTS_INCLUDES := ports-includes\nFLAVOUR := standalone\nKERNEL_TOOLCHAIN := llvm\nTARGET_LIBATOMIC := yes\nTARGET_USELOGRES := no\nTARGET_BINUTILS_VER := \nTARGET_GCC_VER := \nAROS_TARGET_ICONSET := Gorilla\nAROS_TARGET_BOOTLOADER := \nAROS_TARGET_TOOLCHAIN := yes\nPCI_HIDD_TARGET := \nJPEGXL_TOOLCHAINSUPPORT := \nNOUVEAU_TOOLCHAINSUPPORT := \nOBJC_TARGET := no-objc\nTARGET_UNITTESTS := no\nTARGET_HOSTTESTS := @HOSTTESTS@\nSTARTUP_DEBUG := 0\nTARGET_RUST := no\nTARGET_RUST_VER := 1.98.1\nTARGET_LLVM_VER := 23.1.0\nTARGET_LLVM_RUNTIMES_STYLE := umbrella\n"
+          }
+        ]
+      }
+    }
+  },
+  "presets": {
+    "esp32p4-guition": {
+      "P4_PROFILE": "guition",
+      "P4_PANEL": "auto",
+      "P4_BOARD_FLASH_MIB": "16",
+      "P4_FLASH_LAYOUT": "ab",
+      "P4_SYSTEM_VOLUME": "sd",
+      "P4_WIFI": "1",
+      "P4_AB_IMAGE_LIMIT": "0x500000",
+      "P4_WIFI_SDIO_HIGH_SPEED_TEST": "1",
+      "P4_WIFI_SDIO_4BIT_TEST": "1"
+    }
+  },
+  "builds": {
+    "esp32p4": {
+      "core": {
+        "recipe": "arch/riscv-esp32p4/kernel/mmakefile.src",
+        "linker_script": "arch/riscv-esp32p4/kernel/ldscript-xip.lds",
+        "residency_check": "arch/riscv-esp32p4/kernel/check-sramtext.sh",
+        "residency_policy": {
+          "algorithm": "riscv32-xip-v1",
+          "section": ".sramtext",
+          "flash_start": 1073741824,
+          "flash_end": 1140850688,
+          "sram_start": 1341128704,
+          "sram_end": 1341652992
+        },
+        "compiler_runtime_role": "libgcc"
+      },
+      "media": {
+        "chip": "esp32p4",
+        "board_rules": "arch/riscv-esp32p4/board/board.mk",
+        "partition_table": "arch/riscv-esp32p4/bootloader/boards/jc1060p470c/partition-table-ab.csv",
+        "bootloader_configuration": "arch/riscv-esp32p4/bootloader/boards/jc1060p470c/ab-sdkconfig.defaults",
+        "bootloader_patch": "arch/riscv-esp32p4/bootloader/esp-idf-6.1.1-ab-image.diff",
+        "idf_version": "6.1.1",
+        "application_slots": [
+          "ota_0",
+          "ota_1"
+        ],
+        "ota_metadata": "otadata",
+        "recovery_partition": "recovery",
+        "bsp_section": ".p4_bsp",
+        "flash_bytes": 16777216,
+        "partition_table_offset": 131072,
+        "image_limit_bytes": 5242880
+      },
+      "package": {
+        "recipe": "arch/riscv-esp32p4/boot/mmakefile.src",
+        "target": "kernel-package-esp32p4-riscv",
+        "format": "aros-pkg-v1",
+        "limit_from_board": "P4_BOARD_CORE_LIMIT"
+      },
+      "compiler_flags": ["-Wall", "-Werror", "-Wno-pointer-sign", "-Wno-parentheses"],
+      "make_variables": {
+        "KOBJ_LDFLAGS": "",
+        "FUNCINSTR_LIBS": "instrfunc",
+        "TARGET_FUNCINSTR": "no",
+        "P4_PROFILE": "custom",
+        "P4_PANEL": "board",
+        "P4_AB_IMAGE_LIMIT": "0x500000",
+        "P4_FLASH_LAYOUT": "ab",
+        "P4_BOARD_FLASH_MIB": "16",
+        "P4_WIFI": "0",
+        "P4_SYSTEM_VOLUME": "flash",
+        "P4_NO_FLASHDISK_BOOTNODE": "",
+        "P4_DISPLAY_TESTCARD": "",
+        "P4_FLASHDISK_CONFIG": "",
+        "P4_A1_DIAGNOSTIC": "",
+        "P4_SDCARD_FAULT_INJECT": ""
+      },
+      "inputs": [
+        "compiler/autoinit/auto",
+        "compiler/autoinit/mmakefile.src",
+        "workbench/libs/zstd/mmakefile.src",
+        "compiler/libinit/libentry.c",
+        "compiler/libinit/kickentry.c",
+        "config/features.in",
+        "rom/utility/mmakefile.src",
+        "rom/aros/mmakefile.src",
+        "rom/aros/arosinquirea.c",
+        "workbench/libs/tiff/mmakefile.src",
+        "arch/riscv-esp32p4/board/mmakefile.src",
+        "arch/riscv-esp32p4/board/jc1060p470c.c",
+        "arch/riscv-esp32p4/kernel/jd9165_init.c",
+        "arch/riscv-esp32p4/kernel/jd9165_profile.h",
+        "arch/riscv-esp32p4/sdmmc/mmakefile.src",
+        "arch/riscv-esp32p4/network/mmakefile.src",
+        "arch/riscv-esp32p4/image/mmakefile.src",
+        "arch/riscv-esp32p4/image/mkfat32.py",
+        "arch/riscv-esp32p4/image/content/S/Startup-Sequence",
+        "arch/riscv-esp32p4/image/content/S/Startup-Sequence.sd",
+        "arch/riscv-esp32p4/image/content/S/Startup-Sequence.common",
+        "arch/riscv-esp32p4/image/content/S/Startup-Sequence.recovery",
+        "arch/riscv-esp32p4/flashdisk/mmakefile.src",
+        "arch/riscv-esp32p4/sdcard/mmakefile.src",
+        "arch/riscv-esp32p4/board/flash_layout.h",
+        "arch/riscv-esp32p4/board/jc1060p470c.h",
+        "arch/riscv-esp32p4/board/board.h",
+        "arch/riscv-esp32p4/kernel/flash_ab_update.c",
+        "arch/riscv-esp32p4/kernel/kernel_startup.c",
+        "arch/riscv-esp32p4/tools/check-artifact-size.py",
+        "arch/riscv-esp32p4/tools/check-build-profile.py",
+        "arch/riscv-esp32p4/bootloader/project/CMakeLists.txt",
+        "arch/riscv-esp32p4/bootloader/project/bootloader_components/aros_ab_image/CMakeLists.txt",
+        "arch/riscv-esp32p4/bootloader/project/bootloader_components/aros_ab_image/Kconfig.projbuild",
+        "arch/riscv-esp32p4/bootloader/project/main/CMakeLists.txt",
+        "arch/riscv-esp32p4/bootloader/project/main/main.c"
+      ]
+    }
+  }
+}

@@ -153,6 +153,13 @@ elseif(LITERAL_CASE STREQUAL "runtime-compiler-symlink" OR
     file(CHMOD "${CMAKE_BINARY_DIR}/selected-compiler-dir/selected-compiler"
         PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
     set(CMAKE_C_COMPILER "${CMAKE_BINARY_DIR}/selected-compiler-dir/selected-compiler")
+elseif(LITERAL_CASE MATCHES "^clock(-launcher)?$")
+    set(AROS_SOURCE_DATE_EPOCH 1797285649 CACHE STRING "")
+    include("${ENGINE_DIR}/BuildTimestamp.cmake")
+    if(LITERAL_CASE STREQUAL "clock-launcher")
+        list(APPEND CMAKE_C_COMPILER_LAUNCHER "${CMAKE_COMMAND}")
+    endif()
+    file(APPEND "${_source}" "\nconst char literal_clock[] = __DATE__ \" \" __TIME__;\n")
 elseif(LITERAL_CASE STREQUAL "compiler-launcher")
     set(CMAKE_C_COMPILER_LAUNCHER "${CMAKE_COMMAND}")
 endif()

@@ -62,9 +62,6 @@ function(_configure_fixture build probe cache manifest source_manifest)
     if(_output_override)
         list(APPEND _args "-DHCF_OUTPUT_OVERRIDE=${_output_override}")
     endif()
-    if(_real_reference)
-        list(APPEND _args "-DHCF_REAL_REFERENCE=ON")
-    endif()
     execute_process(COMMAND "${_cmake}" ${_args}
         RESULT_VARIABLE _result OUTPUT_VARIABLE _stdout ERROR_VARIABLE _stderr)
     set(_configure_result "${_result}" PARENT_SCOPE)
@@ -361,85 +358,67 @@ if(DEFINED ENV{AROS_TEST_P4_SOURCE} AND
     endif()
     file(REAL_PATH "${_reference_root}" _reference_root)
     file(REAL_PATH "$ENV{AROS_TEST_GENCTBL_INPUTS}" _reference_inputs)
-    file(SHA256 "${_reference_source}" _reference_tool_sha)
-    if(NOT _reference_tool_sha STREQUAL "91033690a36ceed218b07f9643022a29b2c548c9d1bbaf31e3958c09843d3933")
-        message(FATAL_ERROR "opt-in genctbl source does not match the locked reference")
+    set(_locale "${_reference_root}/workbench/locale/charsets")
+    set(_data "${_reference_inputs}/UnicodeData.txt")
+    if(IS_SYMLINK "${_data}" OR NOT EXISTS "${_data}")
+        message(FATAL_ERROR "Missing or symlinked Unicode data")
     endif()
-    set(_reference_manifest "[{
-        \"filename\":\"UnicodeData.txt\",\"sha256\":\"ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f\",\"size\":2175362},
-        {\"filename\":\"SpecialCasing.txt\",\"sha256\":\"8d5de354eef79f2395a54c9c7dcebbaf3d30fc962d0f85611ea97aa973a0c451\",\"size\":16809}
-    ]")
-    foreach(_reference_input IN ITEMS UnicodeData.txt SpecialCasing.txt)
-        if(NOT EXISTS "${_reference_inputs}/${_reference_input}" OR
-           IS_SYMLINK "${_reference_inputs}/${_reference_input}")
-            message(FATAL_ERROR "opt-in genctbl input is missing or symlinked: ${_reference_input}")
-        endif()
+    file(SHA256 "${_reference_source}" _tool_hash)
+    file(SHA256 "${_locale}/mmakefile.src" _recipe_hash)
+    file(SHA256 "${_data}" _data_hash)
+    file(SIZE "${_data}" _size)
+    if(NOT _tool_hash STREQUAL "4b184c49d833eb1ce67056dc0f6f48f10dddbd92565159f9849c1d8bc11d3a44" OR
+       NOT _recipe_hash STREQUAL "55417507e9fe5ef5ee04d7728762644f74ebbf5451739e709bbcec194a88e8b8" OR
+       NOT _data_hash STREQUAL "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950" OR
+       NOT _size EQUAL 2243593)
+        message(FATAL_ERROR "Unexpected generator, native rule or Unicode data")
+    endif()
+    # Exercise the actual transpiled graph. The native rule reads only UnicodeData.txt.
+    if(NOT AROS_TEST_GENCTBL_BUILD)
+        get_filename_component(AROS_TEST_GENCTBL_BUILD "${_reference_inputs}" DIRECTORY)
+    endif()
+    set(_build "${AROS_TEST_GENCTBL_BUILD}")
+    file(STRINGS "${_build}/CMakeCache.txt" _tree REGEX "^AROS_SOURCE_DIR:[^=]+=")
+    string(REGEX REPLACE "^[^=]+=" "" _tree "${_tree}")
+    file(REAL_PATH "${_tree}" _tree)
+    if(NOT _tree STREQUAL _reference_root)
+        message(FATAL_ERROR "Generator build uses a different source tree")
+    endif()
+    execute_process(COMMAND "${_cmake}" --build "${_build}" --target workbench-locale-charsets
+        COMMAND_ERROR_IS_FATAL ANY)
+    set(_direct "${_root}/direct")
+    file(MAKE_DIRECTORY "${_direct}")
+    execute_process(COMMAND "${_host_cc}" -Wall -Werror -O2 "${_reference_source}" -o "${_direct}/genctbl"
+        COMMAND_ERROR_IS_FATAL ANY)
+    file(GLOB _mappings LIST_DIRECTORIES false "${_locale}/mappings/*.txt")
+    foreach(_mapping IN LISTS _mappings)
+        get_filename_component(_name "${_mapping}" NAME_WLE)
+        execute_process(COMMAND "${_direct}/genctbl" --emit-charset "${_reference_inputs}"
+            "${_mapping}" "${_direct}/${_name}.ctbl" COMMAND_ERROR_IS_FATAL ANY)
     endforeach()
-    file(SIZE "${_reference_inputs}/UnicodeData.txt" _unicode_size)
-    file(SHA256 "${_reference_inputs}/UnicodeData.txt" _unicode_sha)
-    file(SIZE "${_reference_inputs}/SpecialCasing.txt" _special_size)
-    file(SHA256 "${_reference_inputs}/SpecialCasing.txt" _special_sha)
-    if(NOT _unicode_size EQUAL 2175362 OR
-       NOT _unicode_sha STREQUAL "ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f" OR
-       NOT _special_size EQUAL 16809 OR
-       NOT _special_sha STREQUAL "8d5de354eef79f2395a54c9c7dcebbaf3d30fc962d0f85611ea97aa973a0c451")
-        message(FATAL_ERROR "opt-in genctbl inputs differ from the locked reference")
+    execute_process(COMMAND "${_direct}/genctbl" --emit-unicode "${_reference_inputs}"
+        "${_direct}/Unicode.uctbl" COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND "${_direct}/genctbl" --emit-prefs "${_locale}/charsets.txt"
+        "${_direct}/charsets.prefs" COMMAND_ERROR_IS_FATAL ANY)
+    file(GLOB _files RELATIVE "${_direct}" "${_direct}/*.ctbl" "${_direct}/*.uctbl" "${_direct}/*.prefs")
+    list(LENGTH _files _count)
+    set(_manifest "")
+    foreach(_file IN LISTS _files)
+        if(_file STREQUAL "charsets.prefs")
+            set(_product "${_build}/SYS/Prefs/Env-Archive/SYS/${_file}")
+        else()
+            set(_product "${_build}/SYS/Locale/Charsets/${_file}")
+        endif()
+        execute_process(COMMAND "${_cmake}" -E compare_files "${_direct}/${_file}" "${_product}"
+            COMMAND_ERROR_IS_FATAL ANY)
+        file(SHA256 "${_product}" _hash)
+        string(APPEND _manifest "${_file} ${_hash}\n")
+    endforeach()
+    string(SHA256 _digest "${_manifest}")
+    if(NOT _count EQUAL 28 OR NOT _digest STREQUAL "9b37d692d2634bedbb41ba0af2c4255b1459ca21ea45da9dd4bd13fb19d35984")
+        message(FATAL_ERROR "Character set outputs differ from the native reference: ${_digest}")
     endif()
-
-    set(_reference_build "${_root}/genctbl reference build")
-    set(_reference_output "${_reference_build}/gen/en_GB_ISO8859-1.c")
-    set(_reference_direct_dir "${_root}/direct genctbl output")
-    set(_reference_direct_tool "${_root}/direct genctbl")
-    file(MAKE_DIRECTORY "${_reference_direct_dir}")
-    execute_process(COMMAND "${_host_cc}" -g -Wall -Werror -Wunused -O2
-        "${_reference_source}" -o "${_reference_direct_tool}"
-        RESULT_VARIABLE _direct_compile_result OUTPUT_VARIABLE _direct_compile_out
-        ERROR_VARIABLE _direct_compile_err)
-    if(NOT _direct_compile_result EQUAL 0)
-        message(FATAL_ERROR "independent genctbl compile failed\n${_direct_compile_out}\n${_direct_compile_err}")
-    endif()
-    execute_process(COMMAND "${_reference_direct_tool}" "${_reference_inputs}"
-        "${_reference_direct_dir}" en_GB_ISO8859-1 --emit-c
-        RESULT_VARIABLE _direct_run_result OUTPUT_VARIABLE _direct_run_out
-        ERROR_VARIABLE _direct_run_err)
-    if(NOT _direct_run_result EQUAL 0)
-        message(FATAL_ERROR "independent genctbl run failed\n${_direct_run_out}\n${_direct_run_err}")
-    endif()
-    set(_reference_direct_output "${_reference_direct_dir}/en_GB_ISO8859-1.c")
-    file(SIZE "${_reference_direct_output}" _direct_output_size)
-    file(SHA256 "${_reference_direct_output}" _direct_output_sha)
-    if(NOT _direct_output_size EQUAL 6180 OR
-       NOT _direct_output_sha STREQUAL "7906b7ca6d758463ee1788febca54b7e0a5d864f63a6c5bb070b5f1300830209")
-        message(FATAL_ERROR "independent genctbl output differs from locked reference")
-    endif()
-
-    set(_tool_override "${_reference_source}")
-    set(_source_root_override "${_reference_root}")
-    set(_output_override "${_reference_output}")
-    set(_real_reference TRUE)
-    _configure_fixture("${_reference_build}" "" "${_reference_inputs}"
-        "${_reference_manifest}" "[]")
-    unset(_tool_override)
-    unset(_source_root_override)
-    unset(_output_override)
-    unset(_real_reference)
-    if(NOT _configure_result EQUAL 0)
-        message(FATAL_ERROR "opt-in genctbl fixture configure failed\n${_configure_log}")
-    endif()
-    _build_fixture("${_reference_build}" TRUE _reference_log)
-    file(SIZE "${_reference_output}" _reference_output_size)
-    file(SHA256 "${_reference_output}" _reference_output_sha)
-    if(NOT _reference_output_size EQUAL _direct_output_size OR
-       NOT _reference_output_sha STREQUAL _direct_output_sha)
-        message(FATAL_ERROR "host C generator output differs from independent genctbl output")
-    endif()
-    execute_process(COMMAND "${_cmake}" -E compare_files
-        "${_reference_output}" "${_reference_direct_output}"
-        RESULT_VARIABLE _compare_result)
-    if(NOT _compare_result EQUAL 0)
-        message(FATAL_ERROR "host C generator output differs byte-for-byte from direct genctbl")
-    endif()
-    message(STATUS "opt-in genctbl reference output matches the independent build")
+    message(STATUS "All 28 character set products match the independent tool and native reference")
 endif()
 
 message(STATUS "host C file generator tests passed: no-op, repair, sealed input/source/tool checks, refusal preservation, and path/output attacks")

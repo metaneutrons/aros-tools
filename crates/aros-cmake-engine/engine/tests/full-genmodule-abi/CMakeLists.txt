@@ -99,11 +99,42 @@ endif()
 # each mode in a fresh build tree: generated headers and CMake archive claims
 # therefore cannot hide collisions between cases.
 if(AROS_ARCHIVE_PROBE)
+    if(AROS_ARCHIVE_PROBE STREQUAL "foreign-sdk")
+        foreach(_root IN ITEMS "${AROS_GENINC_DIR}" "${AROS_SDK_INCLUDE_DIR}" "${AROS_DEVELOPER_INCLUDE_DIR}")
+            file(MAKE_DIRECTORY "${_root}/proto")
+            file(WRITE "${_root}/proto/bsdsocket.h" "selected platform")
+            list(APPEND _guarded "${_root}/proto/bsdsocket.h")
+        endforeach()
+        _aros_generate_module_support(_foreign TARGET bsdsocket
+            MMAKE_ID foreign-sdk DIRECTORY "${AROS_SOURCE_DIR}/arch/all-mingw32/bsdsocket"
+            MODTYPE library)
+        file(WRITE "${CMAKE_BINARY_DIR}/guarded.txt" "${_guarded}")
+        return()
+    endif()
+
     set(_tiff_dir "${AROS_SOURCE_DIR}/workbench/libs/tiff")
     set(_tiff_source "${_tiff_dir}/tif_aros.c")
     set(_tiff_config "${_tiff_dir}/tiff.conf")
     if(NOT EXISTS "${_tiff_source}" OR NOT EXISTS "${_tiff_config}")
         message(FATAL_ERROR "archive probe requires the source-owned TIFF module")
+    endif()
+
+    if(AROS_ARCHIVE_PROBE STREQUAL "private-header")
+        set(_headers "${AROS_GEN_DIR}/private/include")
+        aros_set_module_include_directory(private-header "${_headers}")
+        _aros_generate_module_support(_private TARGET tiff
+            MMAKE_ID private-header DIRECTORY "${_tiff_dir}" MODTYPE library)
+        list(LENGTH _private_HEADERS _count)
+        if(NOT _count EQUAL 5)
+            message(FATAL_ERROR "Expected one private set of five published headers")
+        endif()
+        foreach(_header IN LISTS _private_HEADERS)
+            cmake_path(IS_PREFIX _headers "${_header}" NORMALIZE _local)
+            if(NOT _local)
+                message(FATAL_ERROR "Explicit includedir escaped into the SDK")
+            endif()
+        endforeach()
+        return()
     endif()
 
     if(AROS_ARCHIVE_PROBE MATCHES "^explicit-name-(distinct|case-only)$")
@@ -122,6 +153,10 @@ if(AROS_ARCHIVE_PROBE)
             GENMODULE_LINKLIBS
             LINKLIB_NAME "${_explicit_name}"
             SOURCES "${_tiff_source}")
+        get_target_property(_archive_deps archive-explicit-linklib MANUALLY_ADDED_DEPENDENCIES)
+        if(NOT "archive-explicit-linklib-rel" IN_LIST _archive_deps)
+            message(FATAL_ERROR "The module linklib endpoint must also build the declared relative archive")
+        endif()
         foreach(_suffix "" "-rel")
             if(_suffix STREQUAL "-rel")
                 set(_archive_suffix _rel)

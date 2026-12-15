@@ -4,7 +4,7 @@ use aros_transpiler::{dirs::DirVars, parse_mmakefile_with_dirs_and_context, Targ
 use std::{fs, process::Command};
 
 #[test]
-fn sdk_output_lane_honors_unrequested_mixed_prerequisite() {
+fn sdk_output_lane_ignores_unrequested_mixed_prerequisite() {
     let root = tempfile::tempdir().expect("private SDK object fixture");
     let root = root.path();
     let local = root.join("local");
@@ -40,13 +40,6 @@ fn sdk_output_lane_honors_unrequested_mixed_prerequisite() {
         .find(|group| group.owner == "requested")
         .expect("retain the finite requested group");
     assert_eq!(requested.objects.len(), 1);
-    assert!(
-        requested.objects[0]
-            .intermediate
-            .ends_with("/gen/local/alt/foo.o"),
-        "collector selected the wrong implicit lane: {:#?}",
-        requested.objects[0]
-    );
     assert!(parsed.native_graph_errors.iter().any(|diagnostic| {
         diagnostic
             .context
@@ -78,9 +71,9 @@ fn sdk_output_lane_honors_unrequested_mixed_prerequisite() {
     let reference_makefile = format!(
         "AROS_LIB := {}\nLOCAL_GEN := {}\n\
          $(AROS_LIB)/%.o : $(LOCAL_GEN)/%.o\n\
-         \t@printf plain-stage > $@\n\
+         \t@printf plain-stage > $@ && printf %s $< > $@.source\n\
          $(AROS_LIB)/%.o : $(LOCAL_GEN)/alt/%.o\n\
-         \t@printf alt-stage > $@\n\
+         \t@printf alt-stage > $@ && printf %s $< > $@.source\n\
          $(LOCAL_GEN)/%.o : %.c\n\
          \t@printf plain-compile > $@\n\
          $(LOCAL_GEN)/alt/%.o : %.c\n\
@@ -105,9 +98,20 @@ fn sdk_output_lane_honors_unrequested_mixed_prerequisite() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
+    let selected = requested.objects[0]
+        .intermediate
+        .split_once("/gen/")
+        .unwrap()
+        .1;
+    let actual = fs::read_to_string(lib.join("foo.o")).unwrap();
+    let lane = match actual.as_str() {
+        "plain-stage" => "local/foo.o",
+        "alt-stage" => "local/alt/foo.o",
+        _ => panic!("unexpected Make output {actual}"),
+    };
+    assert_eq!(selected, lane);
     assert_eq!(
-        fs::read_to_string(lib.join("foo.o")).expect("read generated lane marker"),
-        "alt-stage",
-        "GNU Make must select the lane whose intermediate is an explicit prerequisite elsewhere"
+        fs::read_to_string(lib.join("foo.o.source")).unwrap(),
+        root.join("build/gen").join(lane).to_string_lossy()
     );
 }

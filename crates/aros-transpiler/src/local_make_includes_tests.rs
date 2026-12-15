@@ -330,3 +330,135 @@ fn an_indented_compiler_include_option_is_not_a_make_include_directive() {
         parse_include_directive("    -include $(SRCDIR)/$(CURDIR)/v3d_aros_override.h").is_none()
     );
 }
+
+fn scoped(root: &Path, file: &str, context: &crate::TargetContext) -> super::LocalMakeIncludeScan {
+    super::inline_make_includes(
+        &std::fs::read_to_string(root.join(file)).unwrap(),
+        root,
+        Path::new(file),
+        LocalMakeIncludeLimits::default(),
+        super::LocalMakeFragmentPolicy::SafeVariableScopes,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        Some(context),
+    )
+}
+
+#[test]
+fn target_selected_configuration_imports_have_no_live_shell_commands() {
+    let root = crate::testing::root();
+    let mut context = crate::testing::target_context("x86_64", "pc", "");
+    context.mesa_version = Some("26.3.0".to_owned());
+    context.target_llvm_ver = Some("23.1.0".to_owned());
+    let mut failures = Vec::new();
+    for dir in [
+        "arch/all-hosted/libs/hostgl",
+        "workbench/hidds/lavapipe",
+        "workbench/libs/mesa/liblavapipe",
+        "workbench/libs/mesa/libnvk",
+    ] {
+        let scan = scoped(&root, &format!("{dir}/mmakefile.src"), &context);
+        let fragments = scan
+            .fragments
+            .iter()
+            .map(|f| f.path.display().to_string())
+            .collect::<Vec<_>>();
+        let has = |file: &str| fragments.iter().any(|f| f.ends_with(file));
+        if !scan.issues.is_empty()
+            || !has("/mesa.cfg")
+            || (dir.ends_with("lavapipe")
+                && (!has("/llvm-version.cfg")
+                    || !scan.expanded.contains("LLVM_VERSION_HEX := 0x1701")))
+            || (dir.ends_with("libnvk")
+                && (!has("/rust.cfg") || scan.expanded.contains("$(shell ls -d")))
+        {
+            failures.push(format!("{dir} {fragments:?} {:?}", scan.issues));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn parent_imports_require_a_proven_binding_at_the_include_site() {
+    use super::fragment_paths::resolve_parent;
+    let alias = "BASE := $(SRCDIR)/components/lib\n";
+    let resolve = |prefix: &str| resolve_parent("$(BASE)/project.cfg", prefix);
+    assert_eq!(
+        resolve(alias).as_deref(),
+        Some("$(SRCDIR)/components/lib/project.cfg")
+    );
+    for suffix in [
+        "undefine BASE",
+        "override BASE := /tmp",
+        "include unknown.mk",
+        "BASE += /other",
+        "BASE := $(SRCDIR)/../external",
+        "ifeq ($(X),1)\nBASE := /tmp\nendif",
+        "BASE = $(SRCDIR)/elsewhere",
+    ] {
+        assert!(resolve(&format!("{alias}{suffix}\n")).is_none(), "{suffix}");
+    }
+    assert!(resolve_parent("$(BASE)/../project.cfg", alias).is_none());
+    assert!(resolve("").is_none());
+}
+
+#[test]
+fn numeric_format_is_positional_and_rejects_noncanonical_arguments_atomically() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let context = crate::testing::target_context("x86_64", "pc", "");
+    std::fs::write(root.join("mmakefile.src"), "include $(SRCDIR)/format.cfg\n").unwrap();
+    let format = r#"HEX := 0x$(shell printf "%02x%02x" $(A) $(B))"#;
+    let scan = |body: &str| {
+        std::fs::write(root.join("format.cfg"), body).unwrap();
+        scoped(root, "mmakefile.src", &context)
+    };
+    let valid = format!("A := 255\nB := 10\n{format}\nB := 11\n");
+    let result = scan(&valid);
+    assert!(result.issues.is_empty(), "{:?}", result.issues);
+    assert!(result.expanded.contains("HEX := 0xff0a"));
+    for invalid in [
+        valid.replace("255", "256"),
+        valid.replace("255", "-1"),
+        valid.replace("255", "010"),
+        valid.replace("A := 255", "A := $(LATER)\nLATER := 10"),
+        valid.replace(
+            "A := 255",
+            "A = $(INDIRECT)\nINDIRECT := $(LATER)\nLATER := 10",
+        ),
+        valid.replace("$(A)", "$(UNKNOWN)"),
+        valid.replace("%02x%02x", "%02x"),
+        valid.replace("$(B))", "$(B); false)"),
+        valid.replace("A := 255", "ifeq ($(UNKNOWN),yes)\nA := 255\nendif"),
+        valid.replace("B := 10", "B := $(shell echo 10)"),
+        valid.replace("HEX :=", "HEX ="),
+    ] {
+        let rejected = scan(&invalid);
+        assert!(
+            rejected.fragments.is_empty() && !rejected.issues.is_empty(),
+            "{invalid}"
+        );
+        assert!(!rejected.expanded.contains("A :="));
+    }
+}
+
+#[test]
+fn literal_path_suffix_proves_nonemptiness_only() {
+    let context = crate::testing::target_context("x86_64", "pc", "");
+    let body = "DIR := $(ROOT)/lib\nifeq ($(DIR),)\nDIR := $(shell lookup)\nendif\n";
+    assert!(!super::omit_inactive_shell_assignments("", body, &context).contains("$(shell"));
+    for unresolved in [
+        body.replace("/lib", ""),
+        body.replace("/lib", "/$(OTHER)"),
+        body.replace("$(DIR),)", "$(DIR),/lib)"),
+        body.replace(
+            "DIR := $(ROOT)/lib",
+            "ifeq ($(X),yes)\nDIR := $(ROOT)/lib\nendif",
+        ),
+    ] {
+        assert!(
+            super::omit_inactive_shell_assignments("", &unresolved, &context).contains("$(shell"),
+            "{unresolved}"
+        );
+    }
+}

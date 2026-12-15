@@ -699,9 +699,12 @@ fn sync_qualifies_a_pristine_upstream_candidate_with_built_in_profiles() {
             .lines()
             .filter(|line| *line == "validated")
             .count(),
-        4
+        aros_common::TargetProfile::load_config_or_builtin(&checkout.join("aros-targets.toml"))
+            .unwrap()
+            .targets
+            .len()
     );
-    assert!(String::from_utf8_lossy(&output.stdout).contains("4 declared target profile(s)"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("7 declared target profile(s)"));
 }
 
 #[test]
@@ -1462,7 +1465,7 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
         return;
     };
     let source_root = PathBuf::from(source_root).canonicalize().unwrap();
-    assert!(source_root.join("aros-targets.toml").is_file());
+    assert!(!source_root.join("aros-targets.toml").exists());
     let source_ref = git(&source_root, ["rev-parse", "HEAD"]);
     let tools = std::env::var_os("AROS_TEST_TOOLS_DIR").map_or_else(
         || Path::new(aros()).parent().unwrap().to_path_buf(),
@@ -1582,9 +1585,9 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
         String::from_utf8_lossy(&attached.stderr)
     );
 
-    // The production manifest declares Mesa 26 for opensbi-riscv64, which is
-    // intentionally unsupported. Full-source validation must reject that
-    // candidate without changing the local branch, index, or tracked files.
+    // The complete built-in catalog includes Guition. The unrestricted
+    // graph requests unsupported Nouveau archives on that profile. Reject
+    // the candidate without changing the branch, index or tracked files.
     let before_head = git(&checkout, ["rev-parse", "HEAD"]);
     assert_eq!(before_head, qualified_commit);
     let before_status = git(
@@ -1619,10 +1622,9 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
         .as_str()
         .expect("source validation diagnostic message");
     assert!(
-        message.contains("opensbi-riscv64")
-            && message.contains(
-                "Mesa 26.2.5 capability does not support target profile cpu=riscv64 platform=opensbi"
-            ),
+        message.contains("esp32p4-guition")
+            && message.contains("error[AT0004]")
+            && message.contains("Nouveau archive capability does not support target profile cpu=riscv32 platform=esp32p4"),
         "{message}"
     );
     assert_eq!(git(&checkout, ["rev-parse", "HEAD"]), before_head);
@@ -1639,10 +1641,9 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
         before_status
     );
 
-    // Derive a test-only child commit from the exact source candidate. The
-    // production checkout and its manifest remain untouched; TOML parsing
-    // verifies that the sole semantic change is removal of the two profiles
-    // outside the complete transpiler capability set.
+    // Add a test-only override to a child of the exact source candidate.
+    // It must equal the built-in catalog restricted to the three profiles
+    // under test. The real source tree remains catalog-free.
     let fixture_seed = temporary.path().join("qualified-seed");
     let cloned = Command::new("git")
         .args(["clone", "--no-local"])
@@ -1661,8 +1662,8 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
         ["config", "user.email", "aros-fixture@example.invalid"],
     );
     let manifest_path = fixture_seed.join("aros-targets.toml");
-    let manifest_text = fs::read_to_string(&manifest_path).expect("fixture target manifest");
-    let mut manifest: toml::Value = toml::from_str(&manifest_text).expect("valid TOML manifest");
+    let manifest_text = include_str!("../../aros-common/config/aros-targets.toml");
+    let mut manifest: toml::Value = toml::from_str(manifest_text).expect("valid TOML manifest");
     let profile_names = |manifest: &toml::Value| {
         manifest
             .get("targets")
@@ -1685,7 +1686,9 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
             "rpi-aarch64".to_owned(),
             "arm-raspi".to_owned(),
             "opensbi-riscv64".to_owned(),
-            "esp32p4-riscv-gnu".to_owned()
+            "esp32p4-guition".to_owned(),
+            "esp32p4-jc1060p470c-v1".to_owned(),
+            "esp32p4-jc1060p470c-v2".to_owned()
         ]
     );
     let original_manifest = manifest.clone();
@@ -1712,14 +1715,19 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
             .get("transpiler")
             .and_then(|context| context.get("mesa_version"))
             .and_then(toml::Value::as_str),
-        Some("26.2.5")
+        None
     );
     let expected_targets = targets
         .iter()
         .filter(|profile| {
             !matches!(
                 profile.get("name").and_then(toml::Value::as_str),
-                Some("opensbi-riscv64" | "esp32p4-riscv-gnu")
+                Some(
+                    "opensbi-riscv64"
+                        | "esp32p4-guition"
+                        | "esp32p4-jc1060p470c-v1"
+                        | "esp32p4-jc1060p470c-v2"
+                )
             )
         })
         .cloned()

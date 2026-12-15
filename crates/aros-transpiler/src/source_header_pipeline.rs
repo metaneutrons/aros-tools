@@ -1763,15 +1763,7 @@ fn line_state(states: Option<&[ConditionalTruth]>, index: usize, nested: bool) -
     )
 }
 
-const fn combine_state(left: ConditionalTruth, right: ConditionalTruth) -> ConditionalTruth {
-    match (left, right) {
-        (ConditionalTruth::False, _) | (_, ConditionalTruth::False) => ConditionalTruth::False,
-        (ConditionalTruth::Unknown, _) | (_, ConditionalTruth::Unknown) => {
-            ConditionalTruth::Unknown
-        }
-        _ => ConditionalTruth::True,
-    }
-}
+use crate::make_lines::combine_state;
 
 fn is_conditional_directive(line: &str) -> bool {
     is_conditional_open(line) || line == "else" || line == "endif"

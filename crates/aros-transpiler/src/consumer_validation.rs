@@ -28,10 +28,12 @@ pub fn execute(args: &Args) -> Result<()> {
         ..TargetContext::default()
     };
     let Some(loaded) = load_native_selection(args, Some(&context))? else {
-        return Err(invalid("an explicit consumer selection is required"));
+        return Err(invalid("validation requires a matching native selection"));
     };
-    if matches!(&loaded, LoadedNativeSelection::Build(_)) {
-        return Err(invalid("an explicit consumer selection is required"));
+    if args.validation.validate_native_build_only
+        != matches!(&loaded, LoadedNativeSelection::Build(_))
+    {
+        return Err(invalid("validation requires a matching native selection"));
     }
     let invocation = loaded.invocation();
     // Resolve actual-host substitutions now, rather than accepting a document
@@ -71,7 +73,7 @@ pub fn execute(args: &Args) -> Result<()> {
     let contract_path = match &loaded {
         LoadedNativeSelection::Consumer(loaded) => &loaded.path,
         LoadedNativeSelection::SdkConsumer(loaded) => &loaded.path,
-        LoadedNativeSelection::Build(_) => unreachable!("build selection rejected above"),
+        LoadedNativeSelection::Build(build) => &build.path,
     };
     let contract_path = contract_path
         .to_str()
@@ -125,8 +127,16 @@ pub fn validation_document(
                 );
             }
         }
-        LoadedNativeSelection::Build(_) => {
-            return Err(invalid("an explicit consumer selection is required"));
+        LoadedNativeSelection::Build(build) => {
+            object.insert("schema".into(), json!("aros-native-build-validation-v1"));
+            object.insert("abi".into(), json!(build.contract.abi));
+            object.insert("media".into(), json!(build.contract.media));
+            if let Some(media) = &build.embedded_media {
+                object.insert("embedded_media".into(), json!(media));
+            }
+            if let Some(hash) = &build.partition_table_sha256 {
+                object.insert("partition_table_sha256".into(), json!(hash));
+            }
         }
     }
     Ok(document)

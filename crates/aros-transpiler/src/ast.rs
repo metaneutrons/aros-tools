@@ -132,6 +132,12 @@ pub struct TargetDefinition {
     /// `%build_prog(s) usestartup=no` opts out of the default startup.o.
     #[serde(default)]
     pub no_startup: bool,
+    /// MetaMake RESIDENT_BEGIN precedes the runtime module's objects only.
+    #[serde(default)]
+    pub resident_entry: bool,
+    /// Optional MetaMake version= label passed to genmodule writelibdefs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_extra: Option<String>,
     /// `%build_prog(s) detach=yes` adds the native detached startup object.
     #[serde(default)]
     pub detach: bool,
@@ -183,6 +189,9 @@ pub struct TargetDefinition {
     /// The declaration's `confoverride=` file, applied after `config_file`.
     #[serde(default)]
     pub config_override_file: Option<String>,
+    /// Explicit private genmodule header publication directory.
+    #[serde(default)]
+    pub module_include_dir: Option<String>,
     /// Full-module normal/relative client archive composition.
     #[serde(default)]
     pub genmodule_linklibs: Option<GenmoduleLinklibs>,
@@ -421,6 +430,13 @@ pub struct DefineHeaderDecl {
 /// outside the supported capability profiles remain reported as skipped.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExternalCMakeDecl {
+    /// A native host product may never satisfy a target link dependency.
+    #[serde(default)]
+    pub host_build: bool,
+    /// Build a selected library and publish its declared files from a
+    /// private subdirectory install, without installing sibling programs.
+    #[serde(default)]
+    pub install_subdir: Option<String>,
     /// MetaMake workflow identity used by #MM dependencies.
     pub mmake_name: String,
     /// Configured upstream source tree.
@@ -645,6 +661,7 @@ pub struct PythonOutputsDecl {
 /// Result of parsing an mmakefile.src.
 #[derive(Debug, Clone, Default)]
 pub struct ParsedMmakefile {
+    pub rust_plan: Option<crate::rust_rules::Plan>,
     pub assembly_headers: Vec<crate::assembly_headers::AssemblyHeaderDecl>,
     pub assembly_header_rejections: Vec<crate::assembly_headers::AssemblyHeaderRejection>,
     /// Positively proved architecture metadata effects, not module objects.
@@ -671,8 +688,11 @@ pub struct ParsedMmakefile {
     pub host_header_rules: Vec<crate::host_header_rules::HostHeaderRuleDecl>,
     /// Source-derived SDK text products with ordered literal operations.
     pub sdk_text_rules: Vec<crate::sdk_text_rules::SdkTextRuleDecl>,
+    pub archive_guards: Vec<crate::archive_guards::ArchiveGuard>,
     /// Source-owned SDK headers generated from local SFD descriptions.
     pub sfd_header_rules: Vec<crate::sfd_header_rules::SfdHeaderRuleDecl>,
+    /// Host tools producing a finite set of data files from source pattern rules.
+    pub host_batches: Vec<crate::host_c_file_rules::batch::Batch>,
     /// Complete multi-output source text producers, including SDK/host tools.
     pub source_text_rules: Vec<crate::source_text_rules::SourceTextRuleDecl>,
     /// Local source values extracted by closed literal recipe semantics.
@@ -684,6 +704,7 @@ pub struct ParsedMmakefile {
     pub sdk_program_outputs: Vec<crate::graph::SdkProgramOutput>,
     /// Finite source-owned compilation and Developer-library object staging.
     pub sdk_object_groups: Vec<crate::sdk_objects::SdkObjectGroupDecl>,
+    pub embedded_link: Option<crate::literal_objects::EmbeddedLink>,
     /// Literal compile-only objects, without Developer-library staging.
     pub literal_object_groups: Vec<crate::literal_objects::LiteralObjectGroupDecl>,
     /// Partial source projections, not executable providers. Archive members
@@ -836,4 +857,46 @@ pub struct ParsedMmakefile {
     pub skipped_local_make_includes: Vec<String>,
     /// Make conditionals whose flags were dropped, for reporting.
     pub skipped_conditions: Vec<String>,
+}
+
+impl TargetDefinition {
+    /// Reduce a declaration to the headers-only form the engine already knows
+    /// (`aros_add_module_headers`): its generated includes and FD aliases, with no
+    /// runtime module, archive or link requests.
+    pub(crate) fn project_to_module_headers(&mut self) {
+        // The headers helper always needs the module type, including the plain
+        // `modtype=library` that a full declaration leaves implicit.
+        if self.declared_mod_type.is_none() {
+            self.declared_mod_type = match self.module_type {
+                ModuleType::Device => Some("device"),
+                ModuleType::Resource => Some("resource"),
+                ModuleType::Hidd => Some("hidd"),
+                ModuleType::Datatype => Some("datatype"),
+                ModuleType::Gadget => Some("gadget"),
+                ModuleType::Mcc => Some("mcc"),
+                _ => Some("library"),
+            }
+            .map(str::to_owned);
+        }
+        // A device, resource or HIDD config may publish no public headers; the
+        // aliases that were selected are then empty endpoints.
+        self.selection_headers_only = true;
+        self.module_type = ModuleType::ModuleHeaders;
+        self.kobj_scoped_inputs = None;
+        self.genmodule_only = false;
+        self.empty_archive = false;
+        self.source_files.clear();
+        self.cxx_source_files.clear();
+        self.objc_source_files.clear();
+        self.asm_source_files.clear();
+        self.use_libs.clear();
+        self.dependencies.clear();
+        self.link_libs.clear();
+        self.genmodule_linklibs = None;
+        self.config_relative_libraries.clear();
+        self.arch_sources.clear();
+        self.arch_source_options.clear();
+        self.canonical_linklib_output = false;
+        self.canonical_linklib_eligible = false;
+    }
 }

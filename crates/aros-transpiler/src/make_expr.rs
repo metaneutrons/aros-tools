@@ -5,9 +5,9 @@
 //! `basename`, seven `sort`, 20 `strip`, 41 `wildcard`, 143
 //! `call WILDCARD`, and 44 substitution-reference occurrences. The evaluator
 //! implements the complete side-effect-free GNU Make word/list vocabulary used
-//! by those expressions. Functions which execute commands or mutate Make's
-//! parser (`shell`, `eval`, `file`, `guile`) remain explicit errors rather than
-//! hidden host-dependent inputs. Unsupported functions and unresolved
+//! by those expressions. The `shell cat` form reads one literal source-tree
+//! file directly. Arbitrary commands and parser mutations remain explicit
+//! errors. Unsupported functions and unresolved
 //! variables never turn into an empty list by accident.
 //!
 //! Evaluation is positional through [`VarScope::raw_at`]. Directory variables
@@ -23,12 +23,12 @@ use std::cell::RefCell;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-const MAX_EXPANSION_DEPTH: usize = 32;
-const MAX_VALUE_BYTES: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_EXPANSION_DEPTH: usize = 32;
+pub(crate) const MAX_VALUE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_EMITTED_BYTES: usize = 16 * 1024 * 1024;
 const MAX_SCANNED_BYTES: usize = 64 * 1024 * 1024;
 const MAX_WORK_UNITS: usize = 1_048_576;
-const MAX_LIST_ITEMS: usize = 65_536;
+pub(crate) const MAX_LIST_ITEMS: usize = 65_536;
 const MAX_ERROR_PREVIEW_BYTES: usize = 128;
 const ESCAPED_DOLLAR: char = '\u{e000}';
 
@@ -102,11 +102,11 @@ impl<'a> MakeExprContext<'a> {
         self
     }
 
-    /// Disables filesystem enumeration by Make's `wildcard` functions.
+    /// Disables filesystem reads by Make functions.
     ///
     /// This mode is suitable for evaluating expressions against sealed scopes
-    /// whose values are already available in memory. Reached `wildcard` and
-    /// `call WILDCARD` functions return [`MakeExprError::FilesystemAccessDisabled`];
+    /// whose values are already available in memory. Reached filesystem reads
+    /// return [`MakeExprError::FilesystemAccessDisabled`];
     /// lazy branches which are not selected are not evaluated.
     #[must_use]
     pub const fn without_filesystem(mut self) -> Self {
@@ -299,7 +299,7 @@ struct Evaluator<'a> {
 }
 
 #[derive(Default)]
-struct EvaluationBudget {
+pub(crate) struct EvaluationBudget {
     scanned_bytes: usize,
     emitted_bytes: usize,
     work_units: usize,
@@ -342,7 +342,7 @@ impl<'a> Evaluator<'a> {
     }
 
     fn finish_value(&mut self, value: String) -> Result<String, MakeExprError> {
-        self.charge_scanned(value.len())?;
+        self.budget.charge_scanned(value.len())?;
         reject_unsupported_references(&value)?;
         if !value.contains(ESCAPED_DOLLAR) {
             return Ok(value);
@@ -354,11 +354,12 @@ impl<'a> Evaluator<'a> {
             .and_then(|length| length.checked_add(escaped_count))
             .ok_or_else(|| Self::resource_limit("value bytes", MAX_VALUE_BYTES))?;
         Self::check_value_size(output_len)?;
-        self.charge_emitted(output_len)?;
-        self.charge_work(escaped_count)?;
+        self.budget.charge_emitted(output_len)?;
+        self.budget.charge_work(escaped_count)?;
         Ok(value.replace(ESCAPED_DOLLAR, "$"))
     }
-
+}
+impl EvaluationBudget {
     const fn charge(
         current: &mut usize,
         amount: usize,
@@ -375,42 +376,33 @@ impl<'a> Evaluator<'a> {
         Ok(())
     }
 
-    const fn charge_scanned(&mut self, amount: usize) -> Result<(), MakeExprError> {
+    pub(crate) const fn charge_scanned(&mut self, amount: usize) -> Result<(), MakeExprError> {
         Self::charge(
-            &mut self.budget.scanned_bytes,
+            &mut self.scanned_bytes,
             amount,
             MAX_SCANNED_BYTES,
             "scanned bytes",
         )
     }
 
-    const fn charge_emitted(&mut self, amount: usize) -> Result<(), MakeExprError> {
+    pub(crate) const fn charge_emitted(&mut self, amount: usize) -> Result<(), MakeExprError> {
         Self::charge(
-            &mut self.budget.emitted_bytes,
+            &mut self.emitted_bytes,
             amount,
             MAX_EMITTED_BYTES,
             "aggregate emitted bytes",
         )
     }
 
-    const fn charge_work(&mut self, amount: usize) -> Result<(), MakeExprError> {
-        Self::charge(
-            &mut self.budget.work_units,
-            amount,
-            MAX_WORK_UNITS,
-            "work units",
-        )
+    pub(crate) const fn charge_work(&mut self, amount: usize) -> Result<(), MakeExprError> {
+        Self::charge(&mut self.work_units, amount, MAX_WORK_UNITS, "work units")
     }
 
-    const fn charge_items(&mut self, amount: usize) -> Result<(), MakeExprError> {
-        Self::charge(
-            &mut self.budget.list_items,
-            amount,
-            MAX_LIST_ITEMS,
-            "list items",
-        )
+    pub(crate) const fn charge_items(&mut self, amount: usize) -> Result<(), MakeExprError> {
+        Self::charge(&mut self.list_items, amount, MAX_LIST_ITEMS, "list items")
     }
-
+}
+impl Evaluator<'_> {
     const fn check_value_size(size: usize) -> Result<(), MakeExprError> {
         if size > MAX_VALUE_BYTES {
             Err(Self::resource_limit("value bytes", MAX_VALUE_BYTES))
@@ -425,8 +417,8 @@ impl<'a> Evaluator<'a> {
             .checked_add(piece.len())
             .ok_or_else(|| Self::resource_limit("value bytes", MAX_VALUE_BYTES))?;
         Self::check_value_size(next_len)?;
-        self.charge_work(1)?;
-        self.charge_emitted(piece.len())?;
+        self.budget.charge_work(1)?;
+        self.budget.charge_emitted(piece.len())?;
         output.push_str(piece);
         Ok(())
     }
@@ -438,8 +430,8 @@ impl<'a> Evaluator<'a> {
             .checked_add(len)
             .ok_or_else(|| Self::resource_limit("value bytes", MAX_VALUE_BYTES))?;
         Self::check_value_size(next_len)?;
-        self.charge_work(1)?;
-        self.charge_emitted(len)?;
+        self.budget.charge_work(1)?;
+        self.budget.charge_emitted(len)?;
         output.push(character);
         Ok(())
     }
@@ -451,7 +443,7 @@ impl<'a> Evaluator<'a> {
         let Some(word_len) = word_len else {
             return Err(Self::resource_limit("value bytes", MAX_VALUE_BYTES));
         };
-        self.charge_work(1)?;
+        self.budget.charge_work(1)?;
         if word_len == 0 {
             return Ok(());
         }
@@ -462,8 +454,9 @@ impl<'a> Evaluator<'a> {
             .and_then(|size| size.checked_add(word_len))
             .ok_or_else(|| Self::resource_limit("value bytes", MAX_VALUE_BYTES))?;
         Self::check_value_size(next_len)?;
-        self.charge_items(1)?;
-        self.charge_emitted(separator_len.saturating_add(word_len))?;
+        self.budget.charge_items(1)?;
+        self.budget
+            .charge_emitted(separator_len.saturating_add(word_len))?;
         if !output.is_empty() {
             output.push(' ');
         }
@@ -474,12 +467,12 @@ impl<'a> Evaluator<'a> {
     }
 
     fn make_words(&mut self, raw: &str) -> Result<Vec<String>, MakeExprError> {
-        self.charge_scanned(raw.len())?;
+        self.budget.charge_scanned(raw.len())?;
         let mut words = Vec::new();
         for word in raw.split_whitespace() {
-            self.charge_items(1)?;
-            self.charge_emitted(word.len())?;
-            self.charge_work(1)?;
+            self.budget.charge_items(1)?;
+            self.budget.charge_emitted(word.len())?;
+            self.budget.charge_work(1)?;
             words.push(word.to_owned());
         }
         Ok(words)
@@ -497,8 +490,8 @@ impl<'a> Evaluator<'a> {
             .checked_add(separator_bytes)
             .ok_or_else(|| Self::resource_limit("value bytes", MAX_VALUE_BYTES))?;
         Self::check_value_size(bytes)?;
-        self.charge_emitted(bytes)?;
-        self.charge_work(words.len())?;
+        self.budget.charge_emitted(bytes)?;
+        self.budget.charge_work(words.len())?;
         let mut output = String::with_capacity(bytes);
         for (index, word) in words.iter().enumerate() {
             if index != 0 {
@@ -525,7 +518,7 @@ impl<'a> Evaluator<'a> {
         minimum: usize,
         maximum: usize,
     ) -> Result<Vec<&'b str>, MakeExprError> {
-        self.charge_scanned(raw.len())?;
+        self.budget.charge_scanned(raw.len())?;
         let args = split_top_level(raw, ',')?;
         if args.len() < minimum || args.len() > maximum {
             return Err(MakeExprError::InvalidSyntax {
@@ -536,7 +529,7 @@ impl<'a> Evaluator<'a> {
                 ),
             });
         }
-        self.charge_items(args.len())?;
+        self.budget.charge_items(args.len())?;
         Ok(args)
     }
 
@@ -546,7 +539,7 @@ impl<'a> Evaluator<'a> {
         raw: &'b str,
         minimum: usize,
     ) -> Result<Vec<&'b str>, MakeExprError> {
-        self.charge_scanned(raw.len())?;
+        self.budget.charge_scanned(raw.len())?;
         let args = split_top_level(raw, ',')?;
         if args.len() < minimum {
             return Err(MakeExprError::InvalidSyntax {
@@ -557,7 +550,7 @@ impl<'a> Evaluator<'a> {
                 ),
             });
         }
-        self.charge_items(args.len())?;
+        self.budget.charge_items(args.len())?;
         Ok(args)
     }
 
@@ -571,13 +564,15 @@ impl<'a> Evaluator<'a> {
             .len()
             .checked_mul(words.len())
             .ok_or_else(|| Self::resource_limit("work units", MAX_WORK_UNITS))?;
-        self.charge_work(comparisons)?;
+        self.budget.charge_work(comparisons)?;
         let mut output = String::new();
         for word in words {
             let mut matched = false;
             for pattern in patterns {
-                self.charge_scanned(pattern.len().saturating_add(word.len()))?;
-                self.charge_work(pattern.len().saturating_add(word.len()))?;
+                self.budget
+                    .charge_scanned(pattern.len().saturating_add(word.len()))?;
+                self.budget
+                    .charge_work(pattern.len().saturating_add(word.len()))?;
                 if pattern_stem(pattern, word).is_some() {
                     matched = true;
                     break;
@@ -598,8 +593,10 @@ impl<'a> Evaluator<'a> {
     ) -> Result<String, MakeExprError> {
         let mut output = String::new();
         for word in words {
-            self.charge_scanned(word.len().saturating_add(pattern.len()))?;
-            self.charge_work(word.len().saturating_add(pattern.len()))?;
+            self.budget
+                .charge_scanned(word.len().saturating_add(pattern.len()))?;
+            self.budget
+                .charge_work(word.len().saturating_add(pattern.len()))?;
             if let Some(stem) = pattern_stem(pattern, word) {
                 if let Some(percent) = replacement.find('%') {
                     self.append_word(
@@ -624,8 +621,10 @@ impl<'a> Evaluator<'a> {
     ) -> Result<String, MakeExprError> {
         let mut output = String::new();
         for word in words {
-            self.charge_scanned(word.len().saturating_add(from.len()))?;
-            self.charge_work(word.len().saturating_add(from.len()))?;
+            self.budget
+                .charge_scanned(word.len().saturating_add(from.len()))?;
+            self.budget
+                .charge_work(word.len().saturating_add(from.len()))?;
             if let Some(stem) = word.strip_suffix(from) {
                 self.append_word(&mut output, &[stem, to])?;
             } else {
@@ -642,7 +641,7 @@ impl<'a> Evaluator<'a> {
             });
         }
 
-        self.charge_scanned(raw.len())?;
+        self.budget.charge_scanned(raw.len())?;
         let mut out = String::new();
         let mut cursor = 0usize;
         while cursor < raw.len() {
@@ -658,14 +657,16 @@ impl<'a> Evaluator<'a> {
                     cursor = dollar + 2;
                 }
                 Some(b'(') => {
-                    self.charge_scanned(raw.len().saturating_sub(dollar))?;
+                    self.budget
+                        .charge_scanned(raw.len().saturating_sub(dollar))?;
                     let end = reference_end(raw, dollar)?;
                     let expanded = self.evaluate_reference(&raw[dollar + 2..end], depth - 1)?;
                     self.append_output(&mut out, &expanded)?;
                     cursor = end + 1;
                 }
                 Some(b'{') => {
-                    self.charge_scanned(raw.len().saturating_sub(dollar))?;
+                    self.budget
+                        .charge_scanned(raw.len().saturating_sub(dollar))?;
                     let Some(relative_end) = raw[dollar + 2..].find('}') else {
                         return Err(MakeExprError::InvalidSyntax {
                             expression: bounded_preview(&raw[dollar..]),
@@ -695,7 +696,7 @@ impl<'a> Evaluator<'a> {
         // Function argument text retains its trailing whitespace: foreach,
         // subst and other text-valued functions observe those bytes.
         let trimmed = body.trim_start();
-        self.charge_scanned(trimmed.len())?;
+        self.budget.charge_scanned(trimmed.len())?;
         if trimmed.is_empty() {
             return Err(MakeExprError::InvalidSyntax {
                 expression: "$()".to_owned(),
@@ -713,7 +714,7 @@ impl<'a> Evaluator<'a> {
     }
 
     fn evaluate_variable(&mut self, body: &str, depth: usize) -> Result<String, MakeExprError> {
-        self.charge_scanned(
+        self.budget.charge_scanned(
             body.len()
                 .checked_mul(2)
                 .ok_or_else(|| Self::resource_limit("scanned bytes", MAX_SCANNED_BYTES))?,
@@ -722,8 +723,8 @@ impl<'a> Evaluator<'a> {
         let expanded_name = self.expand_text(raw_name, depth)?;
         let trimmed_name = expanded_name.trim();
         Self::check_value_size(trimmed_name.len())?;
-        self.charge_emitted(trimmed_name.len())?;
-        self.charge_work(1)?;
+        self.budget.charge_emitted(trimmed_name.len())?;
+        self.budget.charge_work(1)?;
         let name = trimmed_name.to_owned();
         if name.is_empty() || name.chars().any(char::is_whitespace) {
             return Err(MakeExprError::InvalidSyntax {
@@ -732,7 +733,7 @@ impl<'a> Evaluator<'a> {
             });
         }
 
-        self.charge_work(self.expansion_chain.len())?;
+        self.budget.charge_work(self.expansion_chain.len())?;
         let compared_bytes = self
             .expansion_chain
             .iter()
@@ -741,7 +742,7 @@ impl<'a> Evaluator<'a> {
                 |size, item| size.checked_add(item.len()),
             )
             .ok_or_else(|| Self::resource_limit("scanned bytes", MAX_SCANNED_BYTES))?;
-        self.charge_scanned(compared_bytes)?;
+        self.budget.charge_scanned(compared_bytes)?;
         if let Some(at) = self.expansion_chain.iter().position(|item| item == &name) {
             let chain_bytes = self.expansion_chain[at..]
                 .iter()
@@ -750,8 +751,9 @@ impl<'a> Evaluator<'a> {
                 .ok_or_else(|| {
                     Self::resource_limit("aggregate emitted bytes", MAX_EMITTED_BYTES)
                 })?;
-            self.charge_emitted(chain_bytes)?;
-            self.charge_work(self.expansion_chain.len() - at + 1)?;
+            self.budget.charge_emitted(chain_bytes)?;
+            self.budget
+                .charge_work(self.expansion_chain.len() - at + 1)?;
             let mut chain = self.expansion_chain[at..].to_vec();
             chain.push(name);
             return Err(MakeExprError::VariableCycle {
@@ -876,6 +878,7 @@ impl<'a> Evaluator<'a> {
         depth: usize,
     ) -> Result<String, MakeExprError> {
         match name {
+            "shell" => self.read_literal_source(raw_args, depth),
             // $(foreach var,list,text): bind var to each word of list in turn
             // and expand text, joining the results with a single space. The
             // binding is temporary and shadows a global of the same name.
@@ -898,9 +901,9 @@ impl<'a> Evaluator<'a> {
                 let list = self.make_words(&expanded_list)?;
                 let mut output = String::new();
                 for (index, word) in list.into_iter().enumerate() {
-                    self.charge_items(1)?;
-                    self.charge_emitted(variable.len())?;
-                    self.charge_work(1)?;
+                    self.budget.charge_items(1)?;
+                    self.budget.charge_emitted(variable.len())?;
+                    self.budget.charge_work(1)?;
                     self.loop_vars.push((variable.clone(), word));
                     let expanded = self.expand_text(args[2], depth);
                     self.loop_vars.pop();
@@ -958,7 +961,7 @@ impl<'a> Evaluator<'a> {
                 }
                 let to = self.expand_text(args[1], depth)?;
                 let text = self.expand_text(args[2], depth)?;
-                self.charge_scanned(text.len())?;
+                self.budget.charge_scanned(text.len())?;
                 let matches = text.match_indices(&from).count();
                 let removed = matches
                     .checked_mul(from.len())
@@ -972,16 +975,17 @@ impl<'a> Evaluator<'a> {
                     .and_then(|length| length.checked_add(added))
                     .ok_or_else(|| Self::resource_limit("value bytes", MAX_VALUE_BYTES))?;
                 Self::check_value_size(output_len)?;
-                self.charge_work(matches)?;
-                self.charge_emitted(output_len)?;
+                self.budget.charge_work(matches)?;
+                self.budget.charge_emitted(output_len)?;
                 Ok(text.replace(&from, &to))
             }
             "findstring" => {
                 let args = self.function_arguments(name, raw_args, 2)?;
                 let needle = self.expand_text(args[0], depth)?;
                 let haystack = self.expand_text(args[1], depth)?;
-                self.charge_scanned(needle.len().saturating_add(haystack.len()))?;
-                self.charge_work(1)?;
+                self.budget
+                    .charge_scanned(needle.len().saturating_add(haystack.len()))?;
+                self.budget.charge_work(1)?;
                 Ok(if haystack.contains(&needle) {
                     needle
                 } else {
@@ -1067,7 +1071,7 @@ impl<'a> Evaluator<'a> {
                         let words = self.make_words(&expanded)?;
                         let mut output = String::new();
                         for word in &words {
-                            self.charge_work(word.len())?;
+                            self.budget.charge_work(word.len())?;
                             let transformed = match name {
                                 "notdir" => notdir(word),
                                 "dir" => Some(directory_part(word)),
@@ -1090,7 +1094,7 @@ impl<'a> Evaluator<'a> {
                             .checked_mul(log_word_count + 1)
                             .ok_or_else(|| Self::resource_limit("work units", MAX_WORK_UNITS))?;
                         let maximum_word_len = words.iter().map(String::len).max().unwrap_or(0);
-                        self.charge_work(
+                        self.budget.charge_work(
                             comparisons
                                 .checked_mul(maximum_word_len.max(1))
                                 .ok_or_else(|| {
@@ -1138,8 +1142,8 @@ impl<'a> Evaluator<'a> {
                 }
                 let value = self.resolve_variable(variable)?;
                 Self::check_value_size(value.len())?;
-                self.charge_emitted(value.len())?;
-                self.charge_work(value.len())?;
+                self.budget.charge_emitted(value.len())?;
+                self.budget.charge_work(value.len())?;
                 Ok(value)
             }
             "call" => {
@@ -1163,7 +1167,7 @@ impl<'a> Evaluator<'a> {
                 for (index, argument) in args.iter().skip(1).enumerate() {
                     bindings.push(((index + 1).to_string(), self.expand_text(argument, depth)?));
                 }
-                self.charge_items(bindings.len())?;
+                self.budget.charge_items(bindings.len())?;
                 let binding_count = bindings.len();
                 self.loop_vars.extend(bindings);
                 let expanded = self.expand_text(&body, depth);
@@ -1175,6 +1179,62 @@ impl<'a> Evaluator<'a> {
                 name: name.to_owned(),
             }),
         }
+    }
+
+    fn read_literal_source(&mut self, args: &str, depth: usize) -> Result<String, MakeExprError> {
+        let unsupported = || MakeExprError::UnsupportedFunction {
+            name: "shell".to_owned(),
+        };
+        let (command, raw_path) = args
+            .trim()
+            .split_once(char::is_whitespace)
+            .ok_or_else(unsupported)?;
+        if command != "cat" {
+            return Err(unsupported());
+        }
+        let expanded = self.expand_text(raw_path.trim(), depth)?;
+        let error = |detail: &str| MakeExprError::InvalidSyntax {
+            expression: bounded_preview(args),
+            detail: detail.to_owned(),
+        };
+        let path = expanded.trim();
+        let relative = path
+            .strip_prefix("${AROS_SOURCE_DIR}/")
+            .ok_or_else(|| error("cat requires one literal source-relative file"))?;
+        if relative.contains([
+            '*', '?', '[', '$', '\'', '"', '`', ';', '|', '&', '<', '>', '\\',
+        ]) || relative.contains(char::is_whitespace)
+            || relative.contains([':', '\0'])
+            || relative
+                .split('/')
+                .any(|part| matches!(part, "" | "." | ".."))
+        {
+            return Err(error("cat requires one literal source-relative file"));
+        }
+        if !self.filesystem_enabled {
+            return Err(MakeExprError::FilesystemAccessDisabled {
+                function: "shell cat".to_owned(),
+            });
+        }
+        let source_root = Path::new(&self.source_text)
+            .canonicalize()
+            .map_err(|failure| error(&bounded_preview(&failure.to_string())))?;
+        let file = source_root.join(relative);
+        let (_, bytes) = aros_common::measure_regular_file_bounded(&file, MAX_VALUE_BYTES as u64)
+            .map_err(|failure| error(&bounded_preview(&failure.to_string())))?
+            .ok_or_else(|| error("cat source file is absent"))?;
+        self.budget.charge_scanned(bytes.len())?;
+        let text =
+            std::str::from_utf8(&bytes).map_err(|_| error("cat source file is not UTF-8"))?;
+        if text.contains('\0') {
+            return Err(error("cat source file contains a NUL byte"));
+        }
+        let output = text
+            .replace("\r\n", "\n")
+            .trim_end_matches('\n')
+            .replace('\n', " ");
+        self.budget.charge_emitted(output.len())?;
+        Ok(output)
     }
 
     fn literal_source_wildcard(
@@ -1234,7 +1294,7 @@ impl<'a> Evaluator<'a> {
                 },
             });
         }
-        self.charge_scanned(expanded_patterns.len())?;
+        self.budget.charge_scanned(expanded_patterns.len())?;
         reject_unsupported_references(expanded_patterns)?;
         let patterns = self.make_words(expanded_patterns)?;
         if self.literal_source_wildcards {
@@ -1252,7 +1312,7 @@ impl<'a> Evaluator<'a> {
         let mut output_bytes = 0usize;
 
         for original_pattern in patterns {
-            self.charge_work(original_pattern.len())?;
+            self.budget.charge_work(original_pattern.len())?;
             let (materialized_pattern, glob_pattern, backing) =
                 if let Some(suffix) = original_pattern.strip_prefix("${AROS_SOURCE_DIR}") {
                     if suffix.contains("${") {
@@ -1315,8 +1375,8 @@ impl<'a> Evaluator<'a> {
                     pattern: bounded_preview(&original_pattern),
                     detail: bounded_preview(&error.to_string()),
                 })?;
-                self.charge_work(1)?;
-                self.charge_items(1)?;
+                self.budget.charge_work(1)?;
+                self.budget.charge_items(1)?;
                 if regular_files_only && !path.is_file() {
                     continue;
                 }
@@ -1345,7 +1405,7 @@ impl<'a> Evaluator<'a> {
                     };
                     path_text(shown, "wildcard result")?
                 };
-                self.charge_emitted(shown.len())?;
+                self.budget.charge_emitted(shown.len())?;
                 pattern_bytes = pattern_bytes
                     .checked_add(shown.len())
                     .ok_or_else(|| Self::resource_limit("value bytes", MAX_VALUE_BYTES))?;
@@ -1372,7 +1432,7 @@ impl<'a> Evaluator<'a> {
                 .checked_mul(log_match_count + 1)
                 .ok_or_else(|| Self::resource_limit("work units", MAX_WORK_UNITS))?;
             let maximum_match_len = matches.iter().map(String::len).max().unwrap_or(0);
-            self.charge_work(
+            self.budget.charge_work(
                 sort_comparisons
                     .checked_mul(maximum_match_len.max(1))
                     .ok_or_else(|| Self::resource_limit("work units", MAX_WORK_UNITS))?,
@@ -1429,7 +1489,7 @@ fn path_text(path: &Path, purpose: &str) -> Result<String, MakeExprError> {
         })
 }
 
-fn reference_end(raw: &str, start: usize) -> Result<usize, MakeExprError> {
+pub(crate) fn reference_end(raw: &str, start: usize) -> Result<usize, MakeExprError> {
     let bytes = raw.as_bytes();
     let mut depth = 1usize;
     let mut cursor = start + 2;

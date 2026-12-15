@@ -143,6 +143,7 @@ pub fn validate(
             .iter()
             .map(|rule| rule.owner.clone()),
     );
+    local_producers.extend(parsed.archive_guards.iter().map(|g| g.owner.clone()));
     local_producers.extend(parsed.sdk_file_copies.iter().map(|rule| rule.owner.clone()));
     local_producers.extend(
         parsed
@@ -385,6 +386,8 @@ mod tests {
             cxx_source_files: Vec::new(),
             always_cxx_link: false,
             no_startup: false,
+            resident_entry: false,
+            version_extra: None,
             detach: false,
             objc_source_files: Vec::new(),
             asm_source_files: Vec::new(),
@@ -399,6 +402,7 @@ mod tests {
             linklib_name: None,
             config_file: None,
             config_override_file: None,
+            module_include_dir: None,
             genmodule_linklibs: None,
             config_relative_libraries: Vec::new(),
             linklib_output_dir: None,

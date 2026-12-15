@@ -14,6 +14,7 @@
 //! what the decomposition is taking apart; this module holds what more than one
 //! family needs.
 
+pub(crate) mod adflib;
 pub mod ahi;
 pub mod configure;
 pub mod external_cmake;
@@ -21,7 +22,9 @@ pub mod grub2;
 pub mod literal_defines;
 pub mod llvm;
 pub mod mesa;
+pub(crate) use mesa::mesa26::vulkan::nir_group as fetched_script_group;
 pub mod nouveau;
+pub(crate) mod profile;
 
 use crate::make_vars::{collect_vars, strip_make_comment};
 use crate::parser::{join_continuations, macro_arg, macro_argument_names, Invocation};
@@ -72,21 +75,6 @@ pub(crate) fn require_file_fingerprint_one_of(
     Err(format!(
         "{capability}: unsupported upstream recipe drift in {relative} (expected one of fingerprints [{}], found {actual}); the transpiler capability must be reviewed and updated",
         expected.join(", ")
-    ))
-}
-
-pub(crate) fn require_text_fingerprint(
-    label: &str,
-    text: &str,
-    expected: &str,
-    capability: &str,
-) -> std::result::Result<(), String> {
-    let actual = aros_common::sha256_bytes(text.as_bytes()).to_string();
-    if actual == expected {
-        return Ok(());
-    }
-    Err(format!(
-        "{capability}: unsupported upstream recipe drift in {label} (expected fingerprint {expected}, found {actual}); the transpiler capability must be reviewed and updated"
     ))
 }
 
@@ -156,7 +144,11 @@ pub(crate) fn manifest_inventory(
     let path = root.join(relative);
     let content =
         read_source(&path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let joined = join_continuations(&content);
+    parse_inventory(&content, relative, variable)
+}
+
+fn parse_inventory(content: &str, relative: &str, variable: &str) -> Result<Vec<String>, String> {
+    let joined = join_continuations(content);
     let scope = collect_vars(&joined);
     let values = scope
         .snapshot(usize::MAX)
@@ -205,24 +197,4 @@ pub(crate) fn normalized_make_capability_block(
         }
     }
     None
-}
-
-#[cfg(test)]
-mod fingerprint_tests {
-    use super::require_text_fingerprint;
-
-    #[test]
-    fn drift_diagnostic_explains_that_the_transpiler_needs_an_update() {
-        let error = require_text_fingerprint(
-            "fixture recipe",
-            "changed",
-            "0000000000000000000000000000000000000000000000000000000000000000",
-            "Fixture capability",
-        )
-        .unwrap_err();
-        assert!(error.contains("unsupported upstream recipe drift"));
-        assert!(error.contains("expected fingerprint"));
-        assert!(error.contains("found"));
-        assert!(error.contains("transpiler capability must be reviewed and updated"));
-    }
 }

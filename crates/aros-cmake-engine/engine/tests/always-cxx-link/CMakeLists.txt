@@ -191,14 +191,21 @@ if(TEST_LOCKED_TOOLCHAIN)
     if(NOT TEST_NATIVE_SDK_OBJECTS)
         set_property(TARGET aros-cxx-startup-objects PROPERTY COMPILE_OPTIONS "")
     endif()
+    if(NOT TEST_NATIVE_SDK_OBJECTS AND NOT TEST_NATIVE_CONSUMER)
+        foreach(_headers IN ITEMS compiler-stdc-includes compiler-posixc-includes
+                kernel-task-includes kernel-dos-includes)
+            add_custom_target("${_headers}")
+        endforeach()
+        aros_bind_c_startup_target(linklibs-startup)
+        get_target_property(_startup_dependencies linklibs-startup MANUALLY_ADDED_DEPENDENCIES)
+        if(NOT "aros-c-detach" IN_LIST _startup_dependencies)
+            message(FATAL_ERROR "startup aggregate lost detach.o")
+        endif()
+    endif()
     aros_bind_cxx_startup_target("linklibs-startup")
-    # Every link goes through aros-collect, which runs the prefix-owned ld.lld
-    # twice; the second pass is what turns the .aros.set.* sections into the
-    # arrays the code reads. The rule used to start with ld.lld directly, and
-    # this expectation still said so, which is why this fixture was red from
-    # the day that rule changed (OPEN-POINTS 45). What matters here is
-    # unchanged: the locked release links with its own linker, under its own
-    # sysroot, partially.
+    # Direct aros-collect runs its set pass over ld.lld -r. The GNU
+    # compiler front end needs -Ur to request that same pass. Plain -r
+    # leaves set functions and library version references unresolved.
     set(_expected_link_prefix
         "^\"[^\"]*/aros-collect\" --ld \"${AROS_CROSS_TOOLCHAIN_ROOT}/bin/ld[.]lld\" -- -r")
     if(TEST_GNU_TOOLCHAIN)
@@ -207,7 +214,7 @@ if(TEST_LOCKED_TOOLCHAIN)
         # extras, so it takes the linker arguments directly. aros-collect's
         # `--ld` form produces a module without its resident tag.
         set(_expected_link_prefix
-            "^\"[^\"]+\" -r")
+            "^\"[^\"]+\" -Ur ")
         if("${CMAKE_C_LINK_EXECUTABLE}${CMAKE_CXX_LINK_EXECUTABLE}" MATCHES "--ld ")
             message(FATAL_ERROR "GNU native links must not use the direct --ld form")
         endif()
@@ -217,7 +224,9 @@ if(TEST_LOCKED_TOOLCHAIN)
             message(FATAL_ERROR "GNU native consumer retained an LLVM-only compile/link contract")
         endif()
     endif()
-    if(NOT CMAKE_C_LINK_EXECUTABLE MATCHES "${_expected_link_prefix}" OR
+    if(NOT CMAKE_C_CREATE_SHARED_MODULE MATCHES "${_expected_link_prefix}" OR
+       NOT CMAKE_CXX_CREATE_SHARED_MODULE MATCHES "${_expected_link_prefix}" OR
+       NOT CMAKE_C_LINK_EXECUTABLE MATCHES "${_expected_link_prefix}" OR
        NOT CMAKE_C_LINK_EXECUTABLE MATCHES
             "--sysroot=.*/SYS/Developer" OR
        NOT CMAKE_C_LINK_EXECUTABLE MATCHES
@@ -423,7 +432,32 @@ aros_set_default_link_set(
     "exec|fixture-exec|nosysbase|")
 file(WRITE "${CMAKE_BINARY_DIR}/generated_targets.spec-switches.txt"
     "static.commands\tstatic\tnosysbase\nno-startup-program\tstatic\n")
+if(TEST_GNU_TOOLCHAIN AND AROS_NATIVE_BUILD_CONTRACT_VALIDATED)
+    # Model the driver interface alongside the fixture's synthetic archives.
+    set(_compiler "${CMAKE_C_COMPILER}")
+    set(CMAKE_C_COMPILER "${CMAKE_BINARY_DIR}/query-gnu")
+    file(WRITE "${CMAKE_C_COMPILER}" [=[#!/bin/sh
+test "$1" = '-###' || exit 1
+sysbase=-lexec
+runtime='-lposixc -lstdcio -lstdc'
+for arg in "$@"; do
+    case "$arg" in
+        -nosysbase) sysbase= ;;
+        -static) runtime=-lstdc.static ;;
+    esac
+done
+echo collect-aros --start-group -lgcc $sysbase $runtime --end-group -lgcc >&2
+]=])
+    file(CHMOD "${CMAKE_C_COMPILER}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+endif()
 aros_apply_default_link_set()
+if(TEST_GNU_TOOLCHAIN AND AROS_NATIVE_BUILD_CONTRACT_VALIDATED)
+    set(CMAKE_C_COMPILER "${_compiler}")
+    get_target_property(_group no-startup-program LINK_LIBRARIES)
+    if(NOT "${_group}" MATCHES "--start-group;[^;]+libgcc.a;fixture-exec;fixture-stdc.static;--end-group")
+        message(FATAL_ERROR "Native driver order or rescan group missing: ${_group}")
+    endif()
+endif()
 foreach(_program IN ITEMS static.commands-module static.commands-second
         no-startup-program)
     get_target_property(_libraries "${_program}" LINK_LIBRARIES)

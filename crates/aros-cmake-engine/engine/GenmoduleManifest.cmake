@@ -401,15 +401,14 @@ function(aros_genmodule_writefiles_manifest prefix)
         endif()
     endif()
 
-    # GNU Make's wildcard function sorts each matched pattern independently.
-    # Preserve that ordering because it determines archive-member order in the
-    # original build (while retaining the source expression's component order).
+    # writemakefilestubs walks the function list in source order. Snapshot
+    # the archive inputs before sorting the separate wildcard inventories.
+    set(_normal_stubs ${_normal_stack_stubs} ${_normal_regcall_stubs})
+    set(_rel_stubs ${_rel_stack_stubs} ${_rel_regcall_stubs})
     list(SORT _normal_stack_stubs)
     list(SORT _rel_stack_stubs)
     list(SORT _normal_regcall_stubs)
     list(SORT _rel_regcall_stubs)
-    set(_normal_stubs ${_normal_stack_stubs} ${_normal_regcall_stubs})
-    set(_rel_stubs ${_rel_stack_stubs} ${_rel_regcall_stubs})
 
     set(_normal_autoinit "")
     set(_rel_autoinit "")

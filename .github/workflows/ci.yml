@@ -270,42 +270,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import tomllib
-          import re
-          from pathlib import PurePosixPath
-
-          with open('aros-tools/contracts/aros-source-v1.toml', 'rb') as stream:
-              contract = tomllib.load(stream)
-          if contract.get('schema_version') != 1:
-              raise SystemExit('unsupported AROS source contract schema')
-          for section in ('source', 'producer'):
-              repository = contract[section]['repository']
-              commit = contract[section]['commit']
-              if re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository) is None:
-                  raise SystemExit(f'malformed {section} repository')
-              if len(commit) != 40 or any(c not in '0123456789abcdef' for c in commit):
-                  raise SystemExit(f'malformed {section} identity')
-              print(f'{section}_repository={repository}')
-              print(f'{section}_commit={commit}')
-          integration = contract.get('integration', contract['source'])
-          if integration['repository'] != contract['source']['repository']:
-              raise SystemExit('integration source repository differs from producer source')
-          if re.fullmatch(r'[0-9a-f]{40}', integration['commit']) is None:
-              raise SystemExit('malformed integration source identity')
-          print(f'integration_repository={integration["repository"]}')
-          print(f'integration_commit={integration["commit"]}')
-          workflow = contract['producer']['workflow']
-          workflow_path = PurePosixPath(workflow)
-          if (
-              not workflow.startswith('.github/workflows/')
-              or '..' in workflow_path.parts
-              or workflow_path.suffix not in {'.yml', '.yaml'}
-              or any(character.isspace() for character in workflow)
-          ):
-              raise SystemExit('malformed producer workflow path')
-          print(f'producer_workflow={workflow}')
-          PY
+          python3 aros-tools/scripts/validate-source-contract.py \
+            --contract aros-tools/contracts/aros-source-v1.toml \
+            --print-producer-outputs >> "$GITHUB_OUTPUT"
       - name: Retrieve the exact producer workflow as bounded inert data
         if: matrix.source_qualification
         shell: bash

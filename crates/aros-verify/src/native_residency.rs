@@ -186,7 +186,7 @@ struct NamedReference {
 
 /// Return every original line containing a named reference into `flash`.
 ///
-/// The input must be complete GNU `objdump -dr --section=.sramtext` output for
+/// The input must be complete GNU `objdump -dr --disassemble-zeroes --section=.sramtext` output for
 /// an ELF32 little-endian RISC-V image, including its file-format banner and
 /// `.sramtext` section heading.
 /// The checker follows the source script's linear register tracking for LUI,
@@ -195,6 +195,7 @@ struct NamedReference {
 /// preserving it at local labels and `symbol+0xoffset` labels.
 pub fn check_sram_residency(
     disassembly: &str,
+    symbols: &[aros_common::elf::Symbol],
     flash: AddressRange,
     sram: AddressRange,
 ) -> Result<Vec<String>, ResidencyError> {
@@ -257,7 +258,7 @@ pub fn check_sram_residency(
                     reason: "duplicate or misplaced GNU objdump file-format banner",
                 });
             }
-            if format != "elf32-littleriscv" {
+            if format != aros_common::native_build_contract::NativeResidencyPolicy::OBJECT_FORMAT {
                 return Err(ResidencyError::UnsupportedFileFormat {
                     line_number,
                     line: original.to_owned(),
@@ -361,7 +362,12 @@ pub fn check_sram_residency(
             .iter()
             .any(|reference| flash.contains(reference.address));
 
-        if candidate && has_libreq_annotation(instruction.comment) {
+        if candidate
+            && !operands_have_flash_reference
+            && stale_binary_size(&instruction, symbols, &known, flash)
+        {
+            candidate = false;
+        } else if candidate && has_libreq_annotation(instruction.comment) {
             // Ignore the stale absolute libreq annotation only when no genuine
             // flash named operand is present, then restore a candidate only
             // for a tracked ADDI source or tracked memory base in flash.
@@ -581,6 +587,66 @@ fn named_references_in(text: &str) -> Result<Vec<NamedReference>, &'static str> 
         index = close + 1;
     }
     Ok(references)
+}
+
+// GNU objdump can reuse a previous LUI after LI overwrote the register.
+// Only disregard a single ADDI comment if the measured ELF proves the
+// absolute size and the tracked calculation cannot yield a flash address.
+fn stale_binary_size(
+    instruction: &Instruction<'_>,
+    symbols: &[aros_common::elf::Symbol],
+    known: &HashMap<&str, RegisterValue>,
+    flash: AddressRange,
+) -> bool {
+    use aros_common::elf::Home;
+    if instruction.mnemonic != "addi" {
+        return false;
+    }
+    let Some(base) = operand_register(instruction.operands, 1).and_then(|r| known.get(r)) else {
+        return false;
+    };
+    let Some(delta) = instruction
+        .operands
+        .split(',')
+        .nth(2)
+        .and_then(|text| parse_number(text).ok().flatten())
+    else {
+        return false;
+    };
+    if flash.contains(base.address) || flash.contains(wrapping_add(base.address, delta)) {
+        return false;
+    }
+    let Some((address, expression)) = instruction
+        .comment
+        .trim()
+        .strip_suffix('>')
+        .and_then(|text| text.split_once(" <"))
+    else {
+        return false;
+    };
+    let Some((name, offset)) = expression.rsplit_once("+0x") else {
+        return false;
+    };
+    if !name
+        .strip_prefix("_binary_")
+        .and_then(|n| n.strip_suffix("_size"))
+        .is_some_and(|id| {
+            !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        })
+    {
+        return false;
+    }
+    let (Ok(address), Ok(offset)) = (
+        u32::from_str_radix(address, 16),
+        u32::from_str_radix(offset, 16),
+    ) else {
+        return false;
+    };
+    let mut matching = symbols.iter().filter(|s| s.name == name);
+    matching.next().is_some_and(|s| {
+        s.home == Home::Absolute
+            && s.value.checked_add(u64::from(offset)) == Some(u64::from(address))
+    }) && matching.next().is_none()
 }
 
 fn has_libreq_annotation(comment: &str) -> bool {
@@ -804,10 +870,14 @@ fn track_register_write<'a>(
     let instruction_immediate = parse_number(immediate_text).map_err(|()| malformed_number())?;
 
     // The source script clears every recognized destination before attempting
-    // to rematerialize one of the four tracked forms.
+    // to rematerialize it. Also track LI to prove stale size annotations.
     known.remove(rd);
 
     let value = match instruction.mnemonic {
+        "li" => source_immediate.map(|immediate| RegisterValue {
+            address: wrap_32(immediate),
+            ..RegisterValue::default()
+        }),
         "lui" => source_immediate.map(|immediate| RegisterValue {
             address: wrap_32(sign_extend_20(immediate) * 4096),
             ..RegisterValue::default()
@@ -899,7 +969,56 @@ mod tests {
     fn check(text: &str) -> Result<Vec<String>, ResidencyError> {
         let disassembly =
             format!("/fixture/aros-p4.elf:     file format elf32-littleriscv\n\n{text}");
-        check_sram_residency(&disassembly, FLASH, SRAM)
+        check_sram_residency(&disassembly, &[], FLASH, SRAM)
+    }
+
+    #[test]
+    fn binary_size_comment_requires_absolute_symbol_and_non_flash_addition() {
+        use aros_common::elf::{Binding, Home, Symbol};
+        let size = Symbol {
+            name: "_binary_payload_size".into(),
+            value: 10,
+            size: 0,
+            home: Home::Absolute,
+            binding: Binding::Global,
+        };
+        let rejected = |setup: &str, operation: &str, symbols: &[Symbol]| {
+            let input = format!("fixture:     file format elf32-littleriscv\n\nDisassembly of section .sramtext:\n4ff00000: {setup}\n4ff00004: {operation} # 4000000a <_binary_payload_size+0x40000000>\n");
+            !check_sram_residency(&input, symbols, FLASH, SRAM)
+                .unwrap()
+                .is_empty()
+        };
+        let clear = "4301 li t1,0";
+        let add = "00a30793 addi a5,t1,10";
+        let symbols = std::slice::from_ref(&size);
+        assert!(!rejected(clear, add, symbols));
+        assert!(rejected(clear, add, &[]));
+        assert!(rejected(clear, add, &[size.clone(), size.clone()]));
+        assert!(rejected(
+            clear,
+            add,
+            &[Symbol {
+                home: Home::Section(1),
+                ..size.clone()
+            }]
+        ));
+        assert!(rejected(
+            clear,
+            add,
+            &[Symbol {
+                value: 11,
+                ..size.clone()
+            }]
+        ));
+        assert!(rejected("40000337 lui t1,0x40000", add, symbols));
+        assert!(rejected("4301 li t1,0x3fffffff", add, symbols));
+        assert!(rejected("00000013 nop", add, symbols));
+        assert!(rejected(clear, "00032503 lw a0,0(t1)", symbols));
+        assert!(rejected(
+            clear,
+            "000000ef jal ra,40001000 <flash_call>",
+            symbols
+        ));
     }
 
     #[test]
@@ -1015,14 +1134,14 @@ mod tests {
             format!("/fixture/aros-p4.elf: file format elf32-littleriscv\n\n{disassembly}");
         let flash = AddressRange::new(0x1000_0000, 0x1100_0000).unwrap();
         let sram = AddressRange::new(0x2000_0000, 0x2100_0000).unwrap();
-        let bad = check_sram_residency(&complete_disassembly, flash, sram).unwrap();
+        let bad = check_sram_residency(&complete_disassembly, &[], flash, sram).unwrap();
         assert_eq!(bad.len(), 1);
     }
 
     #[test]
     fn rejects_empty_malformed_and_64_bit_address_data() {
         assert_eq!(
-            check_sram_residency(" \n\t", FLASH, SRAM).unwrap_err(),
+            check_sram_residency(" \n\t", &[], FLASH, SRAM).unwrap_err(),
             ResidencyError::EmptyOutput
         );
         assert_eq!(
@@ -1062,6 +1181,7 @@ mod tests {
         assert!(matches!(
             check_sram_residency(
                 "4ff00000: 00000013 nop\n",
+                &[],
                 AddressRange {
                     start: 0x4400_0000,
                     end: 0x4000_0000
@@ -1091,7 +1211,7 @@ Disassembly of section .sramtext:\n\
 4ff00004:\tffc78793\taddi\ta5,a5,-4\n\
 4ff00008:\t8b3e\tmv\ts6,a5\n\
 4ff0000a:\t038b2703\tlw\ta4,56(s6) # 40000038 <aros_app_desc+0x18>\n";
-        assert!(check_sram_residency(disassembly, FLASH, SRAM)
+        assert!(check_sram_residency(disassembly, &[], FLASH, SRAM)
             .unwrap()
             .is_empty());
     }
@@ -1100,20 +1220,20 @@ Disassembly of section .sramtext:\n\
     fn rejects_missing_or_unsupported_elf_format_and_section_markers() {
         let no_format = "Disassembly of section .sramtext:\n4ff00000: 00000013 nop\n";
         assert_eq!(
-            check_sram_residency(no_format, FLASH, SRAM).unwrap_err(),
+            check_sram_residency(no_format, &[], FLASH, SRAM).unwrap_err(),
             ResidencyError::MissingFileFormatBanner
         );
 
         let wrong_format = "/fixture/image.elf: file format elf64-littleriscv\n\
             Disassembly of section .sramtext:\n4ff00000: 00000013 nop\n";
         assert!(matches!(
-            check_sram_residency(wrong_format, FLASH, SRAM),
+            check_sram_residency(wrong_format, &[], FLASH, SRAM),
             Err(ResidencyError::UnsupportedFileFormat { .. })
         ));
 
         let no_section = "/fixture/image.elf: file format elf32-littleriscv\n";
         assert_eq!(
-            check_sram_residency(no_section, FLASH, SRAM).unwrap_err(),
+            check_sram_residency(no_section, &[], FLASH, SRAM).unwrap_err(),
             ResidencyError::MissingSramTextSection
         );
     }
@@ -1122,7 +1242,7 @@ Disassembly of section .sramtext:\n\
     fn rejects_oversized_input_and_oversized_lines() {
         let oversized = "x".repeat(MAX_DISASSEMBLY_BYTES + 1);
         assert!(matches!(
-            check_sram_residency(&oversized, FLASH, SRAM),
+            check_sram_residency(&oversized, &[], FLASH, SRAM),
             Err(ResidencyError::InputTooLarge { .. })
         ));
 
@@ -1132,7 +1252,7 @@ Disassembly of section .sramtext:\n\
             "x".repeat(MAX_LINE_BYTES + 1)
         );
         assert!(matches!(
-            check_sram_residency(&oversized_line, FLASH, SRAM),
+            check_sram_residency(&oversized_line, &[], FLASH, SRAM),
             Err(ResidencyError::LineTooLong { .. })
         ));
     }

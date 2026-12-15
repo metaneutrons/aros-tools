@@ -75,19 +75,19 @@ impl Contract {
             require_executable(path, label, contract_source, self)?;
         }
 
-        for (path, label) in [
-            (&self.source_dir, "source directory"),
-            (&self.source_manifest, "source manifest"),
-        ] {
-            require_child(&self.source_root, path, label, contract_source, self)?;
-        }
         require_child(
-            &self.engine_root,
-            &self.product_manifest,
-            "product manifest",
+            &self.source_root,
+            &self.source_dir,
+            "source directory",
             contract_source,
             self,
         )?;
+        for (path, label) in [
+            (&self.source_manifest, "source manifest"),
+            (&self.product_manifest, "product manifest"),
+        ] {
+            require_child(&self.engine_root, path, label, contract_source, self)?;
+        }
         for (path, label) in [
             (&self.binary_dir, "binary directory"),
             (&self.install_prefix, "install prefix"),

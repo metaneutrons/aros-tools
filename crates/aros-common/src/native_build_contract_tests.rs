@@ -236,7 +236,13 @@ fn loads_source_facts_for_an_arbitrary_synthetic_board() {
         NATIVE_COMPILER_RUNTIME_ROLE
     );
     assert_eq!(
-        contract.media.development_volume_offset_from_board,
+        match &contract.media.layout {
+            NativeMediaLayout::Split {
+                development_volume_offset_from_board,
+                ..
+            } => development_volume_offset_from_board,
+            NativeMediaLayout::Embedded { .. } => panic!("expected split layout"),
+        },
         "SYNTHETIC_BOARD_VOLUME_OFFSET"
     );
     let bound = load_bound_native_build_contract(
@@ -387,6 +393,31 @@ fn resolve_media(
         &fixture.profile,
         &expected,
     )
+}
+
+#[test]
+fn producer_media_revalidates_both_export_and_source_inputs() {
+    let (fixture, _) = media_fixture();
+    let native = resolve_media(&fixture).unwrap();
+    let producer = tempfile::tempdir().unwrap();
+    let path = producer.path().join("contract.json");
+    let source = fixture.root().join(CONTRACT_PATH);
+    std::fs::rename(&source, &path).unwrap();
+    let resolve = || {
+        crate::native_media::resolve_producer_native_media(
+            &fixture.root(),
+            &path,
+            &fixture.profile,
+            &native.binding.layout.source_contract_sha256,
+        )
+    };
+    assert_eq!(resolve().unwrap(), native);
+    let original = std::fs::read(&path).unwrap();
+    std::fs::write(&path, [original.as_slice(), b" "].concat()).unwrap();
+    assert!(resolve().is_err());
+    std::fs::write(&path, original).unwrap();
+    std::fs::write(fixture.root().join("boot/geometry.json"), b"{}").unwrap();
+    assert!(resolve().is_err());
 }
 
 #[test]
@@ -1393,4 +1424,21 @@ fn source_make_include_bindings_reject_symlinked_original_or_replacement() {
             "{mapped_path}: {error}"
         );
     }
+}
+
+#[test]
+fn external_producer_requires_a_pin_and_validates_actual_checkout_inputs() {
+    let fixture = new_fixture();
+    let export = tempfile::tempdir().unwrap();
+    let path = export.path().join(CONTRACT_PATH);
+    let bytes = fs::read(fixture.root().join(CONTRACT_PATH)).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let load = |pin: &Sha256Digest| {
+        load_producer_native_build_contract(&fixture.root(), &path, &fixture.profile, pin)
+    };
+    let pin = crate::sha256_bytes(&bytes);
+    assert_eq!(load(&pin).unwrap().contract, fixture.load().unwrap());
+    assert!(load(&crate::sha256_bytes(b"other")).is_err());
+    fs::write(fixture.root().join("configure.in"), "changed").unwrap();
+    assert!(load(&pin).is_err());
 }

@@ -21,6 +21,7 @@ pub(super) struct ProvenAdjacentMacros {
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn prove(
+    effective: &str,
     calls: &[Invocation],
     origins: &[usize],
     positions: &[Option<usize>],
@@ -49,7 +50,8 @@ pub(super) fn prove(
         .iter()
         .filter(|call| call.name == "common")
         .collect::<Vec<_>>();
-    if build_calls.is_empty() && common_calls.is_empty() {
+    let archive = calls.iter().any(|call| call.name == "fetch");
+    if !archive && build_calls.is_empty() && common_calls.is_empty() {
         return Ok(ProvenAdjacentMacros::default());
     }
     if common_calls.len() != 1 {
@@ -67,6 +69,40 @@ pub(super) fn prove(
 
     let mut proof = ProvenAdjacentMacros::default();
     proof.effective_lines.insert(common_position);
+    if archive {
+        if !build_calls.is_empty()
+            || calls
+                .iter()
+                .filter(|c| c.name == "rule_compile_multi")
+                .count()
+                != 1
+        {
+            return Err("competing archive compilation contexts".into());
+        }
+        let mut neighbors = std::collections::BTreeMap::new();
+        for call in calls
+            .iter()
+            .filter(|c| matches!(c.name.as_str(), "fetch" | "copy_includes" | "build_linklib"))
+        {
+            let pos = effective_position(call, origins, positions)?;
+            if states.get(pos) != Some(&ConditionalTruth::True)
+                || pos >= common_position
+                || (call.name == "build_linklib") != (pos > compile_position)
+                || !proof.effective_lines.insert(pos)
+                || neighbors
+                    .insert(
+                        call.name.as_str(),
+                        (pos, contract.archive_arguments(&call.args)?),
+                    )
+                    .is_some()
+            {
+                return Err("ambiguous or misplaced archive neighbor".into());
+            }
+        }
+        prove_archive(
+            effective, states, owner, namespace, objects, scope, dirs, root, directory, &neighbors,
+        )?;
+    }
     if build_calls.is_empty() {
         return Ok(proof);
     }
@@ -238,4 +274,143 @@ fn safe_source_list(raw: &str) -> Result<Vec<String>, String> {
         files.push(safe);
     }
     Ok(files)
+}
+
+type Neighbors<'a> =
+    std::collections::BTreeMap<&'a str, (usize, std::collections::BTreeMap<String, String>)>;
+
+// A local object batch may accompany a fetched library only if both compile
+// namespaces, physical outputs and dependencies can be proved independently.
+#[allow(clippy::too_many_arguments)]
+fn prove_archive(
+    effective: &str,
+    states: &[ConditionalTruth],
+    owner: &str,
+    namespace: &str,
+    objects: &[LiteralObjectDecl],
+    scope: &VarScope,
+    dirs: &DirVars,
+    root: &Path,
+    directory: &Path,
+    neighbors: &Neighbors<'_>,
+) -> Result<(), String> {
+    let read = |name: &str, keys: &[&str]| {
+        let (pos, args) = neighbors
+            .get(name)
+            .ok_or_else(|| format!("missing archive neighbor {name}"))?;
+        if keys.iter().any(|k| !args.contains_key(*k))
+            || args.keys().any(|k| {
+                !(keys.contains(&k.as_str())
+                    || name == "fetch"
+                        && matches!(
+                            k.as_str(),
+                            "patches_specs"
+                                | "patches_origins"
+                                | "archive_origins"
+                                | "location"
+                                | "suffixes"
+                        ))
+            })
+        {
+            return Err(format!("invalid archive arguments for {name}"));
+        }
+        let mut values = std::collections::BTreeMap::new();
+        for (k, v) in args {
+            values.insert(
+                k.clone(),
+                super::expand(v, scope, dirs, root, directory, *pos)?,
+            );
+        }
+        Ok(values)
+    };
+    let fetch = read("fetch", &["mmake", "archive", "destination"])?;
+    let link = read(
+        "build_linklib",
+        &[
+            "mmake", "libname", "objdir", "srcdir", "files", "objs", "usetree",
+        ],
+    )?;
+    let copy = read("copy_includes", &["mmake", "dir", "includes", "path"])?;
+    let names = [owner, &fetch["mmake"], &link["mmake"], &copy["mmake"]];
+    if names.iter().any(|n| !super::safe_owner(n))
+        || names.into_iter().collect::<BTreeSet<_>>().len() != 4
+        || names[1..].contains(&namespace)
+        || !super::safe_owner(&link["libname"])
+        || link["usetree"] != "yes"
+    {
+        return Err("invalid or overlapping archive namespaces".into());
+    }
+    let destination = super::rooted(&fetch["destination"], super::PORTS)?;
+    let archive = super::safe_relative(&fetch["archive"])?;
+    if archive.contains('/') {
+        return Err("archive is not a single base name".into());
+    }
+    let base = format!("{destination}/{archive}");
+    super::rooted(&link["srcdir"], &base)?;
+    super::rooted(&copy["dir"], &base)?;
+    super::safe_relative(&copy["path"])?;
+    if copy["includes"].is_empty()
+        || copy["includes"].split_whitespace().any(|h| {
+            super::safe_relative(h).is_err()
+                || !matches!(
+                    Path::new(h).extension().and_then(|e| e.to_str()),
+                    Some("h" | "hpp")
+                )
+        })
+    {
+        return Err("archive copy does not exclusively install headers".into());
+    }
+    let mut includes = BTreeSet::new();
+    for arg in objects.iter().flat_map(|o| {
+        o.arguments
+            .iter()
+            .chain(o.dependency.iter().flat_map(|d| &d.arguments))
+    }) {
+        let path = arg.strip_prefix("-I").unwrap_or(arg);
+        if path.starts_with(super::PORTS) {
+            includes.insert(super::rooted(path, &base)?);
+        }
+    }
+    if !includes.contains(&link["srcdir"])
+        || !includes
+            .iter()
+            .any(|p| copy["dir"].starts_with(&format!("{p}/")) || copy["dir"] == *p)
+    {
+        return Err("archive sources or headers are outside the declared includes".into());
+    }
+    let out = &link["objdir"];
+    if link["objs"]
+        .split_whitespace()
+        .ne(objects.iter().map(|o| o.output.as_str()))
+        || objects
+            .iter()
+            .any(|o| o.output.rsplit_once('/').map(|v| v.0) != Some(out.as_str()))
+    {
+        return Err("archive object list differs from proven batch".into());
+    }
+    let mut outputs = objects
+        .iter()
+        .map(|o| o.output.to_ascii_lowercase())
+        .collect::<BTreeSet<_>>();
+    let mut sources = Vec::new();
+    for file in safe_source_list(&link["files"])? {
+        if !outputs.insert(format!("{out}/{file}.o").to_ascii_lowercase()) {
+            return Err("archive object collision".into());
+        }
+        sources.push(format!("{}/{file}", link["srcdir"]));
+    }
+    let declared = super::expand(
+        &format!("$({}_C_FILES)", link["mmake"]),
+        scope,
+        dirs,
+        root,
+        directory,
+        neighbors["build_linklib"].0,
+    )?;
+    if sources.is_empty() || declared.split_whitespace().ne(sources.iter()) {
+        return Err("archive source prerequisites disagree".into());
+    }
+    crate::sdk_text_rules::prove_archive_edges(
+        effective, states, scope, dirs, root, directory, names, &includes,
+    )
 }

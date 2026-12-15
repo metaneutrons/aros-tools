@@ -128,6 +128,7 @@ fn literal_group(owner: &str) -> crate::literal_objects::LiteralObjectGroupDecl 
             output: "${AROS_BUILD_DIR}/gen/compiler/example/entry.o".into(),
             language: "C".into(),
             arguments: vec!["-DX=1".into(), "-UX".into(), "-DX=2".into()],
+            aggregate_isa: None,
             dependency: None,
             line: 1,
         }],
@@ -792,6 +793,8 @@ fn target(name: &str, module_type: ModuleType) -> TargetDefinition {
         cxx_source_files: Vec::new(),
         always_cxx_link: false,
         no_startup: false,
+        resident_entry: false,
+        version_extra: None,
         detach: false,
         objc_source_files: Vec::new(),
         asm_source_files: Vec::new(),
@@ -806,6 +809,7 @@ fn target(name: &str, module_type: ModuleType) -> TargetDefinition {
         linklib_name: None,
         config_file: None,
         config_override_file: None,
+        module_include_dir: None,
         genmodule_linklibs: None,
         config_relative_libraries: Vec::new(),
         linklib_output_dir: None,
@@ -1102,6 +1106,7 @@ fn copy_includes(name: &str, source_dir: &str) -> crate::CopyIncludesDecl {
         dest: "fixture".to_owned(),
         source_dir: source_dir.to_owned(),
         patterns: vec!["fixture.h".to_owned()],
+        optional_patterns: Vec::new(),
         excludes: Vec::new(),
         flatten: false,
         proven_empty: false,
@@ -1870,9 +1875,9 @@ fn an_arch_include_declaration_hands_its_defines_to_every_consumer_of_the_includ
     };
     graph.add_arch_decls(vec![
         declaration("arch/riscv-esp32p4/kernel", &[], &[]),
-        declaration("", &["P4_BOARD_D1001=1"], &["-Wno-unused-function"]),
+        declaration("", &["P4_BOARD_FIXTURE=1"], &["-Wno-unused-function"]),
         // A repeat of the same fact must not repeat the definition.
-        declaration("", &["P4_BOARD_D1001=1"], &[]),
+        declaration("", &["P4_BOARD_FIXTURE=1"], &[]),
     ]);
     graph.resolve_arch_includes();
 
@@ -1886,7 +1891,7 @@ fn an_arch_include_declaration_hands_its_defines_to_every_consumer_of_the_includ
     );
     assert_eq!(
         consumer.arch_defines,
-        [("esp32p4-riscv".to_owned(), "P4_BOARD_D1001=1".to_owned())]
+        [("esp32p4-riscv".to_owned(), "P4_BOARD_FIXTURE=1".to_owned())]
     );
     assert_eq!(
         consumer.arch_compile_options,
@@ -1899,7 +1904,7 @@ fn an_arch_include_declaration_hands_its_defines_to_every_consumer_of_the_includ
     let bystander = &graph.targets["bystander"];
     assert!(bystander.arch_defines.is_empty() && bystander.arch_includes.is_empty());
     let cmake = crate::generator::generate_cmake(&graph);
-    assert!(cmake.contains("ARCH_DEFINES \"esp32p4-riscv|P4_BOARD_D1001=1\""));
+    assert!(cmake.contains("ARCH_DEFINES \"esp32p4-riscv|P4_BOARD_FIXTURE=1\""));
 }
 
 #[test]
@@ -1933,4 +1938,236 @@ fn a_private_library_client_archive_is_not_reachable_by_a_bare_link_name() {
         "{unresolved:#?}"
     );
     assert!(graph.meta_targets["searched-consumer"].contains("suffixed-lib-linklib"));
+}
+
+#[test]
+fn profile_excludes_only_unreferenced_foreign_operations() {
+    let mut graph = DependencyGraph::new();
+    let ctx = TargetContext {
+        cpu: Some("arm".into()),
+        platform: Some("raspi".into()),
+        ..Default::default()
+    };
+    let foreign = diagnostic(Some("foreign-tool")).with_location(aros_common::SourceLocation::new(
+        "arch/all-pc/tools/mmakefile.src",
+    ));
+    let mut failures = vec![foreign.clone(), diagnostic(None)];
+    assert_eq!(
+        graph.partition_profile_failures(&ctx, &mut failures).len(),
+        1
+    );
+    assert_eq!(failures.len(), 1);
+    for (name, dependency) in [("root", "middle"), ("middle", "foreign-tool")] {
+        graph.add_meta_rule(MetaTargetRule {
+            name: name.into(),
+            dependencies: vec![dependency.into()],
+        });
+    }
+    let mut failures = vec![foreign.clone()];
+    assert!(graph
+        .partition_profile_failures(&ctx, &mut failures)
+        .is_empty());
+    assert!(failures[0]
+        .message
+        .contains("root -> middle -> foreign-tool"));
+    let error = graph
+        .selected_dependency_closure(&["root".into()], &ctx, &[foreign])
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("root -> middle -> foreign-tool"), "{error}");
+}
+
+#[test]
+fn explicit_sdk_aggregate_promotes_only_unique_default_archives() {
+    for (root, eligible, duplicate, expected) in [
+        ("linklibs", true, false, true),
+        ("core-linklibs", true, false, true),
+        ("private", true, false, false),
+        ("linklibs", false, false, false),
+        ("linklibs", true, true, false),
+    ] {
+        let mut graph = DependencyGraph::new();
+        for name in if duplicate {
+            vec!["one", "two"]
+        } else {
+            vec!["one"]
+        } {
+            let mut item = target(name, ModuleType::LinkLib);
+            item.target_name = "sample".into();
+            item.canonical_linklib_eligible = eligible;
+            item.source_files = vec!["input".into()];
+            graph.targets.insert(name.into(), item);
+        }
+        graph
+            .explicit_meta_edges
+            .insert((root.into(), "one".into()));
+        let _ = graph.resolve_use_libs();
+        assert_eq!(
+            graph.targets["one"].canonical_linklib_output, expected,
+            "{root}, {eligible}, {duplicate}"
+        );
+    }
+}
+
+#[test]
+fn archive_members_stop_at_real_producers_and_follow_only_selected_edges() {
+    let mut graph = DependencyGraph::new();
+    for id in ["selected", "other", "internal"] {
+        let mut item = target(id, ModuleType::LinkLib);
+        item.target_name = id.into();
+        item.canonical_linklib_eligible = true;
+        item.source_files = vec!["unit".into()];
+        graph.targets.insert(id.into(), item);
+    }
+    for (a, b) in [
+        ("core-linklibs", "lane-${AROS_TOOLCHAIN}"),
+        ("lane-llvm", "core-linklibs"),
+        ("lane-llvm", "selected"),
+        ("lane-gnu", "other"),
+        ("selected", "internal"),
+    ] {
+        graph.explicit_meta_edges.insert((a.into(), b.into()));
+    }
+    graph.bind_explicit_meta_provenance(&crate::TargetContext {
+        toolchain: Some("llvm".into()),
+        ..Default::default()
+    });
+    let _ = graph.resolve_use_libs();
+    assert!(graph.targets["selected"].canonical_linklib_output);
+    assert!(!graph.targets["internal"].canonical_linklib_output);
+    assert!(!graph.targets["other"].canonical_linklib_output);
+}
+
+#[test]
+fn binary_object_requires_exact_producer_and_ordered_native_link() {
+    use crate::{dirs::DirVars, literal_objects::collect_from_snapshot, make_vars::collect_vars};
+    use aros_common::native_build_contract::NativeMediaLayout;
+    let mut policy = native_contract_with_link_libraries(&[]);
+    policy
+        .make_variables
+        .insert("TARGET_GCC_VER".into(), "9".into());
+    policy.media.layout = NativeMediaLayout::Embedded {
+        application_slots: ["one".into(), "two".into()],
+        ota_metadata: "meta".into(),
+        recovery_partition: "backup".into(),
+        bsp_section: ".assets".into(),
+        flash_bytes: 1,
+        partition_table_offset: 0,
+        image_limit_bytes: 1,
+    };
+    let source = r#"DATA := $(GENDIR)/misc/picture.o
+$(DATA): $(TARGETDIR)/fixture.pkg $(SRCDIR)/kernel/makefile.src
+	%mkdirs_q $(GENDIR)/misc
+	@$(TARGET_OBJCOPY) -I binary -O elf32-littleriscv -B riscv --rename-section .data=.assets,alloc,load,readonly,data,contents "$<" "$@"
+$(GENDIR)/misc/start.elf: $(DATA) $(SRCDIR)/kernel/linker.lds $(SRCDIR)/kernel/check.sh
+	%mkdirs_q $(GENDIR)/misc
+	@$(KERNEL_LD) -Map $(GENDIR)/misc/start.map -T $(SRCDIR)/kernel/linker.lds -o $@ $(filter %.o,$^) -L$(AROS_LIB) -L$(CROSSTOOLSDIR)/lib/gcc/riscv-aros/9 -lgcc
+	@$(SHELL) $(SRCDIR)/kernel/check.sh "$(TARGET_OBJDUMP)" "$@"
+"#;
+    let dirs =
+        DirVars::from_config_text("GENDIR := $(TARGETDIR)/gen\nAROS_LIB := $(TARGETDIR)/lib\n");
+    let parse = |text: &str| {
+        let mut link = None;
+        let (_, errors) = collect_from_snapshot(
+            &collect_vars(text),
+            &dirs,
+            std::path::Path::new("."),
+            std::path::Path::new("kernel"),
+            None,
+            text,
+            Some((&policy, &mut link)),
+        );
+        link.ok_or(errors)
+    };
+    let mut graph = DependencyGraph::new();
+    add_empty_native_package(&mut graph);
+    graph.embedded_links.push(parse(source).unwrap());
+    graph
+        .native_contract_roots(&policy, &native_context())
+        .unwrap();
+    let mut other = graph.packages[0].clone();
+    other.mmake = "another-package".into();
+    other.output.make_ascii_uppercase();
+    for (arch, accepted) in [
+        ("x86_64-pc", true),
+        ("riscv64-sbi", true),
+        ("riscv-esp32p4", false),
+        ("riscv-native", false),
+        ("all-native", false),
+        ("", false),
+    ] {
+        other.arch = arch.into();
+        other.file = if arch.is_empty() {
+            "portable/mmakefile.src".into()
+        } else {
+            format!("arch/{arch}/boot/mmakefile.src")
+        };
+        graph.packages.push(other.clone());
+        assert_eq!(
+            graph
+                .native_contract_roots(&policy, &native_context())
+                .is_ok(),
+            accepted,
+            "competing producer in {arch:?}"
+        );
+        graph.packages.pop();
+    }
+    other.mmake.clone_from(&graph.packages[0].mmake);
+    other.arch = "x86_64-pc".into();
+    other.file = "arch/x86_64-pc/boot/mmakefile.src".into();
+    graph.packages.push(other);
+    assert!(graph
+        .native_contract_roots(&policy, &native_context())
+        .is_err());
+    graph.packages.pop();
+    graph.packages[0].output.push_str(".other");
+    assert!(graph
+        .native_contract_roots(&policy, &native_context())
+        .is_err());
+    for (from, to) in [
+        ("-I binary", "-I elf"),
+        ("elf32-littleriscv", "elf64-littleriscv"),
+        ("start.elf", "../start.elf"),
+        ("DATA :=", "KERNEL_LD := other\nDATA :="),
+        (".assets", ".wrong"),
+        ("readonly,", ""),
+        ("-lgcc", "-lother"),
+        ("$(filter %.o,$^)", "$^"),
+        ("check.sh", "extra.sh"),
+        ("$(DATA) $(SRCDIR)", "$(DATA) $(DATA) $(SRCDIR)"),
+        ("picture.o", "../picture.o"),
+        ("$(KERNEL_LD)", "$(LD)"),
+        ("-o $@", "-o $@ ; true"),
+        ("$(SHELL)", "$(NOP)"),
+    ] {
+        assert!(source.contains(from));
+        assert!(parse(&source.replace(from, to)).is_err(), "accepted {to}");
+    }
+}
+
+#[test]
+fn fallback_include_tag_does_not_select_an_arch_object_producer() {
+    for active in [false, true] {
+        let mut graph = DependencyGraph::new();
+        let mut module = target("demo", ModuleType::Resource);
+        module.arch_sources.push((
+            "native".into(),
+            "arch/all-native/demo".into(),
+            vec!["shared".into()],
+        ));
+        module
+            .arch_includes
+            .push(("native".into(), "headers".into()));
+        graph.add_target(module);
+        let mut selected = BTreeSet::from(["demo".into()]);
+        if active {
+            selected.insert("demo-native".into());
+        }
+        graph
+            .retain_native_selection(&selected, &native_context())
+            .unwrap();
+        let module = &graph.targets["demo"];
+        assert_eq!(module.arch_sources.len(), usize::from(active));
+        assert_eq!(module.arch_includes.len(), 1);
+    }
 }

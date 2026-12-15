@@ -151,3 +151,60 @@ pub fn generated_header(target: Option<&TargetContext>) -> String {
     writeln!(out).unwrap();
     out
 }
+
+/// Resolve the global release default in the sealed Make configuration only.
+/// Per-recipe options remain local and are emitted after this default.
+///
+/// # Errors
+/// Returns a configuration error for unsafe includes, unresolved conditions
+/// or an optimization value outside the supported compiler options.
+pub fn native_release_options(
+    root: &std::path::Path,
+    target: &TargetContext,
+    dirs: &crate::dirs::DirVars,
+) -> aros_common::Result<String> {
+    use crate::local_make_includes::{
+        inline_native_make_configuration_for_context, LocalMakeIncludeLimits,
+    };
+    let Some(contract) = &target.native_link_contract else {
+        return Ok(String::new());
+    };
+    let Some(binding) = target.make_include_bindings.get("config/aros.cfg") else {
+        return Ok(String::new());
+    };
+    let fail = |message: String| aros_common::ArosError::Configuration {
+        file: binding.clone(),
+        message,
+    };
+    let scan = inline_native_make_configuration_for_context(
+        "include $(SRCDIR)/config/aros.cfg\n",
+        root,
+        std::path::Path::new(&contract.core.recipe),
+        LocalMakeIncludeLimits::default(),
+        target,
+    );
+    if let Some(issue) = scan.issues.first() {
+        return Err(fail(issue.to_string()));
+    }
+    let joined = crate::parser::join_continuations(&scan.expanded);
+    let (scope, _) = crate::make_vars::collect_vars_impl(&joined, Some(target));
+    let key = "OPTIMIZATION_CFLAGS";
+    if scope.conditionally_assigned_before(key, usize::MAX) {
+        return Err(fail(format!("unresolved {key} in native configuration")));
+    }
+    let Some(value) = scope.raw_at(key, usize::MAX) else {
+        return Ok(String::new());
+    };
+    let option = value.trim();
+    if option.is_empty() {
+        return Ok(String::new());
+    }
+    if !option.starts_with("-O")
+        || crate::literal_objects::validate_flag_word(option, None, dirs).is_err()
+    {
+        return Err(fail(format!("unsupported native {key}: {option}")));
+    }
+    Ok(format!(
+        "add_compile_options(\"$<$<CONFIG:Release>:{option}>\")\n"
+    ))
+}

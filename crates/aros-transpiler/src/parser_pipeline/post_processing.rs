@@ -1,19 +1,19 @@
 //! Closed source-generator admission and final target adjustments.
 
 use super::{
-    capability_diagnostics_for_targets, current_profile, generators, render_meta_token,
-    unique_mmake_owners, Diagnostic, FetchDecl, MetaTargetRule, Path, TargetContext,
-    TargetDefinition,
+    capability_diagnostics_for_targets, render_meta_token, unique_mmake_owners, Diagnostic,
+    FetchDecl, MetaTargetRule, Path, TargetContext, TargetDefinition,
 };
-use crate::capability::mesa::{mesa20, mesa26};
+use crate::capability::mesa::mesa26;
 use crate::parser::{join_mm_continuations, META_RULE_RE};
 
 pub(super) struct PythonOutputContext<'a> {
+    pub(super) port_scope: Option<(&'a crate::make_vars::VarScope, &'a str)>,
     pub(super) root: &'a Path,
+    pub(super) dirs: &'a crate::dirs::DirVars,
     pub(super) rel_dir: &'a Path,
     pub(super) relative_path: &'a Path,
     pub(super) target: Option<&'a TargetContext>,
-    pub(super) content: &'a str,
     pub(super) invocation_owners: &'a std::collections::BTreeMap<String, usize>,
     pub(super) targets: &'a mut Vec<TargetDefinition>,
     pub(super) ownership_fetches: &'a [FetchDecl],
@@ -25,11 +25,12 @@ pub(super) fn collect_python_outputs(
     context: PythonOutputContext<'_>,
 ) -> Vec<crate::ast::PythonOutputsDecl> {
     let PythonOutputContext {
+        port_scope,
         root,
+        dirs,
         rel_dir,
         relative_path,
         target,
-        content,
         invocation_owners,
         targets,
         ownership_fetches,
@@ -37,7 +38,40 @@ pub(super) fn collect_python_outputs(
         skipped_programs,
     } = context;
     let mut python_outputs = Vec::new();
-    match generators::parse_glapi(rel_dir, target, content, targets, ownership_fetches) {
+    let Some(version) = target
+        .and_then(|profile| profile.mesa_version.as_deref())
+        .filter(|v| !v.is_empty())
+    else {
+        return python_outputs;
+    };
+    if version != mesa26::VERSION {
+        if rel_dir == std::path::Path::new(mesa26::GLAPI_DIR) {
+            capability_errors.extend(capability_diagnostics_for_targets(
+                relative_path,
+                None,
+                unique_mmake_owners(invocation_owners, &[mesa26::GLAPI_MMAKE]).unwrap_or_default(),
+                format!("no verified generator outputs for requested Mesa version {version}"),
+            ));
+        }
+        return python_outputs;
+    }
+    if let (Some((scope, joined)), Some(recipe)) = (port_scope, mesa26::vulkan::recipe(rel_dir)) {
+        let ctx = crate::make_expr::MakeExprContext::new(scope, dirs, usize::MAX, root, rel_dir)
+            .without_filesystem();
+        match recipe.outputs(&ctx, joined, root, targets, ownership_fetches, target) {
+            Ok(group) => python_outputs.push(group),
+            Err(reason) => {
+                capability_errors.extend(capability_diagnostics_for_targets(
+                    relative_path,
+                    None,
+                    vec![recipe.consumer.to_owned()],
+                    reason.clone(),
+                ));
+                skipped_programs.push(format!("{}: {reason}", rel_dir.display()));
+            }
+        }
+    }
+    match mesa26::parse_glapi(rel_dir, target, targets, ownership_fetches) {
         Ok(Some(declaration)) => python_outputs.push(declaration),
         Ok(None) => {}
         Err(reason) => {
@@ -55,7 +89,7 @@ pub(super) fn collect_python_outputs(
             ));
         }
     }
-    match generators::parse_mesautil(root, rel_dir, target, content, targets, ownership_fetches) {
+    match mesa26::parse_mesautil(root, dirs, rel_dir, target, targets, ownership_fetches) {
         Ok(Some(declaration)) => python_outputs.push(declaration),
         Ok(None) => {}
         Err(reason) => {
@@ -76,42 +110,32 @@ pub(super) fn collect_python_outputs(
             ));
         }
     }
-    let mesa20_required_target = match rel_dir.to_str() {
+    let mesa_archive_owner = match rel_dir.to_str() {
         Some("workbench/libs/mesa/libcompiler") => Some("mesa3d-linklib-compiler"),
         Some("workbench/libs/mesa/libgalliumaux") => Some("mesa3d-linklib-galliumauxiliary"),
         Some("workbench/libs/mesa/libmesa") => Some("mesa3d-linklib-mesa"),
-        Some("arch/arm-native/soc/broadcom/2708/hidd/vc4gallium")
-            if current_profile(target).ok() != Some("x86_64") =>
-        {
-            Some("linklibs-gallium_vc4")
-        }
         _ => None,
     };
-    let mesa26 = target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5");
-    let remaining = if mesa26 {
-        match rel_dir.to_str() {
-            Some("workbench/libs/mesa/libcompiler") => {
-                mesa26::parse_compiler(root, rel_dir, target, targets, ownership_fetches)
-            }
-            Some("workbench/libs/mesa/libgalliumaux") => {
-                mesa26::parse_galliumaux(root, rel_dir, target, targets, ownership_fetches)
-            }
-            Some("workbench/libs/mesa/libmesa") => {
-                mesa26::parse_core(root, rel_dir, target, targets, ownership_fetches)
-            }
-            _ => Ok(None),
+    let remaining = match rel_dir.to_str() {
+        Some("workbench/libs/mesa/libcompiler") => {
+            mesa26::parse_compiler(root, rel_dir, target, targets, ownership_fetches)
         }
-    } else {
-        mesa20::parse_remaining(root, rel_dir, target, content, targets, ownership_fetches)
+        Some("workbench/libs/mesa/libgalliumaux") => {
+            mesa26::parse_galliumaux(root, rel_dir, target, targets, ownership_fetches)
+        }
+        Some("workbench/libs/mesa/libmesa") => {
+            mesa26::parse_core(root, rel_dir, target, targets, ownership_fetches)
+        }
+        _ => Ok(None),
     };
     match remaining {
         Ok(Some(declaration)) => python_outputs.push(declaration),
         Ok(None) => {}
         Err(reason) => {
-            let owners = mesa20_required_target
+            let owners = mesa_archive_owner
                 .and_then(|mmake| unique_mmake_owners(invocation_owners, &[mmake]))
                 .unwrap_or_default();
-            if let Some(mmake) = mesa20_required_target {
+            if let Some(mmake) = mesa_archive_owner {
                 // Source admission and every generator product form one
                 // capability. A partial archive with missing generated
                 // translation units is never an executable fallback.
@@ -129,17 +153,11 @@ pub(super) fn collect_python_outputs(
             ));
         }
     }
-    if mesa26 && mesa26::v3d_lane_is_absent(rel_dir, target).unwrap_or(false) {
+    if mesa26::v3d_lane_is_absent(rel_dir, target).unwrap_or(false) {
         targets.retain(|candidate| candidate.dir_path != rel_dir);
     }
-    let v3d = if mesa26 {
-        mesa26::parse_v3d(root, rel_dir, target, targets, ownership_fetches)
-            .map(|declaration| declaration.into_iter().collect())
-    } else {
-        mesa20::parse_v3d(root, rel_dir, target, content, targets, ownership_fetches)
-    };
-    match v3d {
-        Ok(declarations) => python_outputs.extend(declarations),
+    match mesa26::parse_v3d(root, rel_dir, target, targets, ownership_fetches) {
+        Ok(declaration) => python_outputs.extend(declaration),
         Err(reason) => {
             let owners = unique_mmake_owners(invocation_owners, &["linklibs-gallium_v3d"])
                 .unwrap_or_default();
@@ -149,11 +167,11 @@ pub(super) fn collect_python_outputs(
                 None,
                 owners,
                 format!(
-                    "Mesa 20.0.8 V3D archive/generators no longer match their closed capability: {reason}"
+                    "Mesa V3D archive/generators no longer match their closed capability: {reason}"
                 ),
             ));
             skipped_programs.push(format!(
-                "{}: Mesa 20.0.8 V3D archive/generator capability skipped: {reason}",
+                "{}: Mesa V3D archive/generator capability skipped: {reason}",
                 rel_dir.display()
             ));
         }
@@ -286,52 +304,7 @@ pub(super) fn collect_meta_rules_and_apply_llvm(
         marker = line.trim() == "#MM";
     }
 
-    // LLVM is a structured multi-archive provider, not a configure-time SDK
-    // wildcard. Its consumers acquire both the real build edge and includes.
-    if target.is_some_and(|context| context.mesa_version.as_deref() == Some("26.2.5")) {
-        for declaration in targets {
-            if matches!(
-                declaration.mmake_name.as_str(),
-                "mesa3d-linklib-galliumvm"
-                    | "mesa3d-linklib-llvmpipe"
-                    | "mesa3d-linklib-galliumdrawllvm"
-                    | "hidd-llvmpipe"
-            ) {
-                declaration.use_libs.push("LLVM".to_owned());
-            }
-            if declaration.mmake_name == "hidd-llvmpipe"
-                && rel_dir == Path::new("workbench/hidds/llvmpipe")
-            {
-                declaration.use_libs = [
-                    "llvmpipe",
-                    "galliumvm",
-                    "compiler",
-                    "galliumdrawllvm",
-                    "galliumtess",
-                    "galliumauxiliary",
-                    "mesautil",
-                    "LLVM",
-                    "z",
-                    "pthread",
-                    "posixc_rel",
-                    "stdc_rel",
-                ]
-                .map(str::to_owned)
-                .to_vec();
-                // The source recipe deliberately retains the complete MCJIT
-                // helper archive. Preserve that semantics without importing
-                // its unresolved SDK LLVM wildcard or Make shell expansion.
-                declaration.link_options = [
-                    "-L${AROS_BUILD_DIR}/gen/lib/mesa26.2.5",
-                    "--whole-archive",
-                    "-lgalliumvm",
-                    "--no-whole-archive",
-                ]
-                .map(str::to_owned)
-                .to_vec();
-            }
-        }
-    }
+    mesa26::apply_llvm_links(rel_dir, target, targets);
 
     unresolved_rules
 }

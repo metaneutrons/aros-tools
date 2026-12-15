@@ -260,6 +260,8 @@ mod tests {
             ],
             public_include_dirs: Vec::new(),
             options: Vec::new(),
+            host_build: false,
+            install_subdir: None,
             build_targets: Vec::new(),
             install_components: Vec::new(),
             library_group: false,
