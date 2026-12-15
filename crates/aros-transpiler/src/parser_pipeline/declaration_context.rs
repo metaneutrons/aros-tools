@@ -24,22 +24,18 @@ pub(super) struct DeclarationInputs<'a> {
     pub(super) states: Option<&'a [crate::make_vars::ConditionalTruth]>,
     pub(super) joined: &'a str,
     pub(super) scope: &'a crate::make_vars::VarScope,
-    pub(super) flag_set: &'a crate::flags::FlagSet,
+    pub(super) flags: &'a crate::flags::DeclarationFlags<'a>,
     pub(super) imported_paths: Option<&'a crate::includes::ImportedPaths<'a>>,
-    pub(super) include_set: &'a crate::includes::IncludeSet,
     pub(super) invocations: &'a Vec<Invocation>,
     pub(super) fetches: &'a Vec<FetchDecl>,
     pub(super) re_libs: &'a Regex,
     pub(super) opts_arch_includes: &'a Vec<(String, String)>,
     pub(super) opts_include_dirs: &'a Vec<String>,
-    pub(super) opts_link_options: &'a Vec<String>,
-    pub(super) opts_spec_switches: &'a Vec<String>,
-    pub(super) arch_defines: &'a Vec<(String, String)>,
-    pub(super) arch_compile_options: &'a Vec<(String, String)>,
     pub(super) capture_kobj_inputs: &'a KobjInputsCapture<'a>,
 }
 
 pub(super) struct DeclarationOutputs<'a> {
+    pub(super) flag_report: &'a mut crate::flags::FlagReport,
     pub(super) meta_rules: &'a mut Vec<MetaTargetRule>,
     pub(super) targets: &'a mut Vec<TargetDefinition>,
     pub(super) capability_errors: &'a mut Vec<Diagnostic>,
@@ -55,6 +51,7 @@ pub(super) struct DeclarationOutputs<'a> {
 impl DeclarationOutputs<'_> {
     pub(super) const fn reborrow(&mut self) -> DeclarationOutputs<'_> {
         DeclarationOutputs {
+            flag_report: &mut *self.flag_report,
             meta_rules: &mut *self.meta_rules,
             targets: &mut *self.targets,
             capability_errors: &mut *self.capability_errors,
@@ -111,12 +108,9 @@ impl DeclarationInputs<'_> {
     }
 
     pub(super) fn includes_at(&self, line: usize) -> crate::includes::IncludeSet {
-        if self.target.is_none() {
-            return self.include_set.clone();
-        }
         crate::includes::declaration_includes(
             self.joined,
-            self.scope,
+            self.flags.scope(),
             line,
             self.rel_dir,
             self.imported_paths,

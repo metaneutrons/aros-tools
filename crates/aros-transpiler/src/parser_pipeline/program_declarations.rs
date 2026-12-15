@@ -2,10 +2,9 @@
 
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
-    declaration_flags_at, declaration_global_link_options, evaluate_name,
-    evaluate_output_directory, expand_file_list, macro_arg, record_partial_source_lists,
-    resolve_no_argument, resolve_yes_argument, sanitize_ident, MakeExprContext, ModuleType,
-    TargetDefinition,
+    declaration_global_link_options, evaluate_name, evaluate_output_directory, expand_file_list,
+    macro_arg, record_partial_source_lists, resolve_no_argument, resolve_yes_argument,
+    sanitize_ident, MakeExprContext, ModuleType, TargetDefinition,
 };
 
 pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: DeclarationOutputs<'_>) {
@@ -16,17 +15,14 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
         rel_dir,
         relative_path,
         scope,
-        flag_set,
+        flags,
         invocations,
         opts_arch_includes,
         opts_include_dirs,
-        opts_link_options,
-        opts_spec_switches,
-        arch_defines,
-        arch_compile_options,
         ..
     } = inputs;
     let DeclarationOutputs {
+        flag_report,
         targets,
         skipped_programs,
         unresolved_output_paths,
@@ -62,15 +58,7 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
         );
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
-        let declaration_flags = declaration_flags_at(
-            rel_dir,
-            scope,
-            inv.line,
-            target,
-            flag_set,
-            opts_link_options,
-            opts_spec_switches,
-        );
+        let declaration_flags = flags.at(inv, rel_dir, flag_report);
         let declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = if target.is_some_and(|context| {
             context
@@ -238,8 +226,8 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             driver_link_options,
             isa_link_options,
             arch_sources: Vec::new(),
-            arch_defines: arch_defines.clone(),
-            arch_compile_options: arch_compile_options.clone(),
+            arch_defines: declaration_flags.arch_defines,
+            arch_compile_options: declaration_flags.arch_compile_options,
             arch_source_options: Vec::new(),
             selection_headers_only: false,
         };

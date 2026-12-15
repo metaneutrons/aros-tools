@@ -25,14 +25,16 @@
 //! quoted values are frequently not compiler defines at all but arguments for
 //! a nested CMake build.
 //!
-//! Assignments are read file-globally, with a later `:=` replacing an earlier
-//! one and `+=` appending. That matches Make for the common layout, where the
-//! flags are set once above the `%build_module` line. A file that reassigns the
-//! flags *and* builds several modules could disagree, so those are reported.
+//! The standalone file summary describes the final assignments. Build
+//! declarations consume snapshots taken at their individual invocation lines.
+
+#[cfg(test)]
+mod declaration_tests;
+mod declarations;
+pub(crate) use declarations::{DeclarationFlags, FlagReport};
 
 use crate::make_vars::VarScope;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// Flags collected from one `mmakefile.src`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -54,8 +56,8 @@ pub struct FlagSet {
 
     /// Flag tokens that were not propagated, for reporting.
     pub skipped: Vec<String>,
-    /// True when the file reassigns the flags and also builds more than one
-    /// module, so the file-global reading may not match Make.
+    /// A file summary cannot distinguish reassigned module flags. After
+    /// declaration evaluation this records unresolved replacement scopes.
     pub ambiguous: bool,
     /// Definitions that apply only to one architecture, as `(tag, define)`.
     pub arch_defines: Vec<(String, String)>,
@@ -473,149 +475,70 @@ fn simple_define(body: &str) -> Option<String> {
     }
 }
 
-/// Expands `$(VAR)` references against `vars`, one level at a time.
-fn expand(raw: &str, vars: &HashMap<String, String>, self_name: &str, depth: usize) -> String {
-    if depth == 0 || !raw.contains("$(") {
-        return raw.to_owned();
-    }
-    let mut out = String::with_capacity(raw.len());
-    let mut rest = raw;
-    while let Some(start) = rest.find("$(") {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let Some(end) = after.find(')') else {
-            out.push_str(&rest[start..]);
-            return out;
-        };
-        let name = &after[..end];
-        let verbatim = &rest[start..=start + 2 + end];
-        if name == self_name || name.starts_with("shell") || name.contains(' ') {
-            // Self-reference from `+=`, or a shell call we refuse to run.
-            out.push_str(verbatim);
-        } else if map_var(name).is_some()
-            || map_flag_var(name).is_some()
-            || map_link_dir_var(name).is_some()
-        {
-            out.push_str(verbatim);
-        } else if let Some(v) = vars.get(name) {
-            out.push_str(&expand(v, vars, self_name, depth - 1));
-        } else {
-            out.push_str(verbatim);
-        }
-        rest = &after[end + 1..];
-    }
-    out.push_str(rest);
-    out
-}
-
-/// Collects `USER_*` flag text that sits inside a Make conditional.
-///
-/// Returns `(tag, text)` pairs for conditions that map to an architecture, plus
-/// the conditions whose contents had to be dropped. Only the outermost level is
-/// considered: a nested condition, an `else` branch or a test we cannot map
-/// makes the contents unusable.
+/// Retain architecture tags only while the assignment that contributed them
+/// is in scope. A replacement of one lane must not reset the other lane.
 fn collect_conditional(
-    content: &str,
-    vars: &HashMap<String, String>,
+    joined: &str,
+    scope: &VarScope,
+    line: usize,
 ) -> (Vec<(String, String)>, Vec<String>) {
-    let mut out: Vec<(String, String)> = Vec::new();
-    let mut skipped: Vec<String> = Vec::new();
-
-    // (tag of the enclosing condition, still in its true branch)
-    let mut stack: Vec<(Option<String>, bool)> = Vec::new();
-    let mut pending_key: Option<(String, String)> = None;
-
-    for line in content.lines() {
-        let trimmed = line.trim();
-
-        if trimmed.starts_with("ifeq")
-            || trimmed.starts_with("ifneq")
-            || trimmed.starts_with("ifdef")
-            || trimmed.starts_with("ifndef")
-        {
-            // Only a top-level ifeq on a target parameter is usable.
-            let tag = if stack.is_empty() {
-                condition_tag(trimmed)
-            } else {
-                None
-            };
+    use crate::make_vars::{assignment_tokens, AssignmentKind};
+    let mut out: Vec<(&str, String, String)> = Vec::new();
+    let mut skipped = Vec::new();
+    let mut stack = Vec::new();
+    for (at, raw) in joined.lines().take(line).enumerate() {
+        if raw.starts_with('\t') {
+            continue;
+        }
+        let text = raw.trim();
+        if crate::make_lines::is_conditional_open(text) {
+            let tag = condition_tag(text);
             if tag.is_none() && stack.is_empty() {
-                skipped.push(trimmed.to_owned());
+                skipped.push(text.to_owned());
             }
-            stack.push((tag, true));
-            pending_key = None;
-            continue;
-        }
-        if trimmed == "else" || trimmed.starts_with("else ") {
-            if let Some(top) = stack.last_mut() {
-                // The negation of an architecture test is not a tag.
-                top.1 = false;
+            stack.push(tag);
+        } else if text == "else" || text.starts_with("else ") {
+            if let Some(active) = stack.last_mut() {
+                *active = None;
             }
-            pending_key = None;
-            continue;
-        }
-        if trimmed == "endif" {
+        } else if text.split('#').next().is_some_and(|s| s.trim() == "endif") {
             stack.pop();
-            pending_key = None;
-            continue;
-        }
-        if stack.is_empty() {
-            pending_key = None;
-            continue;
-        }
-
-        let continues = trimmed.ends_with('\\');
-        let payload = trimmed.trim_end_matches('\\').trim();
-
-        // Continuation of a flag assignment we are already collecting.
-        if let Some((key, mut text)) = pending_key.take() {
-            text.push(' ');
-            text.push_str(payload);
-            if continues {
-                pending_key = Some((key, text));
-            } else {
-                push_conditional(&stack, &key, &text, vars, &mut out);
+        } else if let Some((key, value, kind)) = assignment_tokens(text) {
+            if !matches!(key, "USER_CPPFLAGS" | "USER_CFLAGS") {
+                continue;
             }
-            continue;
-        }
-
-        if trimmed.starts_with('#') {
-            continue;
-        }
-        let Some((lhs, rhs, _)) = crate::make_vars::assignment_tokens(payload) else {
-            continue;
-        };
-        let key = lhs.trim().to_owned();
-        if key != "USER_CPPFLAGS" && key != "USER_CFLAGS" {
-            continue;
-        }
-        let text = rhs.trim().to_owned();
-        if continues {
-            pending_key = Some((key, text));
-        } else {
-            push_conditional(&stack, &key, &text, vars, &mut out);
+            if stack.is_empty()
+                && matches!(
+                    kind,
+                    AssignmentKind::SimpleSet | AssignmentKind::RecursiveSet
+                )
+            {
+                out.retain(|(name, _, _)| *name != key);
+            }
+            if let [Some(tag)] = stack.as_slice() {
+                let binding = if kind == AssignmentKind::SimpleSet {
+                    at
+                } else {
+                    line
+                };
+                out.push((
+                    key,
+                    tag.clone(),
+                    expand_scoped(value, scope, binding, key, 8),
+                ));
+            }
+        } else if stack.is_empty() {
+            if let Ok(Some(key)) = crate::make_vars::undefine_directive(text) {
+                out.retain(|(name, _, _)| *name != key);
+            }
         }
     }
-
-    (out, skipped)
-}
-
-fn push_conditional(
-    stack: &[(Option<String>, bool)],
-    key: &str,
-    text: &str,
-    vars: &HashMap<String, String>,
-    out: &mut Vec<(String, String)>,
-) {
-    // Usable only at the outermost level, in the true branch, with a mapped tag.
-    if stack.len() != 1 {
-        return;
-    }
-    let (Some(tag), true) = (&stack[0].0, stack[0].1) else {
-        return;
-    };
-    let expanded = expand(text, vars, key, 8);
-    out.push((tag.clone(), expanded));
+    (
+        out.into_iter()
+            .map(|(_, tag, value)| (tag, value))
+            .collect(),
+        skipped,
+    )
 }
 
 /// Collects the flags one `mmakefile.src` contributes.
@@ -626,26 +549,7 @@ pub fn collect_flags(content: &str) -> FlagSet {
 
 pub(crate) fn collect_flags_in(content: &str, directory: Option<&std::path::Path>) -> FlagSet {
     let joined = crate::parser::join_continuations(content);
-    // This unprofiled API publishes conditional contributions separately.
-    // Keep toolchain and directory bindings symbolic until classification.
-    let mut base = String::new();
-    for line in crate::make_lines::logical_lines(&joined, None) {
-        if line.conditional_syntax || line.text.starts_with('\t') {
-            continue;
-        }
-        if let Some((name, _, _)) = crate::make_vars::assignment_tokens(&line.text) {
-            if map_var(name).is_some()
-                || map_flag_var(name).is_some()
-                || map_cxx_flag_var(name).is_some()
-                || map_link_dir_var(name).is_some()
-            {
-                continue;
-            }
-        }
-        base.push_str(&line.text);
-        base.push('\n');
-    }
-    let scope = crate::make_vars::collect_vars(&base);
+    let scope = unconditional_scope(&joined);
     let mut set = collect_flags_at_in(&scope, usize::MAX, directory);
     let mut seen = std::collections::HashSet::new();
     set.ambiguous = content.matches("%build_module").count() > 1
@@ -656,16 +560,39 @@ pub(crate) fn collect_flags_in(content: &str, directory: Option<&std::path::Path
                 matches!(key, "USER_CPPFLAGS" | "USER_CFLAGS" | "USER_CXXFLAGS")
                     && !seen.insert(key)
             });
-    let vars = scope
-        .snapshot(usize::MAX)
-        .into_keys()
-        .filter_map(|name| scope.raw_at(&name, usize::MAX).map(|value| (name, value)))
-        .collect();
+    attach_conditional(&mut set, &joined, &scope, usize::MAX);
+    set.defines.dedup();
+    set.undefines.dedup();
+    set.compile_options.dedup();
+    set.link_options.dedup();
+    set.spec_switches.dedup();
+    set.skipped.dedup();
+    set
+}
 
-    // Assignments inside a Make conditional must not be applied unconditionally.
-    // A plain test on the CPU or the platform becomes an architecture tag that
-    // CMake filters; anything else is dropped and reported.
-    let (conditional, skipped_conditions) = collect_conditional(content, &vars);
+fn unconditional_scope(joined: &str) -> VarScope {
+    // This unprofiled API publishes conditional contributions separately.
+    // Keep toolchain and directory bindings symbolic until classification.
+    let mut base = String::new();
+    for line in crate::make_lines::logical_lines(joined, None) {
+        let symbolic =
+            crate::make_vars::assignment_tokens(&line.text).is_some_and(|(name, _, _)| {
+                map_var(name).is_some()
+                    || map_flag_var(name).is_some()
+                    || map_cxx_flag_var(name).is_some()
+                    || map_link_dir_var(name).is_some()
+            });
+        if !line.conditional_syntax && !line.text.starts_with('\t') && !symbolic {
+            base.push_str(&line.text);
+        }
+        // Keep the invocation offsets of the continuation-joined input.
+        base.push('\n');
+    }
+    crate::make_vars::collect_vars(&base)
+}
+
+fn attach_conditional(set: &mut FlagSet, content: &str, scope: &VarScope, line: usize) {
+    let (conditional, skipped_conditions) = collect_conditional(content, scope, line);
     set.skipped_conditions = skipped_conditions;
     for (tag, raw) in conditional {
         let mut bucket = FlagSet::default();
@@ -687,14 +614,6 @@ pub(crate) fn collect_flags_in(content: &str, directory: Option<&std::path::Path
         // Anything the classifier could not use is already accounted for by the
         // unconditional pass's report.
     }
-
-    set.defines.dedup();
-    set.undefines.dedup();
-    set.compile_options.dedup();
-    set.link_options.dedup();
-    set.spec_switches.dedup();
-    set.skipped.dedup();
-    set
 }
 
 /// Collects compiler and linker flags as they stand at one build declaration.

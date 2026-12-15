@@ -5,14 +5,14 @@ use super::{
     capability_diagnostics_for_targets, collect_arch_decls, collect_arch_sources,
     collect_copy_includes_with_scope, collect_flexcat_source_rules, collect_ilbm_sources,
     collect_includes, collect_source_fetches, collect_vars, collect_vars_impl, copy_directories,
-    declaration_flags_at, declaration_global_link_options, declaration_owned_port_scope,
-    evaluate_linklib_list, evaluate_make_expr, evaluate_name, evaluate_output_directory,
-    exact_mmake_target, expand_file_list, external_cmake, implicit_module_meta_rules,
-    inline_local_make_includes, is_concrete_build_invocation, is_explicit_genmodule_only,
-    join_continuations, literal_defines, macro_arg, map_linklib_object_sources,
-    merge_named_link_flags, read_genmodule_linklib_config, read_genmodule_linklib_config_files,
-    read_source, record_partial_source_lists, render_meta_token, resolve_generated_linklib_sources,
-    resolve_module_suffix, resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
+    declaration_global_link_options, declaration_owned_port_scope, evaluate_linklib_list,
+    evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
+    expand_file_list, external_cmake, implicit_module_meta_rules, inline_local_make_includes,
+    is_concrete_build_invocation, is_explicit_genmodule_only, join_continuations, literal_defines,
+    macro_arg, map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
+    read_genmodule_linklib_config_files, read_source, record_partial_source_lists,
+    render_meta_token, resolve_generated_linklib_sources, resolve_module_suffix,
+    resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
     safe_build_tree_output_directory, sanitize_ident, select_target_invocations,
     wildcard_c_sources, Diagnostic, EvaluatedSources, FetchDecl, GenmoduleConfigFacts,
     GenmoduleLinklibs, Invocation, LocalMakeFragmentPolicy, LocalMakeIncludeLimits,
@@ -258,8 +258,7 @@ pub(super) fn parse_mmakefile_impl(
     let inventory = port_rules.unwrap_or_default();
     let mut rust_plan = inventory.rust;
     copy_scan.generated_files.extend(inventory.rules);
-    // USER_CPPFLAGS / USER_CFLAGS apply to every rule in the mmakefile, so the
-    // same set is attached to each target parsed out of it.
+    // Keep the file-wide report independent of the declaration snapshots.
     let mut flag_set = crate::flags::collect_flags_in(&content, Some(&rel_dir));
     let fallback_package_states = conditional_line_states
         .is_none()
@@ -432,18 +431,8 @@ pub(super) fn parse_mmakefile_impl(
         target.and_then(|target| target.cpu.as_deref()),
     );
     let mut undecidable_arch_link_options: Vec<String> = Vec::new();
-    // Merged into every declaration's flags below rather than into `flag_set`:
-    // with a target selected, declaration flags are re-collected positionally
-    // from the mmakefile's own scope (collect_flags_at), so anything added to
-    // `flag_set` here would be discarded. This is the same arrangement the
-    // make.opts defines already use.
-    let mut opts_link_options: Vec<String> = Vec::new();
-    let mut opts_spec_switches: Vec<String> = Vec::new();
+    let mut options = crate::flags::FlagSet::default();
     let skipped_conditions = flag_set.skipped_conditions.clone();
-    // Flags guarded by an `ifeq` on the CPU or platform are already tagged by
-    // the flag collector; the make.opts contents are appended below.
-    let mut arch_defines: Vec<(String, String)> = flag_set.arch_defines.clone();
-    let mut arch_compile_options: Vec<(String, String)> = flag_set.arch_compile_options.clone();
     let mut opts_include_dirs: Vec<String> = Vec::new();
     let mut opts_arch_includes: Vec<(String, String)> = Vec::new();
     for f in &opts_files {
@@ -456,10 +445,10 @@ pub(super) fn parse_mmakefile_impl(
         let opts_incs = collect_includes(&body, &rel_dir);
         if let Some(tag) = &f.tag {
             for d in opts_flags.defines {
-                arch_defines.push((tag.clone(), d));
+                options.arch_defines.push((tag.clone(), d));
             }
             for o in opts_flags.compile_options {
-                arch_compile_options.push((tag.clone(), o));
+                options.arch_compile_options.push((tag.clone(), o));
             }
             for d in opts_incs.dirs {
                 opts_arch_includes.push((tag.clone(), d));
@@ -482,8 +471,8 @@ pub(super) fn parse_mmakefile_impl(
             // against the consumer's own link options.
             if opts_flags.link_options.is_empty() {
             } else if active_tags.iter().any(|active| active == tag) {
-                opts_link_options.extend(opts_flags.link_options);
-                opts_spec_switches.extend(opts_flags.spec_switches);
+                options.link_options.extend(opts_flags.link_options);
+                options.spec_switches.extend(opts_flags.spec_switches);
             } else if target.is_none() {
                 undecidable_arch_link_options.push(format!(
                     "{}: link options tagged {tag} cannot be decided without a target: {}",
@@ -493,10 +482,14 @@ pub(super) fn parse_mmakefile_impl(
             }
         } else {
             // A local make.opts always applies.
-            flag_set.defines.extend(opts_flags.defines);
-            flag_set.compile_options.extend(opts_flags.compile_options);
-            opts_link_options.extend(opts_flags.link_options);
-            opts_spec_switches.extend(opts_flags.spec_switches);
+            flag_set.defines.extend_from_slice(&opts_flags.defines);
+            options.defines.extend(opts_flags.defines);
+            flag_set
+                .compile_options
+                .extend_from_slice(&opts_flags.compile_options);
+            options.compile_options.extend(opts_flags.compile_options);
+            options.link_options.extend(opts_flags.link_options);
+            options.spec_switches.extend(opts_flags.spec_switches);
             opts_include_dirs.extend(opts_incs.dirs);
         }
     }
@@ -1432,6 +1425,8 @@ pub(super) fn parse_mmakefile_impl(
             &ownership_fetches,
         )
     });
+    let flags = crate::flags::DeclarationFlags::new(&joined, &scope, target.is_some(), options);
+    let mut flag_report = crate::flags::FlagReport::default();
     let declaration_inputs = DeclarationInputs {
         imported_paths: imported_paths.as_ref(),
         states: conditional_line_states.as_deref(),
@@ -1443,20 +1438,16 @@ pub(super) fn parse_mmakefile_impl(
         parent_dir,
         joined: &joined,
         scope: &scope,
-        flag_set: &flag_set,
-        include_set: &include_set,
+        flags: &flags,
         invocations: &invocations,
         fetches: &fetches,
         re_libs: &re_libs,
         opts_arch_includes: &opts_arch_includes,
         opts_include_dirs: &opts_include_dirs,
-        opts_link_options: &opts_link_options,
-        opts_spec_switches: &opts_spec_switches,
-        arch_defines: &arch_defines,
-        arch_compile_options: &arch_compile_options,
         capture_kobj_inputs: &capture_kobj_inputs,
     };
     let mut declaration_outputs = DeclarationOutputs {
+        flag_report: &mut flag_report,
         meta_rules: &mut meta_rules,
         targets: &mut targets,
         capability_errors: &mut capability_errors,
@@ -1471,6 +1462,8 @@ pub(super) fn parse_mmakefile_impl(
     module_declarations::collect_modules(declaration_inputs, declaration_outputs.reborrow());
     program_declarations::collect_programs(declaration_inputs, declaration_outputs.reborrow());
     build_macro_declarations::collect_build_macros(declaration_inputs, declaration_outputs);
+
+    flag_report.finish(&mut flag_set);
 
     // %build_module_macro is invoked five times but defined nowhere in the
     // tree. Four of the five sit under arch/.unmaintained or an architecture

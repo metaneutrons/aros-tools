@@ -2,13 +2,12 @@
 
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
-    all_sources_are_fetch_owned, capability_diagnostic_with_owner, declaration_flags_at,
-    declaration_global_link_options, evaluate_make_expr, evaluate_name, evaluate_output_directory,
-    exact_mmake_target, expand_file_list, macro_arg, merge_named_link_flags,
-    record_partial_source_lists, resolve_generated_linklib_sources, resolve_module_suffix,
-    resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
-    safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, MakeExprContext,
-    ModuleType, TargetDefinition,
+    all_sources_are_fetch_owned, capability_diagnostic_with_owner, declaration_global_link_options,
+    evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
+    expand_file_list, macro_arg, merge_named_link_flags, record_partial_source_lists,
+    resolve_generated_linklib_sources, resolve_module_suffix, resolve_module_target_dir,
+    resolve_no_argument, resolve_yes_argument, safe_build_tree_output_directory, sanitize_ident,
+    wildcard_c_sources, MakeExprContext, ModuleType, TargetDefinition,
 };
 use crate::ast::ModuleMacroForm;
 use crate::capability::graphics;
@@ -24,19 +23,16 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         parent_dir,
         joined,
         scope,
-        flag_set,
+        flags,
         invocations,
         fetches,
         opts_arch_includes,
         opts_include_dirs,
-        opts_link_options,
-        opts_spec_switches,
-        arch_defines,
-        arch_compile_options,
         capture_kobj_inputs,
         ..
     } = inputs;
     let DeclarationOutputs {
+        flag_report,
         targets,
         capability_errors,
         skipped_programs,
@@ -76,15 +72,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         );
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
-        let mut declaration_flags = declaration_flags_at(
-            rel_dir,
-            scope,
-            inv.line,
-            target,
-            flag_set,
-            opts_link_options,
-            opts_spec_switches,
-        );
+        let mut declaration_flags = flags.at(inv, rel_dir, flag_report);
         let mut declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);
@@ -476,8 +464,8 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             driver_link_options,
             isa_link_options,
             arch_sources: Vec::new(),
-            arch_defines: arch_defines.clone(),
-            arch_compile_options: arch_compile_options.clone(),
+            arch_defines: declaration_flags.arch_defines,
+            arch_compile_options: declaration_flags.arch_compile_options,
             arch_source_options: Vec::new(),
             selection_headers_only: false,
         };

@@ -9,7 +9,7 @@ use crate::collector::{all_sources_are_fetch_owned, declaration_owned_port_scope
 use crate::copy_directories;
 use crate::copy_includes::collect_copy_includes_with_scope;
 use crate::fetch::{collect_source_fetches, FetchDecl};
-use crate::flags::{collect_flags_at_in, collect_named_link_flags_at, FlagSet};
+use crate::flags::{collect_named_link_flags_at, FlagSet};
 use crate::flexcat::collect_flexcat_source_rules;
 use crate::genmodule_linklibs::resolve_generated_linklib_sources;
 use crate::ilbm::collect_ilbm_sources;
@@ -202,32 +202,6 @@ fn declaration_global_link_options(
         .filter(|token| crate::flags::is_driver_link_option(token))
         .map(str::to_owned)
         .collect()
-}
-
-fn declaration_flags_at(
-    rel_dir: &Path,
-    scope: &VarScope,
-    line: usize,
-    target: Option<&TargetContext>,
-    file_flags: &FlagSet,
-    opts_link_options: &[String],
-    opts_spec_switches: &[String],
-) -> FlagSet {
-    let mut flags = target.map_or_else(
-        || file_flags.clone(),
-        |_| collect_flags_at_in(scope, line, Some(rel_dir)),
-    );
-    for option in opts_link_options {
-        if !flags.link_options.contains(option) {
-            flags.link_options.push(option.clone());
-        }
-    }
-    for switch in opts_spec_switches {
-        if !flags.spec_switches.contains(switch) {
-            flags.spec_switches.push(switch.clone());
-        }
-    }
-    flags
 }
 
 fn merge_named_link_flags(

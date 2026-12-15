@@ -2,8 +2,8 @@
 
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
-    capability_diagnostic_with_owner, declaration_flags_at, declaration_global_link_options,
-    evaluate_linklib_list, evaluate_make_expr, evaluate_name, exact_mmake_target, expand_file_list,
+    capability_diagnostic_with_owner, declaration_global_link_options, evaluate_linklib_list,
+    evaluate_make_expr, evaluate_name, exact_mmake_target, expand_file_list,
     implicit_module_meta_rules, is_explicit_genmodule_only, macro_arg, map_linklib_object_sources,
     read_genmodule_linklib_config, read_genmodule_linklib_config_files,
     record_partial_source_lists, render_meta_token, resolve_module_suffix,
@@ -30,19 +30,16 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         parent_dir,
         joined,
         scope,
-        flag_set,
+        flags,
         invocations,
         re_libs,
         opts_arch_includes,
         opts_include_dirs,
-        opts_link_options,
-        opts_spec_switches,
-        arch_defines,
-        arch_compile_options,
         capture_kobj_inputs,
         ..
     } = inputs;
     let DeclarationOutputs {
+        flag_report,
         meta_rules,
         targets,
         capability_errors,
@@ -82,15 +79,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         );
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
-        let mut declaration_flags = declaration_flags_at(
-            rel_dir,
-            scope,
-            inv.line,
-            target,
-            flag_set,
-            opts_link_options,
-            opts_spec_switches,
-        );
+        let mut declaration_flags = flags.at(inv, rel_dir, flag_report);
         if let Some(paths) = inputs.imported_paths {
             paths.resolve_link_directory(&mut declaration_flags, scope, inv.line, rel_dir);
         }
@@ -790,8 +779,8 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             driver_link_options,
             isa_link_options,
             arch_sources: Vec::new(),
-            arch_defines: arch_defines.clone(),
-            arch_compile_options: arch_compile_options.clone(),
+            arch_defines: declaration_flags.arch_defines,
+            arch_compile_options: declaration_flags.arch_compile_options,
             arch_source_options: Vec::new(),
             selection_headers_only: false,
         };

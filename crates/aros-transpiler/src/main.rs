@@ -1798,7 +1798,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     );
     if ambiguous_flags > 0 {
         publication.notice(format!(
-            "⚠️  [AT1032] {ambiguous_flags} mmakefile(s) reassign USER_CPPFLAGS/USER_CFLAGS and build several modules; flags are read file-globally there and may differ from Make"
+            "⚠️  [AT1032] {ambiguous_flags} mmakefile(s) have multiple declarations with unresolved compiler flag replacements"
         ));
     }
     publication.record_coverage(
@@ -1806,7 +1806,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         DiagnosticSeverity::Warning,
         None,
         ambiguous_flags,
-        "mmakefiles reassign flags while declaring several modules",
+        "multiple declarations with unresolved compiler flag replacements",
     );
     // The full list is long and dominated by third-party ports, so it goes next
     // to the generated CMake file rather than into the build log.
