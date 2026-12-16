@@ -1939,7 +1939,20 @@ function(aros_apply_includes target_name)
 
     if(DIRS)
         list(REMOVE_DUPLICATES DIRS)
-        target_include_directories(${target_name} PRIVATE ${DIRS})
+        # A leading, explicit private include tree supplies the module's
+        # platform headers. Do not let inherited SDK directories shadow it.
+        # Keep architecture overrides first and implicit paths quote-only.
+        if(INC_MODULE_DIR AND GENERIC_DIRS)
+            list(GET GENERIC_DIRS 0 _first_include)
+            if(_first_include STREQUAL "${INC_MODULE_DIR}/include")
+                target_include_directories(${target_name} BEFORE PRIVATE
+                    ${ARCH_DIRS} "${_first_include}")
+                list(REMOVE_ITEM DIRS ${ARCH_DIRS} "${_first_include}")
+            endif()
+        endif()
+        if(DIRS)
+            target_include_directories(${target_name} PRIVATE ${DIRS})
+        endif()
     endif()
 
     # A generated header can share its name with a system header: rom/dos
