@@ -241,6 +241,8 @@ pub(super) fn parse_mmakefile_impl(
             } else {
                 collect_vars_impl(&joined, Some(target))
             };
+            let mut scope = scope;
+            scope.bind_optional_flags(dirs);
             (scope, Some(states))
         },
     );

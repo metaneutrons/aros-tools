@@ -17,6 +17,7 @@
 //! arch_sources, local_make_includes and two capability families -- so it was
 //! already the crate's Make-variable layer while it lived in `parser.rs`.
 
+mod numeric;
 use crate::parser::TargetContext;
 
 /// How deep an immediately-expanded assignment may recurse before the value is
@@ -116,6 +117,7 @@ pub struct VarScope {
     /// because they may come from an included configuration fragment.
     local_names: HashSet<String>,
     inactive_assignments: HashMap<String, usize>,
+    optional_flags: HashSet<String>,
     /// The standard AROS configuration wrapper imports the source-derived
     /// global Make scope represented by `DirVars`.
     configuration_imports: Vec<usize>,
@@ -186,6 +188,21 @@ impl VarScope {
             .is_some_and(|at| *at < line)
             && !self.is_defined_before(name, line)
             && !self.path_is_conditional_at(name, line)
+    }
+
+    pub(crate) fn bind_optional_flags(&mut self, dirs: &crate::dirs::DirVars) {
+        self.optional_flags.extend(
+            self.inactive_assignments
+                .keys()
+                .filter(|name| dirs.excludes_flag_input(name))
+                .cloned(),
+        );
+    }
+
+    pub(crate) fn optional_flag_absent(&self, name: &str, line: usize) -> bool {
+        self.optional_flags.contains(name)
+            && self.inactive_local_before(name, line)
+            && self.proves_make_undefined_before(name, line)
     }
 
     pub(crate) fn is_known_local(&self, name: &str) -> bool {
@@ -931,7 +948,8 @@ fn expand_condition_function(
             scope.condition_source_root.as_ref()?;
             evaluate_condition_expression(&format!("$({body})"), scope, context, line)
         }
-        "shell" => numeric_test_exit_status(args, scope, context, line),
+        "shell" => numeric_test_exit_status(args, scope, context, line)
+            .or_else(|| numeric::bracket(args, scope, line)),
         _ => None,
     }
 }
@@ -993,15 +1011,7 @@ fn numeric_test_exit_status(
     };
     let left = left.parse::<i64>().ok()?;
     let right = right.parse::<i64>().ok()?;
-    let success = match *operator {
-        "-eq" => left == right,
-        "-ne" => left != right,
-        "-gt" => left > right,
-        "-ge" => left >= right,
-        "-lt" => left < right,
-        "-le" => left <= right,
-        _ => return None,
-    };
+    let success = numeric::compare(left, operator, right)?;
     Some(if success { "0" } else { "1" }.to_owned())
 }
 
@@ -1382,6 +1392,7 @@ fn collect_vars_in_scope(
         frozen_rhs: HashMap::new(),
         local_names: HashSet::new(),
         inactive_assignments: HashMap::new(),
+        optional_flags: HashSet::new(),
         configuration_imports: Vec::new(),
         unresolved_include_imports: Vec::new(),
     };
@@ -1627,6 +1638,12 @@ fn collect_vars_in_scope(
                 }
             }),
         };
+        let version = if flavor == VariableFlavor::Simple && context.is_some() {
+            numeric::version_field(value, &scope, line_no)
+        } else {
+            None
+        };
+        let value = version.as_deref().unwrap_or(value);
         let flavor_uncertainty = if kind == AssignmentKind::Append
             && flavor == VariableFlavor::Unknown
             && value.contains('$')

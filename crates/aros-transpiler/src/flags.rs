@@ -830,6 +830,13 @@ fn expand_scoped(
         rest = &rest[close + 1..];
         let compiler = matches!(self_name, "USER_CPPFLAGS" | "USER_CFLAGS" | "USER_CXXFLAGS");
         if compiler
+            && scope.optional_flag_absent(name, line)
+            && (out.is_empty() || out.ends_with(char::is_whitespace))
+            && (rest.is_empty() || rest.starts_with(char::is_whitespace))
+        {
+            continue;
+        }
+        if compiler
             && matches!(
                 name.split_once(' ').map(|p| p.0),
                 Some("foreach" | "firstword" | "word" | "subst" | "strip")

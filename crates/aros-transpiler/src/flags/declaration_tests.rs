@@ -318,3 +318,141 @@ fn required_gnu_literals_do_not_cross_toolchains() {
         }
     }
 }
+
+#[test]
+fn optional_flag_requires_a_closed_profile_and_an_excluded_assignment() {
+    let source = r"include $(SRCDIR)/config/aros.cfg
+ifeq ($(AROS_TARGET_CPU),x86_64)
+LOCAL_ARCH_DEFS := -DARCH64
+HOST_X11_CFLAGS := -DOVERRIDE
+endif
+USER_CPPFLAGS = -DLEFT $(LOCAL_ARCH_DEFS) $(MISSING) $(HOST_X11_CFLAGS) -DRIGHT
+";
+    let dirs = dirs();
+    let collect = |src: &str, cpu: &str, dirs: &crate::dirs::DirVars| {
+        let target = target_context(cpu, "pc", "");
+        let (mut scope, _) = crate::make_vars::collect_vars_impl(src, Some(&target));
+        scope.bind_optional_flags(dirs);
+        super::collect_flags_at(&scope, usize::MAX)
+    };
+    let arm = collect(source, "arm", &dirs);
+    assert_eq!(arm.defines, ["LEFT", "RIGHT"]);
+    assert_eq!(arm.skipped, ["$(MISSING)", "$(HOST_X11_CFLAGS)"]);
+    let pc = collect(source, "x86_64", &dirs);
+    assert_eq!(pc.defines, ["LEFT", "ARCH64", "OVERRIDE", "RIGHT"]);
+    assert_eq!(pc.skipped, ["$(MISSING)"]);
+    for unknown in [
+        source.replace("AROS_TARGET_CPU", "UNBOUND_SELECTOR"),
+        source.replace("USER_CPPFLAGS", "include unknown.mk\nUSER_CPPFLAGS"),
+        source.replace("include $(SRCDIR)/config/aros.cfg", ""),
+        source.replace(
+            "USER_CPPFLAGS",
+            "ifdef UNCERTAIN\nLOCAL_ARCH_DEFS += -DEXTRA\nendif\nUSER_CPPFLAGS",
+        ),
+    ] {
+        assert!(
+            collect(&unknown, "arm", &dirs)
+                .skipped
+                .iter()
+                .any(|t| t == "$(LOCAL_ARCH_DEFS)"),
+            "{unknown}"
+        );
+    }
+    assert!(collect(source, "arm", &crate::dirs::DirVars::default())
+        .skipped
+        .iter()
+        .any(|t| t == "$(LOCAL_ARCH_DEFS)"));
+}
+
+#[test]
+fn version_selected_compiler_options_preserve_both_branches_and_unknowns() {
+    let dirs = dirs();
+    let collect = |version: &str, op: &str, suffix: &str| {
+        let mut target = target_context("arm", "raspi", "hard");
+        target
+            .make_variables
+            .insert("TOOLS_VER".into(), version.into());
+        let src = format!(
+            r#"include $(SRCDIR)/config/aros.cfg
+MINOR {op} $(shell echo "$(TOOLS_VER)" | cut -d"." -f2)
+ifneq ($(shell [ 0$(MINOR) -ge 44 ] 2>/dev/null && echo true{suffix}),true)
+LEGACY_FLAGS := -DOLD_ASSEMBLER
+endif
+USER_CPPFLAGS := $(LEGACY_FLAGS) -DSTABLE
+"#
+        );
+        let (mut scope, _) = crate::make_vars::collect_vars_impl(&src, Some(&target));
+        scope.bind_optional_flags(&dirs);
+        super::collect_flags_at(&scope, usize::MAX)
+    };
+    for op in [":=", "="] {
+        assert_eq!(collect("2.43", op, "").defines, ["OLD_ASSEMBLER", "STABLE"]);
+        let current = collect("2.44", op, "");
+        assert_eq!(current.defines, ["STABLE"]);
+        assert!(current.skipped.is_empty());
+        for (ver, suffix) in [
+            ("2.44-rc", ""),
+            ("2", ""),
+            ("2.47", "; pwd"),
+            ("2.4;echo 44", ""),
+        ] {
+            let uncertain = collect(ver, op, suffix);
+            assert!(!uncertain.skipped.is_empty(), "{ver} {op} {suffix}");
+            assert!(!uncertain.defines.iter().any(|s| s == "OLD_ASSEMBLER"));
+        }
+    }
+}
+
+#[test]
+fn native_version_guards_keep_compiler_and_fetch_decisions_consistent() {
+    let source = root();
+    let dirs = dirs();
+    for (gcc, binutils, legacy) in [("12.3.0", "2.43", true), ("16.2.0", "2.47", false)] {
+        let mut target = target_context("riscv", "esp32p4", "ilp32f");
+        target.toolchain = Some("gnu".into());
+        target.make_variables.extend([
+            ("TARGET_GCC_VER".into(), gcc.into()),
+            ("TARGET_BINUTILS_VER".into(), binutils.into()),
+        ]);
+        for (dir, names) in [("heic", &["de265", "heif"][..]), ("jpegxl", &["jxl"][..])] {
+            let file = source
+                .join("workbench/classes/datatypes")
+                .join(dir)
+                .join("mmakefile.src");
+            let parsed =
+                parse_mmakefile_with_dirs_and_context(&file, &source, &dirs, &target).unwrap();
+            for name in names {
+                let owner = format!("linklibs-{name}-fetch");
+                let fetch = parsed
+                    .fetches
+                    .iter()
+                    .find(|f| f.name == owner)
+                    .unwrap_or_else(|| {
+                        panic!("{owner} missing for {gcc}: {:?}", parsed.skipped_fetches)
+                    });
+                let patches = &fetch.patches;
+                if *name == "heif" {
+                    assert!(patches.contains("-aros.diff:"), "{patches}");
+                    assert_eq!(patches.contains("-aros-cxx.diff:"), legacy, "{patches}");
+                } else {
+                    assert_eq!(patches.contains("-aros.diff:"), legacy, "{owner} {patches}");
+                }
+            }
+            if dir == "jpegxl" {
+                assert!(!parsed
+                    .flags
+                    .skipped
+                    .iter()
+                    .any(|s| s == "$(HWY_TARGET_CPPFLAGS)"));
+                assert_eq!(
+                    parsed
+                        .targets
+                        .iter()
+                        .flat_map(|t| &t.defines)
+                        .any(|d| d == "HWY_BROKEN_AVX10_2=HWY_AVX10_2"),
+                    legacy
+                );
+            }
+        }
+    }
+}
