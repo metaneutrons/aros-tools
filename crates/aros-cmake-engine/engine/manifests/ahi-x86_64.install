@@ -73,3 +73,5 @@ elf  Devs/AHI/via-ac97.audio
 mode  Devs/AudioModes/VIA-AC97
 elf  Devs/AHI/cmi8738.audio
 mode  Devs/AudioModes/CMI8738
+elf  Devs/AHI/emu10kx.audio
+mode  Devs/AudioModes/EMU10KX

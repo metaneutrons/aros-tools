@@ -128,7 +128,7 @@ impl Mode {
 
     const fn identity(self) -> (&'static str, &'static str, &'static str, usize, usize) {
         match self {
-            Self::X86_64 => ("x86_64-unknown-aros", "02", "3e00", 75, 2),
+            Self::X86_64 => ("x86_64-unknown-aros", "02", "3e00", 77, 2),
             Self::Arm => ("arm-unknown-aros", "01", "2800", 85, 4),
             Self::Aarch64 => ("aarch64-unknown-aros", "02", "b700", 85, 4),
         }
@@ -804,7 +804,7 @@ mod tests {
     }
 
     fn valid_x86_64_contract() -> String {
-        let products: Vec<_> = (0..75).map(|index| format!("product-{index}")).collect();
+        let products: Vec<_> = (0..77).map(|index| format!("product-{index}")).collect();
         let install: Vec<_> = products
             .iter()
             .map(|product| format!("/build/SYS/{product}"))
@@ -912,7 +912,7 @@ mod tests {
             contract.product_manifest,
             Path::new("/engine/manifests/ahi-x86_64.install")
         );
-        assert_eq!(contract.product_count(), 75);
+        assert_eq!(contract.product_count(), 77);
         assert_eq!(contract.input_count(), 1);
     }
 
