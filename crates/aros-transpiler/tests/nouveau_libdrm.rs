@@ -222,3 +222,61 @@ fn inherited_flags_keep_the_reviewed_nouveau_profile_boundary() {
         |issue| issue.contains("hidd-nvgfx-libdrm") && issue.contains("unreviewed NVGFX_ACPI")
     ));
 }
+
+#[test]
+fn configured_nouveau_graph_reaches_driver_and_selected_vulkan_dependency() {
+    let root = source_root();
+    let dirs = DirVars::load(&root);
+    for rust in ["yes", "no"] {
+        let mut context = target_context("x86_64", "pc", "");
+        context.target_rust = Some(rust.to_owned());
+        let fetches = collect_mmakefile_fetches_with_context(
+            &root.join("workbench/libs/mesa/mmakefile.src"),
+            &root,
+            &context,
+        )
+        .unwrap();
+        let mut edges = std::collections::BTreeSet::new();
+        for path in [
+            "workbench/hidds/nvgfx",
+            "workbench/hidds/nvgfx/nvk",
+            "workbench/libs/mesa/libnak",
+        ] {
+            let parsed = parse_mmakefile_with_dirs_and_context_and_fetches(
+                &root.join(path).join("mmakefile.src"),
+                &root,
+                &dirs,
+                &context,
+                &fetches,
+            )
+            .unwrap();
+            for rule in parsed.meta_rules {
+                for dep in rule.dependencies {
+                    edges.insert((rule.name.clone(), dep));
+                }
+            }
+        }
+        let has = |from: &str, to: &str| edges.contains(&(from.to_owned(), to.to_owned()));
+        for (from, to) in [
+            ("workbench-hidds-nvgfx", "hidd-nvgfx-mesa26.3.0"),
+            ("hidd-nvgfx-mesa26.3.0", "hidd-nvgfx-${AROS_TARGET_CPU}"),
+            ("hidd-nvgfx-x86_64", "hidd-nvgfx"),
+            ("hidd-nvgfx", "hidd-nvgfx-libdrm"),
+            ("hidd-nvgfx", "hidd-nvgfx-drm"),
+            ("hidd-nvgfx", "hidd-nvgfx-gallium"),
+            ("hidd-nvgfx-nvk-yes", "hidd-nvgfx-nvk"),
+            ("hidd-nvgfx-nvk", "mesa3d-linklib-nak"),
+            ("mesa3d-linklib-nak-yes", "mesa3d-linklib-nak"),
+        ] {
+            assert!(has(from, to), "{from} -> {to}");
+        }
+        for (from, prefix) in [
+            ("hidd-nvgfx", "hidd-nvgfx-nvk"),
+            ("mesa3dgl-linklibs", "mesa3d-linklib-nak"),
+        ] {
+            for suffix in ["yes", "no"] {
+                assert_eq!(has(from, &format!("{prefix}-{suffix}")), suffix == rust);
+            }
+        }
+    }
+}

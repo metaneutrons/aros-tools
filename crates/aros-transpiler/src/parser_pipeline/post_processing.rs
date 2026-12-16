@@ -87,6 +87,37 @@ pub(super) fn apply_admission(
     admission.outputs
 }
 
+/// A sealed MetaMake project owns its entire namespace. For standalone
+/// builds project only typed selectors and SDK toolchain gates, never
+/// arbitrary recipe variables or host environment strings.
+fn meta_globals(
+    target: &TargetContext,
+) -> std::borrow::Cow<'_, std::collections::BTreeMap<String, String>> {
+    if !target.native_metamake_globals.is_empty() || !target.native_configuration_inputs.is_empty()
+    {
+        return std::borrow::Cow::Borrowed(&target.native_metamake_globals);
+    }
+    let mut globals = crate::make_vars::initial_make_configuration(Some(target));
+    globals.retain(|name, value| {
+        if name.ends_with("_TOOLCHAINSUPPORT") {
+            return true;
+        }
+        // AROS_TOOLCHAIN retains its CMake placeholder in standalone builds.
+        name != "AROS_TOOLCHAIN"
+            && aros_common::native_build_contract::NATIVE_RESERVED_MAKE_VARIABLES
+                .contains(&name.as_str())
+            && !value.is_empty()
+    });
+    if crate::capability::profile::LlvmAbi::selected(target).is_some() {
+        for (name, value) in aros_common::target::sdk_toolchain_prefixes() {
+            globals.entry(name.clone()).or_insert_with(|| value.clone());
+        }
+    }
+    // Never sanitize a configured value into a different dependency.
+    globals.retain(|_, value| crate::parser::sanitize_ident(value) == *value);
+    std::borrow::Cow::Owned(globals)
+}
+
 pub(super) fn collect_meta_rules_and_apply_llvm(
     content: &str,
     rel_dir: &Path,
@@ -97,8 +128,8 @@ pub(super) fn collect_meta_rules_and_apply_llvm(
     make_meta_providers: &mut Vec<String>,
 ) -> Vec<Diagnostic> {
     let mut unresolved_rules = Vec::new();
-    let no_globals = std::collections::BTreeMap::new();
-    let globals = target.map_or(&no_globals, |target| &target.native_metamake_globals);
+    let selected = target.map_or_else(std::borrow::Cow::default, meta_globals);
+    let globals = selected.as_ref();
     // A dependency word that is exactly one policy global with an empty value
     // expands to nothing, as in MetaMake's word list.
     let empty_global = |raw: &str| {
@@ -282,6 +313,55 @@ mod tests {
         );
         assert!(failures[0].message.contains("unresolved prerequisites"));
         assert!(!skipped.is_empty());
+    }
+
+    #[test]
+    fn standalone_meta_selectors_distinguish_empty_missing_and_disabled() {
+        let project = |ctx: &TargetContext| {
+            let mut rules = Vec::new();
+            let errors = collect_meta_rules_and_apply_llvm(
+                "#MM- root : api-$(OPT_MESAGL) driver-$(EXAMPLE_TOOLCHAINSUPPORT)$(CPU) optional-$(TARGET_RUST)\n",
+                Path::new("fixture"), Some(ctx), &mut [], &mut rules, &mut Vec::new(), &mut Vec::new(),
+            );
+            if errors.is_empty() {
+                assert_eq!(rules.len(), 1);
+                Some(rules.remove(0).dependencies)
+            } else {
+                assert!(rules.is_empty());
+                None
+            }
+        };
+        let mut ctx = TargetContext {
+            mesa_version: Some("26.3.0".into()),
+            target_rust: Some("yes".into()),
+            ..TargetContext::default()
+        };
+        assert_eq!(project(&ctx), None);
+        let key = "EXAMPLE_TOOLCHAINSUPPORT".to_owned();
+        ctx.make_variables.insert(key.clone(), String::new());
+        assert_eq!(
+            project(&ctx).unwrap(),
+            ["api-26.3.0", "driver-${AROS_TARGET_CPU}", "optional-yes"]
+        );
+        ctx.make_variables.insert(key.clone(), "no".into());
+        ctx.target_rust = Some("no".into());
+        assert_eq!(
+            project(&ctx).unwrap(),
+            ["api-26.3.0", "driver-no${AROS_TARGET_CPU}", "optional-no"]
+        );
+        ctx.make_variables.insert(key.clone(), "bad;name".into());
+        assert_eq!(project(&ctx), None);
+        ctx.make_variables.insert(key, String::new());
+        ctx.native_metamake_globals
+            .insert("OTHER".into(), "x".into());
+        assert_eq!(project(&ctx), None);
+        ctx.native_metamake_globals.clear();
+        ctx.make_variables
+            .insert("TARGET_RUST".into(), "yes".into());
+        for v in [None, Some(String::new()), Some("yes other".into())] {
+            ctx.target_rust = v;
+            assert_eq!(project(&ctx), None);
+        }
     }
 
     #[test]

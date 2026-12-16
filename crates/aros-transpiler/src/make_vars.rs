@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 const CLOSED_TARGET_MAKE_SELECTORS: &[&str] =
     aros_common::native_build_contract::NATIVE_RESERVED_MAKE_VARIABLES;
 
-fn initial_make_configuration(
+pub(crate) fn initial_make_configuration(
     context: Option<&TargetContext>,
 ) -> std::collections::BTreeMap<String, String> {
     let Some(context) = context else {
