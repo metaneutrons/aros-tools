@@ -102,6 +102,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
                 Ok(bound)
             })
         };
+        flag_report.check_projection(&declaration_flags);
         let headers_projection = if let Err(reason) = runtime {
             capability_errors.push(capability_diagnostic_with_owner(
                 relative_path,
@@ -758,6 +759,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             genmodule_linklibs,
             config_relative_libraries,
             canonical_linklib_output: false,
+            has_archive_compile_contract: false,
             canonical_linklib_eligible: false,
             linklib_output_dir,
             compiler_flags: Vec::new(),

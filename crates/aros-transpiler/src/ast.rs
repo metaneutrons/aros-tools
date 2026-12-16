@@ -90,6 +90,11 @@ pub struct GenmoduleLinklibs {
 // hide the distinction needed while canonical link-library ownership resolves.
 #[allow(clippy::struct_excessive_bools)]
 pub struct TargetDefinition {
+    /// A selected archive capability supplied this declaration's compile
+    /// contract. Inventory or a matching preprocessor define alone cannot
+    /// authorize ABI-specific post-target bindings.
+    #[serde(default)]
+    pub has_archive_compile_contract: bool,
     pub mmake_name: String,
     pub target_name: String,
     pub module_type: ModuleType,

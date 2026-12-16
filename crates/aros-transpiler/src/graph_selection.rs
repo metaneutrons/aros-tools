@@ -29,6 +29,36 @@ fn inventory_archive_failure(owner: &str, name: &str, candidates: usize) -> Diag
 }
 
 impl DependencyGraph {
+    // Inventory and materialized targets must select the same implicit
+    // providers. Explicit dependencies were already added by the caller.
+    fn add_default_libraries(
+        &self,
+        edges: &mut Edges,
+        owner: &str,
+        kind: &ModuleType,
+        options: &[String],
+    ) {
+        if matches!(kind, ModuleType::LinkLib | ModuleType::Abi)
+            || options.iter().any(|s| s == "nostdlib")
+        {
+            return;
+        }
+        let mut switches: BTreeSet<_> = options.iter().map(String::as_str).collect();
+        if switches.contains("static") {
+            switches.insert("nostdc");
+        }
+        let defaults = self.default_link_set.iter().filter(|item| {
+            item.require_absent
+                .iter()
+                .all(|s| !switches.contains(s.as_str()))
+                && item
+                    .require_present
+                    .iter()
+                    .all(|s| switches.contains(s.as_str()))
+        });
+        add(edges, owner, defaults.map(|item| item.archive.clone()));
+    }
+
     /// All native producer/link edges used by selection and CMake publication.
     /// Resolve parent identities, retaining child selectors until traversal so
     /// an unrelated unresolved recipe cannot invalidate a selected proof.
@@ -675,29 +705,12 @@ impl DependencyGraph {
                     );
                 }
             }
-            if !matches!(target.module_type, ModuleType::LinkLib | ModuleType::Abi) {
-                let mut switches: BTreeSet<_> =
-                    target.spec_switches.iter().map(String::as_str).collect();
-                if switches.contains("static") {
-                    switches.insert("nostdc");
-                }
-                add(
-                    &mut edges,
-                    owner,
-                    self.default_link_set
-                        .iter()
-                        .filter(|item| {
-                            item.require_absent
-                                .iter()
-                                .all(|s| !switches.contains(s.as_str()))
-                                && item
-                                    .require_present
-                                    .iter()
-                                    .all(|s| switches.contains(s.as_str()))
-                        })
-                        .map(|item| item.archive.clone()),
-                );
-            }
+            self.add_default_libraries(
+                &mut edges,
+                owner,
+                &target.module_type,
+                &target.spec_switches,
+            );
         }
         for (owner, target) in &self.targets {
             if target.module_type == ModuleType::ModuleHeaders {
@@ -745,25 +758,12 @@ impl DependencyGraph {
                     );
                 }
             }
-            if !matches!(target.module_type, ModuleType::LinkLib | ModuleType::Abi) {
-                // The AROS CMake helper treats -static as the nostdc spec
-                // switch before evaluating the default link-set guards.
-                let mut switches: BTreeSet<&str> =
-                    target.spec_switches.iter().map(String::as_str).collect();
-                if switches.contains("static") {
-                    switches.insert("nostdc");
-                }
-                let defaults = self.default_link_set.iter().filter(|item| {
-                    item.require_absent
-                        .iter()
-                        .all(|switch| !switches.contains(switch.as_str()))
-                        && item
-                            .require_present
-                            .iter()
-                            .all(|switch| switches.contains(switch.as_str()))
-                });
-                add(&mut edges, owner, defaults.map(|item| item.archive.clone()));
-            }
+            self.add_default_libraries(
+                &mut edges,
+                owner,
+                &target.module_type,
+                &target.spec_switches,
+            );
             if target.module_type == ModuleType::ProgramGroup {
                 for source in target
                     .source_files

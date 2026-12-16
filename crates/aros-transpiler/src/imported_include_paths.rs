@@ -69,8 +69,8 @@ impl<'a> ImportedPaths<'a> {
         plain: &VarScope,
         line: usize,
         dir: &Path,
-    ) {
-        if let Some(at) = self.lines.get(&line) {
+    ) -> Vec<(String, crate::flags::FlagSet)> {
+        self.lines.get(&line).map_or_else(Vec::new, |at| {
             crate::flags::declarations::project_references(
                 flags,
                 plain,
@@ -78,8 +78,8 @@ impl<'a> ImportedPaths<'a> {
                 &self.scope,
                 *at,
                 dir,
-            );
-        }
+            )
+        })
     }
 
     /// Admit only a resolved private -L operand. The order and identities
@@ -100,6 +100,17 @@ impl<'a> ImportedPaths<'a> {
         };
         let Some(expanded) = self.scope.raw_at(name, at) else {
             return;
+        };
+        let expanded = if plain.only_appended_before(name, line) {
+            crate::flags::expand_scoped(
+                &expanded,
+                &self.scope,
+                self.scope.flag_binding_line(name, at),
+                name,
+                8,
+            )
+        } else {
+            expanded
         };
         let mut left = raw.split_whitespace();
         let mut right = expanded.split_whitespace();
@@ -129,8 +140,7 @@ impl<'a> ImportedPaths<'a> {
         let original = collect(plain, line);
         let imported = collect(&self.scope, at);
         let private = |s: &String| s.starts_with("-L${AROS_BUILD_DIR}/gen/");
-        if original.link_options.is_empty()
-            || !flags.link_options.starts_with(&original.link_options)
+        if !flags.link_options.starts_with(&original.link_options)
             || original.spec_switches != imported.spec_switches
             || imported
                 .skipped
@@ -329,6 +339,24 @@ mod tests {
         .unwrap();
         assert!(!parsed.targets.is_empty(), "{:?}", parsed.skipped_programs);
         parsed.targets
+    }
+
+    #[test]
+    fn imports_fill_only_local_appends_and_keep_frozen_boundaries() {
+        let config = "USER_CPPFLAGS = -DUNRELATED\nUSER_CFLAGS := -fno-common\nEXTRA := -DFROM_FRAGMENT\nprivate := $(GENDIR)/private\n";
+        let include = "include $(SRCDIR)/$(CURDIR)/paths.cfg";
+        let declaration = r#"%build_module mmake=demo modname=demo modtype=library files="demo""#;
+        let input = format!("{include}\nUSER_CPPFLAGS += -DBEFORE $(EXTRA) -DAFTER\nUSER_LDFLAGS += -L$(private)\n{declaration}\n");
+        let target = declarations(config, &input).remove(0);
+        assert_eq!(target.defines, ["BEFORE", "FROM_FRAGMENT", "AFTER"]);
+        assert!(target.compile_options.is_empty());
+        assert_eq!(target.link_options, ["-L${AROS_BUILD_DIR}/gen/private"]);
+        let late = format!(
+            "USER_CPPFLAGS := $(EXTRA)\nUSER_LDFLAGS := -L$(private)\n{include}\n{declaration}\n"
+        );
+        let target = declarations("EXTRA := -DLATE\nprivate := $(GENDIR)/late\n", &late).remove(0);
+        assert!(target.defines.is_empty());
+        assert!(target.link_options.is_empty());
     }
 
     #[test]

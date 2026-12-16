@@ -430,7 +430,10 @@ aros_set_default_link_set(
     "stdc|fixture-stdc|nostdc|"
     "stdc.static|fixture-stdc.static||nostdc"
     "exec|fixture-exec|nosysbase|")
+add_executable(explicit-only EXCLUDE_FROM_ALL module.c)
+target_link_libraries(explicit-only PRIVATE fixture-stdc.static)
 file(WRITE "${CMAKE_BINARY_DIR}/generated_targets.spec-switches.txt"
+    "explicit-only\tstatic\tnostdlib\n"
     "static.commands\tstatic\tnosysbase\nno-startup-program\tstatic\n")
 if(TEST_GNU_TOOLCHAIN AND AROS_NATIVE_BUILD_CONTRACT_VALIDATED)
     # Model the driver interface alongside the fixture's synthetic archives.
@@ -451,6 +454,10 @@ echo collect-aros --start-group -lgcc $sysbase $runtime --end-group -lgcc >&2
     file(CHMOD "${CMAKE_C_COMPILER}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
 endif()
 aros_apply_default_link_set()
+get_target_property(_explicit explicit-only LINK_LIBRARIES)
+if(NOT _explicit STREQUAL "fixture-stdc.static")
+    message(FATAL_ERROR "nostdlib must preserve only the named archive, got ${_explicit}")
+endif()
 if(TEST_GNU_TOOLCHAIN AND AROS_NATIVE_BUILD_CONTRACT_VALIDATED)
     set(CMAKE_C_COMPILER "${_compiler}")
     get_target_property(_group no-startup-program LINK_LIBRARIES)

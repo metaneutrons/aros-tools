@@ -432,10 +432,11 @@ pub(super) fn emit_post_target_bindings(out: &mut String, graph: &DependencyGrap
         .targets
         .get("linklibs-gallium_vc4")
         .is_some_and(|target| {
-            target
-                .defines
-                .iter()
-                .any(|value| value == "AROS_MESA_MAJOR=26")
+            target.has_archive_compile_contract
+                && target
+                    .defines
+                    .iter()
+                    .any(|value| value == "AROS_MESA_MAJOR=26")
         })
     {
         writeln!(out, "aros_build_mesa26_gallium_core_api()\n").unwrap();

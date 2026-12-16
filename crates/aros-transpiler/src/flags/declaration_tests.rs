@@ -456,3 +456,97 @@ fn native_version_guards_keep_compiler_and_fetch_decisions_consistent() {
         }
     }
 }
+
+#[test]
+fn configured_module_omits_default_archives_but_keeps_explicit_libraries() {
+    let source = root();
+    let dirs = dirs();
+    assert!(dirs.configures_nostdlib());
+    let file = source.join("workbench/network/stacks/AROSTCP/modules/admin/mmakefile.src");
+    let parsed = parse_mmakefile_with_dirs_and_context(
+        &file,
+        &source,
+        &dirs,
+        &target_context("arm", "raspi", "hard"),
+    )
+    .unwrap();
+    let module = parsed
+        .targets
+        .iter()
+        .find(|t| t.mmake_name.ends_with("-modules-admin"))
+        .unwrap();
+    assert_eq!(module.spec_switches, ["static", "nostdlib"]);
+    assert_eq!(module.use_libs, ["amiga", "stdc.static"]);
+    assert!(!module.link_options.iter().any(|o| o == "-nostdlib"));
+    assert!(!parsed
+        .flags
+        .skipped
+        .iter()
+        .any(|o| o == "$(NOSTDLIB_LDFLAGS)"));
+}
+
+#[test]
+fn runtime_exclusion_requires_the_correct_declaration_and_verified_inputs() {
+    for prefix in [
+        "include unknown.cfg\n",
+        "ifdef UNSURE\nNOSTDLIB_LDFLAGS := -static\nendif\n",
+    ] {
+        let parsed = fixture(
+            &format!(
+                r#"include $(SRCDIR)/config/aros.cfg
+{prefix}USER_LDFLAGS = $(NOSTDLIB_LDFLAGS)
+%build_module mmake=demo modname=demo modtype=library files="a"
+"#
+            ),
+            true,
+        );
+        assert!(parsed.targets[0].spec_switches.is_empty());
+        assert!(parsed
+            .flags
+            .skipped
+            .iter()
+            .any(|t| t == "$(NOSTDLIB_LDFLAGS)"));
+    }
+    let parsed = fixture(
+        r#"USER_LDFLAGS := -nostdlib -lfoo
+%build_module mmake=demo modname=demo modtype=library files="a"
+%build_prog mmake=program progname=app files="b"
+"#,
+        true,
+    );
+    let module = parsed
+        .targets
+        .iter()
+        .find(|t| t.mmake_name == "demo")
+        .unwrap();
+    assert_eq!(module.spec_switches, ["nostdlib"]);
+    assert_eq!(module.link_options, ["-lfoo"]);
+    let program = parsed
+        .targets
+        .iter()
+        .find(|t| t.mmake_name == "program")
+        .unwrap();
+    assert!(program.spec_switches.is_empty());
+    assert!(parsed.flags.skipped.iter().any(|t| t == "-nostdlib"));
+}
+
+#[test]
+fn scalar_flag_functions_require_unambiguous_values() {
+    let source = r#"VERSION := 26.3.0
+ALIAS = $(VERSION)
+USER_CPPFLAGS = -DMAJOR=$(firstword $(subst ., ,$(ALIAS)))
+%build_prog mmake=program progname=app files="a"
+"#;
+    assert_eq!(fixture(source, true).targets[0].defines, ["MAJOR=26"]);
+    for bad in [
+        "$(shell echo 26)",
+        "$(MISSING)",
+        "$(ALIAS)",
+        "26 -DEXTRA",
+        "26\nifdef MAYBE\nVERSION := 99\nendif",
+    ] {
+        let parsed = fixture(&source.replace("26.3.0", bad), true);
+        assert!(parsed.targets[0].defines.is_empty(), "{bad}");
+        assert!(!parsed.flags.skipped.is_empty());
+    }
+}

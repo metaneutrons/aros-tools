@@ -232,6 +232,11 @@ function(aros_apply_default_link_set)
                 break()
             endif()
         endforeach()
+        # Skip the entire implicit group, including the native driver
+        # query. Explicit libraries and their order remain untouched.
+        if("nostdlib" IN_LIST _switches)
+            continue()
+        endif()
         _aros_runtime_selection_switches(_selection_switches ${_switches})
 
         set(_selected "")

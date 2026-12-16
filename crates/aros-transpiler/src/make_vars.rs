@@ -118,6 +118,8 @@ pub struct VarScope {
     local_names: HashSet<String>,
     inactive_assignments: HashMap<String, usize>,
     optional_flags: HashSet<String>,
+    verified_flag_imports: HashSet<usize>,
+    flag_resets: HashMap<String, Vec<(usize, bool)>>,
     /// The standard AROS configuration wrapper imports the source-derived
     /// global Make scope represented by `DirVars`.
     configuration_imports: Vec<usize>,
@@ -199,10 +201,50 @@ impl VarScope {
         );
     }
 
+    pub(crate) fn bind_flag_imports(&mut self, lines: impl Iterator<Item = usize>) {
+        self.verified_flag_imports.extend(lines);
+    }
+
+    pub(crate) fn unshadowed_configuration(&self, name: &str, line: usize) -> bool {
+        self.configuration_imports.iter().any(|at| *at < line)
+            && !self.undefinitions.contains_key(name)
+            && !self.is_defined_before(name, line)
+            && !self.path_is_conditional_at(name, line)
+            && self
+                .unresolved_include_imports
+                .iter()
+                .all(|at| *at >= line || self.verified_flag_imports.contains(at))
+    }
+
     pub(crate) fn optional_flag_absent(&self, name: &str, line: usize) -> bool {
         self.optional_flags.contains(name)
             && self.inactive_local_before(name, line)
-            && self.proves_make_undefined_before(name, line)
+            && (self.proves_make_undefined_before(name, line)
+                || self.unshadowed_configuration(name, line))
+    }
+
+    // A reference left symbolic by := must never borrow a later value
+    // from an imported fragment. Appends to simple variables inherit
+    // that flavor, so use the earlier boundary conservatively.
+    pub(crate) fn flag_binding_line(&self, name: &str, line: usize) -> usize {
+        self.flag_resets
+            .get(name)
+            .and_then(|v| v.iter().rev().find(|(at, _)| *at < line))
+            .filter(|(_, simple)| *simple)
+            .map_or(line, |(at, _)| *at)
+    }
+
+    pub(crate) fn only_appended_before(&self, name: &str, line: usize) -> bool {
+        !self.configuration.contains_key(name)
+            && !self.path_is_conditional_at(name, line)
+            && self
+                .flag_resets
+                .get(name)
+                .is_none_or(|v| v.iter().all(|(at, _)| *at >= line))
+            && self
+                .raw
+                .get(name)
+                .is_some_and(|history| history.iter().any(|(at, _)| *at < line))
     }
 
     pub(crate) fn is_known_local(&self, name: &str) -> bool {
@@ -1393,6 +1435,8 @@ fn collect_vars_in_scope(
         local_names: HashSet::new(),
         inactive_assignments: HashMap::new(),
         optional_flags: HashSet::new(),
+        verified_flag_imports: HashSet::new(),
+        flag_resets: HashMap::new(),
         configuration_imports: Vec::new(),
         unresolved_include_imports: Vec::new(),
     };
@@ -1600,6 +1644,13 @@ fn collect_vars_in_scope(
             continue;
         }
 
+        if kind != AssignmentKind::Append && var_name.starts_with("USER_") {
+            scope
+                .flag_resets
+                .entry(var_name.to_owned())
+                .or_default()
+                .push((line_no, kind == AssignmentKind::SimpleSet));
+        }
         if kind == AssignmentKind::SetIfUnset && scope.is_defined_before(var_name, line_no) {
             continue;
         }

@@ -407,6 +407,7 @@ mod tests {
             config_relative_libraries: Vec::new(),
             linklib_output_dir: None,
             canonical_linklib_output: false,
+            has_archive_compile_contract: false,
             canonical_linklib_eligible: false,
             compiler_flags: Vec::new(),
             include_dirs: Vec::new(),

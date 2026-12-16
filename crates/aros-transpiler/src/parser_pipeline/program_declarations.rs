@@ -208,6 +208,7 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             genmodule_linklibs: None,
             config_relative_libraries: Vec::new(),
             canonical_linklib_output: false,
+            has_archive_compile_contract: false,
             canonical_linklib_eligible: false,
             linklib_output_dir: None,
             compiler_flags: Vec::new(),

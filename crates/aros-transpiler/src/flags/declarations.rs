@@ -11,15 +11,23 @@ pub struct DeclarationFlags<'a> {
     unconditional: Option<VarScope>,
     options: FlagSet,
     tagged: bool,
+    configured_nostdlib: bool,
 }
 
 impl<'a> DeclarationFlags<'a> {
-    pub fn new(joined: &'a str, scope: &'a VarScope, profiled: bool, options: FlagSet) -> Self {
+    pub fn new(
+        joined: &'a str,
+        scope: &'a VarScope,
+        profiled: bool,
+        options: FlagSet,
+        dirs: &crate::dirs::DirVars,
+    ) -> Self {
         Self {
             joined,
             scope,
             unconditional: (!profiled).then(|| unconditional_scope(joined)),
             options,
+            configured_nostdlib: profiled && dirs.configures_nostdlib(),
             tagged: joined.lines().any(|text| condition_tag(text).is_some()),
         }
     }
@@ -47,15 +55,29 @@ impl<'a> DeclarationFlags<'a> {
             });
         let bindings = if unresolved { self.scope } else { scope };
         let mut flags = collect_flags_at_in(bindings, line, Some(dir));
+        report.projected.clear();
         if let Some(paths) = imports.filter(|_| !flags.skipped.is_empty()) {
             let previous = flags.skipped.clone();
-            paths.resolve_compiler_references(&mut flags, bindings, line, dir);
+            report.projected = paths.resolve_compiler_references(&mut flags, bindings, line, dir);
             if inv.name.starts_with("build_module") {
+                let pending = flags.skipped.clone();
                 paths.resolve_link_directory(&mut flags, bindings, line, dir);
+                for token in pending.into_iter().filter(|t| !flags.skipped.contains(t)) {
+                    report.projected.push((
+                        token,
+                        FlagSet {
+                            link_options: flags.link_options.clone(),
+                            ..FlagSet::default()
+                        },
+                    ));
+                }
             }
             report
                 .resolved
                 .extend(previous.into_iter().filter(|t| !flags.skipped.contains(t)));
+        }
+        if matches!(inv.name.as_str(), "build_module" | "build_module_library") {
+            apply_module_runtime(&mut flags, bindings, line, self.configured_nostdlib, report);
         }
         if self.tagged {
             attach_conditional(&mut flags, self.joined, scope, line);
@@ -90,8 +112,45 @@ impl<'a> DeclarationFlags<'a> {
     }
 }
 
+// Module links already omit the driver's start files. Suppress only the
+// implicit archives. Program startup and direct-linker arguments are separate.
+fn apply_module_runtime(
+    flags: &mut FlagSet,
+    scope: &VarScope,
+    line: usize,
+    configured: bool,
+    report: &mut FlagReport,
+) {
+    let Some(raw) = scope.raw_at("USER_LDFLAGS", line) else {
+        return;
+    };
+    if scope.conditionally_assigned_before("USER_LDFLAGS", line) {
+        return;
+    }
+    let expanded = super::expand_scoped(&raw, scope, line, "USER_LDFLAGS", 8);
+    for token in super::split_flags(&expanded) {
+        if !(token == "-nostdlib"
+            || (configured
+                && token == "$(NOSTDLIB_LDFLAGS)"
+                && scope.unshadowed_configuration("NOSTDLIB_LDFLAGS", line)))
+        {
+            continue;
+        }
+        super::push_unique(&mut flags.spec_switches, "nostdlib".into());
+        if !super::compiler_flags_at(scope, line, None)
+            .skipped
+            .iter()
+            .any(|t| t == token)
+        {
+            flags.skipped.retain(|t| t != token);
+            report.resolved.insert(token.into());
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct FlagReport {
+    projected: Vec<(String, FlagSet)>,
     declarations: usize,
     line: usize,
     unresolved: bool,
@@ -100,6 +159,26 @@ pub struct FlagReport {
 }
 
 impl FlagReport {
+    /// An admitted capability may replace a declaration's compiler command.
+    /// Resolution alone is insufficient if that command omits the result.
+    pub(crate) fn check_projection(&mut self, actual: &FlagSet) {
+        for (token, expected) in self.projected.drain(..) {
+            if [
+                (&expected.defines, &actual.defines),
+                (&expected.undefines, &actual.undefines),
+                (&expected.compile_options, &actual.compile_options),
+                (&expected.link_options, &actual.link_options),
+            ]
+            .into_iter()
+            .any(|(required, emitted)| {
+                let mut words = emitted.iter();
+                !required.iter().all(|word| words.any(|w| w == word))
+            }) {
+                self.skipped.insert(token);
+            }
+        }
+    }
+
     fn record(&mut self, line: usize, unresolved: bool, flags: &FlagSet) {
         self.line = line;
         self.declarations += 1;
@@ -207,24 +286,35 @@ pub fn project_references(
     imported: &VarScope,
     at: usize,
     dir: &Path,
-) {
+) -> Vec<(String, FlagSet)> {
     use super::{classify_compiler_words, expand_scoped, split_flags};
-    let mut resolved = Vec::new();
-    for key in ["USER_CPPFLAGS", "USER_CFLAGS", "USER_CXXFLAGS"] {
-        let before = plain.raw_at(key, line).unwrap_or_default();
-        let after = imported.raw_at(key, at).unwrap_or_default();
-        let original = expand_scoped(&before, plain, line, key, 8);
-        let candidate = expand_scoped(&after, imported, at, key, 8);
-        if plain.conditionally_assigned_before(key, line)
-            || imported.conditionally_assigned_before(key, at)
+    let mut evidence = Vec::new();
+    let compiler = super::compiler_flags_with(plain, line, Some(dir), |key, before, original| {
+        let (after, at) = if super::conditionally_replaced_before(imported, key, at) {
+            imported.frozen_raw_at(key, at)?
+        } else {
+            (
+                imported.raw_at(key, at)?,
+                imported.flag_binding_line(key, at),
+            )
+        };
+        // A recursive += may inherit an unrelated prefix. Only the exact
+        // locally authored suffix is eligible, never the imported prefix.
+        // Replacements and ?= still require full argument equality.
+        let local = if plain.only_appended_before(key, line)
+            && split_flags(&after).ends_with(&split_flags(before))
         {
-            return;
-        }
+            before
+        } else {
+            &after
+        };
+        let candidate = expand_scoped(local, imported, at, key, 8);
         if original == candidate {
-            continue;
+            return None;
         }
+        let mut resolved = Vec::new();
         let mut words = split_flags(&candidate).into_iter();
-        for word in split_flags(&original) {
+        for word in split_flags(original) {
             let value = expand_scoped(word, imported, at, key, 8);
             if value != word {
                 if !flags.skipped.iter().any(|s| s == word)
@@ -235,7 +325,7 @@ pub fn project_references(
                         .all(|w| w.starts_with('-') || w.starts_with("$("))
                     || value.is_empty()
                 {
-                    return;
+                    return None;
                 }
                 let mut probe = FlagSet::default();
                 classify_compiler_words(&value, key, imported, at, Some(dir), &mut probe);
@@ -244,32 +334,59 @@ pub fn project_references(
                         && probe.undefines.is_empty()
                         && probe.compile_options.is_empty())
                 {
-                    return;
+                    return None;
                 }
-                resolved.push(word.to_owned());
+                resolved.push((word.to_owned(), probe));
             }
             if split_flags(&value)
                 .into_iter()
                 .any(|v| words.next() != Some(v))
             {
-                return;
+                return None;
             }
         }
         if words.next().is_some() {
-            return;
+            return None;
         }
+        if resolved.is_empty() {
+            return None;
+        }
+        evidence.extend(resolved);
+        Some(candidate)
+    });
+    if evidence.is_empty() {
+        return Vec::new();
     }
-    if resolved.is_empty() {
-        return;
-    }
-    let projected = collect_flags_at_in(imported, at, Some(dir));
+    let projected = super::finish_flags(compiler, plain, line, Some(dir));
     if projected.skipped.iter().any(|t| !flags.skipped.contains(t)) {
-        return;
+        return Vec::new();
     }
-    flags.defines = projected.defines;
-    flags.undefines = projected.undefines;
-    flags.compile_options = projected.compile_options;
-    flags
-        .skipped
-        .retain(|t| !resolved.contains(t) || projected.skipped.contains(t));
+    *flags = projected;
+    evidence
+}
+
+#[test]
+fn command_replacement_keeps_unfulfilled_imports_visible() {
+    let mut report = FlagReport::default();
+    let mut emitted = FlagSet::default();
+    let simple = crate::make_vars::collect_vars("USER_CPPFLAGS = $(VERSION) $(MODE)\n");
+    let full = crate::make_vars::collect_vars(
+        "VERSION := -DVERSION=3\nMODE := -DREADY -DUSE=1\nUSER_CPPFLAGS = $(VERSION) $(MODE)\n",
+    );
+    let mut original = super::collect_flags_at(&simple, usize::MAX);
+    report.projected = project_references(
+        &mut original,
+        &simple,
+        usize::MAX,
+        &full,
+        usize::MAX,
+        Path::new("lib"),
+    );
+    assert_eq!(original.defines, ["VERSION=3", "READY", "USE=1"]);
+    emitted.defines = vec!["READY".into(), "OTHER".into(), "USE=1".into()];
+    report.check_projection(&emitted);
+    assert_eq!(
+        report.skipped.into_iter().collect::<Vec<_>>(),
+        ["$(VERSION)"]
+    );
 }

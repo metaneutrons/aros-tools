@@ -102,8 +102,10 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 continue;
             }
         };
+        let has_archive_compile_contract = plan.compile.is_some();
         if let Some(contract) = plan.compile {
             contract.apply(&mut declaration_flags, &mut declaration_includes);
+            flag_report.check_projection(&declaration_flags);
         }
         // %build_progs has no name of its own: each source file names its own
         // executable, so the mmake id carries the group.
@@ -447,6 +449,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             config_relative_libraries: Vec::new(),
             canonical_linklib_output,
             canonical_linklib_eligible,
+            has_archive_compile_contract,
             linklib_output_dir,
             compiler_flags: Vec::new(),
             include_dirs: {

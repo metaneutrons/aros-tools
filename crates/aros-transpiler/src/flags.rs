@@ -644,6 +644,15 @@ fn compiler_flags_at(
     line: usize,
     directory: Option<&std::path::Path>,
 ) -> FlagSet {
+    compiler_flags_with(scope, line, directory, |_, _, _| None)
+}
+
+fn compiler_flags_with(
+    scope: &VarScope,
+    line: usize,
+    directory: Option<&std::path::Path>,
+    mut project: impl FnMut(&str, &str, &str) -> Option<String>,
+) -> FlagSet {
     let mut set = FlagSet::default();
 
     for key in ["USER_CPPFLAGS", "USER_CFLAGS", "USER_CXXFLAGS"] {
@@ -661,7 +670,8 @@ fn compiler_flags_at(
             continue;
         };
         let expanded = expand_scoped(&raw, scope, binding, key, 8);
-        classify_compiler_words(&expanded, key, scope, binding, directory, &mut set);
+        let selected = project(key, &raw, &expanded).unwrap_or(expanded);
+        classify_compiler_words(&selected, key, scope, binding, directory, &mut set);
     }
 
     set
@@ -672,7 +682,20 @@ pub(crate) fn collect_flags_at_in(
     line: usize,
     directory: Option<&std::path::Path>,
 ) -> FlagSet {
-    let mut set = compiler_flags_at(scope, line, directory);
+    finish_flags(
+        compiler_flags_at(scope, line, directory),
+        scope,
+        line,
+        directory,
+    )
+}
+
+fn finish_flags(
+    mut set: FlagSet,
+    scope: &VarScope,
+    line: usize,
+    directory: Option<&std::path::Path>,
+) -> FlagSet {
     let link_flags = collect_named_link_flags_at(scope, line, "USER_LDFLAGS", directory);
     set.link_options.extend(link_flags.link_options);
     set.spec_switches.extend(link_flags.spec_switches);
@@ -807,7 +830,7 @@ fn conditionally_replaced_before(scope: &VarScope, name: &str, line: usize) -> b
         && !scope.conditionally_appended_only_before(name, line)
 }
 
-fn expand_scoped(
+pub(crate) fn expand_scoped(
     raw: &str,
     scope: &VarScope,
     line: usize,
@@ -846,9 +869,22 @@ fn expand_scoped(
             // functions may also read unambiguous positional variables.
             let dirs = crate::dirs::DirVars::default();
             let empty = std::path::Path::new("");
+            let guard = |variable: &str| {
+                let scalar = !name.starts_with("foreach ")
+                    && !verbatim.contains("$(foreach ")
+                    && !scope.path_is_conditional_at(variable, line)
+                    && scope.raw_at(variable, line).is_some_and(|rhs| {
+                        crate::make_expr::simple_make_variable_reference(&rhs).is_some()
+                            || (!rhs.is_empty()
+                                && rhs.bytes().all(|b| {
+                                    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')
+                                }))
+                    });
+                (!scalar).then(|| "unproven scalar in compiler expression".into())
+            };
             let context = crate::MakeExprContext::new(scope, &dirs, line, empty, empty)
                 .without_filesystem()
-                .with_guard(&|_| Some("free variable in flag loop".into()));
+                .with_guard(&guard);
             match crate::evaluate_make_expr(verbatim, &context) {
                 Ok(value) => out.push_str(&value),
                 Err(_) => out.push_str(verbatim),

@@ -6,11 +6,15 @@ use std::collections::HashSet;
 #[derive(Default)]
 pub(super) struct FlagInputs {
     mentioned: HashSet<String>,
+    pub(super) nostdlib: bool,
 }
 
 impl FlagInputs {
     pub(super) fn load(root: &Path, make: &str) -> Option<Self> {
-        let mut inputs = Self::default();
+        let mut inputs = Self {
+            nostdlib: true,
+            ..Self::default()
+        };
         inputs.record(make);
         for path in [
             "config/aros.cfg",
@@ -22,7 +26,27 @@ impl FlagInputs {
             "configure.in",
             "config/features.in",
         ] {
-            inputs.record(&read_source(&root.join(path)).ok()?);
+            let text = read_source(&root.join(path)).ok()?;
+            // This configure substitution is unconditional. Refuse drift or
+            // another definition instead of inferring it from a toolchain.
+            inputs.nostdlib &= match path {
+                "config/target.cfg.in" => text
+                    .lines()
+                    .filter(|l| l.contains("NOSTDLIB_LDFLAGS"))
+                    .flat_map(str::split_whitespace)
+                    .eq([
+                        "NOSTDLIB_LDFLAGS",
+                        ":=",
+                        "$(strip",
+                        "@aros_target_nostdlib_ldflags@)",
+                    ]),
+                "configure.in" => text
+                    .lines()
+                    .filter(|l| l.contains("aros_target_nostdlib_ldflags"))
+                    .eq(["AC_SUBST(aros_target_nostdlib_ldflags,-nostdlib)"]),
+                _ => !text.contains("NOSTDLIB_LDFLAGS"),
+            };
+            inputs.record(&text);
         }
         Some(inputs)
     }
@@ -37,6 +61,14 @@ impl FlagInputs {
 }
 
 impl super::DirVars {
+    pub(crate) fn configures_nostdlib(&self) -> bool {
+        !self.has_configured_binding_or_uncertainty("NOSTDLIB_LDFLAGS")
+            && self
+                .flag_inputs
+                .as_ref()
+                .is_some_and(|inputs| inputs.nostdlib)
+    }
+
     pub(crate) fn excludes_flag_input(&self, name: &str) -> bool {
         name.bytes()
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')

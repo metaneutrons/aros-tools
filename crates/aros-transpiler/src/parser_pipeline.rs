@@ -236,13 +236,22 @@ pub(super) fn parse_mmakefile_impl(
     let (scope, conditional_line_states) = target.map_or_else(
         || (collect_vars(&joined), None),
         |target| {
-            let (scope, states) = if port_scope_adopted {
+            let (mut scope, states) = if port_scope_adopted {
                 crate::make_vars::collect_port_scope(&joined, target, dirs)
             } else {
                 collect_vars_impl(&joined, Some(target))
             };
-            let mut scope = scope;
             scope.bind_optional_flags(dirs);
+            if !local_make_scan.fragments.is_empty() && joined.contains("USER_") {
+                source_scope::bind_flag_imports(
+                    &mut scope,
+                    root,
+                    &relative_path,
+                    &content,
+                    &local_make_scan,
+                    &joined,
+                );
+            }
             (scope, Some(states))
         },
     );
@@ -1433,7 +1442,8 @@ pub(super) fn parse_mmakefile_impl(
             &ownership_fetches,
         )
     });
-    let flags = crate::flags::DeclarationFlags::new(&joined, &scope, target.is_some(), options);
+    let flags =
+        crate::flags::DeclarationFlags::new(&joined, &scope, target.is_some(), options, dirs);
     let mut flag_report = crate::flags::FlagReport::default();
     let declaration_inputs = DeclarationInputs {
         imported_paths: imported_paths.as_ref(),
