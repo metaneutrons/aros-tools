@@ -74,10 +74,8 @@ function(aros_build_mesa26_gallium_core_api)
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI generator changed without review")
     endif()
     file(SHA256 "${_source_patch}" _patch_sha)
-    if(NOT _patch_sha STREQUAL
-       "abbbc696df305deb548abe5a781dacf0e39e3c9f488684341dced729c146d575" AND NOT _patch_sha STREQUAL
-       "63a9e1f0fa1493650b74fcca772e13fa17cf48e958d7ad255b7fcc7311a05134" AND NOT _patch_sha STREQUAL
-       "4b7944694bba640d0a006213e2825268d90a1b111dc8545d2bc9e3887ecc4571")
+    file(STRINGS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Mesa26Patches.sha256" _reviewed_patches)
+    if(NOT _patch_sha IN_LIST _reviewed_patches)
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI ABI patch changed without review")
     endif()
 

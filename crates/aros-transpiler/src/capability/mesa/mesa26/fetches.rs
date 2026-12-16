@@ -116,14 +116,11 @@ pub fn reviewed_fetches(
     ] {
         require_file_fingerprint(root, path, fingerprint(key)?, "Mesa fetch")?;
     }
+    let patches = crate::fingerprints::mesa_patches()?;
     crate::capability::require_file_fingerprint_one_of(
         root,
         "workbench/libs/mesa/mesa-26.3.0-aros.diff",
-        &[
-            fingerprint("mesa26-patch")?,
-            fingerprint("mesa26-strict-patch")?,
-            fingerprint("mesa26-nouveau-patch")?,
-        ],
+        &patches,
         "Mesa fetch",
     )?;
     Ok(Some(
