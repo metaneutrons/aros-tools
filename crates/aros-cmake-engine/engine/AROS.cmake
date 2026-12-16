@@ -2996,6 +2996,23 @@ function(aros_fetch_archive)
         endforeach()
         set(_patch_dependency_args DEPENDS
             ${_local_patch_inputs})
+    elseif(FA_PATCHES AND IS_DIRECTORY "${FA_PATCH_ORIGINS}")
+        # A local patch is a fetch input even when the declaration does
+        # not grant replacement of a published source tree. Let aros-fetch
+        # check its receipt instead of accepting an obsolete completion stamp.
+        separate_arguments(_specs UNIX_COMMAND "${FA_PATCHES}")
+        set(_inputs "")
+        foreach(_spec IN LISTS _specs)
+            if(_spec MATCHES "^([A-Za-z0-9_][A-Za-z0-9_.+-]*)(:|$)")
+                set(_input "${FA_PATCH_ORIGINS}/${CMAKE_MATCH_1}")
+                if(EXISTS "${_input}" AND NOT IS_DIRECTORY "${_input}")
+                    list(APPEND _inputs "${_input}")
+                endif()
+            endif()
+        endforeach()
+        if(_inputs)
+            set(_patch_dependency_args DEPENDS ${_inputs})
+        endif()
     endif()
 
     set(_fetch_policy_args "")
