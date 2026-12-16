@@ -122,6 +122,7 @@ pub fn reviewed_fetches(
         &[
             fingerprint("mesa26-patch")?,
             fingerprint("mesa26-strict-patch")?,
+            fingerprint("mesa26-nouveau-patch")?,
         ],
         "Mesa fetch",
     )?;

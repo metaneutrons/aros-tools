@@ -90,6 +90,7 @@ pub const NAMES: &[&str] = &[
     "mesa26-fetch-recipe",
     "mesa26-patch",
     "mesa26-strict-patch",
+    "mesa26-nouveau-patch",
     "nvgfx-recipe",
     "nvgfx-drm-inventory",
 ];
