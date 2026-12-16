@@ -1926,21 +1926,38 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
     let sbi = root.join("arch/riscv64-sbi/boot/mmakefile.src").is_file();
     assert_eq!(packages.len(), if sbi { 14 } else { 15 });
     assert_eq!(kickstarts.len(), 4);
+    // The native PC profile gained a resident BFS handler in addition
+    // to the existing userspace program. Check its producer independently.
+    let resident_bfs = root.join("workbench/fs/bfs/bfs.conf").is_file();
+    let mut bfs_members = 0;
+    for package in &packages {
+        for member in &package.resolved {
+            if member.runtime_name == "bfs-handler" || member.target == "kernel-fs-bfs" {
+                assert_eq!(package.mmake, "kernel-package-fs");
+                assert_eq!(member.target, "kernel-fs-bfs");
+                assert_eq!(member.runtime_name, "bfs-handler");
+                bfs_members += 1;
+            }
+        }
+    }
+    assert_eq!(bfs_members, usize::from(resident_bfs));
+
     assert_eq!(
         packages
             .iter()
             .map(|package| package.resolved.len())
             .sum::<usize>(),
         // The upstream SBI tree and the port-series tree have different BSPs.
-        if sbi {
-            if p4 {
-                381
+        usize::from(resident_bfs)
+            + if sbi {
+                if p4 {
+                    381
+                } else {
+                    376
+                }
             } else {
-                376
+                407
             }
-        } else {
-            407
-        }
     );
     if root.join("rom/hidds/dwspi/mmakefile.src").is_file() {
         let pkg = packages
