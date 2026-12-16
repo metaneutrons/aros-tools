@@ -940,13 +940,13 @@ fn generator_cleanup_cannot_claim_unrelated_files() {
 
 #[test]
 fn filtered_generator_owns_only_selected_outputs_and_its_directory() {
-    let source = r#"D := $(GENDIR)/$(CURDIR)/gen
+    let source = r"D := $(GENDIR)/$(CURDIR)/gen
 FILES := $(D)/trace.c $(D)/trace.h $(D)/config.h
 $(filter-out %/config.h,$(FILES)) : $(SRCDIR)/$(CURDIR)/trace.py
 	@$(IF) $(TEST) ! -d $(D) ; then $(MKDIR) $(D) ; else $(NOP) ; fi
 	$(Q)$(PYTHON) $(PYTHON_FLAGS) $< -C $(D)/trace.c \
 	    -H $(D)/trace.h
-"#;
+";
     let scan = |text: &str| collect_copy_includes(text, std::path::Path::new("example"));
     let result = scan(source);
     assert_eq!(

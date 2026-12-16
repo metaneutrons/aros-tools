@@ -69,17 +69,24 @@ fn production_nouveau_libdrm_is_exact_for_all_current_architectures() {
             .unwrap_or_else(|| panic!("{cpu}: missing libdrm target: {:#?}", parsed.targets));
         assert_eq!(target.target_name, "libdrm_nouveau", "{cpu}");
         assert_eq!(target.module_type, ModuleType::LinkLib, "{cpu}");
+        // The native recipe sets srcdir explicitly. Check its relocatable
+        // owner as well as the ordered, module-relative source inventory.
+        assert_eq!(
+            target.dir_path,
+            std::path::Path::new("workbench/hidds/nvgfx")
+        );
+        let prefix = "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/";
         assert_eq!(
             target.source_files,
             LIBDRM_SOURCES
                 .iter()
-                .map(|source| (*source).to_owned())
+                .map(|source| format!("{prefix}{source}"))
                 .collect::<Vec<_>>(),
             "{cpu}"
         );
-        for source in &target.source_files {
+        for source in LIBDRM_SOURCES {
             assert!(
-                root.join("workbench/hidds/nvgfx")
+                root.join(&target.dir_path)
                     .join(source)
                     .with_extension("c")
                     .is_file(),

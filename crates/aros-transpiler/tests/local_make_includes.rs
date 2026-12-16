@@ -549,6 +549,40 @@ fn broad_or_recipe_bearing_real_fragments_remain_reported_and_unexpanded() {
 }
 
 #[test]
+fn real_odfs_import_preserves_every_ordered_parser_source() {
+    let root = common::source_root();
+    let recipe = "rom/filesys/odfs/mmakefile.src";
+    let source = root.join("rom/filesys/odfs/source");
+    let manifest = fs::read_to_string(source.join("sources.mk")).unwrap();
+    let expected = manifest
+        .lines()
+        .map(|line| line.trim().trim_end_matches('\\').trim_end())
+        .filter(|line| Path::new(line).extension().is_some_and(|ext| ext == "c"))
+        .collect::<Vec<_>>();
+    assert_eq!(expected.len(), 18);
+    for file in &expected {
+        assert!(source.join(file).is_file(), "missing ODFS source {file}");
+    }
+
+    let result = scan(
+        &root,
+        recipe,
+        &fs::read_to_string(root.join(recipe)).unwrap(),
+    );
+    assert!(result.issues.is_empty(), "{:?}", result.issues);
+    let joined = aros_transpiler::parser::join_continuations(&result.expanded);
+    let assignments = joined
+        .lines()
+        .filter_map(|line| line.strip_prefix("ODFS_CORE_SRCS ="))
+        .collect::<Vec<_>>();
+    assert_eq!(assignments.len(), 1);
+    assert_eq!(
+        assignments[0].split_whitespace().collect::<Vec<_>>(),
+        expected
+    );
+}
+
+#[test]
 fn strict_tree_inventory_enables_only_audited_plain_source_fragments() {
     fn visit(dir: &Path, files: &mut Vec<PathBuf>) {
         let mut entries = fs::read_dir(dir)
@@ -596,6 +630,7 @@ fn strict_tree_inventory_enables_only_audited_plain_source_fragments() {
         accepted,
         [
             "rom/bluetooth/stack/mmakefile.src -> rom/bluetooth/stack/core.files",
+            "rom/filesys/odfs/mmakefile.src -> rom/filesys/odfs/source/sources.mk",
             "workbench/hidds/amdgpu/mmakefile.src -> workbench/hidds/amdgpu/sources.drm.mak",
             "workbench/hidds/nvgfx/mmakefile.src -> workbench/hidds/nvgfx/sources.drm.mak",
             "workbench/libs/zstd/mmakefile.src -> workbench/libs/zstd/zstd-1.5.7.files",
