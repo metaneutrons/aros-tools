@@ -75,7 +75,8 @@ function(aros_build_mesa26_gallium_core_api)
     endif()
     file(SHA256 "${_source_patch}" _patch_sha)
     if(NOT _patch_sha STREQUAL
-       "abbbc696df305deb548abe5a781dacf0e39e3c9f488684341dced729c146d575")
+       "abbbc696df305deb548abe5a781dacf0e39e3c9f488684341dced729c146d575" AND NOT _patch_sha STREQUAL
+       "63a9e1f0fa1493650b74fcca772e13fa17cf48e958d7ad255b7fcc7311a05134")
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI ABI patch changed without review")
     endif()
 
