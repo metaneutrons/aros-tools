@@ -58,7 +58,7 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
         );
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
-        let declaration_flags = flags.at(inv, rel_dir, flag_report, inputs.imported_paths);
+        let declaration_flags = flags.at(inv, rel_dir, flag_report, inputs.imported_paths, None);
         let declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = if target.is_some_and(|context| {
             context

@@ -72,7 +72,6 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         );
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
-        let mut declaration_flags = flags.at(inv, rel_dir, flag_report, inputs.imported_paths);
         let mut declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);
@@ -102,9 +101,27 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 continue;
             }
         };
-        let has_archive_compile_contract = plan.compile.is_some();
+        let inherited = inputs
+            .imported_paths
+            .filter(|_| inv.name == "build_linklib" && plan.compile.is_none())
+            .and_then(|paths| {
+                paths.archive_compiler_scope(flags.scope(), inv.line, &declaration_includes.dirs)
+            });
+        let has_archive_compile_contract = plan.compile.is_some() || inherited.is_some();
+        let mut declaration_flags =
+            flags.at(inv, rel_dir, flag_report, inputs.imported_paths, inherited);
         if let Some(contract) = plan.compile {
             contract.apply(&mut declaration_flags, &mut declaration_includes);
+        } else if inherited.is_some() {
+            declaration_includes.dirs.splice(
+                0..0,
+                [
+                    "${AROS_SDK_INCLUDE_DIR}/aros/posixc".to_owned(),
+                    "${AROS_SDK_INCLUDE_DIR}/aros/stdc".to_owned(),
+                ],
+            );
+        }
+        if has_archive_compile_contract {
             flag_report.check_archive(&declaration_flags, flags.scope(), inputs.imported_paths);
         }
         // %build_progs has no name of its own: each source file names its own

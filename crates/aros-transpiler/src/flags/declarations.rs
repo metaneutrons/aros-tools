@@ -42,6 +42,7 @@ impl<'a> DeclarationFlags<'a> {
         dir: &Path,
         report: &mut FlagReport,
         imports: Option<&crate::includes::ImportedPaths>,
+        compiler_scope: Option<(&VarScope, usize)>,
     ) -> FlagSet {
         let line = inv.line;
         let scope = self.scope();
@@ -54,9 +55,18 @@ impl<'a> DeclarationFlags<'a> {
                     && self.scope.frozen_raw_at(key, line).is_none()
             });
         let bindings = if unresolved { self.scope } else { scope };
-        let mut flags = collect_flags_at_in(bindings, line, Some(dir));
+        // The aligned configuration owns compilation only. Keep the
+        // physical recipe's link flags, options and diagnostic position.
+        let mut flags = if let Some((compiler, at)) = compiler_scope {
+            let inputs = super::compiler_flags_at(compiler, at, Some(dir));
+            super::finish_flags(inputs, bindings, line, Some(dir))
+        } else {
+            collect_flags_at_in(bindings, line, Some(dir))
+        };
         report.projected.clear();
-        if let Some(paths) = imports.filter(|_| !flags.skipped.is_empty()) {
+        if let Some(paths) =
+            imports.filter(|_| compiler_scope.is_none() && !flags.skipped.is_empty())
+        {
             let previous = flags.skipped.clone();
             report.projected = paths.resolve_compiler_references(&mut flags, bindings, line, dir);
             if inv.name.starts_with("build_module") {

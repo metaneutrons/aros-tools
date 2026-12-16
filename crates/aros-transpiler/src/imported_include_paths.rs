@@ -8,6 +8,7 @@ use std::path::Path;
 /// require independent proofs. Never import an entire declaration scope.
 pub struct ImportedPaths<'a> {
     scope: VarScope,
+    compiler_owner: Option<std::path::PathBuf>,
     lines: std::collections::BTreeMap<usize, usize>,
     owners: &'a [crate::fetch::FetchDecl],
 }
@@ -47,11 +48,61 @@ impl<'a> ImportedPaths<'a> {
                 lines.insert(left.line, right.line);
             }
         }
+        // An include alias alone cannot authorize an unrelated compiler
+        // prefix. Require a single provider of the imported compiler bundle.
+        let mut providers = candidate.fragments.iter().filter(|fragment| {
+            fragment.assigned_variables.iter().any(|key| {
+                matches!(
+                    key.as_str(),
+                    "USER_CPPFLAGS" | "USER_CFLAGS" | "USER_CXXFLAGS"
+                )
+            })
+        });
+        let compiler_owner = providers
+            .next()
+            .filter(|fragment| {
+                providers.next().is_none()
+                    && fragment
+                        .assigned_variables
+                        .iter()
+                        .any(|key| key == "USER_CPPFLAGS")
+            })
+            .and_then(|fragment| fragment.path.parent().map(Path::to_owned));
         Some(Self {
             scope,
+            compiler_owner,
             lines,
             owners,
         })
+    }
+
+    /// Bind an archive's local += to a configuration supplied by the
+    /// owner of its fetched headers. Only compile inputs cross this boundary.
+    pub(crate) fn archive_compiler_scope(
+        &self,
+        plain: &VarScope,
+        line: usize,
+        includes: &[String],
+    ) -> Option<(&VarScope, usize)> {
+        let owner = self.compiler_owner.as_ref()?;
+        let at = *self.lines.get(&line)?;
+        let key = "USER_CPPFLAGS";
+        let local = plain.raw_at(key, line)?;
+        let combined = self.scope.raw_at(key, at)?;
+        if local.trim().is_empty()
+            || !plain.only_appended_before(key, line)
+            || combined == local
+            || !combined.ends_with(&local)
+        {
+            return None;
+        }
+        let mut providers = self.owners.iter().filter(|fetch| {
+            includes.iter().any(|path| {
+                crate::collector::owns_fetched_source(path, std::slice::from_ref(*fetch))
+            })
+        });
+        let fetch = providers.next()?;
+        (providers.next().is_none() && fetch.dir == *owner).then_some((&self.scope, at))
     }
 
     /// Expose the aligned declaration for diagnostics only. A rejected
@@ -339,6 +390,34 @@ mod tests {
         .unwrap();
         assert!(!parsed.targets.is_empty(), "{:?}", parsed.skipped_programs);
         parsed.targets
+    }
+
+    #[test]
+    fn archive_compilation_requires_a_unique_provider_and_a_local_append() {
+        let config =
+            "USER_CPPFLAGS := -DOWNER\nUSER_CFLAGS := -fno-common\nUSER_LDFLAGS := -lforeign\n";
+        let input = r"%fetch mmake=owned-fetch archive=owned destination=$(PORTSDIR)/owned
+include $(SRCDIR)/$(CURDIR)/paths.cfg
+USER_INCLUDES := -I$(PORTSDIR)/owned/headers
+USER_CPPFLAGS += -DLOCAL
+%build_linklib mmake=app libname=app files=demo
+";
+        let target = declarations(config, input).remove(0);
+        assert_eq!(target.defines, ["OWNER", "LOCAL"]);
+        assert_eq!(target.compile_options, ["-fno-common"]);
+        assert!(target.link_options.is_empty());
+        for rejected in [
+            input.replace("+=", ":="),
+            input.replace("owned/headers", "other/headers"),
+            format!(
+                "%fetch mmake=second-fetch archive=second destination=$(PORTSDIR)/owned\n{input}"
+            ),
+        ] {
+            let target = declarations(config, &rejected).remove(0);
+            assert_eq!(target.defines, ["LOCAL"], "{rejected}");
+            assert!(target.compile_options.is_empty());
+            assert!(target.link_options.is_empty());
+        }
     }
 
     #[test]

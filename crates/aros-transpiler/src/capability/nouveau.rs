@@ -144,23 +144,10 @@ pub(crate) fn drm_compile_contract(
     {
         return Err("unreviewed NVGFX_ACPI setting".to_owned());
     }
-    if mmake == "hidd-nvgfx-libdrm" {
-        return Ok(Some(NouveauDrmCompileContract {
-            defines: vec!["NOUVEAU_USE_UTIL_LIST".into()],
-            includes: [
-                "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
-                "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/uapi",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/include",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/libdrm/nouveau",
-                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/libdrm",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-            options: Vec::new(),
-        }));
+    // Keep the reviewed recipe/profile boundary for both archives.
+    // The userspace archive gets its compiler inputs from Make.
+    if mmake != DRM_MMAKE {
+        return Ok(None);
     }
     let mut defines = [
         "__KERNEL__",
