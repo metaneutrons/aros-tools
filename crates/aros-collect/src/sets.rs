@@ -234,6 +234,10 @@ pub fn script(sets: &[SymbolSet], class: Class, libreq: &str, layout: Layout) ->
     out.push_str(layout.section());
     // Native collect-aros uses LDSCRIPT_PART3B before emitting the sets.
     match layout {
+        // With only LONG records, lld otherwise gives the section byte
+        // alignment. An odd-sized .text then makes the first ALIGN(4)
+        // insert padding inside .aros.sets instead of before it.
+        Layout::Module if sets.is_empty() && !libreq.is_empty() => out.push_str(" : ALIGN(4) {\n"),
         Layout::Module => out.push_str(" : {\n"),
         Layout::Kernel => out.push_str(" 0 : {\n    *(.rodata)\n    *(.rodata.*)\n    *(.gnu.linkonce.r.*)\n    . = ALIGN(0x10);\n"),
     }
@@ -271,6 +275,12 @@ mod tests {
 
     fn discover(sections: &[String]) -> (Vec<SymbolSet>, Vec<String>) {
         discover_for_layout(sections, Layout::Module)
+    }
+
+    #[test]
+    fn library_words_without_input_sets_require_section_alignment() {
+        let text = script(&[], Class::Elf64, "    LONG(36)\n", Layout::Module);
+        assert!(text.contains(".aros.sets : ALIGN(4) {\n    LONG(36)"));
     }
 
     #[test]
