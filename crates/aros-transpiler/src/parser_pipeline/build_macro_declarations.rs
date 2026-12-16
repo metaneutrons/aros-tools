@@ -415,7 +415,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         let kobj_scoped_inputs = is_simple_module
             .then(|| capture_kobj_inputs(inv, &target_name))
             .flatten();
-        let parsed_target = TargetDefinition {
+        let mut parsed_target = TargetDefinition {
             mmake_name,
             target_name,
             module_type,
@@ -472,6 +472,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             arch_source_options: Vec::new(),
             selection_headers_only: false,
         };
+        flag_report.bind_cxx_runtime(&mut parsed_target, flags.scope(), dirs);
         if source_inventory_only {
             source_inventory_targets.push((&parsed_target).into());
         } else {

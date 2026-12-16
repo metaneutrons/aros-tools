@@ -590,3 +590,60 @@ fn imported_groups_require_the_selected_language_and_assignment_boundary() {
     )
     .is_none());
 }
+
+#[test]
+fn static_runtime_is_bound_per_link_not_per_directory() {
+    let literal = "-static-libstdc++";
+    let cxx = "%build_prog mmake=cpp progname=cpp files=a cxxfiles=b";
+    let c = "%build_prog mmake=plain progname=plain files=c";
+    let single = fixture(&format!("USER_LDFLAGS := {literal}\n{cxx}\n"), true);
+    assert_eq!(single.targets[0].spec_switches, ["static-cxx"]);
+    assert!(!single.flags.skipped.iter().any(|t| t == literal));
+    let mixed = fixture(&format!("USER_LDFLAGS := {literal}\n{cxx}\n{c}\n"), true);
+    assert_eq!(mixed.targets[0].spec_switches, ["static-cxx"]);
+    assert!(mixed.targets[1].spec_switches.is_empty());
+    assert!(mixed.flags.skipped.iter().any(|t| t == literal));
+    for (profile, options) in [
+        (false, ""),
+        (true, " -nostdlib"),
+        (true, " -shared-libstdc++"),
+        (true, " -stdlib=libstdc++"),
+    ] {
+        let input = format!("USER_LDFLAGS := {literal}{options}\n{cxx}\n");
+        let rejected = fixture(&input, profile);
+        assert!(
+            rejected.flags.skipped.iter().any(|t| t == literal),
+            "{input}"
+        );
+        assert!(!rejected.targets[0]
+            .spec_switches
+            .iter()
+            .any(|s| s == "static-cxx"));
+    }
+}
+
+#[test]
+fn configured_cxx_requires_a_verified_standalone_variable() {
+    assert!(dirs().configures_static_cxx());
+    let source = "include $(SRCDIR)/config/aros.cfg\nUSER_LDFLAGS := $(TARGET_CXX_LDFLAGS)\n%build_prog mmake=cpp progname=cpp files=a cxxfiles=b\n";
+    let ok = fixture(source, true);
+    assert_eq!(ok.targets[0].spec_switches, ["static-cxx"]);
+    assert!(!ok
+        .flags
+        .skipped
+        .iter()
+        .any(|v| v == "$(TARGET_CXX_LDFLAGS)"));
+    for input in [
+        source.replace("include $(SRCDIR)/config/aros.cfg", ""),
+        source.replace("USER_LDFLAGS", "include unknown.cfg\nUSER_LDFLAGS"),
+        source.replace("$(TARGET_CXX_LDFLAGS)", "$(TARGET_CXX_LDFLAGS) -lother"),
+    ] {
+        let bad = fixture(&input, true);
+        assert!(bad.targets[0].spec_switches.is_empty());
+        assert!(bad
+            .flags
+            .skipped
+            .iter()
+            .any(|v| v == "$(TARGET_CXX_LDFLAGS)"));
+    }
+}

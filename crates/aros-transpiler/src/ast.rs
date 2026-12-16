@@ -245,7 +245,7 @@ pub struct TargetDefinition {
     /// for example, is retained together with its `linklibs-pthread` edge.
     #[serde(default)]
     pub link_options: Vec<String>,
-    /// Compiler-spec switches which suppress part of the default link set.
+    /// Runtime requirements and switches controlling the default link set.
     #[serde(default)]
     pub spec_switches: Vec<String>,
     /// Driver-level link options, for a declaration that links a standalone
@@ -887,6 +887,8 @@ impl TargetDefinition {
         // aliases that were selected are then empty endpoints.
         self.selection_headers_only = true;
         self.module_type = ModuleType::ModuleHeaders;
+        // A header projection never executes the partial link.
+        self.spec_switches.retain(|s| s != "static-cxx");
         self.kobj_scoped_inputs = None;
         self.genmodule_only = false;
         self.empty_archive = false;

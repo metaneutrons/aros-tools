@@ -415,6 +415,7 @@ fn a_library_reached_only_through_its_fd_alias_is_reduced_to_its_headers() {
     let mut graph = DependencyGraph::new();
     let mut header_only = target("header-only", ModuleType::Library);
     header_only.genmodule_abi = true;
+    header_only.spec_switches.push("static-cxx".into());
     header_only.source_files = vec!["lib.c".into()];
     header_only.use_libs = vec!["absent".into()];
     graph.targets.insert("header-only".into(), header_only);
@@ -429,6 +430,7 @@ fn a_library_reached_only_through_its_fd_alias_is_reduced_to_its_headers() {
 
     let reduced = &graph.targets["header-only"];
     assert_eq!(reduced.module_type, ModuleType::ModuleHeaders);
+    assert!(reduced.spec_switches.is_empty());
     assert_eq!(reduced.declared_mod_type.as_deref(), Some("library"));
     let cmake = crate::generator::generate_cmake(&graph);
     assert!(cmake.contains("aros_add_module_headers("));

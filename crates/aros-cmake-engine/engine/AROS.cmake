@@ -2294,6 +2294,14 @@ function(aros_attach_program_startup target_name no_startup)
        NOT TARGET "${AROS_C_STARTUP_TARGET}")
         message(FATAL_ERROR "${target_name}: AROS program startup producer is missing")
     endif()
+    # Clang mangles main in freestanding C++. startup.o requires the C
+    # entry point. Narrow the inherited default before applying recipe flags.
+    get_target_property(_options "${target_name}" COMPILE_OPTIONS)
+    if("-ffreestanding" IN_LIST _options)
+        list(TRANSFORM _options REPLACE "^-ffreestanding$"
+            "$<$<NOT:$<COMPILE_LANGUAGE:CXX>>:-ffreestanding>")
+        set_property(TARGET "${target_name}" PROPERTY COMPILE_OPTIONS "${_options}")
+    endif()
     add_dependencies("${target_name}" "${AROS_C_STARTUP_TARGET}")
     target_link_libraries("${target_name}" PRIVATE "${_aros_c_startup_output}")
     if(ARGN)

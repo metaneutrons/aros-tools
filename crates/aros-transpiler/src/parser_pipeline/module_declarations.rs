@@ -786,6 +786,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         if headers_projection {
             parsed_target.project_to_module_headers();
         }
+        flag_report.bind_cxx_runtime(&mut parsed_target, flags.scope(), dirs);
         if source_inventory_only {
             source_inventory_targets.push((&parsed_target).into());
         } else {

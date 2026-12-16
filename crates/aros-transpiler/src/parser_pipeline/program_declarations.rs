@@ -175,7 +175,7 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             }
         };
 
-        let parsed_target = TargetDefinition {
+        let mut parsed_target = TargetDefinition {
             mmake_name,
             target_name: prog_name,
             module_type: ModuleType::Program,
@@ -232,6 +232,7 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             arch_source_options: Vec::new(),
             selection_headers_only: false,
         };
+        flag_report.bind_cxx_runtime(&mut parsed_target, flags.scope(), dirs);
         if source_inventory_only {
             source_inventory_targets.push((&parsed_target).into());
         } else {

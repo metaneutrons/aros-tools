@@ -1903,7 +1903,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
             format!("{}\n", spec_switch_lines.join("\n")),
         );
         publication.notice(format!(
-            "🔒 {} declaration(s) suppress part of the default link set -> {}",
+            "🔒 {} declaration(s) specify runtime link requirements -> {}",
             spec_switch_lines.len(),
             spec_switch_path.display()
         ));

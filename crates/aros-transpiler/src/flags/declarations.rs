@@ -151,6 +151,7 @@ fn apply_module_runtime(
 #[derive(Default)]
 pub struct FlagReport {
     pending: Vec<String>,
+    archive_only: std::collections::BTreeSet<String>,
     projected: Vec<(String, FlagSet)>,
     declarations: usize,
     line: usize,
@@ -236,6 +237,85 @@ pub fn is_warning_probe(option: &str) -> bool {
 }
 
 impl FlagReport {
+    // A direct partial link cannot consume a driver switch. Record the
+    // equivalent archive requirement only after the actual linker language
+    // is known. A standalone program uses its separate driver path.
+    pub(crate) fn bind_cxx_runtime(
+        &mut self,
+        target: &mut crate::ast::TargetDefinition,
+        scope: &VarScope,
+        dirs: &crate::dirs::DirVars,
+    ) {
+        use crate::ast::ModuleType;
+        const LITERAL: &str = "-static-libstdc++";
+        const CONFIGURED: &str = "$(TARGET_CXX_LDFLAGS)";
+        let line = self.line;
+        if !self
+            .pending
+            .iter()
+            .any(|t| matches!(t.as_str(), LITERAL | CONFIGURED))
+            || !matches!(
+                scope.raw_at("AROS_TOOLCHAIN", 0).as_deref(),
+                Some("gnu" | "llvm")
+            )
+            || scope.conditionally_assigned_before("USER_LDFLAGS", line)
+            || target
+                .driver_link_options
+                .iter()
+                .any(|o| o.starts_with("-Wl,-T,"))
+            || target.spec_switches.iter().any(|s| s == "nostdlib")
+        {
+            return;
+        }
+        let Some(raw) = scope.raw_at("USER_LDFLAGS", line) else {
+            return;
+        };
+        let expanded = super::expand_scoped(&raw, scope, line, "USER_LDFLAGS", 8);
+        let words = super::split_flags(&expanded);
+        if words.iter().any(|w| {
+            matches!(
+                *w,
+                "-nostdlib" | "-nodefaultlibs" | "-nostdlib++" | "-shared-libstdc++"
+            ) || w.starts_with("-stdlib=")
+        }) {
+            return;
+        }
+        let compiler = super::compiler_flags_at(scope, line, None);
+        self.pending.retain(|token| {
+            let input = token.as_str();
+            if !(input == LITERAL
+                || (input == CONFIGURED
+                    && words.len() == 1
+                    && dirs.configures_static_cxx()
+                    && scope.unshadowed_configuration("TARGET_CXX_LDFLAGS", line)))
+                || !words.contains(&input)
+                || compiler.skipped.contains(token)
+            {
+                return true;
+            }
+            if target.module_type == ModuleType::LinkLib {
+                // ar never links the runtime. Keep the diagnostic unless a
+                // real link in the same file consumes the inherited option.
+                self.archive_only.insert(token.clone());
+                return false;
+            }
+            if matches!(
+                target.module_type,
+                ModuleType::Abi
+                    | ModuleType::ModuleHeaders
+                    | ModuleType::ProgramGroup
+                    | ModuleType::Package
+                    | ModuleType::Custom
+            ) || (!target.always_cxx_link && target.cxx_source_files.is_empty())
+            {
+                return true;
+            }
+            super::push_unique(&mut target.spec_switches, "static-cxx".into());
+            self.resolved.insert(token.clone());
+            false
+        });
+    }
+
     pub(crate) fn check_archive(
         &mut self,
         actual: &FlagSet,
@@ -288,7 +368,12 @@ impl FlagReport {
         summary.ambiguous = self.declarations > 1 && self.unresolved;
         // An unresolved use by any sibling is reintroduced below.
         summary.skipped.retain(|t| !self.resolved.contains(t));
-        for token in self.skipped.into_iter().chain(self.pending) {
+        for token in self
+            .skipped
+            .into_iter()
+            .chain(self.pending)
+            .chain(self.archive_only.difference(&self.resolved).cloned())
+        {
             if !summary.skipped.contains(&token) {
                 summary.skipped.push(token);
             }
