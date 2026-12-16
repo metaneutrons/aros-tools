@@ -741,7 +741,17 @@ fn shell_quote(path: &Path) -> String {
 }
 
 fn write_executable(path: &Path, contents: &str) {
-    fs::write(path, contents).unwrap();
+    // Open the executable only in a dedicated writer. A concurrent fork from
+    // this test process could otherwise retain its writable descriptor until
+    // exec and cause Linux to reject the fixture with ETXTBSY.
+    let status = Command::new("/bin/sh")
+        .env_clear()
+        .args(["-c", r#"printf '%s' "$1" > "$2""#, "write-fixture"])
+        .arg(contents)
+        .arg(path)
+        .status()
+        .unwrap();
+    assert!(status.success(), "writing fixture failed: {status}");
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
