@@ -6760,7 +6760,7 @@ function(aros_add_program)
     set(options ALWAYS_CXX_LINK NO_STARTUP DETACH)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
-        LIBS USELIBS INCLUDES ARCH_INCLUDES
+        LIBS USELIBS EXTERNAL_USELIBS INCLUDES ARCH_INCLUDES
         DEFINES UNDEFINES COMPILE_OPTIONS ARCH_SOURCES
         ARCH_DEFINES ARCH_COMPILE_OPTIONS LINK_OPTIONS
         DRIVER_LINK_OPTIONS ISA_LINK_OPTIONS)
@@ -6884,6 +6884,21 @@ function(aros_add_program)
             ARCH_COMPILE_OPTIONS ${ARG_ARCH_COMPILE_OPTIONS}
         )
         aros_apply_link_options(${ARG_MMAKE_ID} ${ARG_LINK_OPTIONS})
+        # A standalone host can supply explicitly imported target archives.
+        # Never search the host or substitute for an ambiguous native owner.
+        if(NOT AROS_NATIVE_BUILD_CONTRACT AND NOT AROS_NATIVE_CONSUMER_CONTRACT)
+            foreach(_name IN LISTS ARG_EXTERNAL_USELIBS)
+                set(_provider "AROS::${_name}")
+                if(TARGET "${_provider}")
+                    get_target_property(_imported "${_provider}" IMPORTED)
+                    get_target_property(_kind "${_provider}" TYPE)
+                    if(NOT _imported OR NOT _kind STREQUAL "STATIC_LIBRARY")
+                        message(FATAL_ERROR "${_provider} must be an imported static archive")
+                    endif()
+                    list(APPEND ARG_LIBS "${_provider}")
+                endif()
+            endforeach()
+        endif()
         if(ARG_LIBS)
             aros_link_libraries(${ARG_MMAKE_ID} ${ARG_LIBS})
         endif()

@@ -252,6 +252,12 @@ pub(super) fn emit_concrete_targets(
             }
         }
 
+        if target.module_type == ModuleType::Program {
+            if let Some(names) = graph.external_uselibs.get(&target.mmake_name) {
+                let names: Vec<_> = names.iter().map(|name| cmake_arg(name)).collect();
+                writeln!(out, "    EXTERNAL_USELIBS {}", names.join(" ")).unwrap();
+            }
+        }
         if !target.use_libs.is_empty() {
             writeln!(out, "    USELIBS {}", target.use_libs.join(" ")).unwrap();
         }

@@ -580,6 +580,8 @@ fn punctuated_uselib_ambiguous_and_missing_providers_keep_the_generated_edge() {
     assert_eq!(unresolved.len(), 1, "{unresolved:#?}");
     assert!(unresolved[0].contains("consumer-id uselibs=widget.static has no link library"));
     assert!(missing.targets["consumer-id"].link_libs.is_empty());
+    assert_eq!(missing.external_uselibs["consumer-id"], ["widget.static"]);
+    assert!(!ambiguous.external_uselibs.contains_key("consumer-id"));
     for consumer in ["consumer-id", "consumer-id-kobj"] {
         assert!(missing.meta_targets[consumer].contains("linklibs-widget.static"));
         assert!(!missing.meta_targets[consumer].contains("linklibs-widget-static"));

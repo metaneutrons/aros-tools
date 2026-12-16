@@ -137,6 +137,9 @@ pub struct DependencyGraph {
     /// prerequisite bound to a concrete producer, are executable providers.
     pub source_layered_headers: Vec<crate::layered_header_copies::LayeredHeaderCopyDecl>,
     pub targets: HashMap<String, TargetDefinition>,
+    /// Explicit uselibs without a source provider, in declaration order.
+    /// Ambiguous providers and raw linker options are never eligible.
+    pub external_uselibs: HashMap<String, Vec<String>>,
     /// Source-declaration identities admitted only by inventory preparation.
     /// These are never compilation targets and are never rendered as a graph.
     pub inventory_targets: Vec<crate::ast::InventoryTargetIdentity>,
