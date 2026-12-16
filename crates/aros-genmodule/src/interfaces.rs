@@ -377,7 +377,7 @@ pub fn render(iface: &Interface) -> String {
          \x20   static OOP_MethodID {name}_mid;\n\
          \x20   if (!{name}_mid) {{\n\
          \x20       struct Library *OOPBase = (struct Library *)OOP_OCLASS(obj)->OOPBasePtr;\n\
-         \x20       {name}_mid = OOP_GetMethodID(IID_{name}, 0);\n\
+         \x20       {name}_mid = OOP_GetMethodID((CONST_STRPTR)IID_{name}, 0);\n\
          \x20   }}\n\
          \x20   return {name}_mid;\n\
          }}\n\
@@ -722,6 +722,7 @@ New
         assert!(h.contains("    num_HW_Attrs = 3,"));
         assert!(h.contains("(HWAttrBase + aoHW_InUse)"));
         assert!(h.contains("#define HW_Switch(attr, idx)"));
+        assert!(h.contains("OOP_GetMethodID((CONST_STRPTR)IID_HW, 0)"));
         assert!(h.contains("    moHW_AddDriver = 0,"));
         assert!(h.contains("    num_HW_Methods = 3"));
         assert!(h.contains("struct pHW_AddDriver\n{\n    OOP_MethodID mID;\n    OOP_Class *driverClass;\n    struct TagItem *tags;\n};"));
