@@ -830,13 +830,24 @@ function(aros_copy_includes)
         get_property(_skipped GLOBAL PROPERTY AROS_STAGING_FOREIGN_ARCH)
         list(APPEND _skipped "${CI_SOURCE} -> ${CI_DEST}")
         set_property(GLOBAL PROPERTY AROS_STAGING_FOREIGN_ARCH "${_skipped}")
-        return()
+        # Only literal in-tree namespace copies can supply private headers.
+        # Reuse the normal glob, flatten and exclusion rules below.
+        if(NOT CI_FLATTEN OR NOT CI_SOURCE MATCHES "^arch/[A-Za-z0-9_./+-]+$"
+           OR NOT CI_DEST MATCHES "^[A-Za-z0-9_+-][A-Za-z0-9_./+-]*$"
+           OR "${CI_SOURCE}/${CI_DEST}" MATCHES "(^|/)[.][.](/|$)"
+           OR NOT CI_PATTERNS STREQUAL "*.h" OR CI_OPTIONAL_PATTERNS
+           OR NOT IS_DIRECTORY "${AROS_SOURCE_DIR}/${CI_SOURCE}")
+            return()
+        endif()
+        set(_private_copy TRUE)
+    else()
+        set(_private_copy FALSE)
     endif()
 
     # Give every named declaration its real MetaMake identity before the graph
     # phase.  Several declarations may contribute to one target (Mesa stages
     # GL, KHR, EGL and Vulkan through mesa3d-includes-copy).
-    if(CI_NAME)
+    if(CI_NAME AND NOT _private_copy)
         _aros_header_staging_aggregate("${CI_NAME}")
     endif()
     if(CI_PROVEN_EMPTY)
@@ -1016,6 +1027,13 @@ function(aros_copy_includes)
         endif()
         _aros_staged_header_path(
             _header_path "${CI_DEST}" "${name}")
+
+        if(_private_copy)
+            if(NOT IS_DIRECTORY "${SRC_ABS}/${rel}" AND NOT IS_SYMLINK "${SRC_ABS}/${rel}")
+                _aros_private_header("${_header_path}" "" "${SRC_ABS}/${rel}")
+            endif()
+            continue()
+        endif()
 
         # configure_file(COPYONLY) copies only on change and registers the
         # source as a configure dependency, so editing a public header
@@ -1459,7 +1477,7 @@ function(_aros_attach_source_header_dependencies)
             continue()
         endif()
         _aros_collect_transitive_header_bindings(
-            _owners _deferred_hashes ${_scan_sources})
+            _owners _deferred_hashes TARGET "${_target}" ${_scan_sources})
         _aros_attach_bound_header_dependencies(
             "${_target}" "${_owners}" "${_deferred_hashes}")
     endforeach()
@@ -4592,7 +4610,8 @@ function(_aros_generate_module_support out_prefix)
     # scan; publishing 265 more modules into the same three roots would put
     # same-named headers into a race whose winner is parse order.
     set(_includes_target "")
-    if(NOT GM_SOURCES_ONLY AND _manifest_HAS_INCLUDES)
+    if(_manifest_HAS_INCLUDES AND
+       (NOT GM_SOURCES_ONLY OR (NOT _audit_arch_ok AND NOT _public_roots)))
         # BootstrapSDK's broad configure-time scan may just have written one of
         # these paths from a same-named, non-ABI config.  Remove only the outputs
         # this exact declaration owns; Ninja will now require the rule below and
@@ -4613,6 +4632,14 @@ function(_aros_generate_module_support out_prefix)
             VERBATIM)
         set(_includes_target "${GM_MMAKE_ID}-includes-generated")
         add_custom_target("${_includes_target}" DEPENDS ${_private_headers} ${_published_headers})
+        if(NOT _public_roots)
+            foreach(_rel IN LISTS _include_rel)
+                _aros_private_header("${_rel}" "${_includes_target}" "${_include_dir}")
+            endforeach()
+            if(GM_SOURCES_ONLY)
+                set(_includes_target "")
+            endif()
+        endif()
         # The bootstrap copies were removed above, so these exist only once
         # the build ran. Record the owner of each for configure-time consumers
         # that need to name a header before it is written (AHI).

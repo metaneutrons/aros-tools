@@ -206,6 +206,8 @@ function(aros_generate_sfd_headers)
             message(FATAL_ERROR "SFD output has duplicate ownership: ${_output}")
         endif()
         set_property(GLOBAL PROPERTY "AROS_SFD_OUTPUT_${_key}" "${SF_NAME}")
+        set_property(GLOBAL APPEND PROPERTY AROS_STAGED_HEADER_BINDINGS
+            "${_output}|${SF_NAME}")
         list(APPEND _outputs "${_absolute}")
         list(APPEND _inputs "${AROS_SOURCE_DIR}/${_input}")
         string(APPEND _contract "list(APPEND SFD_JOBS [==[${_job}]==])\n")

@@ -690,3 +690,55 @@ if(TEST_LOCKED_TOOLCHAIN)
     endforeach()
     _assert_manual_dependency(hidd-c-default "${AROS_CXX_STARTUP_TARGET}" FALSE)
 endif()
+
+# A program can explicitly include a foreign namespace without publishing
+# it or exposing unrelated, ambiguous or conditionally included headers.
+if(NOT TEST_LOCKED_TOOLCHAIN AND NOT TEST_DEVELOPMENT_LLD)
+    set(AROS_SOURCE_DIR "${CMAKE_BINARY_DIR}/private-fixture")
+    foreach(arch IN ITEMS arm-all ppc-all)
+        set(dir "${AROS_SOURCE_DIR}/arch/${arch}/include")
+        file(MAKE_DIRECTORY "${dir}")
+        file(WRITE "${dir}/ambiguous.h" "/* ${arch} */")
+    endforeach()
+    foreach(name IN ITEMS unique excluded optional selected)
+        file(WRITE "${dir}/${name}.h" "/* ${name} */")
+    endforeach()
+    foreach(arch IN ITEMS arm-all ppc-all)
+        aros_copy_includes(NAME foreign-copy DEST foreign SOURCE "arch/${arch}/include"
+            PATTERNS "*.h" FLATTEN EXCLUDES excluded.h)
+    endforeach()
+    add_custom_target(selected-owner)
+    add_custom_target(private-owner)
+    set_property(GLOBAL APPEND PROPERTY AROS_STAGED_HEADER_BINDINGS
+        "foreign/selected.h|selected-owner")
+    _aros_private_header("generated/api.h" private-owner "${CMAKE_BINARY_DIR}/private-api")
+    set(source "${CMAKE_BINARY_DIR}/probe.cpp")
+    file(WRITE "${source}" [=[
+#include <foreign/unique.h>
+#include <foreign/excluded.h>
+#include <foreign/ambiguous.h>
+#include <foreign/selected.h>
+#if 0
+#include <foreign/optional.h>
+#endif
+#include <generated/api.h>
+]=])
+    add_executable(private-probe EXCLUDE_FROM_ALL "${source}")
+    _aros_collect_transitive_header_bindings(owners hashes TARGET private-probe "${source}")
+    if(NOT owners STREQUAL "selected-owner" OR TARGET foreign-copy
+       OR EXISTS "${AROS_SDK_INCLUDE_DIR}/foreign/unique.h"
+       OR EXISTS "${AROS_GENINC_DIR}/foreign/unique.h")
+        message(FATAL_ERROR "private lookup changed the shared header contract")
+    endif()
+    _assert_manual_dependency(private-probe private-owner TRUE)
+    get_target_property(roots private-probe INCLUDE_DIRECTORIES)
+    set(headers "")
+    foreach(root IN LISTS roots)
+        file(GLOB files RELATIVE "${root}" "${root}/foreign/*.h")
+        list(APPEND headers ${files})
+    endforeach()
+    if(NOT headers STREQUAL "foreign/unique.h" OR
+       NOT "${CMAKE_BINARY_DIR}/private-api" IN_LIST roots)
+        message(FATAL_ERROR "unexpected private headers: ${headers} from ${roots}")
+    endif()
+endif()

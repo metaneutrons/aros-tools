@@ -1,6 +1,7 @@
 include_guard(GLOBAL)
 
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/TransitiveHeaderBindings.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/LinklibArchive.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/Executable.cmake")
 
@@ -734,6 +735,8 @@ function(aros_build_ahi)
         VERBATIM
         COMMAND_EXPAND_LISTS)
     add_custom_target("${AB_MMAKE_ID}" DEPENDS ${_install_outputs_lexical})
+    _aros_private_installed_headers("${AB_MMAKE_ID}"
+        "${_INSTALL_PREFIX_lexical}/Developer/include" ${_install_outputs_lexical})
     if(_feature_header_owners)
         list(REMOVE_DUPLICATES _feature_header_owners)
         add_dependencies("${AB_MMAKE_ID}" ${_feature_header_owners})
