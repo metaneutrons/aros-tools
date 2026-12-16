@@ -2,8 +2,8 @@
 
 use super::fetches::{verified_python_packages, verified_pyyaml_package, verify_mesa_fetch};
 use super::{
-    archive_sources, compile_contract, glapi_compile_contract, profile, source_compile_contract,
-    BUILD_ROOT, GLAPI_DIR, GLAPI_MMAKE, PATCH, PRIVATE_LIBDIR, SOURCE_ROOT,
+    archive_sources, profile, source_compile_contract, BUILD_ROOT, GLAPI_DIR, GLAPI_MMAKE, PATCH,
+    PRIVATE_LIBDIR, SOURCE_ROOT,
 };
 use crate::ast::{ModuleType, PythonGeneratorJob, PythonOutputsDecl, TargetDefinition};
 use crate::fetch::FetchDecl;
@@ -11,6 +11,8 @@ use crate::parser::TargetContext;
 use std::path::Path;
 
 pub fn parse_glapi(
+    root: &Path,
+    dirs: &crate::dirs::DirVars,
     relative_dir: &Path,
     target: Option<&TargetContext>,
     targets: &[TargetDefinition],
@@ -34,7 +36,7 @@ pub fn parse_glapi(
         format!("{SOURCE_ROOT}/src/mesa/glapi/shared-glapi/core"),
         format!("{BUILD_ROOT}/src/mesa/glapi/shared-glapi/public_glapi_wrappers"),
     ];
-    let compile = glapi_compile_contract(relative_dir, GLAPI_MMAKE, target)?
+    let compile = source_compile_contract(root, dirs, relative_dir, GLAPI_MMAKE, target)?
         .ok_or_else(|| "Mesa 26 glapi compile contract is absent".to_owned())?;
     let defines_match = glapi.defines == compile.defines;
     let includes_match = glapi.include_dirs == compile.includes;
@@ -239,6 +241,7 @@ pub fn v3d_lane_is_absent(
 
 pub fn parse_v3d(
     root: &Path,
+    dirs: &crate::dirs::DirVars,
     relative_dir: &Path,
     target: Option<&TargetContext>,
     targets: &[TargetDefinition],
@@ -261,7 +264,7 @@ pub fn parse_v3d(
     };
     let sources = archive_sources(root, relative_dir, TARGET, target)?
         .ok_or_else(|| "Mesa 26 V3D source contract is absent".to_owned())?;
-    let compile = compile_contract(relative_dir, TARGET, target)?
+    let compile = source_compile_contract(root, dirs, relative_dir, TARGET, target)?
         .ok_or_else(|| "Mesa 26 V3D compile contract is absent".to_owned())?;
     let includes_match = declaration.include_dirs == compile.includes;
     if declaration.target_name != "gallium_v3d"
@@ -359,6 +362,7 @@ pub fn parse_v3d(
 
 pub fn parse_galliumaux(
     root: &Path,
+    dirs: &crate::dirs::DirVars,
     relative_dir: &Path,
     target: Option<&TargetContext>,
     targets: &[TargetDefinition],
@@ -380,7 +384,7 @@ pub fn parse_galliumaux(
     };
     let sources = archive_sources(root, relative_dir, TARGET, target)?
         .ok_or_else(|| "Mesa 26 galliumaux source contract is absent".to_owned())?;
-    let compile = compile_contract(relative_dir, TARGET, target)?
+    let compile = source_compile_contract(root, dirs, relative_dir, TARGET, target)?
         .ok_or_else(|| "Mesa 26 galliumaux compile contract is absent".to_owned())?;
     let includes_match = declaration.include_dirs == compile.includes;
     if declaration.target_name != "galliumauxiliary"
@@ -524,6 +528,7 @@ pub fn parse_galliumaux(
 
 pub fn parse_compiler(
     root: &Path,
+    dirs: &crate::dirs::DirVars,
     relative_dir: &Path,
     target: Option<&TargetContext>,
     targets: &[TargetDefinition],
@@ -545,7 +550,7 @@ pub fn parse_compiler(
     };
     let sources = archive_sources(root, relative_dir, TARGET, target)?
         .ok_or_else(|| "Mesa 26 compiler source contract is absent".to_owned())?;
-    let compile = compile_contract(relative_dir, TARGET, target)?
+    let compile = source_compile_contract(root, dirs, relative_dir, TARGET, target)?
         .ok_or_else(|| "Mesa 26 compiler compile contract is absent".to_owned())?;
     let includes_match = declaration.include_dirs == compile.includes;
     if declaration.target_name != "compiler"
@@ -785,6 +790,7 @@ pub fn parse_compiler(
 
 pub fn parse_core(
     root: &Path,
+    dirs: &crate::dirs::DirVars,
     relative_dir: &Path,
     target: Option<&TargetContext>,
     targets: &[TargetDefinition],
@@ -809,7 +815,7 @@ pub fn parse_core(
     };
     let sources = archive_sources(root, relative_dir, TARGET, target)?
         .ok_or_else(|| "Mesa 26 core source contract is absent".to_owned())?;
-    let compile = compile_contract(relative_dir, TARGET, target)?
+    let compile = source_compile_contract(root, dirs, relative_dir, TARGET, target)?
         .ok_or_else(|| "Mesa 26 core compile contract is absent".to_owned())?;
     let includes_match = declaration.include_dirs == compile.includes;
     if declaration.target_name != "mesa"
@@ -977,6 +983,7 @@ pub fn parse_core(
 
 pub fn validate_empty_sse41(
     root: &Path,
+    dirs: &crate::dirs::DirVars,
     relative_dir: &Path,
     target: Option<&TargetContext>,
     targets: &[TargetDefinition],
@@ -999,7 +1006,7 @@ pub fn validate_empty_sse41(
             matches.len()
         ));
     };
-    let compile = compile_contract(relative_dir, MMAKE, target)?
+    let compile = source_compile_contract(root, dirs, relative_dir, MMAKE, target)?
         .ok_or_else(|| "Mesa 26 empty SSE4.1 archive compile contract is absent".to_owned())?;
     let includes_match = archive.include_dirs == compile.includes;
     if archive.target_name != "mesa-sse41"

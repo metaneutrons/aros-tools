@@ -105,7 +105,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         let has_archive_compile_contract = plan.compile.is_some();
         if let Some(contract) = plan.compile {
             contract.apply(&mut declaration_flags, &mut declaration_includes);
-            flag_report.check_projection(&declaration_flags);
+            flag_report.check_archive(&declaration_flags, flags.scope(), inputs.imported_paths);
         }
         // %build_progs has no name of its own: each source file names its own
         // executable, so the mmake id carries the group.

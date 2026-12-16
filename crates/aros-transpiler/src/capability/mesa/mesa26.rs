@@ -47,9 +47,9 @@ mod llvm_links;
 pub(crate) use llvm_links::apply_llvm_links;
 mod archive;
 mod compile;
-pub(crate) use compile::{
-    common_defines, compile_contract, glapi_compile_contract, source_compile_contract,
-};
+#[cfg(test)]
+pub(crate) use compile::compile_contract;
+pub(crate) use compile::{common_defines, source_compile_contract};
 mod generators;
 use generators::job;
 pub(crate) use generators::{

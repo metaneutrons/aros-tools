@@ -550,3 +550,43 @@ USER_CPPFLAGS = -DMAJOR=$(firstword $(subst ., ,$(ALIAS)))
         assert!(!parsed.flags.skipped.is_empty());
     }
 }
+
+#[test]
+fn imported_groups_require_the_selected_language_and_assignment_boundary() {
+    use crate::make_vars::collect_vars;
+    let selected = |plain: &str, imported: &str| {
+        super::declarations::selected_group(
+            "$(GROUP)",
+            &collect_vars(plain),
+            usize::MAX,
+            &collect_vars(imported),
+            usize::MAX,
+        )
+    };
+    let both = "USER_CFLAGS += $(GROUP)\nUSER_CXXFLAGS += $(GROUP)\n";
+    let header = "GROUP := $(NOWARN_MISSING_FIELD_INITIALIZERS) $(NOWARN_FORMAT_TRUNCATION)\n";
+    let flags = selected(both, &format!("{header}{both}")).unwrap();
+    assert_eq!(
+        flags.compile_options,
+        [
+            "AROS_PROBE:C:-Wno-missing-field-initializers",
+            "AROS_PROBE:C:-Wno-format-truncation",
+            "AROS_PROBE:CXX:-Wno-missing-field-initializers",
+            "AROS_PROBE:CXX:-Wno-format-truncation",
+        ]
+    );
+    for imported in [
+        format!("{header}USER_CFLAGS += $(GROUP)\n"),
+        format!("{header}{both}USER_CXXFLAGS := -DOTHER\n"),
+        format!("USER_CFLAGS := $(GROUP)\n{header}USER_CXXFLAGS := $(GROUP)\n"),
+        format!("GROUP := $(NOWARN_RETURN_TYPE) $(UNKNOWN)\n{both}"),
+        format!("GROUP := $(CFLAGS_FUNCTION_SECTIONS)\n{both}"),
+    ] {
+        assert!(selected(both, &imported).is_none(), "{imported}");
+    }
+    assert!(selected(
+        &format!("{both}USER_LDFLAGS = $(GROUP)\n"),
+        &format!("{header}{both}")
+    )
+    .is_none());
+}

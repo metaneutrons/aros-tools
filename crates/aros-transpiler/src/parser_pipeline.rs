@@ -1500,6 +1500,7 @@ pub(super) fn parse_mmakefile_impl(
     }
 
     let validation = admission::validate_targets(admission::ValidationContext {
+        dirs,
         root,
         rel_dir: &rel_dir,
         invocation_owners: &invocation_owners,

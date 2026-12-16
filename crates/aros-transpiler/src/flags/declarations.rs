@@ -150,6 +150,7 @@ fn apply_module_runtime(
 
 #[derive(Default)]
 pub struct FlagReport {
+    pending: Vec<String>,
     projected: Vec<(String, FlagSet)>,
     declarations: usize,
     line: usize,
@@ -158,22 +159,110 @@ pub struct FlagReport {
     resolved: std::collections::BTreeSet<String>,
 }
 
+fn represented(expected: &FlagSet, actual: &FlagSet) -> bool {
+    [
+        (&expected.defines, &actual.defines),
+        (&expected.undefines, &actual.undefines),
+        (&expected.compile_options, &actual.compile_options),
+        (&expected.link_options, &actual.link_options),
+    ]
+    .into_iter()
+    .all(|(required, emitted)| {
+        let mut words = emitted.iter();
+        required.iter().all(|word| words.any(|w| w == word))
+    })
+}
+
+// A replacement command can already contain an imported group even when
+// the whole assignment cannot be substituted. Prove each use separately
+// against the selected language and its assignment-time bindings.
+pub fn selected_group(
+    token: &str,
+    plain: &VarScope,
+    line: usize,
+    imported: &VarScope,
+    at: usize,
+) -> Option<FlagSet> {
+    use super::{classify_compiler_words, expand_scoped, split_flags};
+    crate::make_expr::simple_make_variable_reference(token)?;
+    if plain
+        .raw_at("USER_LDFLAGS", line)
+        .is_some_and(|v| v.contains(token))
+    {
+        return None;
+    }
+    let mut group = FlagSet::default();
+    for key in ["USER_CPPFLAGS", "USER_CFLAGS", "USER_CXXFLAGS"] {
+        let binding = |scope: &VarScope, line| {
+            if conditionally_replaced_before(scope, key, line) {
+                scope.frozen_raw_at(key, line)
+            } else {
+                scope
+                    .raw_at(key, line)
+                    .map(|v| (v, scope.flag_binding_line(key, line)))
+            }
+        };
+        let Some((raw, local)) = binding(plain, line) else {
+            continue;
+        };
+        if !split_flags(&expand_scoped(&raw, plain, local, key, 8)).contains(&token) {
+            continue;
+        }
+        let (source, boundary) = binding(imported, at)?;
+        let expanded = expand_scoped(token, imported, boundary, key, 8);
+        let args = split_flags(&expanded);
+        let command = expand_scoped(&source, imported, boundary, key, 8);
+        if args.is_empty()
+            || !split_flags(&command)
+                .windows(args.len())
+                .any(|words| words == args)
+            || !args
+                .iter()
+                .all(|w| w.starts_with("-D") || w.starts_with("$("))
+        {
+            return None;
+        }
+        classify_compiler_words(&expanded, key, imported, boundary, None, &mut group);
+    }
+    (group.skipped.is_empty()
+        && group.undefines.is_empty()
+        && (!group.defines.is_empty() || !group.compile_options.is_empty())
+        && group.compile_options.iter().all(|v| is_warning_probe(v)))
+    .then_some(group)
+}
+
+pub fn is_warning_probe(option: &str) -> bool {
+    option.starts_with("AROS_PROBE:C:-Wno-") || option.starts_with("AROS_PROBE:CXX:-Wno-")
+}
+
 impl FlagReport {
+    pub(crate) fn check_archive(
+        &mut self,
+        actual: &FlagSet,
+        plain: &VarScope,
+        imports: Option<&crate::includes::ImportedPaths>,
+    ) {
+        self.check_projection(actual);
+        let Some((scope, at, _)) = imports.and_then(|i| i.diagnostic_scope(self.line)) else {
+            return;
+        };
+        self.pending.retain(|token| {
+            if selected_group(token, plain, self.line, scope, at)
+                .is_some_and(|g| represented(&g, actual))
+            {
+                self.resolved.insert(token.clone());
+                false
+            } else {
+                true
+            }
+        });
+    }
+
     /// An admitted capability may replace a declaration's compiler command.
     /// Resolution alone is insufficient if that command omits the result.
     pub(crate) fn check_projection(&mut self, actual: &FlagSet) {
         for (token, expected) in self.projected.drain(..) {
-            if [
-                (&expected.defines, &actual.defines),
-                (&expected.undefines, &actual.undefines),
-                (&expected.compile_options, &actual.compile_options),
-                (&expected.link_options, &actual.link_options),
-            ]
-            .into_iter()
-            .any(|(required, emitted)| {
-                let mut words = emitted.iter();
-                !required.iter().all(|word| words.any(|w| w == word))
-            }) {
+            if !represented(&expected, actual) {
                 self.skipped.insert(token);
             }
         }
@@ -183,7 +272,8 @@ impl FlagReport {
         self.line = line;
         self.declarations += 1;
         self.unresolved |= unresolved;
-        self.skipped.extend(flags.skipped.iter().cloned());
+        self.skipped.extend(self.pending.drain(..));
+        self.pending.clone_from(&flags.skipped);
     }
 
     pub fn finish(
@@ -198,7 +288,7 @@ impl FlagReport {
         summary.ambiguous = self.declarations > 1 && self.unresolved;
         // An unresolved use by any sibling is reintroduced below.
         summary.skipped.retain(|t| !self.resolved.contains(t));
-        for token in self.skipped {
+        for token in self.skipped.into_iter().chain(self.pending) {
             if !summary.skipped.contains(&token) {
                 summary.skipped.push(token);
             }

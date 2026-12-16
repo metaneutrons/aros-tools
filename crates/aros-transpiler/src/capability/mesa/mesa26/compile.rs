@@ -244,13 +244,13 @@ pub fn source_compile_contract(
             .options
             .push(crate::flags::declared_cxx_standard(&scope)?);
     }
-    if matches!(
-        target_identity(relative_dir, mmake),
-        Some(Mesa26Target::MesaUtilLibrary | Mesa26Target::MesaDevUtilLibrary)
-    ) {
-        if let Some(selected) =
-            target.filter(|_| dirs.materialized_path("AROS_PORTS_DIR").is_some())
-        {
+    if let Some(selected) = target.filter(|_| dirs.materialized_path("AROS_PORTS_DIR").is_some()) {
+        let identity = target_identity(relative_dir, mmake);
+        let source_defines = matches!(
+            identity,
+            Some(Mesa26Target::MesaUtilLibrary | Mesa26Target::MesaDevUtilLibrary)
+        );
+        if identity.is_some_and(super::has_archive_sources) || mmake == GLAPI_MMAKE {
             let flags = crate::collector::port_declaration_flags(
                 root,
                 dirs,
@@ -258,17 +258,24 @@ pub fn source_compile_contract(
                 mmake,
                 selected,
             )?;
-            for define in flags.defines {
-                if !contract.defines.contains(&define) {
-                    contract.defines.push(define);
+            if source_defines {
+                // Keep the source order, including definitions shared with the base contract.
+                let mut definitions = flags.defines;
+                for define in contract.defines {
+                    if !definitions.contains(&define) {
+                        definitions.push(define);
+                    }
                 }
+                contract.defines = definitions;
             }
-            for option in flags
-                .compile_options
-                .into_iter()
-                .filter(|option| option.starts_with("-W"))
-            {
-                let scoped = format!("$<$<COMPILE_LANGUAGE:C>:{option}>");
+            for option in flags.compile_options {
+                let scoped = if crate::flags::declarations::is_warning_probe(&option) {
+                    option
+                } else if source_defines && option.starts_with("-W") {
+                    format!("$<$<COMPILE_LANGUAGE:C>:{option}>")
+                } else {
+                    continue;
+                };
                 if !contract.options.contains(&scoped) {
                     contract.options.push(scoped);
                 }

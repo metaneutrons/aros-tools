@@ -592,6 +592,8 @@ fn glapi_python_capability_rejects_current_source_fetch_and_profile_drift() {
     .unwrap();
     assert_eq!(
         parse_glapi(
+            &root,
+            &dirs(),
             relative_dir,
             Some(&profile),
             &parsed.targets,
@@ -605,7 +607,15 @@ fn glapi_python_capability_rejects_current_source_fetch_and_profile_drift() {
     let parse = |targets: &[crate::ast::TargetDefinition],
                  fetches: &[crate::fetch::FetchDecl],
                  profile: &TargetContext| {
-        parse_glapi(relative_dir, Some(profile), targets, fetches).unwrap_err()
+        parse_glapi(
+            &root,
+            &dirs(),
+            relative_dir,
+            Some(profile),
+            targets,
+            fetches,
+        )
+        .unwrap_err()
     };
 
     let mut changed_targets = parsed.targets.clone();
@@ -683,6 +693,34 @@ fn mesautil_python_capability_rejects_current_source_fetch_and_profile_drift() {
             .any(|value| value
                 == "$<$<COMPILE_LANGUAGE:C>:-Wno-error=implicit-function-declaration>"));
     }
+    for token in [
+        "$(MESA_COMPILEFLAGS)",
+        "$(MESA_DEBUG)",
+        "$(MESA_NOWARNFLAGS)",
+    ] {
+        assert!(
+            !warm_graph.flags.skipped.iter().any(|v| v == token),
+            "{token}"
+        );
+    }
+    let mut missing_probe = warm_graph.targets.clone();
+    let item = missing_probe
+        .iter_mut()
+        .find(|item| item.mmake_name == "mesa3d-linklib-mesadevutil")
+        .unwrap();
+    let probe = "AROS_PROBE:CXX:-Wno-format-truncation";
+    assert!(item.compile_options.iter().any(|v| v == probe));
+    item.compile_options.retain(|v| v != probe);
+    assert!(parse_mesautil(
+        &root,
+        &warm,
+        relative_dir,
+        Some(&profile),
+        &missing_probe,
+        &central_fetches
+    )
+    .unwrap_err()
+    .contains("differs from its audited"));
     let mut altered = warm_graph.targets;
     let item = altered
         .iter_mut()
