@@ -968,3 +968,26 @@ $(filter-out %/config.h,$(FILES)) : $(SRCDIR)/$(CURDIR)/trace.py
         assert!(scan(&invalid).script_outputs.is_empty());
     }
 }
+
+#[test]
+fn shell_arguments_do_not_claim_python_outputs_but_direct_invocations_are_audited() {
+    let parse = |command: &str| {
+        collect_copy_includes(
+            &format!("$(UNRESOLVED)/out.h: input.py\n\t$(Q){command}\n"),
+            std::path::Path::new("example"),
+        )
+    };
+    for command in [
+        "$(SHELL) tool.sh $(PYTHON)",
+        "export VAR=x && $(PYTHON) input.py",
+    ] {
+        let scan = parse(command);
+        assert!(scan.script_outputs.is_empty());
+        assert!(scan.skipped_script_outputs.is_empty());
+    }
+    for command in ["$(PYTHON) input.py", "cd subdir && $(PYTHON) input.py"] {
+        let scan = parse(command);
+        assert!(scan.script_outputs.is_empty());
+        assert_eq!(scan.skipped_script_outputs.len(), 1);
+    }
+}

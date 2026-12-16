@@ -1337,7 +1337,23 @@ fn parse_script_output(
     // target contains a variable this specialised recogniser cannot resolve.
     // From here on, every error is reserved for a recipe that actually claims
     // to invoke the supported Python lane.
-    if !python_recipe.contains("$(PYTHON)") {
+    let mut command = python_recipe
+        .trim_start_matches('@')
+        .strip_prefix("$(Q)")
+        .unwrap_or_else(|| python_recipe.trim_start_matches('@'))
+        .trim();
+    // A shell script accepting Python as an argument or a compound recipe
+    // is not a direct Python invocation. Its owner is resolved separately.
+    let invocation = command
+        .strip_prefix("cd ")
+        .and_then(|cd| cd.split_once(" && "))
+        .map_or(command, |(_, call)| call.trim());
+    if !invocation
+        .strip_prefix("$(Q)")
+        .unwrap_or(invocation)
+        .trim_start()
+        .starts_with("$(PYTHON)")
+    {
         return None;
     }
 
@@ -1413,11 +1429,6 @@ fn parse_script_output(
     let mut seen = std::collections::HashSet::new();
     depends.retain(|path| seen.insert(path.clone()));
 
-    let mut command = python_recipe
-        .trim_start_matches('@')
-        .strip_prefix("$(Q)")
-        .unwrap_or_else(|| python_recipe.trim_start_matches('@'))
-        .trim();
     let cleanup = command.split_once(" || ($(RM) ");
     if let Some((invocation, tail)) = cleanup {
         let Some(list) = tail.strip_suffix("; false)") else {

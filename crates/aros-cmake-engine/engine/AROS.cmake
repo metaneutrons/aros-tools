@@ -2411,6 +2411,9 @@ function(_aros_port_source_proxy out_var source_stem language explicit_suffix)
         set(_candidate_suffixes ".c")
     endif()
     set(_proxy "${_proxy_dir}/${_source_hash}${_proxy_suffix}")
+    if("${ARGV4}" STREQUAL "EXISTING_ONLY" AND NOT EXISTS "${_proxy}")
+        return()
+    endif()
     # The physical proxy name is a hash, but Make's object basename remains
     # the original declaration's name. Keep that identity independently of
     # whether the fetched source already exists at configure time.
@@ -2617,6 +2620,44 @@ function(aros_resolve_sources out_var dir)
                 endif()
             endforeach()
         endif()
+        # Missing in-tree sources remain rejected.  Only the fetched-port root
+        # is allowed to contribute sources that do not exist at configure time;
+        # NORMALIZE prevents a Ports/../ path from escaping that root.
+        set(_is_port_source FALSE)
+        if(_ports_root)
+            cmake_path(IS_PREFIX _ports_root "${_source_stem}"
+                NORMALIZE _is_port_source)
+        endif()
+        if(_is_port_source)
+            set(_explicit_source_suffix FALSE)
+            if(_source_stem MATCHES
+               "\\.(c|C|cc|cp|cpp|CPP|cxx|m|mm|M|s|S|asm)$" OR
+               _source_stem MATCHES "\\.c\\+\\+$")
+                set(_explicit_source_suffix TRUE)
+            endif()
+
+            set(_proxy_language "${RS_LANGUAGE}")
+            if(NOT _proxy_language AND _explicit_source_suffix)
+                if(_source_stem MATCHES "\\.(C|cc|cp|cpp|CPP|cxx)$" OR
+                   _source_stem MATCHES "\\.c\\+\\+$")
+                    set(_proxy_language CXX)
+                elseif(_source_stem MATCHES "\\.(m|mm|M)$")
+                    set(_proxy_language OBJC)
+                elseif(_source_stem MATCHES "\\.(s|S|asm)$")
+                    set(_proxy_language ASM)
+                else()
+                    set(_proxy_language C)
+                endif()
+            endif()
+
+            # Keep the original archive member when the fetched source
+            # appears between configurations. Registered generators already
+            # won above. Existing direct inputs do not need a new proxy.
+            if(_resolved AND _proxy_language)
+                _aros_port_source_proxy(_resolved "${_source_stem}"
+                    "${_proxy_language}" "${_explicit_source_suffix}" EXISTING_ONLY)
+            endif()
+        endif()
         if(_resolved)
             # Explicit non-C lanes are authoritative even when an upstream
             # project gives the file an unusual or extensionless name.
@@ -2628,14 +2669,6 @@ function(aros_resolve_sources out_var dir)
             continue()
         endif()
 
-        # Missing in-tree sources remain rejected.  Only the fetched-port root
-        # is allowed to contribute sources that do not exist at configure time;
-        # NORMALIZE prevents a Ports/../ path from escaping that root.
-        set(_is_port_source FALSE)
-        if(_ports_root)
-            cmake_path(IS_PREFIX _ports_root "${_source_stem}"
-                NORMALIZE _is_port_source)
-        endif()
         if(NOT _is_port_source)
             # A declared in-tree source that resolves to nothing used to be
             # dropped here in silence, so a target quietly built with fewer
@@ -2658,27 +2691,6 @@ function(aros_resolve_sources out_var dir)
         # Route every absent port source through an existing proxy. Even an
         # explicit path must not be a shared GENERATED Ninja node (see the
         # cycle explanation on _aros_port_source_proxy).
-        set(_explicit_source_suffix FALSE)
-        if(_source_stem MATCHES
-           "\\.(c|C|cc|cp|cpp|CPP|cxx|m|mm|M|s|S|asm)$" OR
-           _source_stem MATCHES "\\.c\\+\\+$")
-            set(_explicit_source_suffix TRUE)
-        endif()
-
-        set(_proxy_language "${RS_LANGUAGE}")
-        if(NOT _proxy_language AND _explicit_source_suffix)
-            if(_source_stem MATCHES "\\.(C|cc|cp|cpp|CPP|cxx)$" OR
-               _source_stem MATCHES "\\.c\\+\\+$")
-                set(_proxy_language CXX)
-            elseif(_source_stem MATCHES "\\.(m|mm|M)$")
-                set(_proxy_language OBJC)
-            elseif(_source_stem MATCHES "\\.(s|S|asm)$")
-                set(_proxy_language ASM)
-            else()
-                set(_proxy_language C)
-            endif()
-        endif()
-
         if(_proxy_language STREQUAL "ASM" AND
            NOT _explicit_source_suffix)
             # There is no safe extensionless fallback for assembly: .S and .s
