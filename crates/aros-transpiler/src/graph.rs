@@ -32,17 +32,21 @@ pub use sdk_assets::SdkProgramOutput;
 pub(crate) use source_archives::private_source_object_owner;
 pub(crate) use source_headers::private_source_directory_owner;
 
-/// Module target kinds whose CMake macros forward to `aros_add_library` and
-/// therefore share its genmodule client-archive endpoints.
-///
-/// This is deliberately narrower than the full module family: devices,
-/// resources, and HIDDs have distinct runtime builders and do not expose the
-/// `CLIENTS_ONLY` archive projection.
-pub(crate) const fn supports_genmodule_client_archives(module_type: &ModuleType) -> bool {
+/// Runtime builders which opt into client generation through module inputs.
+pub(crate) const fn explicit_client_builder(module_type: &ModuleType) -> bool {
     matches!(
         module_type,
-        ModuleType::Library | ModuleType::Datatype | ModuleType::Gadget | ModuleType::Mcc
+        ModuleType::Device | ModuleType::Resource | ModuleType::Hidd
     )
+}
+
+/// All builders with the normal, relative and client-only archive projections.
+pub(crate) const fn supports_genmodule_client_archives(module_type: &ModuleType) -> bool {
+    explicit_client_builder(module_type)
+        || matches!(
+            module_type,
+            ModuleType::Library | ModuleType::Datatype | ModuleType::Gadget | ModuleType::Mcc
+        )
 }
 
 /// A script-generated file bound to the targets that consume it.
@@ -68,6 +72,8 @@ pub struct ResolvedScriptOutput {
 /// Dependency Graph for parallel target building and cycle detection.
 #[derive(Debug, Default)]
 pub struct DependencyGraph {
+    /// Source-owned cleanup actions, ordered by owner and file.
+    pub generated_cleanups: std::collections::BTreeSet<(String, String)>,
     pub rust_plans: Vec<crate::rust_rules::Plan>,
     pub assembly_headers: Vec<crate::assembly_headers::AssemblyHeaderDecl>,
     pub arch_endpoint_effects: Vec<crate::arch_endpoint_effects::ArchEndpointEffect>,
@@ -131,6 +137,9 @@ pub struct DependencyGraph {
     /// prerequisite bound to a concrete producer, are executable providers.
     pub source_layered_headers: Vec<crate::layered_header_copies::LayeredHeaderCopyDecl>,
     pub targets: HashMap<String, TargetDefinition>,
+    /// Explicit uselibs without a source provider, in declaration order.
+    /// Ambiguous providers and raw linker options are never eligible.
+    pub external_uselibs: HashMap<String, Vec<String>>,
     /// Source-declaration identities admitted only by inventory preparation.
     /// These are never compilation targets and are never rendered as a graph.
     pub inventory_targets: Vec<crate::ast::InventoryTargetIdentity>,

@@ -90,6 +90,11 @@ pub struct GenmoduleLinklibs {
 // hide the distinction needed while canonical link-library ownership resolves.
 #[allow(clippy::struct_excessive_bools)]
 pub struct TargetDefinition {
+    /// A selected archive capability supplied this declaration's compile
+    /// contract. Inventory or a matching preprocessor define alone cannot
+    /// authorize ABI-specific post-target bindings.
+    #[serde(default)]
+    pub has_archive_compile_contract: bool,
     pub mmake_name: String,
     pub target_name: String,
     pub module_type: ModuleType,
@@ -240,7 +245,7 @@ pub struct TargetDefinition {
     /// for example, is retained together with its `linklibs-pthread` edge.
     #[serde(default)]
     pub link_options: Vec<String>,
-    /// Compiler-spec switches which suppress part of the default link set.
+    /// Runtime requirements and switches controlling the default link set.
     #[serde(default)]
     pub spec_switches: Vec<String>,
     /// Driver-level link options, for a declaration that links a standalone
@@ -661,6 +666,8 @@ pub struct PythonOutputsDecl {
 /// Result of parsing an mmakefile.src.
 #[derive(Debug, Clone, Default)]
 pub struct ParsedMmakefile {
+    /// Explicit non-recursive removal of a single generated file.
+    pub generated_cleanups: Vec<(String, String)>,
     pub rust_plan: Option<crate::rust_rules::Plan>,
     pub assembly_headers: Vec<crate::assembly_headers::AssemblyHeaderDecl>,
     pub assembly_header_rejections: Vec<crate::assembly_headers::AssemblyHeaderRejection>,
@@ -882,6 +889,8 @@ impl TargetDefinition {
         // aliases that were selected are then empty endpoints.
         self.selection_headers_only = true;
         self.module_type = ModuleType::ModuleHeaders;
+        // A header projection never executes the partial link.
+        self.spec_switches.retain(|s| s != "static-cxx");
         self.kobj_scoped_inputs = None;
         self.genmodule_only = false;
         self.empty_archive = false;

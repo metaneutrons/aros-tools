@@ -415,6 +415,7 @@ fn a_library_reached_only_through_its_fd_alias_is_reduced_to_its_headers() {
     let mut graph = DependencyGraph::new();
     let mut header_only = target("header-only", ModuleType::Library);
     header_only.genmodule_abi = true;
+    header_only.spec_switches.push("static-cxx".into());
     header_only.source_files = vec!["lib.c".into()];
     header_only.use_libs = vec!["absent".into()];
     graph.targets.insert("header-only".into(), header_only);
@@ -429,6 +430,7 @@ fn a_library_reached_only_through_its_fd_alias_is_reduced_to_its_headers() {
 
     let reduced = &graph.targets["header-only"];
     assert_eq!(reduced.module_type, ModuleType::ModuleHeaders);
+    assert!(reduced.spec_switches.is_empty());
     assert_eq!(reduced.declared_mod_type.as_deref(), Some("library"));
     let cmake = crate::generator::generate_cmake(&graph);
     assert!(cmake.contains("aros_add_module_headers("));
@@ -814,6 +816,7 @@ fn target(name: &str, module_type: ModuleType) -> TargetDefinition {
         config_relative_libraries: Vec::new(),
         linklib_output_dir: None,
         canonical_linklib_output: false,
+        has_archive_compile_contract: false,
         canonical_linklib_eligible: false,
         compiler_flags: Vec::new(),
         include_dirs: Vec::new(),
@@ -1548,6 +1551,24 @@ fn genmodule_only_library_client_archive_does_not_select_runtime_dependencies() 
     assert!(runtime.contains("runtime-link-provider"));
     assert!(runtime.contains("stdc-static-provider"));
     assert!(!runtime.contains("stdc-dynamic-provider"));
+
+    graph
+        .targets
+        .get_mut("fixture-library")
+        .unwrap()
+        .spec_switches
+        .push("nostdlib".into());
+    let explicit = graph
+        .selected_dependency_closure(
+            &["fixture-library".to_owned()],
+            &TargetContext::default(),
+            &[],
+        )
+        .unwrap();
+    assert!(explicit.contains("runtime-link-provider"));
+    assert!(explicit.contains("runtime-prerequisite"));
+    assert!(!explicit.contains("stdc-static-provider"));
+    assert!(!explicit.contains("stdc-dynamic-provider"));
 }
 
 #[test]

@@ -4,10 +4,11 @@ use super::{
 };
 use std::path::Path;
 
-/// Read-only path projection. Never lend the fragment's source lists, flags,
-/// conditionals or macro arguments to the primary declaration scope.
+/// Aligned, read-only fragment projection. Paths and compiler references
+/// require independent proofs. Never import an entire declaration scope.
 pub struct ImportedPaths<'a> {
     scope: VarScope,
+    compiler_owner: Option<std::path::PathBuf>,
     lines: std::collections::BTreeMap<usize, usize>,
     owners: &'a [crate::fetch::FetchDecl],
 }
@@ -47,11 +48,61 @@ impl<'a> ImportedPaths<'a> {
                 lines.insert(left.line, right.line);
             }
         }
+        // An include alias alone cannot authorize an unrelated compiler
+        // prefix. Require a single provider of the imported compiler bundle.
+        let mut providers = candidate.fragments.iter().filter(|fragment| {
+            fragment.assigned_variables.iter().any(|key| {
+                matches!(
+                    key.as_str(),
+                    "USER_CPPFLAGS" | "USER_CFLAGS" | "USER_CXXFLAGS"
+                )
+            })
+        });
+        let compiler_owner = providers
+            .next()
+            .filter(|fragment| {
+                providers.next().is_none()
+                    && fragment
+                        .assigned_variables
+                        .iter()
+                        .any(|key| key == "USER_CPPFLAGS")
+            })
+            .and_then(|fragment| fragment.path.parent().map(Path::to_owned));
         Some(Self {
             scope,
+            compiler_owner,
             lines,
             owners,
         })
+    }
+
+    /// Bind an archive's local += to a configuration supplied by the
+    /// owner of its fetched headers. Only compile inputs cross this boundary.
+    pub(crate) fn archive_compiler_scope(
+        &self,
+        plain: &VarScope,
+        line: usize,
+        includes: &[String],
+    ) -> Option<(&VarScope, usize)> {
+        let owner = self.compiler_owner.as_ref()?;
+        let at = *self.lines.get(&line)?;
+        let key = "USER_CPPFLAGS";
+        let local = plain.raw_at(key, line)?;
+        let combined = self.scope.raw_at(key, at)?;
+        if local.trim().is_empty()
+            || !plain.only_appended_before(key, line)
+            || combined == local
+            || !combined.ends_with(&local)
+        {
+            return None;
+        }
+        let mut providers = self.owners.iter().filter(|fetch| {
+            includes.iter().any(|path| {
+                crate::collector::owns_fetched_source(path, std::slice::from_ref(*fetch))
+            })
+        });
+        let fetch = providers.next()?;
+        (providers.next().is_none() && fetch.dir == *owner).then_some((&self.scope, at))
     }
 
     /// Expose the aligned declaration for diagnostics only. A rejected
@@ -61,6 +112,25 @@ impl<'a> ImportedPaths<'a> {
         line: usize,
     ) -> Option<(&VarScope, usize, &[crate::fetch::FetchDecl])> {
         Some((&self.scope, *self.lines.get(&line)?, self.owners))
+    }
+
+    pub(crate) fn resolve_compiler_references(
+        &self,
+        flags: &mut crate::flags::FlagSet,
+        plain: &VarScope,
+        line: usize,
+        dir: &Path,
+    ) -> Vec<(String, crate::flags::FlagSet)> {
+        self.lines.get(&line).map_or_else(Vec::new, |at| {
+            crate::flags::declarations::project_references(
+                flags,
+                plain,
+                line,
+                &self.scope,
+                *at,
+                dir,
+            )
+        })
     }
 
     /// Admit only a resolved private -L operand. The order and identities
@@ -82,36 +152,46 @@ impl<'a> ImportedPaths<'a> {
         let Some(expanded) = self.scope.raw_at(name, at) else {
             return;
         };
+        let expanded = if plain.only_appended_before(name, line) {
+            crate::flags::expand_scoped(
+                &expanded,
+                &self.scope,
+                self.scope.flag_binding_line(name, at),
+                name,
+                8,
+            )
+        } else {
+            expanded
+        };
         let mut left = raw.split_whitespace();
         let mut right = expanded.split_whitespace();
-        let mut changed = false;
+        let mut changed = None;
         loop {
             match (left.next(), right.next()) {
                 (None, None) => break,
                 (Some(a), Some(b)) if a == b => {}
                 (Some(a), Some(b))
-                    if !changed
+                    if changed.is_none()
                         && a.starts_with("-L$(")
                         && b.starts_with("-L$(GENDIR)/")
                         && self.matches_alias(&a[2..], &b[2..])
                         && self.permitted(&b[2..], rel_dir) =>
                 {
-                    changed = true;
+                    changed = Some(a);
                 }
                 _ => return,
             }
         }
-        if !changed {
+        let Some(operand) = changed else {
             return;
-        }
+        };
         let collect = |scope: &VarScope, line| {
             crate::flags::collect_named_link_flags_at(scope, line, name, Some(rel_dir))
         };
         let original = collect(plain, line);
         let imported = collect(&self.scope, at);
         let private = |s: &String| s.starts_with("-L${AROS_BUILD_DIR}/gen/");
-        if original.link_options.is_empty()
-            || !flags.link_options.starts_with(&original.link_options)
+        if !flags.link_options.starts_with(&original.link_options)
             || original.spec_switches != imported.spec_switches
             || imported
                 .skipped
@@ -127,6 +207,7 @@ impl<'a> ImportedPaths<'a> {
         {
             return;
         }
+        flags.skipped.retain(|t| t != operand);
         flags
             .link_options
             .splice(..original.link_options.len(), imported.link_options);
@@ -309,6 +390,52 @@ mod tests {
         .unwrap();
         assert!(!parsed.targets.is_empty(), "{:?}", parsed.skipped_programs);
         parsed.targets
+    }
+
+    #[test]
+    fn archive_compilation_requires_a_unique_provider_and_a_local_append() {
+        let config =
+            "USER_CPPFLAGS := -DOWNER\nUSER_CFLAGS := -fno-common\nUSER_LDFLAGS := -lforeign\n";
+        let input = r"%fetch mmake=owned-fetch archive=owned destination=$(PORTSDIR)/owned
+include $(SRCDIR)/$(CURDIR)/paths.cfg
+USER_INCLUDES := -I$(PORTSDIR)/owned/headers
+USER_CPPFLAGS += -DLOCAL
+%build_linklib mmake=app libname=app files=demo
+";
+        let target = declarations(config, input).remove(0);
+        assert_eq!(target.defines, ["OWNER", "LOCAL"]);
+        assert_eq!(target.compile_options, ["-fno-common"]);
+        assert!(target.link_options.is_empty());
+        for rejected in [
+            input.replace("+=", ":="),
+            input.replace("owned/headers", "other/headers"),
+            format!(
+                "%fetch mmake=second-fetch archive=second destination=$(PORTSDIR)/owned\n{input}"
+            ),
+        ] {
+            let target = declarations(config, &rejected).remove(0);
+            assert_eq!(target.defines, ["LOCAL"], "{rejected}");
+            assert!(target.compile_options.is_empty());
+            assert!(target.link_options.is_empty());
+        }
+    }
+
+    #[test]
+    fn imports_fill_only_local_appends_and_keep_frozen_boundaries() {
+        let config = "USER_CPPFLAGS = -DUNRELATED\nUSER_CFLAGS := -fno-common\nEXTRA := -DFROM_FRAGMENT\nprivate := $(GENDIR)/private\n";
+        let include = "include $(SRCDIR)/$(CURDIR)/paths.cfg";
+        let declaration = r#"%build_module mmake=demo modname=demo modtype=library files="demo""#;
+        let input = format!("{include}\nUSER_CPPFLAGS += -DBEFORE $(EXTRA) -DAFTER\nUSER_LDFLAGS += -L$(private)\n{declaration}\n");
+        let target = declarations(config, &input).remove(0);
+        assert_eq!(target.defines, ["BEFORE", "FROM_FRAGMENT", "AFTER"]);
+        assert!(target.compile_options.is_empty());
+        assert_eq!(target.link_options, ["-L${AROS_BUILD_DIR}/gen/private"]);
+        let late = format!(
+            "USER_CPPFLAGS := $(EXTRA)\nUSER_LDFLAGS := -L$(private)\n{include}\n{declaration}\n"
+        );
+        let target = declarations("EXTRA := -DLATE\nprivate := $(GENDIR)/late\n", &late).remove(0);
+        assert!(target.defines.is_empty());
+        assert!(target.link_options.is_empty());
     }
 
     #[test]

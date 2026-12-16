@@ -190,6 +190,43 @@ function(_aros_gnu_native_group out records switches)
     set(${out} "${_ordered}" PARENT_SCOPE)
 endfunction()
 
+# Direct partial links have no compiler driver to interpret -static-libstdc++.
+# Check the selected linker and the actual archive group, including on C-only
+# wrappers which explicitly select the C++ ABI.
+function(_aros_require_static_cxx target)
+    get_target_property(_language "${target}" LINKER_LANGUAGE)
+    if(NOT _language STREQUAL "CXX")
+        message(FATAL_ERROR "${target}: static C++ runtime requires a C++ link")
+    endif()
+    if(NOT AROS_CROSS_TOOLCHAIN_ROOT)
+        if(CMAKE_CXX_LINK_EXECUTABLE MATCHES "<CMAKE_CXX_COMPILER>")
+            target_link_options("${target}" PRIVATE -static-libstdc++)
+            return()
+        endif()
+        # A development direct link has neither driver nor archives.
+        # Fail only when the affected target is actually requested.
+        add_custom_command(TARGET "${target}" PRE_LINK
+            COMMAND "${CMAKE_COMMAND}" -E echo
+                "${target}: static C++ runtime requires a validated toolchain prefix"
+            COMMAND "${CMAKE_COMMAND}" -E false VERBATIM)
+        return()
+    endif()
+    if(NOT AROS_CROSS_TOOLCHAIN_CXX_RUNTIME_LIBRARIES OR
+       NOT CMAKE_CXX_LINK_EXECUTABLE STREQUAL _aros_cxx_partial_link)
+        message(FATAL_ERROR "${target}: missing static C++ partial-link rule")
+    endif()
+    file(REAL_PATH "${AROS_CROSS_TOOLCHAIN_ROOT}" _prefix)
+    foreach(_archive IN LISTS AROS_CROSS_TOOLCHAIN_CXX_RUNTIME_LIBRARIES)
+        file(REAL_PATH "${_archive}" _real)
+        cmake_path(IS_PREFIX _prefix "${_real}" NORMALIZE _owned)
+        string(FIND "${CMAKE_CXX_LINK_EXECUTABLE}" "\"${_archive}\"" _position)
+        if(NOT _owned OR NOT EXISTS "${_archive}" OR IS_DIRECTORY "${_archive}" OR
+           NOT _archive MATCHES "[.]a$" OR _position EQUAL -1)
+            message(FATAL_ERROR "${target}: invalid static C++ runtime archive: ${_archive}")
+        endif()
+    endforeach()
+endfunction()
+
 function(aros_apply_default_link_set)
     get_property(_set GLOBAL PROPERTY AROS_DEFAULT_LINK_SET)
     if(NOT _set)
@@ -232,6 +269,14 @@ function(aros_apply_default_link_set)
                 break()
             endif()
         endforeach()
+        if("static-cxx" IN_LIST _switches)
+            _aros_require_static_cxx("${_target}")
+        endif()
+        # Skip the entire implicit group, including the native driver
+        # query. Explicit libraries and their order remain untouched.
+        if("nostdlib" IN_LIST _switches)
+            continue()
+        endif()
         _aros_runtime_selection_switches(_selection_switches ${_switches})
 
         set(_selected "")

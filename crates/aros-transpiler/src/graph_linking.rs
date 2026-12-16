@@ -124,6 +124,7 @@ impl DependencyGraph {
     ///
     /// Returns the names that matched no link library.
     pub fn resolve_use_libs(&mut self) -> Vec<String> {
+        self.external_uselibs.clear();
         // A sourceful module may request relative libraries from its .conf
         // even though the `%build_module` invocation has no `uselibs=` text.
         // Consumer requirements are independent of client-archive production:
@@ -428,10 +429,18 @@ impl DependencyGraph {
                     }
                     // Not every uselib is built here: some name a host library
                     // or a port that is not fetched. Reported, not guessed at.
-                    None if explicitly_linked.contains(name) => unresolved.push(format!(
-                        "{}: {mmake} uselibs={name} has no link library",
-                        target.dir_path.display()
-                    )),
+                    None if explicitly_linked.contains(name) => {
+                        if target.use_libs.contains(name) {
+                            self.external_uselibs
+                                .entry(mmake.clone())
+                                .or_default()
+                                .push(name.clone());
+                        }
+                        unresolved.push(format!(
+                            "{}: {mmake} uselibs={name} has no link library",
+                            target.dir_path.display()
+                        ));
+                    }
                     // The generated rule invokes ld.lld directly. An opaque
                     // compiler/toolchain library cannot be assumed to exist,
                     // and preserving it would turn an otherwise unrelated

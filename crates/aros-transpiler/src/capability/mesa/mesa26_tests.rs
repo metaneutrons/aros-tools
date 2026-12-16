@@ -269,6 +269,23 @@ fn v3d_archive_admits_only_the_reviewed_device_tree_recipe() {
         mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
+    for inventory_target in [
+        &x86_64,
+        &crate::testing::target_context("arm", "raspi", "hard"),
+    ] {
+        let mut selected = inventory_target.clone();
+        selected.mesa_version = profile.mesa_version.clone();
+        let checked = archive_sources(&root, relative, "linklibs-gallium_v3d", Some(&selected))
+            .unwrap()
+            .unwrap();
+        assert_eq!(checked.c, baseline.c);
+        assert!(super::v3d_lane_is_absent(relative, Some(&selected)).unwrap());
+        assert!(
+            compile_contract(relative, "linklibs-gallium_v3d", Some(&selected))
+                .unwrap()
+                .is_none()
+        );
+    }
     assert!(
         compile_contract(relative, "linklibs-gallium_v3d", Some(&x86_64))
             .unwrap()
@@ -325,6 +342,13 @@ fn v3d_archive_admits_only_the_reviewed_device_tree_recipe() {
         format!("{alternate}\n# unreviewed V3D recipe drift\n"),
     )
     .unwrap();
+    assert!(archive_sources(
+        temporary.path(),
+        relative,
+        "linklibs-gallium_v3d",
+        Some(&x86_64)
+    )
+    .is_err());
     let error = archive_sources(
         temporary.path(),
         relative,
@@ -568,6 +592,8 @@ fn glapi_python_capability_rejects_current_source_fetch_and_profile_drift() {
     .unwrap();
     assert_eq!(
         parse_glapi(
+            &root,
+            &dirs(),
             relative_dir,
             Some(&profile),
             &parsed.targets,
@@ -581,7 +607,15 @@ fn glapi_python_capability_rejects_current_source_fetch_and_profile_drift() {
     let parse = |targets: &[crate::ast::TargetDefinition],
                  fetches: &[crate::fetch::FetchDecl],
                  profile: &TargetContext| {
-        parse_glapi(relative_dir, Some(profile), targets, fetches).unwrap_err()
+        parse_glapi(
+            &root,
+            &dirs(),
+            relative_dir,
+            Some(profile),
+            targets,
+            fetches,
+        )
+        .unwrap_err()
     };
 
     let mut changed_targets = parsed.targets.clone();
@@ -659,6 +693,34 @@ fn mesautil_python_capability_rejects_current_source_fetch_and_profile_drift() {
             .any(|value| value
                 == "$<$<COMPILE_LANGUAGE:C>:-Wno-error=implicit-function-declaration>"));
     }
+    for token in [
+        "$(MESA_COMPILEFLAGS)",
+        "$(MESA_DEBUG)",
+        "$(MESA_NOWARNFLAGS)",
+    ] {
+        assert!(
+            !warm_graph.flags.skipped.iter().any(|v| v == token),
+            "{token}"
+        );
+    }
+    let mut missing_probe = warm_graph.targets.clone();
+    let item = missing_probe
+        .iter_mut()
+        .find(|item| item.mmake_name == "mesa3d-linklib-mesadevutil")
+        .unwrap();
+    let probe = "AROS_PROBE:CXX:-Wno-format-truncation";
+    assert!(item.compile_options.iter().any(|v| v == probe));
+    item.compile_options.retain(|v| v != probe);
+    assert!(parse_mesautil(
+        &root,
+        &warm,
+        relative_dir,
+        Some(&profile),
+        &missing_probe,
+        &central_fetches
+    )
+    .unwrap_err()
+    .contains("differs from its audited"));
     let mut altered = warm_graph.targets;
     let item = altered
         .iter_mut()

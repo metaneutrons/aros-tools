@@ -328,7 +328,7 @@ fn collapse_dot_dot(path: &str) -> String {
 const INCLUDE_FLAG_VARIABLES: [&str; 3] = ["USER_INCLUDES", "USER_CPPFLAGS", "USER_CFLAGS"];
 
 /// Flags that introduce an include directory as the following token.
-const SEPARATE_FLAGS: [&str; 4] = ["-I", "-isystem", "-idirafter", "-iquote"];
+pub(crate) const SEPARATE_FLAGS: [&str; 4] = ["-I", "-isystem", "-idirafter", "-iquote"];
 
 /// Keep the same option grammar when comparing imported and local paths.
 fn include_operand<'a>(token: &'a str, expect_path: &mut bool) -> Option<&'a str> {
@@ -424,6 +424,61 @@ fn scoped_include_tokens(scope: &VarScope, name: &str, line: usize) -> Option<Ve
     Some(tokens)
 }
 
+// Unknown appends consisting entirely of standalone defines cannot change
+// include directories. Replay simple assignments at their own binding time.
+// This projection is never used to resolve compiler options or source paths.
+fn invariant_include_tokens(
+    content: &str,
+    scope: &VarScope,
+    name: &str,
+    line: usize,
+    depth: usize,
+) -> Option<Vec<String>> {
+    use crate::make_vars::{scoped_variable_references, variable_assignment, AssignmentKind};
+    if depth == 0 {
+        return None;
+    }
+    let (raw, at) = if scope.conditional_defines_only(name, line) {
+        (scope.raw_at(name, line)?, line)
+    } else {
+        let (_, assigned) = scope.frozen_raw_at(name, line)?;
+        let (key, value, AssignmentKind::SimpleSet) =
+            variable_assignment(content.lines().nth(assigned)?)?
+        else {
+            return None;
+        };
+        if key != name {
+            return None;
+        }
+        (value.to_owned(), assigned)
+    };
+    let mut tokens = Vec::new();
+    for word in raw.split_whitespace() {
+        if let Some(dep) = scoped_variable_references(word)
+            .into_iter()
+            .find(|dep| scope.path_depends_on_conditional_at(dep, at, depth, &mut Vec::new()))
+        {
+            if word != format!("$({dep})")
+                || tokens.last().is_some_and(|t: &String| {
+                    SEPARATE_FLAGS.contains(&t.as_str()) || t == "-include"
+                })
+            {
+                return None;
+            }
+            tokens.extend(invariant_include_tokens(
+                content,
+                scope,
+                &dep,
+                at,
+                depth - 1,
+            )?);
+        } else {
+            expand_scoped_tokens(word, scope, at, 8, &mut vec![name.to_owned()], &mut tokens);
+        }
+    }
+    Some(tokens)
+}
+
 pub(crate) fn declaration_includes(
     content: &str,
     scope: &VarScope,
@@ -433,9 +488,15 @@ pub(crate) fn declaration_includes(
 ) -> IncludeSet {
     let mut set = IncludeSet::default();
     for name in INCLUDE_FLAG_VARIABLES {
-        if scope.conditionally_assigned_before(name, line) {
+        let conditional = scope.conditionally_assigned_before(name, line);
+        let tokens = if conditional && name != "USER_INCLUDES" {
+            invariant_include_tokens(content, scope, name, line, 8)
+        } else {
+            scoped_include_tokens(scope, name, line)
+        };
+        if conditional && tokens.is_none() {
             set.unresolved.push(format!("$({name})"));
-        } else if let Some(mut tokens) = scoped_include_tokens(scope, name, line) {
+        } else if let Some(mut tokens) = tokens {
             if let Some(imports) = imports {
                 imports.resolve(&mut tokens, name, line, rel_dir);
             }
@@ -901,6 +962,33 @@ USER_CFLAGS := -I$(SRCDIR)/later\n";
         let scope = crate::make_vars::collect_vars(src);
         let set = collect_includes_at(src, &scope, 1, &dir("x"));
         assert_eq!(set.dirs, vec!["${AROS_SOURCE_DIR}/first"]);
+    }
+
+    #[test]
+    fn only_standalone_conditional_defines_preserve_frozen_include_paths() {
+        let src="BASE := -I$(SRCDIR)/before\nifeq ($(UNKNOWN),yes)\nBASE += -DOPTION=1\nendif\nFLAGS := $(BASE) -DOTHER\nUSER_CPPFLAGS := $(FLAGS)\nBASE := -I$(SRCDIR)/after\n";
+        let collect = |text: &str| {
+            let scope =
+                crate::make_vars::collect_vars_with_context(text, &crate::TargetContext::default());
+            collect_includes_at(text, &scope, text.lines().count(), &dir("x"))
+        };
+        let set = collect(src);
+        assert!(set.unresolved.is_empty(), "{set:?}");
+        assert_eq!(set.dirs, vec!["${AROS_SOURCE_DIR}/before"]);
+        for changed in [
+            src.replace("-DOPTION=1", "-I$(SRCDIR)/maybe"),
+            src.replace("-DOPTION=1", "-DVALUE=$(EXTRA)"),
+            src.replace("+=", ":="),
+            src.replace(":= $(BASE)", ":= -I$(BASE)"),
+            src.replace(":= $(BASE)", ":= -iquote $(BASE)"),
+            src.replace("FLAGS := $(BASE)", "ALIAS = $(BASE)\nFLAGS := $(ALIAS)"),
+        ] {
+            assert_eq!(
+                collect(&changed).unresolved,
+                vec!["$(USER_CPPFLAGS)"],
+                "{changed}"
+            );
+        }
     }
 
     #[test]

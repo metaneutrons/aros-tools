@@ -4,13 +4,12 @@ use crate::ast::{
     TargetDefinition,
 };
 use crate::capability::literal_defines::safe_build_tree_output_directory;
-use crate::capability::mesa::mesa26;
 use crate::capability::{external_cmake, literal_defines};
 use crate::collector::{all_sources_are_fetch_owned, declaration_owned_port_scope};
 use crate::copy_directories;
 use crate::copy_includes::collect_copy_includes_with_scope;
 use crate::fetch::{collect_source_fetches, FetchDecl};
-use crate::flags::{collect_flags_at_in, collect_named_link_flags_at, FlagSet};
+use crate::flags::{collect_named_link_flags_at, FlagSet};
 use crate::flexcat::collect_flexcat_source_rules;
 use crate::genmodule_linklibs::resolve_generated_linklib_sources;
 use crate::ilbm::collect_ilbm_sources;
@@ -203,54 +202,6 @@ fn declaration_global_link_options(
         .filter(|token| crate::flags::is_driver_link_option(token))
         .map(str::to_owned)
         .collect()
-}
-
-fn declaration_flags_at(
-    rel_dir: &Path,
-    scope: &VarScope,
-    line: usize,
-    target: Option<&TargetContext>,
-    file_flags: &FlagSet,
-    opts_link_options: &[String],
-    opts_spec_switches: &[String],
-) -> FlagSet {
-    let mut flags = target.map_or_else(
-        || file_flags.clone(),
-        |_| collect_flags_at_in(scope, line, Some(rel_dir)),
-    );
-    for option in opts_link_options {
-        if !flags.link_options.contains(option) {
-            flags.link_options.push(option.clone());
-        }
-    }
-    for switch in opts_spec_switches {
-        if !flags.spec_switches.contains(switch) {
-            flags.spec_switches.push(switch.clone());
-        }
-    }
-    flags
-}
-
-fn apply_mesa_compile_contract(
-    root: &Path,
-    dirs: &crate::dirs::DirVars,
-    rel_dir: &Path,
-    mmake: &str,
-    target: Option<&TargetContext>,
-    flags: &mut FlagSet,
-    includes: &mut crate::includes::IncludeSet,
-) -> std::result::Result<bool, String> {
-    let Some(contract) = mesa26::source_compile_contract(root, dirs, rel_dir, mmake, target)?
-    else {
-        return Ok(false);
-    };
-    flags.defines = contract.defines;
-    flags.undefines = contract.undefines;
-    flags.compile_options = contract.options;
-    flags.link_options.clear();
-    includes.dirs = contract.includes;
-    includes.arch_modules.clear();
-    Ok(true)
 }
 
 fn merge_named_link_flags(
@@ -1046,7 +997,7 @@ fn capability_diagnostics_for_targets(
 
 /// Returns owners only when every required declaration appeared exactly once
 /// in the pre-admission invocation registry.
-fn unique_mmake_owners(
+pub(crate) fn unique_mmake_owners(
     registry: &BTreeMap<String, usize>,
     required: &[&str],
 ) -> Option<Vec<String>> {

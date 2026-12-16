@@ -39,6 +39,7 @@ foreach(_mode IN ITEMS development-no-lld development-lld locked locked-gnu lock
             "-DAROS_SOURCE_DIR=${AROS_TEST_TREE}"
             "-DAROS_RUST_TOOLS_DIR=${AROS_TEST_TOOLS_DIR}"
             ${AROS_TEST_TOOL_ARGS}
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
             "-DTEST_LOCKED_TOOLCHAIN=${_locked}"
             "-DTEST_GNU_TOOLCHAIN=${_gnu}"
             "-DTEST_NATIVE_SDK_OBJECTS=${_native}"
@@ -57,6 +58,22 @@ foreach(_mode IN ITEMS development-no-lld development-lld locked locked-gnu lock
     cmake_path(NORMAL_PATH _expected_mui_path)
     if(NOT _mui_path STREQUAL _expected_mui_path)
         message(FATAL_ERROR "MUI loader cannot resolve generated path: ${_mui_path}")
+    endif()
+    if(_mode STREQUAL "locked")
+        file(READ "${_build}-${_mode}/compile_commands.json" _commands)
+        foreach(_case IN ITEMS cxx-program cxx-programs-module hidd-cxx-default c-program)
+            string(REGEX MATCH "[^\n]*CMakeFiles/${_case}[.]dir/[^\n]*module[.]c(pp)?[^\n]*" _command "${_commands}")
+            if(NOT _command MATCHES "-fno-builtin")
+                message(FATAL_ERROR "${_case}: missing compile command or builtin policy: ${_command}")
+            endif()
+            if(_case MATCHES "^cxx-program")
+                if(_command MATCHES "-ffreestanding")
+                    message(FATAL_ERROR "${_case}: freestanding C++ mangles the entry point")
+                endif()
+            elseif(NOT _command MATCHES "-ffreestanding")
+                message(FATAL_ERROR "${_case}: lost the freestanding default")
+            endif()
+        endforeach()
     endif()
     foreach(_header_target IN ITEMS default-headers standard-headers explicit-headers)
         file(READ "${_build}-${_mode}/${_header_target}.includes" _includes)
@@ -215,7 +232,22 @@ if(_escaped_result EQUAL 0 OR
         "${_escaped_stdout}\n${_escaped_stderr}")
 endif()
 
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -S "${_source}"
+        -B "${_build}-missing-cxx" -G Ninja
+        "-DAROS_SOURCE_DIR=${AROS_TEST_TREE}"
+        "-DAROS_RUST_TOOLS_DIR=${AROS_TEST_TOOLS_DIR}"
+        ${AROS_TEST_TOOL_ARGS}
+        -DTEST_LOCKED_TOOLCHAIN=ON -DTEST_MISSING_CXX_ARCHIVE=ON
+    RESULT_VARIABLE _missing_result
+    OUTPUT_VARIABLE _missing_stdout ERROR_VARIABLE _missing_stderr)
+if(_missing_result EQUAL 0 OR NOT _missing_stderr MATCHES "invalid static C[+][+] runtime archive")
+    message(FATAL_ERROR
+        "Static C++ runtime lost its archive guard\n${_missing_stdout}\n${_missing_stderr}")
+endif()
+
 file(REMOVE_RECURSE
+    "${_build}-missing-cxx"
     "${_build}-development-no-lld"
     "${_build}-development-lld"
     "${_build}-locked"

@@ -211,7 +211,40 @@ pub(crate) fn port_declaration_flags(
     if declarations.next().is_some() {
         return Err(format!("ambiguous flag owner {owner}"));
     }
-    Ok(crate::flags::collect_flags_at(&scope, declaration.line))
+    let mut flags = crate::flags::collect_flags_at(&scope, declaration.line);
+    // Only supplement an audited command with warning probes from complete
+    // imported groups. Unrelated local and inherited options stay separate.
+    let original = join_continuations(&text);
+    let (plain, states) = crate::make_vars::collect_port_scope(&original, target, dirs);
+    let local = select_target_invocations(&original, Some(&states), rel_dir, &mut skipped)
+        .into_iter()
+        .filter(|inv| inv.name == declaration.name && inv.args == declaration.args)
+        .collect::<Vec<_>>();
+    let mut probes = std::collections::BTreeSet::new();
+    if let [owner] = local.as_slice() {
+        for token in crate::flags::collect_flags_at(&plain, owner.line).skipped {
+            if let Some(group) = crate::flags::declarations::selected_group(
+                &token,
+                &plain,
+                owner.line,
+                &scope,
+                declaration.line,
+            ) {
+                probes.extend(group.compile_options);
+            }
+        }
+    }
+    flags
+        .compile_options
+        .retain(|v| !crate::flags::declarations::is_warning_probe(v) || probes.contains(v));
+    Ok(flags)
+}
+
+#[derive(Default)]
+pub(crate) struct PortScope {
+    pub rules: Vec<String>,
+    pub rust: Option<crate::rust_rules::Plan>,
+    pub from_manifest: bool,
 }
 
 pub(crate) fn declaration_owned_port_scope(
@@ -222,7 +255,7 @@ pub(crate) fn declaration_owned_port_scope(
     root: &Path,
     rel_dir: &Path,
     fetches: &[crate::fetch::FetchDecl],
-) -> Option<(Vec<String>, Option<crate::rust_rules::Plan>)> {
+) -> Option<PortScope> {
     let target = target?;
     if candidate.expanded == plain.expanded
         || candidate.fragments.is_empty()
@@ -231,7 +264,7 @@ pub(crate) fn declaration_owned_port_scope(
         return None;
     }
 
-    port_inventory::expand_manifest(
+    let from_manifest = port_inventory::expand_manifest(
         &mut candidate.expanded,
         target,
         dirs,
@@ -370,7 +403,11 @@ pub(crate) fn declaration_owned_port_scope(
             }
         }
     }
-    newly_resolved.then_some((generated_rules, rust))
+    newly_resolved.then_some(PortScope {
+        rules: generated_rules,
+        rust,
+        from_manifest,
+    })
 }
 
 /// Source extensions an evaluated stem may name in the source tree.

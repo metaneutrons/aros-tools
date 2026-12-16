@@ -186,9 +186,6 @@ pub(super) fn archive_sources(
             ..EvaluatedSources::default()
         }));
     }
-    if identity == Mesa26Target::V3dLinkLibrary && profile != "aarch64" {
-        return Ok(None);
-    }
     if identity == Mesa26Target::Vc4LinkLibrary && profile == "x86_64" {
         return Ok(None);
     }
@@ -215,7 +212,9 @@ pub(super) fn archive_sources(
         Mesa26Target::MesaCoreLibrary => "core",
         Mesa26Target::GalliumAuxLibrary => "galliumaux",
         Mesa26Target::MesaUtilLibrary | Mesa26Target::MesaDevUtilLibrary => "util",
-        Mesa26Target::V3dLinkLibrary if profile == "aarch64" => "v3d",
+        // This pinned inventory has no profile-dependent entries. Compile
+        // and generator admission independently require the selected profile.
+        Mesa26Target::V3dLinkLibrary => "v3d",
         Mesa26Target::Vc4LinkLibrary if profile == "arm" || profile == "aarch64" => "vc4",
         _ => return Ok(None),
     };

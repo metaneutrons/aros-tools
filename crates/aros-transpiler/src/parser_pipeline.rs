@@ -1,28 +1,26 @@
 //! End-to-end MetaMake file translation pipeline.
 
 use super::{
-    all_sources_are_fetch_owned, apply_mesa_compile_contract, capability_diagnostic,
-    capability_diagnostic_for_target, capability_diagnostics_for_targets, collect_arch_decls,
-    collect_arch_sources, collect_copy_includes_with_scope, collect_flexcat_source_rules,
-    collect_ilbm_sources, collect_includes, collect_source_fetches, collect_vars,
-    collect_vars_impl, copy_directories, declaration_flags_at, declaration_global_link_options,
-    declaration_owned_port_scope, evaluate_linklib_list, evaluate_macro_sources,
-    evaluate_macro_sources_with_files, evaluate_make_expr, evaluate_name,
-    evaluate_output_directory, exact_mmake_target, expand_file_list, external_cmake,
-    implicit_module_meta_rules, inline_local_make_includes, is_concrete_build_invocation,
-    is_explicit_genmodule_only, join_continuations, literal_defines, macro_arg,
-    map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
+    all_sources_are_fetch_owned, capability_diagnostic, capability_diagnostic_for_target,
+    capability_diagnostics_for_targets, collect_arch_decls, collect_arch_sources,
+    collect_copy_includes_with_scope, collect_flexcat_source_rules, collect_ilbm_sources,
+    collect_includes, collect_source_fetches, collect_vars, collect_vars_impl, copy_directories,
+    declaration_global_link_options, declaration_owned_port_scope, evaluate_linklib_list,
+    evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
+    expand_file_list, external_cmake, implicit_module_meta_rules, inline_local_make_includes,
+    is_concrete_build_invocation, is_explicit_genmodule_only, join_continuations, literal_defines,
+    macro_arg, map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
     read_genmodule_linklib_config_files, read_source, record_partial_source_lists,
     render_meta_token, resolve_generated_linklib_sources, resolve_module_suffix,
     resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
     safe_build_tree_output_directory, sanitize_ident, select_target_invocations,
-    unique_mmake_owners, wildcard_c_sources, Diagnostic, EvaluatedSources, FetchDecl,
-    GenmoduleConfigFacts, GenmoduleLinklibs, Invocation, LocalMakeFragmentPolicy,
-    LocalMakeIncludeLimits, MakeExprContext, MetaTargetRule, ModuleType, ParsedMmakefile, Path,
-    Regex, Result, TargetContext, TargetDefinition,
+    wildcard_c_sources, Diagnostic, EvaluatedSources, FetchDecl, GenmoduleConfigFacts,
+    GenmoduleLinklibs, Invocation, LocalMakeFragmentPolicy, LocalMakeIncludeLimits,
+    MakeExprContext, MetaTargetRule, ModuleType, ParsedMmakefile, Path, Regex, Result,
+    TargetContext, TargetDefinition,
 };
 use crate::capability::configure::{self, Product, Rejection};
-use crate::capability::mesa::mesa26;
+use crate::capability::graphics::{self, admission};
 
 #[path = "parser_pipeline/build_macro_declarations.rs"]
 mod build_macro_declarations;
@@ -146,6 +144,13 @@ pub(super) fn parse_mmakefile_impl(
         &ownership_fetches,
     );
     let port_scope_adopted = port_rules.is_some();
+    let header_scope = target
+        .filter(|_| content.contains("$(wildcard "))
+        .map(|target| {
+            let text = join_continuations(&port_scope_candidate.expanded);
+            let (_, states) = crate::make_vars::collect_port_scope(&text, target, dirs);
+            (text, states)
+        });
     let define_scope_candidate = inline_local_make_includes(
         &content,
         root,
@@ -238,11 +243,22 @@ pub(super) fn parse_mmakefile_impl(
     let (scope, conditional_line_states) = target.map_or_else(
         || (collect_vars(&joined), None),
         |target| {
-            let (scope, states) = if port_scope_adopted {
+            let (mut scope, states) = if port_scope_adopted {
                 crate::make_vars::collect_port_scope(&joined, target, dirs)
             } else {
                 collect_vars_impl(&joined, Some(target))
             };
+            scope.bind_optional_flags(dirs);
+            if !local_make_scan.fragments.is_empty() && joined.contains("USER_") {
+                source_scope::bind_flag_imports(
+                    &mut scope,
+                    root,
+                    &relative_path,
+                    &content,
+                    &local_make_scan,
+                    &joined,
+                );
+            }
             (scope, Some(states))
         },
     );
@@ -257,11 +273,48 @@ pub(super) fn parse_mmakefile_impl(
     let mut arch_decls = collect_arch_decls(&content, &rel_dir);
     let mut copy_scan =
         collect_copy_includes_with_scope(&content, &rel_dir, root, dirs, &collector_scope, target);
-    let (inventory_rules, mut rust_plan) = port_rules.unwrap_or_default();
-    copy_scan.generated_files.extend(inventory_rules);
-    // USER_CPPFLAGS / USER_CFLAGS apply to every rule in the mmakefile, so the
-    // same set is attached to each target parsed out of it.
+    // The header scanner sees physical lines. A selected port scope may
+    // have inlined configuration fragments, so only project a conditional
+    // verdict for a unique matching logical rule. Unknowns remain audited.
+    if !copy_scan.adhoc.is_empty() {
+        let selected = header_scope
+            .as_ref()
+            .map(|(text, states)| (text, states.as_slice()))
+            .or_else(|| {
+                conditional_line_states
+                    .as_deref()
+                    .map(|states| (&joined, states))
+            });
+        if let Some((joined, states)) = selected {
+            let (logical, origins) = crate::parser::join_continuations_with_origins(&content);
+            let rules: Vec<_> = logical.lines().collect();
+            copy_scan.adhoc.retain(|rule| {
+                let Ok(index) = origins.binary_search(&(rule.line - 1)) else {
+                    return true;
+                };
+                let mut matches = joined
+                    .lines()
+                    .enumerate()
+                    .filter(|(_, line)| *line == rules[index]);
+                let Some((line, _)) = matches.next() else {
+                    return true;
+                };
+                matches.next().is_some()
+                    || states.get(line) != Some(&crate::make_vars::ConditionalTruth::False)
+            });
+        }
+    }
+    let inventory = port_rules.unwrap_or_default();
+    let mut rust_plan = inventory.rust;
+    copy_scan.generated_files.extend(inventory.rules);
+    // Keep the file-wide report independent of the declaration snapshots.
     let mut flag_set = crate::flags::collect_flags_in(&content, Some(&rel_dir));
+    // Resolve file-wide diagnostics against the same imports and selected
+    // branches as the declarations. Earlier snapshots are merged below.
+    if target.is_some() {
+        flag_set.skipped =
+            crate::flags::collect_flags_at_in(&scope, usize::MAX, Some(&rel_dir)).skipped;
+    }
     let fallback_package_states = conditional_line_states
         .is_none()
         .then(|| collect_vars_impl(&joined, None).1);
@@ -433,18 +486,8 @@ pub(super) fn parse_mmakefile_impl(
         target.and_then(|target| target.cpu.as_deref()),
     );
     let mut undecidable_arch_link_options: Vec<String> = Vec::new();
-    // Merged into every declaration's flags below rather than into `flag_set`:
-    // with a target selected, declaration flags are re-collected positionally
-    // from the mmakefile's own scope (collect_flags_at), so anything added to
-    // `flag_set` here would be discarded. This is the same arrangement the
-    // make.opts defines already use.
-    let mut opts_link_options: Vec<String> = Vec::new();
-    let mut opts_spec_switches: Vec<String> = Vec::new();
+    let mut options = crate::flags::FlagSet::default();
     let skipped_conditions = flag_set.skipped_conditions.clone();
-    // Flags guarded by an `ifeq` on the CPU or platform are already tagged by
-    // the flag collector; the make.opts contents are appended below.
-    let mut arch_defines: Vec<(String, String)> = flag_set.arch_defines.clone();
-    let mut arch_compile_options: Vec<(String, String)> = flag_set.arch_compile_options.clone();
     let mut opts_include_dirs: Vec<String> = Vec::new();
     let mut opts_arch_includes: Vec<(String, String)> = Vec::new();
     for f in &opts_files {
@@ -457,10 +500,10 @@ pub(super) fn parse_mmakefile_impl(
         let opts_incs = collect_includes(&body, &rel_dir);
         if let Some(tag) = &f.tag {
             for d in opts_flags.defines {
-                arch_defines.push((tag.clone(), d));
+                options.arch_defines.push((tag.clone(), d));
             }
             for o in opts_flags.compile_options {
-                arch_compile_options.push((tag.clone(), o));
+                options.arch_compile_options.push((tag.clone(), o));
             }
             for d in opts_incs.dirs {
                 opts_arch_includes.push((tag.clone(), d));
@@ -483,8 +526,8 @@ pub(super) fn parse_mmakefile_impl(
             // against the consumer's own link options.
             if opts_flags.link_options.is_empty() {
             } else if active_tags.iter().any(|active| active == tag) {
-                opts_link_options.extend(opts_flags.link_options);
-                opts_spec_switches.extend(opts_flags.spec_switches);
+                options.link_options.extend(opts_flags.link_options);
+                options.spec_switches.extend(opts_flags.spec_switches);
             } else if target.is_none() {
                 undecidable_arch_link_options.push(format!(
                     "{}: link options tagged {tag} cannot be decided without a target: {}",
@@ -494,10 +537,14 @@ pub(super) fn parse_mmakefile_impl(
             }
         } else {
             // A local make.opts always applies.
-            flag_set.defines.extend(opts_flags.defines);
-            flag_set.compile_options.extend(opts_flags.compile_options);
-            opts_link_options.extend(opts_flags.link_options);
-            opts_spec_switches.extend(opts_flags.spec_switches);
+            flag_set.defines.extend_from_slice(&opts_flags.defines);
+            options.defines.extend(opts_flags.defines);
+            flag_set
+                .compile_options
+                .extend_from_slice(&opts_flags.compile_options);
+            options.compile_options.extend(opts_flags.compile_options);
+            options.link_options.extend(opts_flags.link_options);
+            options.spec_switches.extend(opts_flags.spec_switches);
             opts_include_dirs.extend(opts_incs.dirs);
         }
     }
@@ -577,6 +624,58 @@ pub(super) fn parse_mmakefile_impl(
             copy_directory_line_states,
             &fetches,
         );
+    // A concrete pattern expansion also accounts for its order-only
+    // directory. Do not claim unrelated rules from the same directory.
+    let raw_lines: Vec<_> = content.lines().collect();
+    let mut handled_directories = std::collections::HashSet::new();
+    copy_scan.adhoc.retain(|rule| {
+        let Some((directory, pattern)) = rule.dest.rsplit_once('/') else {
+            return true;
+        };
+        let Some(extension) = pattern.strip_prefix("%.") else {
+            return true;
+        };
+        let Some((_, order)) = rule.prereqs.split_once('|') else {
+            return true;
+        };
+        if order.trim() != format!("{}{directory}", rule.root) {
+            return true;
+        }
+        let root = match rule.root.as_str() {
+            "$(AROS_INCLUDES)/" => "${AROS_SDK_INCLUDE_DIR}",
+            "$(GENINCDIR)/" => "${AROS_GENINC_DIR}",
+            _ => return true,
+        };
+        let prefix = format!("{root}/{directory}/");
+        let Some(&original) = raw_lines.get(rule.line - 1) else {
+            return true;
+        };
+        if raw_lines.iter().filter(|&&line| line == original).count() != 1 {
+            return true;
+        }
+        let handled = static_header_copies.iter().any(|copy| {
+            copy.copy_only
+                && copy.file == rule.file
+                && joined.lines().nth(copy.line - 1) == Some(original)
+                && copy.output.strip_prefix(&prefix).is_some_and(|file| {
+                    !file.contains('/') && file.ends_with(&format!(".{extension}"))
+                })
+        });
+        if handled {
+            handled_directories.insert((rule.root.clone(), directory.to_string()));
+        }
+        !handled
+    });
+    copy_scan.adhoc.retain(|rule| {
+        !rule.prereqs.is_empty()
+            || !raw_lines
+                .get(rule.line)
+                .is_some_and(|line| line.starts_with('\t') && line.trim() == "%mkdir_q dir=$@")
+            || raw_lines
+                .get(rule.line + 1)
+                .is_some_and(|line| line.starts_with('\t') && !line.trim().is_empty())
+            || !handled_directories.contains(&(rule.root.clone(), rule.dest.clone()))
+    });
     copy_scan.transforms.extend(static_header_copies);
     for rejection in static_header_copy_rejections {
         native_graph_errors.push(capability_diagnostic_with_owner(
@@ -1433,6 +1532,9 @@ pub(super) fn parse_mmakefile_impl(
             &ownership_fetches,
         )
     });
+    let flags =
+        crate::flags::DeclarationFlags::new(&joined, &scope, target.is_some(), options, dirs);
+    let mut flag_report = crate::flags::FlagReport::default();
     let declaration_inputs = DeclarationInputs {
         imported_paths: imported_paths.as_ref(),
         states: conditional_line_states.as_deref(),
@@ -1444,20 +1546,16 @@ pub(super) fn parse_mmakefile_impl(
         parent_dir,
         joined: &joined,
         scope: &scope,
-        flag_set: &flag_set,
-        include_set: &include_set,
+        flags: &flags,
         invocations: &invocations,
         fetches: &fetches,
         re_libs: &re_libs,
         opts_arch_includes: &opts_arch_includes,
         opts_include_dirs: &opts_include_dirs,
-        opts_link_options: &opts_link_options,
-        opts_spec_switches: &opts_spec_switches,
-        arch_defines: &arch_defines,
-        arch_compile_options: &arch_compile_options,
         capture_kobj_inputs: &capture_kobj_inputs,
     };
     let mut declaration_outputs = DeclarationOutputs {
+        flag_report: &mut flag_report,
         meta_rules: &mut meta_rules,
         targets: &mut targets,
         capability_errors: &mut capability_errors,
@@ -1472,6 +1570,8 @@ pub(super) fn parse_mmakefile_impl(
     module_declarations::collect_modules(declaration_inputs, declaration_outputs.reborrow());
     program_declarations::collect_programs(declaration_inputs, declaration_outputs.reborrow());
     build_macro_declarations::collect_build_macros(declaration_inputs, declaration_outputs);
+
+    flag_report.finish(&mut flag_set, &targets, &scope, dirs, root, &rel_dir);
 
     // %build_module_macro is invoked five times but defined nowhere in the
     // tree. Four of the five sit under arch/.unmaintained or an architecture
@@ -1489,98 +1589,37 @@ pub(super) fn parse_mmakefile_impl(
         }
     }
 
-    let sse41_result =
-        mesa26::validate_empty_sse41(root, &rel_dir, target, &targets, &ownership_fetches);
-    if let Err(reason) = sse41_result {
-        // The ordinary parser may have resolved part of this declaration, but
-        // executable empty-archive support and the target-only ISA flag are
-        // admitted as one atomic capability. Any drift removes the target.
-        let owners =
-            unique_mmake_owners(&invocation_owners, &[mesa26::SSE41_MMAKE]).unwrap_or_default();
-        targets.retain(|candidate| candidate.mmake_name != mesa26::SSE41_MMAKE);
-        capability_errors.extend(capability_diagnostics_for_targets(
-            &relative_path,
-            None,
-            owners,
-            format!("Mesa SSE4.1 link library no longer matches its closed capability: {reason}"),
-        ));
-        skipped_programs.push(format!(
-            "{}: Mesa SSE4.1 link library skipped: {reason}",
-            rel_dir.display()
-        ));
-    }
-
-    if targets
-        .iter()
-        .any(|candidate| candidate.mmake_name == crate::capability::nouveau::DRM_MMAKE)
-    {
-        if let Err(reason) =
-            crate::capability::nouveau::validate_drm(root, &rel_dir, target, &targets)
-        {
-            // The DRM source fragment is intentionally admitted only as one
-            // closed capability.  Do not leave a partially inferred target in
-            // the graph when its recipe, inventory or canonical archive proof
-            // has drifted.
-            let owners = targets
-                .iter()
-                .filter(|candidate| candidate.mmake_name == crate::capability::nouveau::DRM_MMAKE)
-                .map(|candidate| candidate.mmake_name.clone())
-                .collect::<Vec<_>>();
-            targets
-                .retain(|candidate| candidate.mmake_name != crate::capability::nouveau::DRM_MMAKE);
-            capability_errors.extend(capability_diagnostics_for_targets(
-                &relative_path,
-                None,
-                owners,
-                format!(
-                    "Nouveau DRM link library no longer matches its closed capability: {reason}"
-                ),
-            ));
-            skipped_programs.push(format!(
-                "{}: Nouveau DRM link library skipped: {reason}",
-                rel_dir.display()
-            ));
-        }
-    }
-
-    if targets
-        .iter()
-        .any(|candidate| candidate.mmake_name == crate::capability::nouveau::GALLIUM_MMAKE)
-    {
-        if let Err(reason) =
-            crate::capability::nouveau::validate_gallium(root, &rel_dir, target, &targets)
-        {
-            // The fetched Mesa lane contains a C++ source inventory. Keep it
-            // atomic with its checked source and flag contract rather than
-            // leaving an inferred C-only or private-output approximation in
-            // the graph.
-            let owners = targets
-                .iter()
-                .filter(|candidate| {
-                    candidate.mmake_name == crate::capability::nouveau::GALLIUM_MMAKE
-                })
-                .map(|candidate| candidate.mmake_name.clone())
-                .collect::<Vec<_>>();
-            targets.retain(|candidate| {
-                candidate.mmake_name != crate::capability::nouveau::GALLIUM_MMAKE
-            });
-            capability_errors.extend(capability_diagnostics_for_targets(
-                &relative_path,
-                None,
-                owners,
-                format!(
-                    "Nouveau Gallium link library no longer matches its closed capability: {reason}"
-                ),
-            ));
-            skipped_programs.push(format!(
-                "{}: Nouveau Gallium link library skipped: {reason}",
-                rel_dir.display()
-            ));
-        }
-    }
+    let validation = admission::validate_targets(admission::ValidationContext {
+        dirs,
+        root,
+        rel_dir: &rel_dir,
+        invocation_owners: &invocation_owners,
+        targets: &targets,
+        ownership_fetches: &ownership_fetches,
+        target,
+    });
+    post_processing::apply_admission(
+        validation,
+        &relative_path,
+        &mut targets,
+        &mut capability_errors,
+        &mut skipped_programs,
+    );
 
     if let Some(plan) = &mut rust_plan {
         plan.bind(&mut targets);
+    }
+    if inventory.from_manifest && target.is_some_and(|t| !t.native_configuration_inputs.is_empty())
+    {
+        // A fetch-owned manifest proves inventory, not native build authority.
+        for item in &targets {
+            native_graph_errors.push(capability_diagnostic_with_owner(
+                &relative_path,
+                None,
+                Some(&item.mmake_name),
+                "fetched source inventory requires a native manifest binding before selection",
+            ));
+        }
     }
     let python_outputs =
         post_processing::collect_python_outputs(post_processing::PythonOutputContext {
@@ -1604,7 +1643,7 @@ pub(super) fn parse_mmakefile_impl(
     let ilbm_scan = collect_ilbm_sources(&content, root, &rel_dir, &scope, dirs);
 
     let mut make_meta_providers = Vec::new();
-    meta_rules.extend(mesa26::generated_order(&targets, target));
+    meta_rules.extend(graphics::generated_order(&targets, target));
     let implicit_meta_rule_count = meta_rules.len();
     native_graph_errors.extend(post_processing::collect_meta_rules_and_apply_llvm(
         &content,
@@ -1846,6 +1885,7 @@ pub(super) fn parse_mmakefile_impl(
         bison_outputs: copy_scan.bison_outputs,
         define_headers,
         generated_file_rules: copy_scan.generated_files,
+        generated_cleanups: generated_cleanups(&joined, conditional_line_states.as_deref()),
         script_outputs: copy_scan.script_outputs,
         script_output_aggregates,
         skipped_script_outputs: copy_scan.skipped_script_outputs,
@@ -1900,4 +1940,58 @@ pub(super) fn parse_mmakefile_impl(
             ));
     }
     Ok(parsed)
+}
+
+// Recognise only a standalone #MM cleanup with one literal, build-local
+// operand. Neither recursive removal nor shell expansion belongs here.
+fn generated_cleanups(
+    text: &str,
+    states: Option<&[crate::make_vars::ConditionalTruth]>,
+) -> Vec<(String, String)> {
+    let literal = |s: &str| {
+        s.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+            && s.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+    };
+    let lines: Vec<_> = text.lines().collect();
+    lines
+        .windows(3)
+        .enumerate()
+        .filter_map(|(i, chunk)| {
+            if chunk[0].trim_end() != "#MM"
+                || !chunk[2].starts_with('\t')
+                || states.is_some_and(|s| {
+                    s.get(i + 1) != Some(&crate::make_vars::ConditionalTruth::True)
+                })
+                || lines
+                    .get(i + 3)
+                    .is_some_and(|s| s.starts_with('\t') && !s.trim().is_empty())
+            {
+                return None;
+            }
+            let owner = chunk[1].trim_end().strip_suffix(':')?.trim_end();
+            let file = chunk[2].trim().strip_prefix("@$(RM) -f $(GENDIR)/")?;
+            (owner.starts_with("clean-") && literal(owner) && literal(file))
+                .then(|| (owner.to_string(), file.to_string()))
+        })
+        .collect()
+}
+
+#[test]
+fn generated_cleanup_rejects_escape_globs_and_extra_recipes() {
+    let input = "#MM\nclean-log :\n\t@$(RM) -f $(GENDIR)/errors";
+    assert_eq!(
+        generated_cleanups(input, None),
+        [("clean-log".into(), "errors".into())]
+    );
+    for invalid in [
+        "../out",
+        "*.log",
+        "a; echo",
+        "a\n\t@another",
+        "a b",
+        "$(VAR)",
+    ] {
+        assert!(generated_cleanups(&input.replace("errors", invalid), None).is_empty());
+    }
 }

@@ -403,6 +403,66 @@ fn missing_cycles_and_unsupported_syntax_are_never_empty_successes() {
 }
 
 #[test]
+fn source_lists_empty_only_names_proven_undefined_by_their_scope() {
+    let standard_config =
+        collect_vars("include $(SRCDIR)/config/aros.cfg\nFILES := before $(LIBBASEFILES) after\n");
+    let dirs = DirVars::default();
+    let context = MakeExprContext::new(
+        &standard_config,
+        &dirs,
+        usize::MAX,
+        Path::new("."),
+        Path::new("compiler/autoinit"),
+    );
+    assert!(matches!(
+        evaluate_make_list("$(LIBBASEFILES)", &context),
+        Err(MakeExprError::UnresolvedVariables { names, .. })
+            if names == vec!["LIBBASEFILES"]
+    ));
+
+    let sources = crate::sources::evaluate_macro_sources(
+        "files=$(FILES)",
+        &standard_config.snapshot(usize::MAX),
+        &context,
+    )
+    .unwrap();
+    assert_eq!(sources.c, ["before", "after"]);
+    assert!(sources.diagnostics.is_empty(), "{:#?}", sources.diagnostics);
+
+    assert_eq!(
+        super::evaluate_source_list("$(addprefix src/,$(AFILES))", &context).unwrap(),
+        Vec::<String>::new()
+    );
+    for raw in ["$(UNKNOWN)/file.c", "$(addprefix $(UNKNOWN)/,file.c)"] {
+        assert!(matches!(
+            super::evaluate_source_list(raw, &context),
+            Err(MakeExprError::UnresolvedVariables { .. })
+        ));
+    }
+
+    let unread_include = collect_vars(
+        "include $(SRCDIR)/config/aros.cfg\nundefine INCLUDED_VALUE\ninclude $(SRCDIR)/$(CURDIR)/vars.mk\nFILES := before $(INCLUDED_VALUE) after\n",
+    );
+    let context = MakeExprContext::new(
+        &unread_include,
+        &dirs,
+        usize::MAX,
+        Path::new("."),
+        Path::new("fixture"),
+    );
+    let sources = crate::sources::evaluate_macro_sources(
+        "files=$(FILES)",
+        &unread_include.snapshot(usize::MAX),
+        &context,
+    )
+    .unwrap();
+    assert_eq!(sources.c, ["before", "after"]);
+    assert!(sources.diagnostics.iter().any(|diagnostic| {
+        diagnostic.contains("INCLUDED_VALUE") && diagnostic.contains("omitted unresolved")
+    }));
+}
+
+#[test]
 fn conditional_variable_guard_wins_over_all_value_lookups() {
     let conditional_scope =
         collect_vars("ifeq ($(ARCH),pc)\nFILES := pc.c\nelse\nFILES := other.c\nendif\n");

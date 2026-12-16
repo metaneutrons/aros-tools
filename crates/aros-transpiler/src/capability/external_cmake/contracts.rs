@@ -2,7 +2,7 @@
 //! available at source discovery time. Never forward arbitrary cache options.
 use crate::capability::profile::LlvmAbi;
 use crate::parser::TargetContext;
-type Resolver = fn(Option<&TargetContext>) -> Result<Vec<String>, String>;
+type Resolver = fn(Vec<String>, Option<&TargetContext>) -> Result<Vec<String>, String>;
 pub(super) enum Options {
     Literal(&'static [&'static str]),
     Profile {
@@ -107,12 +107,12 @@ pub(super) const LIBRARIES: &[Library] = &[
         options: Options::Profile {
             option_variable: "$(LIBAOM_CMAKEOPTIONS)",
             first: "LIBAOM_CMAKEOPTIONS :=",
-            block: AOM_DECLARED_CAPABILITY,
+            block: AOM_PROFILE_DECLARATION,
             resolve: aom_profile_options,
         },
     },
 ];
-const AOM_DECLARED_CAPABILITY: &str = "\
+const AOM_PROFILE_DECLARATION: &str = "\
 LIBAOM_CMAKEOPTIONS := -DBUILD_SHARED_LIBS=OFF -DENABLE_NASM=ON -DENABLE_APPS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_TESTS=OFF -DENABLE_TOOLS=OFF -DCONFIG_AV1_ENCODER=0 -DCONFIG_AV1_DECODER=1 -DCONFIG_MULTITHREAD=0\n\
 ifneq (,$(findstring x86_64,$(AROS_TARGET_CPU)))\n\
 ifeq ($(NASM),)\n\
@@ -153,22 +153,10 @@ ifneq ($(TARGET_CXX_LIBS),)\n\
 LIBAOM_LDFLAGS+=-Wl,--start-group $(TARGET_CXX_LIBS) -Wl,--end-group\n\
 endif";
 
-pub const AOM_COMMON_OPTIONS: &[&str] = &[
-    "-DBUILD_SHARED_LIBS=OFF",
-    "-DENABLE_NASM=ON",
-    "-DENABLE_APPS=OFF",
-    "-DENABLE_EXAMPLES=OFF",
-    "-DENABLE_TESTS=OFF",
-    "-DENABLE_TOOLS=OFF",
-    "-DCONFIG_AV1_ENCODER=0",
-    "-DCONFIG_AV1_DECODER=1",
-    "-DCONFIG_MULTITHREAD=0",
-    // config/make-cmake.tmpl supplies this legacy default outside
-    // LIBAOM_CMAKEOPTIONS. Make it explicit in the standalone capability.
-    "-DCMAKE_BUILD_TYPE=Release",
-];
-
-fn aom_profile_options(target: Option<&TargetContext>) -> std::result::Result<Vec<String>, String> {
+fn aom_profile_options(
+    mut common: Vec<String>,
+    target: Option<&TargetContext>,
+) -> std::result::Result<Vec<String>, String> {
     let Some(target) = target else {
         return Err("AOM capability requires a concrete target profile".to_owned());
     };
@@ -181,9 +169,6 @@ fn aom_profile_options(target: Option<&TargetContext>) -> std::result::Result<Ve
         LlvmAbi::Pc | LlvmAbi::Aarch64 => &["-DAOM_TARGET_CPU=generic"],
         LlvmAbi::Riscv64 => &["-DAOM_TARGET_CPU=riscv64", "-DCONFIG_RUNTIME_CPU_DETECT=0"],
     };
-    Ok(AOM_COMMON_OPTIONS
-        .iter()
-        .chain(specific)
-        .map(|option| (*option).to_owned())
-        .collect())
+    common.extend(specific.iter().map(|option| (*option).to_owned()));
+    Ok(common)
 }

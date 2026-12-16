@@ -61,6 +61,8 @@ llvm-target-patch = 0b07f29d6ca910ff69dd1dbefd4f721579398dc969bb0f9ba3d5f9ef22f2
 mesa26-llvm-config = 2f543b2c6c17855096bf26d338f62723a8af21789ba930494950231add589ef6
 mesa26-fetch-recipe = fc8f647bf3521256850ba14bc17d1313c114498c9cd2f6b6162ed21f5f701c82
 mesa26-patch = abbbc696df305deb548abe5a781dacf0e39e3c9f488684341dced729c146d575
+# Local AROS strict compiler fixes, same source inventory and generators.
+mesa26-strict-patch = 63a9e1f0fa1493650b74fcca772e13fa17cf48e958d7ad255b7fcc7311a05134
 nvgfx-recipe = f29d003d1748c4446d9b82da55e0e287ff244557bb24e55fb5ddf537bd40ceac
 nvgfx-drm-inventory = 2107e88d7ef8eef117f7809326dc9b4e8c7d8278f8996497413971e40b30d81d
 wireless-recipe = 59bdd354695ff34acd48b4a0e9bea74ec7a67c72bb14432a22e54bb22063d510

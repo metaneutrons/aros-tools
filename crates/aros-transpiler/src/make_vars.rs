@@ -17,6 +17,7 @@
 //! arch_sources, local_make_includes and two capability families -- so it was
 //! already the crate's Make-variable layer while it lived in `parser.rs`.
 
+mod numeric;
 use crate::parser::TargetContext;
 
 /// How deep an immediately-expanded assignment may recurse before the value is
@@ -28,7 +29,7 @@ use std::path::{Path, PathBuf};
 const CLOSED_TARGET_MAKE_SELECTORS: &[&str] =
     aros_common::native_build_contract::NATIVE_RESERVED_MAKE_VARIABLES;
 
-fn initial_make_configuration(
+pub(crate) fn initial_make_configuration(
     context: Option<&TargetContext>,
 ) -> std::collections::BTreeMap<String, String> {
     let Some(context) = context else {
@@ -93,6 +94,7 @@ pub struct VarScope {
     /// condition branches separately. Generic expression evaluation must be
     /// stricter: using the last textual branch would silently merge or select
     /// architecture-specific source lists without knowing the condition.
+    define_appends: HashSet<usize>,
     conditional_assignments: HashMap<String, Vec<(usize, AssignmentKind)>>,
     /// Active or possibly active `define NAME` assignments whose multiline
     /// value is intentionally not evaluated by this scanner.
@@ -115,6 +117,16 @@ pub struct VarScope {
     /// because they may come from an included configuration fragment.
     local_names: HashSet<String>,
     inactive_assignments: HashMap<String, usize>,
+    optional_flags: HashSet<String>,
+    verified_flag_imports: HashSet<usize>,
+    flag_resets: HashMap<String, Vec<(usize, bool)>>,
+    /// The standard AROS configuration wrapper imports the source-derived
+    /// global Make scope represented by `DirVars`.
+    configuration_imports: Vec<usize>,
+    /// Other includes still present in the scanned file may define variables
+    /// that are absent from this positional scope. They block empty-value
+    /// inference until an owning collector expands them.
+    unresolved_include_imports: Vec<usize>,
 }
 
 impl VarScope {
@@ -180,11 +192,66 @@ impl VarScope {
             && !self.path_is_conditional_at(name, line)
     }
 
+    pub(crate) fn bind_optional_flags(&mut self, dirs: &crate::dirs::DirVars) {
+        self.optional_flags.extend(
+            self.inactive_assignments
+                .keys()
+                .filter(|name| dirs.excludes_flag_input(name))
+                .cloned(),
+        );
+    }
+
+    pub(crate) fn bind_flag_imports(&mut self, lines: impl Iterator<Item = usize>) {
+        self.verified_flag_imports.extend(lines);
+    }
+
+    pub(crate) fn unshadowed_configuration(&self, name: &str, line: usize) -> bool {
+        self.configuration_imports.iter().any(|at| *at < line)
+            && !self.undefinitions.contains_key(name)
+            && !self.is_defined_before(name, line)
+            && !self.path_is_conditional_at(name, line)
+            && self
+                .unresolved_include_imports
+                .iter()
+                .all(|at| *at >= line || self.verified_flag_imports.contains(at))
+    }
+
+    pub(crate) fn optional_flag_absent(&self, name: &str, line: usize) -> bool {
+        self.optional_flags.contains(name)
+            && self.inactive_local_before(name, line)
+            && (self.proves_make_undefined_before(name, line)
+                || self.unshadowed_configuration(name, line))
+    }
+
+    // A reference left symbolic by := must never borrow a later value
+    // from an imported fragment. Appends to simple variables inherit
+    // that flavor, so use the earlier boundary conservatively.
+    pub(crate) fn flag_binding_line(&self, name: &str, line: usize) -> usize {
+        self.flag_resets
+            .get(name)
+            .and_then(|v| v.iter().rev().find(|(at, _)| *at < line))
+            .filter(|(_, simple)| *simple)
+            .map_or(line, |(at, _)| *at)
+    }
+
+    pub(crate) fn only_appended_before(&self, name: &str, line: usize) -> bool {
+        !self.configuration.contains_key(name)
+            && !self.path_is_conditional_at(name, line)
+            && self
+                .flag_resets
+                .get(name)
+                .is_none_or(|v| v.iter().all(|(at, _)| *at >= line))
+            && self
+                .raw
+                .get(name)
+                .is_some_and(|history| history.iter().any(|(at, _)| *at < line))
+    }
+
     pub(crate) fn is_known_local(&self, name: &str) -> bool {
         self.local_names.contains(name)
     }
 
-    fn path_depends_on_conditional_at(
+    pub(crate) fn path_depends_on_conditional_at(
         &self,
         name: &str,
         line: usize,
@@ -241,16 +308,37 @@ impl VarScope {
     /// The right-hand side of `name` as written, as of `line`.
     #[must_use]
     pub fn raw_at(&self, name: &str, line: usize) -> Option<String> {
+        self.raw_ref_at(name, line).map(str::to_owned)
+    }
+
+    fn raw_ref_at(&self, name: &str, line: usize) -> Option<&str> {
         if self.has_opaque_assignment_before(name, line)
             || self.has_uncertain_path_value_before(name, line)
         {
             return None;
         }
-        self.raw
+        let binding = self
+            .raw
             .get(name)
-            .and_then(|history| history.iter().rev().find(|(at, _)| *at < line))
-            .map(|(_, v)| v.clone())
-            .or_else(|| self.configuration.get(name).cloned())
+            .and_then(|history| history.iter().rev().find(|(at, _)| *at < line));
+        // An unread import may rebind a previously undefined name. Do not
+        // propagate its synthetic empty assignment across that boundary.
+        if let Some((at, _)) = binding {
+            if self
+                .undefinitions
+                .get(name)
+                .is_some_and(|history| history.contains(at))
+                && self
+                    .unresolved_include_imports
+                    .iter()
+                    .any(|import| at < import && *import < line)
+            {
+                return None;
+            }
+        }
+        binding
+            .map(|(_, v)| v.as_str())
+            .or_else(|| self.configuration.get(name).map(String::as_str))
     }
 
     /// A simple (`:=`) assignment that froze a reference to a variable which
@@ -330,6 +418,14 @@ impl VarScope {
         assignments.peek().is_some() && assignments.all(|(_, kind)| *kind == AssignmentKind::Append)
     }
 
+    pub(crate) fn conditional_defines_only(&self, name: &str, line: usize) -> bool {
+        self.conditionally_appended_only_before(name, line)
+            && self.conditional_assignments[name]
+                .iter()
+                .filter(|(at, _)| *at < line)
+                .all(|(at, _)| self.define_appends.contains(at))
+    }
+
     /// Why the effective source value at `line` may differ depending on an
     /// unrecorded variable flavor. Context configuration supplies values but
     /// not GNU Make's recursive/simple flavor, so a source `+=` with references
@@ -376,16 +472,7 @@ impl VarScope {
     /// progress. Appending is defined in terms of the value accumulated so
     /// far, not merely the last right-hand side.
     fn latest_raw(&self, name: &str) -> Option<&str> {
-        if self.has_opaque_assignment_before(name, usize::MAX)
-            || self.has_uncertain_path_value_before(name, usize::MAX)
-        {
-            return None;
-        }
-        self.raw
-            .get(name)
-            .and_then(|h| h.last())
-            .map(|(_, value)| value.as_str())
-            .or_else(|| self.configuration.get(name).map(String::as_str))
+        self.raw_ref_at(name, usize::MAX)
     }
 
     /// The value an append (`+=`) extends. An earlier `:=` that froze a
@@ -423,6 +510,21 @@ impl VarScope {
             (None, Some(_)) => false,
             (None, None) => self.configuration.contains_key(name),
         }
+    }
+
+    /// Whether an absent name is explicitly undefined or is absent from a
+    /// complete, recognized source configuration scope at this position.
+    pub(crate) fn proves_make_undefined_before(&self, name: &str, line: usize) -> bool {
+        if self.is_defined_before(name, line) || self.path_is_conditional_at(name, line) {
+            return false;
+        }
+
+        !self.unresolved_include_imports.iter().any(|at| *at < line)
+            && (self.configuration_imports.iter().any(|at| *at < line)
+                || self
+                    .undefinitions
+                    .get(name)
+                    .is_some_and(|history| history.iter().any(|at| *at < line)))
     }
 }
 
@@ -736,6 +838,20 @@ pub(crate) fn directive_tail<'a>(line: &'a str, word: &str) -> Option<&'a str> {
     .then(|| tail.trim())
 }
 
+fn make_include_path(line: &str) -> Option<&str> {
+    let trimmed = strip_make_comment(line).trim();
+    ["-sinclude", "sinclude", "-include", "include"]
+        .into_iter()
+        .find_map(|directive| directive_tail(trimmed, directive))
+}
+
+fn is_standard_configuration_include(path: &str) -> bool {
+    matches!(
+        path.trim(),
+        "$(SRCDIR)/config/aros.cfg" | "${SRCDIR}/config/aros.cfg"
+    )
+}
+
 fn split_top_level_comma(raw: &str) -> Option<(&str, &str)> {
     let mut paren_depth = 0usize;
     let mut brace_depth = 0usize;
@@ -874,7 +990,8 @@ fn expand_condition_function(
             scope.condition_source_root.as_ref()?;
             evaluate_condition_expression(&format!("$({body})"), scope, context, line)
         }
-        "shell" => numeric_test_exit_status(args, scope, context, line),
+        "shell" => numeric_test_exit_status(args, scope, context, line)
+            .or_else(|| numeric::bracket(args, scope, line)),
         _ => None,
     }
 }
@@ -936,15 +1053,7 @@ fn numeric_test_exit_status(
     };
     let left = left.parse::<i64>().ok()?;
     let right = right.parse::<i64>().ok()?;
-    let success = match *operator {
-        "-eq" => left == right,
-        "-ne" => left != right,
-        "-gt" => left > right,
-        "-ge" => left >= right,
-        "-lt" => left < right,
-        "-le" => left <= right,
-        _ => return None,
-    };
+    let success = numeric::compare(left, operator, right)?;
     Some(if success { "0" } else { "1" }.to_owned())
 }
 
@@ -1316,6 +1425,7 @@ fn collect_vars_in_scope(
         undefinitions: HashMap::new(),
         flavor_uncertainties: HashMap::new(),
         path_raw: HashMap::new(),
+        define_appends: HashSet::new(),
         conditional_assignments: HashMap::new(),
         opaque_assignments: HashMap::new(),
         opaque_all_assignments: Vec::new(),
@@ -1324,6 +1434,11 @@ fn collect_vars_in_scope(
         frozen_rhs: HashMap::new(),
         local_names: HashSet::new(),
         inactive_assignments: HashMap::new(),
+        optional_flags: HashSet::new(),
+        verified_flag_imports: HashSet::new(),
+        flag_resets: HashMap::new(),
+        configuration_imports: Vec::new(),
+        unresolved_include_imports: Vec::new(),
     };
     let lines = joined.lines().collect::<Vec<_>>();
     let define_scan = scan_define_bodies(&lines);
@@ -1421,6 +1536,18 @@ fn collect_vars_in_scope(
         if trimmed.starts_with('#') || trimmed.starts_with('%') {
             continue;
         }
+        if let Some(include_path) = make_include_path(trimmed) {
+            if branch_state != ConditionalTruth::False {
+                if branch_state == ConditionalTruth::True
+                    && is_standard_configuration_include(include_path)
+                {
+                    scope.configuration_imports.push(line_no);
+                } else {
+                    scope.unresolved_include_imports.push(line_no);
+                }
+            }
+            continue;
+        }
         if context.is_some()
             && branch_state != ConditionalTruth::False
             && is_make_error_directive(trimmed)
@@ -1495,6 +1622,18 @@ fn collect_vars_in_scope(
         }
 
         if branch_state == ConditionalTruth::Unknown {
+            if kind == AssignmentKind::Append
+                && value.split_whitespace().all(|word| {
+                    word.strip_prefix("-D").is_some_and(|definition| {
+                        !definition.is_empty()
+                            && definition
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'='))
+                    })
+                })
+            {
+                scope.define_appends.insert(line_no);
+            }
             scope
                 .conditional_assignments
                 .entry(var_name.to_owned())
@@ -1505,6 +1644,13 @@ fn collect_vars_in_scope(
             continue;
         }
 
+        if kind != AssignmentKind::Append && var_name.starts_with("USER_") {
+            scope
+                .flag_resets
+                .entry(var_name.to_owned())
+                .or_default()
+                .push((line_no, kind == AssignmentKind::SimpleSet));
+        }
         if kind == AssignmentKind::SetIfUnset && scope.is_defined_before(var_name, line_no) {
             continue;
         }
@@ -1543,6 +1689,12 @@ fn collect_vars_in_scope(
                 }
             }),
         };
+        let version = if flavor == VariableFlavor::Simple && context.is_some() {
+            numeric::version_field(value, &scope, line_no)
+        } else {
+            None
+        };
+        let value = version.as_deref().unwrap_or(value);
         let flavor_uncertainty = if kind == AssignmentKind::Append
             && flavor == VariableFlavor::Unknown
             && value.contains('$')

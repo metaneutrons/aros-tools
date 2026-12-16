@@ -8,6 +8,7 @@ endif()
 # Modern Multi-Platform Build System for AROS
 
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/CompilerFeatures.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/NativeConsumerContract.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ArchitectureMetadata.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ArchitectureEndpoints.cmake")
@@ -829,13 +830,24 @@ function(aros_copy_includes)
         get_property(_skipped GLOBAL PROPERTY AROS_STAGING_FOREIGN_ARCH)
         list(APPEND _skipped "${CI_SOURCE} -> ${CI_DEST}")
         set_property(GLOBAL PROPERTY AROS_STAGING_FOREIGN_ARCH "${_skipped}")
-        return()
+        # Only literal in-tree namespace copies can supply private headers.
+        # Reuse the normal glob, flatten and exclusion rules below.
+        if(NOT CI_FLATTEN OR NOT CI_SOURCE MATCHES "^arch/[A-Za-z0-9_./+-]+$"
+           OR NOT CI_DEST MATCHES "^[A-Za-z0-9_+-][A-Za-z0-9_./+-]*$"
+           OR "${CI_SOURCE}/${CI_DEST}" MATCHES "(^|/)[.][.](/|$)"
+           OR NOT CI_PATTERNS STREQUAL "*.h" OR CI_OPTIONAL_PATTERNS
+           OR NOT IS_DIRECTORY "${AROS_SOURCE_DIR}/${CI_SOURCE}")
+            return()
+        endif()
+        set(_private_copy TRUE)
+    else()
+        set(_private_copy FALSE)
     endif()
 
     # Give every named declaration its real MetaMake identity before the graph
     # phase.  Several declarations may contribute to one target (Mesa stages
     # GL, KHR, EGL and Vulkan through mesa3d-includes-copy).
-    if(CI_NAME)
+    if(CI_NAME AND NOT _private_copy)
         _aros_header_staging_aggregate("${CI_NAME}")
     endif()
     if(CI_PROVEN_EMPTY)
@@ -885,6 +897,9 @@ function(aros_copy_includes)
         message(FATAL_ERROR
             "${CI_NAME}: ambiguous fetch owners for ${SRC_ABS}: ${_fetch_owner_candidates}")
     endif()
+    if(_fetch_owner AND CI_NAME AND CI_DEST AND "*.h" IN_LIST CI_PATTERNS)
+        set_property(GLOBAL PROPERTY "AROS_HEADER_TREE_${CI_DEST}" "${CI_NAME}")
+    endif()
     set(_fetch_incomplete FALSE)
     if(_fetch_owner)
         get_property(_fetch_stamp TARGET "${_fetch_owner}" PROPERTY
@@ -893,7 +908,20 @@ function(aros_copy_includes)
             set(_fetch_incomplete TRUE)
         endif()
     endif()
-    if(NOT IS_DIRECTORY "${SRC_ABS}" OR _fetch_incomplete)
+    # Generated input files must retain the same producer on cold and warm runs.
+    set(_generated_inputs "")
+    if(NOT _fetch_owner AND CI_NAME AND CI_PATTERNS AND NOT CI_OPTIONAL_PATTERNS)
+        foreach(_pattern IN LISTS CI_PATTERNS)
+            string(SHA256 _key "${SRC_ABS}/${_pattern}")
+            get_property(_producer GLOBAL PROPERTY "AROS_PYTHON_OUTPUT_OWNER_${_key}")
+            if(NOT _producer)
+                set(_generated_inputs "")
+                break()
+            endif()
+            list(APPEND _generated_inputs "${SRC_ABS}/${_pattern}")
+        endforeach()
+    endif()
+    if(NOT IS_DIRECTORY "${SRC_ABS}" OR _fetch_incomplete OR _generated_inputs)
         # A cache-empty or incomplete fetched port cannot be globbed at
         # configure time. An explicit file list has stable output names;
         # bind those outputs to their MetaMake owner after the fetch.
@@ -901,7 +929,7 @@ function(aros_copy_includes)
         set(_unsupported "")
         if(NOT CI_NAME)
             set(_unsupported "has no mmake owner")
-        elseif(NOT _fetch_owner)
+        elseif(NOT _fetch_owner AND NOT _generated_inputs)
             set(_unsupported "has no matching %fetch destination owner")
         endif()
         if(_unsupported)
@@ -960,8 +988,12 @@ function(aros_copy_includes)
                 "AROS_DEFERRED_HEADER_${_copy_hash}_SDK" "${_sdk_output}")
             set_property(GLOBAL PROPERTY
                 "AROS_DEFERRED_HEADER_${_copy_hash}_GEN" "${_gen_output}")
+            set(_dependency "${_fetch_owner}")
+            if(_generated_inputs)
+                set(_dependency "${_source}")
+            endif()
             set_property(GLOBAL PROPERTY
-                "AROS_DEFERRED_HEADER_${_copy_hash}_FETCH" "${_fetch_owner}")
+                "AROS_DEFERRED_HEADER_${_copy_hash}_DEPENDENCY" "${_dependency}")
             set_property(GLOBAL PROPERTY
                 "AROS_DEFERRED_HEADER_${_copy_hash}_TARGET" "${CI_NAME}")
             set_property(GLOBAL PROPERTY
@@ -1015,6 +1047,13 @@ function(aros_copy_includes)
         endif()
         _aros_staged_header_path(
             _header_path "${CI_DEST}" "${name}")
+
+        if(_private_copy)
+            if(NOT IS_DIRECTORY "${SRC_ABS}/${rel}" AND NOT IS_SYMLINK "${SRC_ABS}/${rel}")
+                _aros_private_header("${_header_path}" "" "${SRC_ABS}/${rel}")
+            endif()
+            continue()
+        endif()
 
         # configure_file(COPYONLY) copies only on change and registers the
         # source as a configure dependency, so editing a public header
@@ -1308,11 +1347,11 @@ function(_aros_materialize_deferred_header hash)
     if(_done)
         return()
     endif()
-    foreach(_field IN ITEMS SOURCE SDK GEN FETCH TARGET LABEL)
+    foreach(_field IN ITEMS SOURCE SDK GEN DEPENDENCY TARGET LABEL)
         get_property(_${_field} GLOBAL PROPERTY
             "AROS_DEFERRED_HEADER_${hash}_${_field}")
     endforeach()
-    if(NOT _SOURCE OR NOT _SDK OR NOT _GEN OR NOT _FETCH OR NOT _TARGET)
+    if(NOT _SOURCE OR NOT _SDK OR NOT _GEN OR NOT _DEPENDENCY OR NOT _TARGET)
         return()
     endif()
     get_filename_component(_sdk_dir "${_SDK}" DIRECTORY)
@@ -1325,8 +1364,8 @@ function(_aros_materialize_deferred_header hash)
             "${_SOURCE}" "${_SDK}"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${_SOURCE}" "${_GEN}"
-        DEPENDS "${_FETCH}"
-        COMMENT "Staging fetched header ${_LABEL}"
+        DEPENDS "${_DEPENDENCY}"
+        COMMENT "Staging header ${_LABEL}"
         VERBATIM)
     set(_copy_target "aros-copy-includes-${hash}")
     add_custom_target("${_copy_target}" DEPENDS "${_SDK}" "${_GEN}")
@@ -1458,7 +1497,7 @@ function(_aros_attach_source_header_dependencies)
             continue()
         endif()
         _aros_collect_transitive_header_bindings(
-            _owners _deferred_hashes ${_scan_sources})
+            _owners _deferred_hashes TARGET "${_target}" ${_scan_sources})
         _aros_attach_bound_header_dependencies(
             "${_target}" "${_owners}" "${_deferred_hashes}")
     endforeach()
@@ -1930,87 +1969,6 @@ function(aros_apply_includes target_name)
     endif()
 endfunction()
 
-# aros_apply_flags(<target> DEFINES <d...> UNDEFINES <u...> COMPILE_OPTIONS <o...>)
-#
-# Applies the preprocessor state the transpiler resolved from USER_CPPFLAGS and
-# USER_CFLAGS. Modules depend on these for semantics: rom/devs/ahci declares the
-# method-base fields of its library base only under
-# `#if defined(__OOP_NOMETHODBASES__)`, so the define decides whether the module
-# compiles at all.
-#
-# Only simple defines and an allowlisted set of codegen options arrive here;
-# warning bundles and shell-built defines are reported by the transpiler and
-# deliberately not passed on.
-function(aros_apply_flags target_name)
-    set(multiValueArgs DEFINES UNDEFINES COMPILE_OPTIONS
-        ARCH_DEFINES ARCH_COMPILE_OPTIONS)
-    cmake_parse_arguments(FL "" "" "${multiValueArgs}" ${ARGN})
-
-    # Architecture-conditional flags come from an `arch/.../make.opts` pulled in
-    # with `-include`. arch/all-pc/timer/make.opts sets -DUSE_VBLANK_EMU, which
-    # is what makes rom/timer/timer_intern.h declare tb_vblank_timerequest.
-    set(_arch_defines "")
-    foreach(pair IN LISTS FL_ARCH_DEFINES)
-        string(FIND "${pair}" "|" sep)
-        if(sep LESS 0)
-            continue()
-        endif()
-        string(SUBSTRING "${pair}" 0 ${sep} tag)
-        math(EXPR rest "${sep} + 1")
-        string(SUBSTRING "${pair}" ${rest} -1 value)
-        if(tag IN_LIST AROS_ARCH_INCLUDE_TAGS)
-            list(APPEND _arch_defines "${value}")
-        endif()
-    endforeach()
-    if(_arch_defines)
-        list(REMOVE_DUPLICATES _arch_defines)
-        target_compile_definitions(${target_name} PRIVATE ${_arch_defines})
-    endif()
-
-    set(_arch_opts "")
-    foreach(pair IN LISTS FL_ARCH_COMPILE_OPTIONS)
-        string(FIND "${pair}" "|" sep)
-        if(sep LESS 0)
-            continue()
-        endif()
-        string(SUBSTRING "${pair}" 0 ${sep} tag)
-        math(EXPR rest "${sep} + 1")
-        string(SUBSTRING "${pair}" ${rest} -1 value)
-        if(tag IN_LIST AROS_ARCH_INCLUDE_TAGS)
-            list(APPEND _arch_opts "${value}")
-        endif()
-    endforeach()
-    # Header namespace switches must not be inferred from link-only flags.
-    # Resolve them per compile target; the automatic POSIX include expressions
-    # evaluate after all target properties and dependencies are known. Explicit
-    # source-declared include paths remain explicit, as in the native driver.
-    list(REMOVE_DUPLICATES _arch_opts)
-    set(_compiler_opts "")
-    foreach(_option IN LISTS _arch_opts FL_COMPILE_OPTIONS)
-        if(_option STREQUAL "-noposixc")
-            set_property(TARGET "${target_name}" PROPERTY AROS_NO_POSIXC_HEADERS TRUE)
-            if(AROS_TOOLCHAIN STREQUAL "gnu")
-                # Removing the engine's implicit directory alone does not
-                # disable the installed GNU driver's -idirafter namespace.
-                # The source compile contract must also reach its specs.
-                list(APPEND _compiler_opts "${_option}")
-            endif()
-        else()
-            list(APPEND _compiler_opts "${_option}")
-        endif()
-    endforeach()
-    if(_compiler_opts)
-        target_compile_options(${target_name} PRIVATE ${_compiler_opts})
-    endif()
-
-    if(FL_DEFINES)
-        target_compile_definitions(${target_name} PRIVATE ${FL_DEFINES})
-    endif()
-    foreach(u IN LISTS FL_UNDEFINES)
-        target_compile_options(${target_name} PRIVATE "-U${u}")
-    endforeach()
-endfunction()
-
 # Bind one complete MetaMake library list after all currently available target
 # names are known.  Keeping this separate from the public helper lets a
 # forward reference retain its original group and item order instead of
@@ -2178,6 +2136,11 @@ function(aros_apply_link_options target_name)
         # in the native link line, including relative to later -l options.
         set(_ordered "")
         foreach(_item IN LISTS ARGN)
+            if(NOT (AROS_LLD_BIN OR AROS_LINKER_BIN) AND
+               _item MATCHES "^--(start-group|end-group|wrap=[A-Za-z_][A-Za-z0-9_]*)$")
+                list(APPEND _ordered "-Wl,${_item}")
+                continue()
+            endif()
             if(TARGET "${_item}")
                 get_property(_group TARGET "${_item}" PROPERTY AROS_ORDERED_ARCHIVE_GROUP)
                 if(_group)
@@ -2369,6 +2332,14 @@ function(aros_attach_program_startup target_name no_startup)
        NOT TARGET "${AROS_C_STARTUP_TARGET}")
         message(FATAL_ERROR "${target_name}: AROS program startup producer is missing")
     endif()
+    # Clang mangles main in freestanding C++. startup.o requires the C
+    # entry point. Narrow the inherited default before applying recipe flags.
+    get_target_property(_options "${target_name}" COMPILE_OPTIONS)
+    if("-ffreestanding" IN_LIST _options)
+        list(TRANSFORM _options REPLACE "^-ffreestanding$"
+            "$<$<NOT:$<COMPILE_LANGUAGE:CXX>>:-ffreestanding>")
+        set_property(TARGET "${target_name}" PROPERTY COMPILE_OPTIONS "${_options}")
+    endif()
     add_dependencies("${target_name}" "${AROS_C_STARTUP_TARGET}")
     target_link_libraries("${target_name}" PRIVATE "${_aros_c_startup_output}")
     if(ARGN)
@@ -2440,6 +2411,9 @@ function(_aros_port_source_proxy out_var source_stem language explicit_suffix)
         set(_candidate_suffixes ".c")
     endif()
     set(_proxy "${_proxy_dir}/${_source_hash}${_proxy_suffix}")
+    if("${ARGV4}" STREQUAL "EXISTING_ONLY" AND NOT EXISTS "${_proxy}")
+        return()
+    endif()
     # The physical proxy name is a hash, but Make's object basename remains
     # the original declaration's name. Keep that identity independently of
     # whether the fetched source already exists at configure time.
@@ -2515,7 +2489,7 @@ endfunction()
 function(aros_resolve_sources out_var dir)
     set(oneValueArgs LANGUAGE MMAKE_ID OUT_GAPS)
     set(multiValueArgs SOURCES)
-    cmake_parse_arguments(RS "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+    cmake_parse_arguments(RS "ARCH_PROBE" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
     if(RS_SOURCES)
         set(_sources ${RS_SOURCES})
@@ -2646,6 +2620,44 @@ function(aros_resolve_sources out_var dir)
                 endif()
             endforeach()
         endif()
+        # Missing in-tree sources remain rejected.  Only the fetched-port root
+        # is allowed to contribute sources that do not exist at configure time;
+        # NORMALIZE prevents a Ports/../ path from escaping that root.
+        set(_is_port_source FALSE)
+        if(_ports_root)
+            cmake_path(IS_PREFIX _ports_root "${_source_stem}"
+                NORMALIZE _is_port_source)
+        endif()
+        if(_is_port_source)
+            set(_explicit_source_suffix FALSE)
+            if(_source_stem MATCHES
+               "\\.(c|C|cc|cp|cpp|CPP|cxx|m|mm|M|s|S|asm)$" OR
+               _source_stem MATCHES "\\.c\\+\\+$")
+                set(_explicit_source_suffix TRUE)
+            endif()
+
+            set(_proxy_language "${RS_LANGUAGE}")
+            if(NOT _proxy_language AND _explicit_source_suffix)
+                if(_source_stem MATCHES "\\.(C|cc|cp|cpp|CPP|cxx)$" OR
+                   _source_stem MATCHES "\\.c\\+\\+$")
+                    set(_proxy_language CXX)
+                elseif(_source_stem MATCHES "\\.(m|mm|M)$")
+                    set(_proxy_language OBJC)
+                elseif(_source_stem MATCHES "\\.(s|S|asm)$")
+                    set(_proxy_language ASM)
+                else()
+                    set(_proxy_language C)
+                endif()
+            endif()
+
+            # Keep the original archive member when the fetched source
+            # appears between configurations. Registered generators already
+            # won above. Existing direct inputs do not need a new proxy.
+            if(_resolved AND _proxy_language)
+                _aros_port_source_proxy(_resolved "${_source_stem}"
+                    "${_proxy_language}" "${_explicit_source_suffix}" EXISTING_ONLY)
+            endif()
+        endif()
         if(_resolved)
             # Explicit non-C lanes are authoritative even when an upstream
             # project gives the file an unusual or extensionless name.
@@ -2657,14 +2669,6 @@ function(aros_resolve_sources out_var dir)
             continue()
         endif()
 
-        # Missing in-tree sources remain rejected.  Only the fetched-port root
-        # is allowed to contribute sources that do not exist at configure time;
-        # NORMALIZE prevents a Ports/../ path from escaping that root.
-        set(_is_port_source FALSE)
-        if(_ports_root)
-            cmake_path(IS_PREFIX _ports_root "${_source_stem}"
-                NORMALIZE _is_port_source)
-        endif()
         if(NOT _is_port_source)
             # A declared in-tree source that resolves to nothing used to be
             # dropped here in silence, so a target quietly built with fewer
@@ -2672,6 +2676,11 @@ function(aros_resolve_sources out_var dir)
             # `linklibs-udis86` came to be missing its generated itab.c with
             # nothing to say so: the compile then failed on `itab.h` instead,
             # one step removed from the cause.
+            # Architecture candidates share an object namespace. The caller
+            # validates the effective provider after checking all matching tags.
+            if(RS_ARCH_PROBE)
+                continue()
+            endif()
             get_property(_missing GLOBAL PROPERTY AROS_MISSING_SOURCES)
             list(APPEND _missing "${RS_MMAKE_ID}|${dir}|${src}")
             set_property(GLOBAL PROPERTY AROS_MISSING_SOURCES "${_missing}")
@@ -2682,27 +2691,6 @@ function(aros_resolve_sources out_var dir)
         # Route every absent port source through an existing proxy. Even an
         # explicit path must not be a shared GENERATED Ninja node (see the
         # cycle explanation on _aros_port_source_proxy).
-        set(_explicit_source_suffix FALSE)
-        if(_source_stem MATCHES
-           "\\.(c|C|cc|cp|cpp|CPP|cxx|m|mm|M|s|S|asm)$" OR
-           _source_stem MATCHES "\\.c\\+\\+$")
-            set(_explicit_source_suffix TRUE)
-        endif()
-
-        set(_proxy_language "${RS_LANGUAGE}")
-        if(NOT _proxy_language AND _explicit_source_suffix)
-            if(_source_stem MATCHES "\\.(C|cc|cp|cpp|CPP|cxx)$" OR
-               _source_stem MATCHES "\\.c\\+\\+$")
-                set(_proxy_language CXX)
-            elseif(_source_stem MATCHES "\\.(m|mm|M)$")
-                set(_proxy_language OBJC)
-            elseif(_source_stem MATCHES "\\.(s|S|asm)$")
-                set(_proxy_language ASM)
-            else()
-                set(_proxy_language C)
-            endif()
-        endif()
-
         if(_proxy_language STREQUAL "ASM" AND
            NOT _explicit_source_suffix)
             # There is no safe extensionless fallback for assembly: .S and .s
@@ -3008,6 +2996,23 @@ function(aros_fetch_archive)
         endforeach()
         set(_patch_dependency_args DEPENDS
             ${_local_patch_inputs})
+    elseif(FA_PATCHES AND IS_DIRECTORY "${FA_PATCH_ORIGINS}")
+        # A local patch is a fetch input even when the declaration does
+        # not grant replacement of a published source tree. Let aros-fetch
+        # check its receipt instead of accepting an obsolete completion stamp.
+        separate_arguments(_specs UNIX_COMMAND "${FA_PATCHES}")
+        set(_inputs "")
+        foreach(_spec IN LISTS _specs)
+            if(_spec MATCHES "^([A-Za-z0-9_][A-Za-z0-9_.+-]*)(:|$)")
+                set(_input "${FA_PATCH_ORIGINS}/${CMAKE_MATCH_1}")
+                if(EXISTS "${_input}" AND NOT IS_DIRECTORY "${_input}")
+                    list(APPEND _inputs "${_input}")
+                endif()
+            endif()
+        endforeach()
+        if(_inputs)
+            set(_patch_dependency_args DEPENDS ${_inputs})
+        endif()
     endif()
 
     set(_fetch_policy_args "")
@@ -4264,7 +4269,7 @@ function(aros_resolve_arch_sources out_sources out_dropped module_dir)
                 if(nm IN_LIST CLAIMED_NAMES)
                     continue()
                 endif()
-                aros_resolve_sources(RESOLVED "${abs_dir}" "${nm}")
+                aros_resolve_sources(RESOLVED "${abs_dir}" ARCH_PROBE SOURCES "${nm}")
                 # Claim, and override the generic source, only when this
                 # directory really provides the file.
                 #
@@ -4301,6 +4306,23 @@ function(aros_resolve_arch_sources out_sources out_dropped module_dir)
         list(REMOVE_DUPLICATES DECLARED_NAMES)
         foreach(nm IN LISTS DECLARED_NAMES)
             if(NOT nm IN_LIST CLAIMED_NAMES)
+                # Only a concrete generic input in the selected module can
+                # fill an absent override. Native KOBJ requires an arch object.
+                if(NOT AS_OUT_GAPS)
+                    set(_generic_provider "")
+                    foreach(_input IN LISTS AS_SOURCES)
+                        get_filename_component(_stem "${_input}" NAME_WE)
+                        if(_stem STREQUAL nm AND EXISTS "${_input}" AND NOT IS_DIRECTORY "${_input}")
+                            set(_generic_provider "${_input}")
+                            break()
+                        endif()
+                    endforeach()
+                    if(_generic_provider)
+                        continue()
+                    endif()
+                endif()
+                set_property(GLOBAL APPEND PROPERTY AROS_MISSING_SOURCES
+                    "|${module_dir}|${nm}")
                 list(APPEND _unprovided "${nm}")
                 set_property(GLOBAL APPEND PROPERTY AROS_ARCH_OVERRIDE_GAPS
                     "${module_dir}: ${nm}")
@@ -4659,7 +4681,8 @@ function(_aros_generate_module_support out_prefix)
     # scan; publishing 265 more modules into the same three roots would put
     # same-named headers into a race whose winner is parse order.
     set(_includes_target "")
-    if(NOT GM_SOURCES_ONLY AND _manifest_HAS_INCLUDES)
+    if(_manifest_HAS_INCLUDES AND
+       (NOT GM_SOURCES_ONLY OR (NOT _audit_arch_ok AND NOT _public_roots)))
         # BootstrapSDK's broad configure-time scan may just have written one of
         # these paths from a same-named, non-ABI config.  Remove only the outputs
         # this exact declaration owns; Ninja will now require the rule below and
@@ -4680,6 +4703,14 @@ function(_aros_generate_module_support out_prefix)
             VERBATIM)
         set(_includes_target "${GM_MMAKE_ID}-includes-generated")
         add_custom_target("${_includes_target}" DEPENDS ${_private_headers} ${_published_headers})
+        if(NOT _public_roots)
+            foreach(_rel IN LISTS _include_rel)
+                _aros_private_header("${_rel}" "${_includes_target}" "${_include_dir}")
+            endforeach()
+            if(GM_SOURCES_ONLY)
+                set(_includes_target "")
+            endif()
+        endif()
         # The bootstrap copies were removed above, so these exist only once
         # the build ran. Record the owner of each for configure-time consumers
         # that need to name a header before it is written (AHI).
@@ -5333,6 +5364,15 @@ function(_aros_publish_library_client_aliases owner target linklib_name includes
     _aros_register_genmodule_public_includes("${includes_target}")
 endfunction()
 
+function(_aros_hidd_output_directory out directory owner)
+    aros_arch_path_matches(_native "${directory}")
+    if(NOT _native)
+        # Excluded foreign HIDDs cannot own a native loader path.
+        string(SHA256 _foreign_owner "${owner}")
+        set(${out} "${CMAKE_BINARY_DIR}/gen/foreign-modules/${_foreign_owner}" PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(aros_add_library)
     set(options ALWAYS_CXX_LINK GENMODULE_ONLY GENMODULE_LINKLIBS NO_CLIENT_ARCHIVES
         NO_NORMAL_CLIENT_ARCHIVE NO_RELATIVE_CLIENT_ARCHIVE CLIENTS_ONLY)
@@ -5382,6 +5422,15 @@ function(aros_add_library)
         set(_library_modtype "${ARG_DEFAULT_MODTYPE}")
     else()
         set(_library_modtype "library")
+    endif()
+    # Keep the loader's module identity when sharing the client builder.
+    set(_module_name_define __AROS_LIBNAME__)
+    if(_library_modtype STREQUAL "device")
+        set(_module_name_define __AROS_DEVNAME__)
+    elseif(_library_modtype STREQUAL "resource")
+        set(_module_name_define __AROS_RESNAME__)
+    elseif(_library_modtype STREQUAL "hidd")
+        set(_module_name_define __AROS_HIDDNAME__)
     endif()
     set(_client_libsuffix "")
     if(NOT _library_modtype STREQUAL "library")
@@ -5485,7 +5534,7 @@ function(aros_add_library)
             "${_gm_END}")
         target_compile_definitions("${ARG_MMAKE_ID}" PRIVATE
             LC_LIBDEFS_FILE="${ARG_TARGET}_libdefs.h"
-            __AROS_LIBNAME__=${ARG_TARGET}
+            ${_module_name_define}=${ARG_TARGET}
             __AROS_MODNAME__=${ARG_TARGET})
         target_include_directories("${ARG_MMAKE_ID}" BEFORE PRIVATE
             "${_gm_INCLUDE_DIR}" "${_gm_GEN_DIR}"
@@ -5879,6 +5928,9 @@ function(aros_add_library)
         endif()
         _aros_module_install_dir(_install_dir
             "${_default_install_dir}" "${ARG_INSTALL_DIR}")
+        if(_library_modtype STREQUAL "hidd")
+            _aros_hidd_output_directory(_install_dir "${ARG_DIRECTORY}" "${ARG_MMAKE_ID}")
+        endif()
         if(_has_genmodule OR _scaffold_GENMODFILES_TARGET)
             set(_module_base_name "${ARG_TARGET}")
         else()
@@ -5892,7 +5944,7 @@ function(aros_add_library)
             "${ARG_DIRECTORY}" "${ARG_TARGET}")
         target_compile_definitions(${ARG_MMAKE_ID} PRIVATE
             LC_LIBDEFS_FILE="${ARG_TARGET}_libdefs.h"
-            __AROS_LIBNAME__=${ARG_TARGET}
+            ${_module_name_define}=${ARG_TARGET}
             __AROS_MODNAME__=${ARG_TARGET}
             ${_gm_RUNTIME_DEFINES}
         )
@@ -5968,6 +6020,11 @@ endfunction()
 
 # Macro: aros_add_device
 function(aros_add_device)
+    if("GENMODULE_LINKLIBS" IN_LIST ARGN)
+        aros_add_library(${ARGN} DEFAULT_MODTYPE device
+            DEFAULT_INSTALL_DIR "${AROS_DEVS_DIR}" DEFAULT_MODSUFFIX device)
+        return()
+    endif()
     set(options ALWAYS_CXX_LINK)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR MODSUFFIX)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
@@ -6060,6 +6117,11 @@ endfunction()
 
 # Macro: aros_add_resource
 function(aros_add_resource)
+    if("GENMODULE_LINKLIBS" IN_LIST ARGN)
+        aros_add_library(${ARGN} DEFAULT_MODTYPE resource
+            DEFAULT_INSTALL_DIR "${AROS_RESOURCES_DIR}" DEFAULT_MODSUFFIX resource)
+        return()
+    endif()
     set(options ALWAYS_CXX_LINK)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR MODSUFFIX)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
@@ -6165,6 +6227,11 @@ endfunction()
 
 # Macro: aros_add_hidd
 function(aros_add_hidd)
+    if("GENMODULE_LINKLIBS" IN_LIST ARGN)
+        aros_add_library(${ARGN} DEFAULT_MODTYPE hidd
+            DEFAULT_INSTALL_DIR "${AROS_DRIVERS_DIR}" DEFAULT_MODSUFFIX hidd)
+        return()
+    endif()
     set(options ALWAYS_CXX_LINK)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR MODSUFFIX)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
@@ -6221,13 +6288,7 @@ function(aros_add_hidd)
         # opens `<fallback>.hidd`, using the source declaration's TARGET.
         _aros_module_output_name(_output_name "${ARG_TARGET}"
             "hidd" "${ARG_MODSUFFIX}")
-        aros_arch_path_matches(_hidd_native_arch "${ARG_DIRECTORY}")
-        if(NOT _hidd_native_arch)
-            # Keeping an excluded foreign target addressable must not give
-            # it a second Ninja rule for a native loader-visible SYS file.
-            string(SHA256 _foreign_owner "${ARG_MMAKE_ID}")
-            set(_install_dir "${CMAKE_BINARY_DIR}/gen/foreign-modules/${_foreign_owner}")
-        endif()
+        _aros_hidd_output_directory(_install_dir "${ARG_DIRECTORY}" "${ARG_MMAKE_ID}")
         add_executable(${ARG_MMAKE_ID} ${RESOLVED_SOURCES})
         aros_attach_module_scaffolding("${ARG_MMAKE_ID}" _scaffold
             "${ARG_DIRECTORY}" "${ARG_TARGET}")
@@ -6699,7 +6760,7 @@ function(aros_add_program)
     set(options ALWAYS_CXX_LINK NO_STARTUP DETACH)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
-        LIBS USELIBS INCLUDES ARCH_INCLUDES
+        LIBS USELIBS EXTERNAL_USELIBS INCLUDES ARCH_INCLUDES
         DEFINES UNDEFINES COMPILE_OPTIONS ARCH_SOURCES
         ARCH_DEFINES ARCH_COMPILE_OPTIONS LINK_OPTIONS
         DRIVER_LINK_OPTIONS ISA_LINK_OPTIONS)
@@ -6823,6 +6884,21 @@ function(aros_add_program)
             ARCH_COMPILE_OPTIONS ${ARG_ARCH_COMPILE_OPTIONS}
         )
         aros_apply_link_options(${ARG_MMAKE_ID} ${ARG_LINK_OPTIONS})
+        # A standalone host can supply explicitly imported target archives.
+        # Never search the host or substitute for an ambiguous native owner.
+        if(NOT AROS_NATIVE_BUILD_CONTRACT AND NOT AROS_NATIVE_CONSUMER_CONTRACT)
+            foreach(_name IN LISTS ARG_EXTERNAL_USELIBS)
+                set(_provider "AROS::${_name}")
+                if(TARGET "${_provider}")
+                    get_target_property(_imported "${_provider}" IMPORTED)
+                    get_target_property(_kind "${_provider}" TYPE)
+                    if(NOT _imported OR NOT _kind STREQUAL "STATIC_LIBRARY")
+                        message(FATAL_ERROR "${_provider} must be an imported static archive")
+                    endif()
+                    list(APPEND ARG_LIBS "${_provider}")
+                endif()
+            endforeach()
+        endif()
         if(ARG_LIBS)
             aros_link_libraries(${ARG_MMAKE_ID} ${ARG_LIBS})
         endif()

@@ -183,6 +183,9 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
     rules::emit_header_transforms(&mut out, graph);
     rules::emit_icon_targets(&mut out, graph);
     rules::emit_catalogs(&mut out, graph);
+    for (owner, file) in &graph.generated_cleanups {
+        writeln!(out, "add_custom_target({} COMMAND \"${{CMAKE_COMMAND}}\" -E rm -f \"${{AROS_GEN_DIR}}/{file}\" VERBATIM)",cmake_arg(owner)).unwrap();
+    }
     meta::emit_meta_banner(&mut out);
 
     let all_metas: HashSet<&str> = graph.meta_targets.keys().map(String::as_str).collect();

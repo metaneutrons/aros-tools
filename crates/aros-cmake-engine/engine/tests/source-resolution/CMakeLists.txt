@@ -100,3 +100,18 @@ if(EXISTS "${AROS_PORTS_DIR}/unfetched")
     message(FATAL_ERROR
         "fetched include path pre-created its archive destination")
 endif()
+
+# A plain fetch can complete between two configure runs. Its object name
+# must stay stable without converting already-present neighbours to proxies.
+set(_plain "${AROS_PORTS_DIR}/plain")
+file(MAKE_DIRECTORY "${_plain}")
+file(REMOVE "${_plain}/later.c")
+aros_resolve_sources(_cold "" LANGUAGE C SOURCES "${_plain}/later")
+file(WRITE "${_plain}/later.c" "int later;\n")
+file(WRITE "${_plain}/direct.c" "int direct;\n")
+aros_resolve_sources(_warm "" LANGUAGE C SOURCES "${_plain}/later")
+aros_resolve_sources(_direct "" LANGUAGE C SOURCES "${_plain}/direct")
+if(NOT _cold MATCHES "/aros-port-sources/" OR NOT _cold STREQUAL _warm OR
+   NOT _direct STREQUAL "${_plain}/direct.c")
+    message(FATAL_ERROR "Unexpected fetched source identity: ${_cold}, ${_warm}, ${_direct}")
+endif()

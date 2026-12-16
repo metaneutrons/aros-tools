@@ -284,7 +284,9 @@ if(_aros_ahi_supported_profile)
 endif()
 
 include("${AROS_CMAKE_ENGINE_DIR}/Icons.cmake")
+set(AROS_DEFER_LEGACY_HEADERS TRUE)
 include("${AROS_CMAKE_ENGINE_DIR}/GeneratedHeaders.cmake")
+unset(AROS_DEFER_LEGACY_HEADERS)
 
 # 4. Dynamic Target Transpilation
 set(TRANSPILER_BIN "${AROS_TRANSPILER_BIN}")
@@ -445,6 +447,22 @@ include("${AROS_CMAKE_ENGINE_DIR}/KickstartObjects.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/StandaloneLink.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/HostGeneratedHeaders.cmake")
 include("${GENERATED_TARGETS_CMAKE}")
+aros_resolve_legacy_headers()
+
+# Validate the actual owner after registering the transpiled include rules.
+if(NOT IS_DIRECTORY "${_acpica_subset}" AND
+   EXISTS "${AROS_SOURCE_DIR}/arch/all-native/acpica/include/acpica.h")
+    get_property(_provider GLOBAL PROPERTY AROS_HEADER_TREE_acpica)
+    if(NOT _provider OR NOT TARGET "${_provider}")
+        message(WARNING "No staged header provider for acpica/actypes.h")
+    else()
+        foreach(_consumer IN ITEMS kernel-kernel kernel-kernel-objs)
+            if(TARGET "${_consumer}")
+                add_dependencies("${_consumer}" "${_provider}")
+            endif()
+        endforeach()
+    endif()
+endif()
 
 # The classic demos-images-setup rule lives in a hand-written mmakefile rather
 # than an mmakefile.src declaration. Bind its exact generated headers to the
