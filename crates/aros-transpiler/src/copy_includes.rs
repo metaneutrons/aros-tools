@@ -495,6 +495,7 @@ fn is_python_pattern_rule(lines: &[&str], index: usize) -> bool {
         return false;
     };
     target.contains('%')
+        && outer_make_function(target.trim(), "filter-out").is_none()
         && lines[cursor..]
             .iter()
             .take_while(|line| line.starts_with('\t'))
@@ -1294,27 +1295,41 @@ fn parse_script_output(
 
     let (target, prereqs) = joined.split_once(':')?;
     let target = target.trim();
-    if target.contains('%') {
-        return None;
-    }
-
-    let recipe: Vec<&str> = lines[cursor..]
+    let mut recipe = String::new();
+    for line in lines[cursor..]
         .iter()
         .take_while(|line| line.starts_with('\t'))
-        .map(|line| line.trim())
-        .collect();
-    // Directory creation and the exact informational status line carry no
-    // generator semantics. Every other recipe still has to collapse to one
-    // Python invocation.
-    let commands: Vec<&str> = recipe
-        .iter()
-        .copied()
-        .filter(|line| {
-            !line.starts_with("%mkdir_q ")
-                && !line.starts_with("$(Q)$(ECHO) \"Generating ")
-                && !line.starts_with("@$(ECHO) Generating $@")
-        })
-        .collect();
+    {
+        let line = line.trim();
+        recipe.push_str(line.trim_end_matches('\\'));
+        recipe.push(if line.ends_with('\\') { ' ' } else { '\n' });
+    }
+    if !recipe.ends_with('\n') {
+        return None;
+    }
+    let mut mkdir = None;
+    let mut commands = Vec::new();
+    for line in recipe.lines() {
+        if line.starts_with("%mkdir_q ")
+            || line.starts_with("$(Q)$(ECHO) \"Generating ")
+            || line.starts_with("@$(ECHO) Generating $@")
+        {
+            continue;
+        }
+        if let Some(test) = line
+            .strip_prefix("@$(IF) $(TEST) ! -d ")
+            .and_then(|v| v.strip_suffix(" ; fi"))
+        {
+            let test = test.strip_suffix(" ; else $(NOP)").unwrap_or(test);
+            let (dir, dest) = test.split_once(" ; then $(MKDIR) ")?;
+            if dir != dest || mkdir.is_some() {
+                return None;
+            }
+            mkdir = Some(dir);
+            continue;
+        }
+        commands.push(line);
+    }
     let [python_recipe] = commands.as_slice() else {
         return None;
     };
@@ -1337,6 +1352,26 @@ fn parse_script_output(
         Ok(value)
     };
 
+    let expanded;
+    let target = if let Some(args) = outer_make_function(target, "filter-out") {
+        let (pattern, list) = args.split_once(',')?;
+        let suffix = pattern.trim().strip_prefix('%')?;
+        if suffix.is_empty() || suffix.contains(['%', '$', ' ']) {
+            return None;
+        }
+        expanded = resolve(list)
+            .ok()?
+            .split_whitespace()
+            .filter(|file| !file.ends_with(suffix))
+            .collect::<Vec<_>>()
+            .join(" ");
+        expanded.as_str()
+    } else {
+        target
+    };
+    if target.contains('%') {
+        return None;
+    }
     let rendered_outputs = match resolve(target) {
         Ok(value) => value,
         Err(reason) => return Some(Err(format!("{base}: target {reason}"))),
@@ -1351,6 +1386,15 @@ fn parse_script_output(
         })
     {
         return None;
+    }
+    if let Some(raw) = mkdir {
+        let dir = resolve(raw).ok()?;
+        if outputs
+            .iter()
+            .any(|output| Path::new(output).parent() != Some(Path::new(&dir)))
+        {
+            return None;
+        }
     }
     let output = outputs[0].clone();
 

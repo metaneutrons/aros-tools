@@ -937,3 +937,34 @@ fn generator_cleanup_cannot_claim_unrelated_files() {
         assert_eq!(scan.skipped_script_outputs.len(), 1);
     }
 }
+
+#[test]
+fn filtered_generator_owns_only_selected_outputs_and_its_directory() {
+    let source = r#"D := $(GENDIR)/$(CURDIR)/gen
+FILES := $(D)/trace.c $(D)/trace.h $(D)/config.h
+$(filter-out %/config.h,$(FILES)) : $(SRCDIR)/$(CURDIR)/trace.py
+	@$(IF) $(TEST) ! -d $(D) ; then $(MKDIR) $(D) ; else $(NOP) ; fi
+	$(Q)$(PYTHON) $(PYTHON_FLAGS) $< -C $(D)/trace.c \
+	    -H $(D)/trace.h
+"#;
+    let scan = |text: &str| collect_copy_includes(text, std::path::Path::new("example"));
+    let result = scan(source);
+    assert_eq!(
+        result.script_outputs.len(),
+        1,
+        "{:?}",
+        result.skipped_script_outputs
+    );
+    let rule = &result.script_outputs[0];
+    assert!(rule.output.ends_with("/gen/trace.c"));
+    assert_eq!(rule.additional_outputs, [rule.output.replace(".c", ".h")]);
+    assert!(rule.arguments.iter().any(|arg| arg == "-H"));
+    for invalid in [
+        source.replace("$(MKDIR) $(D)", "$(MKDIR) other"),
+        source.replace("$(D) ;", "other ;"),
+        source.replace("%/config.h", "%/%"),
+        format!("{source}\t@another-command\n"),
+    ] {
+        assert!(scan(&invalid).script_outputs.is_empty());
+    }
+}

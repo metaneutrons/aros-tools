@@ -899,6 +899,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         graph.add_hidd_stubs(parsed.hidd_stubs);
         skipped_hidd_stubs.extend(parsed.skipped_hidd_stubs);
         graph.add_bison_outputs(parsed.bison_outputs);
+        graph.generated_cleanups.extend(parsed.generated_cleanups);
         graph.add_script_outputs(parsed.script_outputs);
         graph
             .script_output_aggregates

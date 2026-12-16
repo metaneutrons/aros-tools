@@ -144,6 +144,13 @@ pub(super) fn parse_mmakefile_impl(
         &ownership_fetches,
     );
     let port_scope_adopted = port_rules.is_some();
+    let header_scope = target
+        .filter(|_| content.contains("$(wildcard "))
+        .map(|target| {
+            let text = join_continuations(&port_scope_candidate.expanded);
+            let (_, states) = crate::make_vars::collect_port_scope(&text, target, dirs);
+            (text, states)
+        });
     let define_scope_candidate = inline_local_make_includes(
         &content,
         root,
@@ -266,6 +273,37 @@ pub(super) fn parse_mmakefile_impl(
     let mut arch_decls = collect_arch_decls(&content, &rel_dir);
     let mut copy_scan =
         collect_copy_includes_with_scope(&content, &rel_dir, root, dirs, &collector_scope, target);
+    // The header scanner sees physical lines. A selected port scope may
+    // have inlined configuration fragments, so only project a conditional
+    // verdict for a unique matching logical rule. Unknowns remain audited.
+    if !copy_scan.adhoc.is_empty() {
+        let selected = header_scope
+            .as_ref()
+            .map(|(text, states)| (text, states.as_slice()))
+            .or_else(|| {
+                conditional_line_states
+                    .as_deref()
+                    .map(|states| (&joined, states))
+            });
+        if let Some((joined, states)) = selected {
+            let (logical, origins) = crate::parser::join_continuations_with_origins(&content);
+            let rules: Vec<_> = logical.lines().collect();
+            copy_scan.adhoc.retain(|rule| {
+                let Ok(index) = origins.binary_search(&(rule.line - 1)) else {
+                    return true;
+                };
+                let mut matches = joined
+                    .lines()
+                    .enumerate()
+                    .filter(|(_, line)| *line == rules[index]);
+                let Some((line, _)) = matches.next() else {
+                    return true;
+                };
+                matches.next().is_some()
+                    || states.get(line) != Some(&crate::make_vars::ConditionalTruth::False)
+            });
+        }
+    }
     let inventory = port_rules.unwrap_or_default();
     let mut rust_plan = inventory.rust;
     copy_scan.generated_files.extend(inventory.rules);
@@ -586,6 +624,58 @@ pub(super) fn parse_mmakefile_impl(
             copy_directory_line_states,
             &fetches,
         );
+    // A concrete pattern expansion also accounts for its order-only
+    // directory. Do not claim unrelated rules from the same directory.
+    let raw_lines: Vec<_> = content.lines().collect();
+    let mut handled_directories = std::collections::HashSet::new();
+    copy_scan.adhoc.retain(|rule| {
+        let Some((directory, pattern)) = rule.dest.rsplit_once('/') else {
+            return true;
+        };
+        let Some(extension) = pattern.strip_prefix("%.") else {
+            return true;
+        };
+        let Some((_, order)) = rule.prereqs.split_once('|') else {
+            return true;
+        };
+        if order.trim() != format!("{}{directory}", rule.root) {
+            return true;
+        }
+        let root = match rule.root.as_str() {
+            "$(AROS_INCLUDES)/" => "${AROS_SDK_INCLUDE_DIR}",
+            "$(GENINCDIR)/" => "${AROS_GENINC_DIR}",
+            _ => return true,
+        };
+        let prefix = format!("{root}/{directory}/");
+        let Some(&original) = raw_lines.get(rule.line - 1) else {
+            return true;
+        };
+        if raw_lines.iter().filter(|&&line| line == original).count() != 1 {
+            return true;
+        }
+        let handled = static_header_copies.iter().any(|copy| {
+            copy.copy_only
+                && copy.file == rule.file
+                && joined.lines().nth(copy.line - 1) == Some(original)
+                && copy.output.strip_prefix(&prefix).is_some_and(|file| {
+                    !file.contains('/') && file.ends_with(&format!(".{extension}"))
+                })
+        });
+        if handled {
+            handled_directories.insert((rule.root.clone(), directory.to_string()));
+        }
+        !handled
+    });
+    copy_scan.adhoc.retain(|rule| {
+        !rule.prereqs.is_empty()
+            || !raw_lines
+                .get(rule.line)
+                .is_some_and(|line| line.starts_with('\t') && line.trim() == "%mkdir_q dir=$@")
+            || raw_lines
+                .get(rule.line + 1)
+                .is_some_and(|line| line.starts_with('\t') && !line.trim().is_empty())
+            || !handled_directories.contains(&(rule.root.clone(), rule.dest.clone()))
+    });
     copy_scan.transforms.extend(static_header_copies);
     for rejection in static_header_copy_rejections {
         native_graph_errors.push(capability_diagnostic_with_owner(
@@ -1795,6 +1885,7 @@ pub(super) fn parse_mmakefile_impl(
         bison_outputs: copy_scan.bison_outputs,
         define_headers,
         generated_file_rules: copy_scan.generated_files,
+        generated_cleanups: generated_cleanups(&joined, conditional_line_states.as_deref()),
         script_outputs: copy_scan.script_outputs,
         script_output_aggregates,
         skipped_script_outputs: copy_scan.skipped_script_outputs,
@@ -1849,4 +1940,58 @@ pub(super) fn parse_mmakefile_impl(
             ));
     }
     Ok(parsed)
+}
+
+// Recognise only a standalone #MM cleanup with one literal, build-local
+// operand. Neither recursive removal nor shell expansion belongs here.
+fn generated_cleanups(
+    text: &str,
+    states: Option<&[crate::make_vars::ConditionalTruth]>,
+) -> Vec<(String, String)> {
+    let literal = |s: &str| {
+        s.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+            && s.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+    };
+    let lines: Vec<_> = text.lines().collect();
+    lines
+        .windows(3)
+        .enumerate()
+        .filter_map(|(i, chunk)| {
+            if chunk[0].trim_end() != "#MM"
+                || !chunk[2].starts_with('\t')
+                || states.is_some_and(|s| {
+                    s.get(i + 1) != Some(&crate::make_vars::ConditionalTruth::True)
+                })
+                || lines
+                    .get(i + 3)
+                    .is_some_and(|s| s.starts_with('\t') && !s.trim().is_empty())
+            {
+                return None;
+            }
+            let owner = chunk[1].trim_end().strip_suffix(':')?.trim_end();
+            let file = chunk[2].trim().strip_prefix("@$(RM) -f $(GENDIR)/")?;
+            (owner.starts_with("clean-") && literal(owner) && literal(file))
+                .then(|| (owner.to_string(), file.to_string()))
+        })
+        .collect()
+}
+
+#[test]
+fn generated_cleanup_rejects_escape_globs_and_extra_recipes() {
+    let input = "#MM\nclean-log :\n\t@$(RM) -f $(GENDIR)/errors";
+    assert_eq!(
+        generated_cleanups(input, None),
+        [("clean-log".into(), "errors".into())]
+    );
+    for invalid in [
+        "../out",
+        "*.log",
+        "a; echo",
+        "a\n\t@another",
+        "a b",
+        "$(VAR)",
+    ] {
+        assert!(generated_cleanups(&input.replace("errors", invalid), None).is_empty());
+    }
 }

@@ -72,6 +72,9 @@ pub fn validate(
     target: Option<&crate::TargetContext>,
 ) -> Vec<RejectedProvider> {
     let mut local_producers = BTreeSet::new();
+    for (owner, _) in &parsed.generated_cleanups {
+        local_producers.insert(owner.clone());
+    }
     for header in &parsed.assembly_headers {
         local_producers.insert(header.owner.clone());
         local_producers.insert(header.aggregate_owner.clone());

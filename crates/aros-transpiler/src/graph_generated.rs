@@ -79,6 +79,27 @@ impl DependencyGraph {
         for decl in pending {
             let mut declared_outputs = vec![decl.output.clone()];
             declared_outputs.extend(decl.additional_outputs.iter().cloned());
+            // Directory-output generators can emit a sibling header consumed
+            // by an explicit %copy_includes declaration. Require the exact
+            // directory argument, stem and literal input, never a glob.
+            if let Some((dir, name)) = decl
+                .output
+                .strip_suffix(".c")
+                .and_then(|stem| stem.rsplit_once('/'))
+                .filter(|(dir, _)| !decl.stdout && decl.arguments.iter().any(|arg| arg == dir))
+            {
+                let header = format!("{name}.h");
+                let path = format!("{dir}/{header}");
+                if !declared_outputs.contains(&path)
+                    && self.copy_includes.iter().any(|copy| {
+                        copy.source_dir == dir
+                            && copy.patterns.contains(&header)
+                            && !copy.excludes.contains(&header)
+                    })
+                {
+                    declared_outputs.push(path);
+                }
+            }
             let aggregate_indices: Vec<_> = self
                 .script_output_aggregates
                 .iter()

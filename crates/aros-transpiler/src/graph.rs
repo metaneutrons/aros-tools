@@ -72,6 +72,8 @@ pub struct ResolvedScriptOutput {
 /// Dependency Graph for parallel target building and cycle detection.
 #[derive(Debug, Default)]
 pub struct DependencyGraph {
+    /// Source-owned cleanup actions, ordered by owner and file.
+    pub generated_cleanups: std::collections::BTreeSet<(String, String)>,
     pub rust_plans: Vec<crate::rust_rules::Plan>,
     pub assembly_headers: Vec<crate::assembly_headers::AssemblyHeaderDecl>,
     pub arch_endpoint_effects: Vec<crate::arch_endpoint_effects::ArchEndpointEffect>,

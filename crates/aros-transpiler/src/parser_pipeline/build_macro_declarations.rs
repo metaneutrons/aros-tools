@@ -171,6 +171,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         } else {
             None
         };
+        let planned_sources = plan.sources.is_some();
         let mut sources = if let Some(sources) = plan.sources {
             sources
         } else {
@@ -193,6 +194,36 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 }
             }
         };
+        // rule_compile_multi, rule_compile_cxx_multi and rule_compile_objc_multi
+        // use srcdir as their source pattern. Assembly has a separate rule.
+        if let Some(raw) = macro_arg(&inv.args, "srcdir").filter(|_| {
+            inv.name == "build_linklib" && !planned_sources && sources.diagnostics.is_empty()
+        }) {
+            match evaluate_make_expr(&raw, &expression_context) {
+                Ok(root) if !root.is_empty() && root != "." => {
+                    let root = root.trim_end_matches('/');
+                    for file in sources
+                        .c
+                        .iter_mut()
+                        .chain(&mut sources.cxx)
+                        .chain(&mut sources.objc)
+                    {
+                        if !file.starts_with("${") && !file.starts_with('/') {
+                            *file = format!("{root}/{file}");
+                        }
+                    }
+                }
+                Ok(_) => {}
+                Err(reason) => {
+                    skipped_programs.push(format!(
+                        "{}:{}: %build_linklib mmake={mmake_raw} unresolved srcdir={raw}: {reason}",
+                        rel_dir.display(),
+                        inv.line + 1
+                    ));
+                    continue;
+                }
+            }
+        }
         let rejected = inputs
             .imported_paths
             .filter(|_| inv.name == "build_linklib" && !sources.diagnostics.is_empty())

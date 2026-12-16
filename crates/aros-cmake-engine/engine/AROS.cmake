@@ -897,6 +897,9 @@ function(aros_copy_includes)
         message(FATAL_ERROR
             "${CI_NAME}: ambiguous fetch owners for ${SRC_ABS}: ${_fetch_owner_candidates}")
     endif()
+    if(_fetch_owner AND CI_NAME AND CI_DEST AND "*.h" IN_LIST CI_PATTERNS)
+        set_property(GLOBAL PROPERTY "AROS_HEADER_TREE_${CI_DEST}" "${CI_NAME}")
+    endif()
     set(_fetch_incomplete FALSE)
     if(_fetch_owner)
         get_property(_fetch_stamp TARGET "${_fetch_owner}" PROPERTY
@@ -905,7 +908,20 @@ function(aros_copy_includes)
             set(_fetch_incomplete TRUE)
         endif()
     endif()
-    if(NOT IS_DIRECTORY "${SRC_ABS}" OR _fetch_incomplete)
+    # Generated input files must retain the same producer on cold and warm runs.
+    set(_generated_inputs "")
+    if(NOT _fetch_owner AND CI_NAME AND CI_PATTERNS AND NOT CI_OPTIONAL_PATTERNS)
+        foreach(_pattern IN LISTS CI_PATTERNS)
+            string(SHA256 _key "${SRC_ABS}/${_pattern}")
+            get_property(_producer GLOBAL PROPERTY "AROS_PYTHON_OUTPUT_OWNER_${_key}")
+            if(NOT _producer)
+                set(_generated_inputs "")
+                break()
+            endif()
+            list(APPEND _generated_inputs "${SRC_ABS}/${_pattern}")
+        endforeach()
+    endif()
+    if(NOT IS_DIRECTORY "${SRC_ABS}" OR _fetch_incomplete OR _generated_inputs)
         # A cache-empty or incomplete fetched port cannot be globbed at
         # configure time. An explicit file list has stable output names;
         # bind those outputs to their MetaMake owner after the fetch.
@@ -913,7 +929,7 @@ function(aros_copy_includes)
         set(_unsupported "")
         if(NOT CI_NAME)
             set(_unsupported "has no mmake owner")
-        elseif(NOT _fetch_owner)
+        elseif(NOT _fetch_owner AND NOT _generated_inputs)
             set(_unsupported "has no matching %fetch destination owner")
         endif()
         if(_unsupported)
@@ -972,8 +988,12 @@ function(aros_copy_includes)
                 "AROS_DEFERRED_HEADER_${_copy_hash}_SDK" "${_sdk_output}")
             set_property(GLOBAL PROPERTY
                 "AROS_DEFERRED_HEADER_${_copy_hash}_GEN" "${_gen_output}")
+            set(_dependency "${_fetch_owner}")
+            if(_generated_inputs)
+                set(_dependency "${_source}")
+            endif()
             set_property(GLOBAL PROPERTY
-                "AROS_DEFERRED_HEADER_${_copy_hash}_FETCH" "${_fetch_owner}")
+                "AROS_DEFERRED_HEADER_${_copy_hash}_DEPENDENCY" "${_dependency}")
             set_property(GLOBAL PROPERTY
                 "AROS_DEFERRED_HEADER_${_copy_hash}_TARGET" "${CI_NAME}")
             set_property(GLOBAL PROPERTY
@@ -1327,11 +1347,11 @@ function(_aros_materialize_deferred_header hash)
     if(_done)
         return()
     endif()
-    foreach(_field IN ITEMS SOURCE SDK GEN FETCH TARGET LABEL)
+    foreach(_field IN ITEMS SOURCE SDK GEN DEPENDENCY TARGET LABEL)
         get_property(_${_field} GLOBAL PROPERTY
             "AROS_DEFERRED_HEADER_${hash}_${_field}")
     endforeach()
-    if(NOT _SOURCE OR NOT _SDK OR NOT _GEN OR NOT _FETCH OR NOT _TARGET)
+    if(NOT _SOURCE OR NOT _SDK OR NOT _GEN OR NOT _DEPENDENCY OR NOT _TARGET)
         return()
     endif()
     get_filename_component(_sdk_dir "${_SDK}" DIRECTORY)
@@ -1344,8 +1364,8 @@ function(_aros_materialize_deferred_header hash)
             "${_SOURCE}" "${_SDK}"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${_SOURCE}" "${_GEN}"
-        DEPENDS "${_FETCH}"
-        COMMENT "Staging fetched header ${_LABEL}"
+        DEPENDS "${_DEPENDENCY}"
+        COMMENT "Staging header ${_LABEL}"
         VERBATIM)
     set(_copy_target "aros-copy-includes-${hash}")
     add_custom_target("${_copy_target}" DEPENDS "${_SDK}" "${_GEN}")
@@ -2466,7 +2486,7 @@ endfunction()
 function(aros_resolve_sources out_var dir)
     set(oneValueArgs LANGUAGE MMAKE_ID OUT_GAPS)
     set(multiValueArgs SOURCES)
-    cmake_parse_arguments(RS "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+    cmake_parse_arguments(RS "ARCH_PROBE" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
     if(RS_SOURCES)
         set(_sources ${RS_SOURCES})
@@ -2623,6 +2643,11 @@ function(aros_resolve_sources out_var dir)
             # `linklibs-udis86` came to be missing its generated itab.c with
             # nothing to say so: the compile then failed on `itab.h` instead,
             # one step removed from the cause.
+            # Architecture candidates share an object namespace. The caller
+            # validates the effective provider after checking all matching tags.
+            if(RS_ARCH_PROBE)
+                continue()
+            endif()
             get_property(_missing GLOBAL PROPERTY AROS_MISSING_SOURCES)
             list(APPEND _missing "${RS_MMAKE_ID}|${dir}|${src}")
             set_property(GLOBAL PROPERTY AROS_MISSING_SOURCES "${_missing}")
@@ -4215,7 +4240,7 @@ function(aros_resolve_arch_sources out_sources out_dropped module_dir)
                 if(nm IN_LIST CLAIMED_NAMES)
                     continue()
                 endif()
-                aros_resolve_sources(RESOLVED "${abs_dir}" "${nm}")
+                aros_resolve_sources(RESOLVED "${abs_dir}" ARCH_PROBE SOURCES "${nm}")
                 # Claim, and override the generic source, only when this
                 # directory really provides the file.
                 #
@@ -4252,6 +4277,23 @@ function(aros_resolve_arch_sources out_sources out_dropped module_dir)
         list(REMOVE_DUPLICATES DECLARED_NAMES)
         foreach(nm IN LISTS DECLARED_NAMES)
             if(NOT nm IN_LIST CLAIMED_NAMES)
+                # Only a concrete generic input in the selected module can
+                # fill an absent override. Native KOBJ requires an arch object.
+                if(NOT AS_OUT_GAPS)
+                    set(_generic_provider "")
+                    foreach(_input IN LISTS AS_SOURCES)
+                        get_filename_component(_stem "${_input}" NAME_WE)
+                        if(_stem STREQUAL nm AND EXISTS "${_input}" AND NOT IS_DIRECTORY "${_input}")
+                            set(_generic_provider "${_input}")
+                            break()
+                        endif()
+                    endforeach()
+                    if(_generic_provider)
+                        continue()
+                    endif()
+                endif()
+                set_property(GLOBAL APPEND PROPERTY AROS_MISSING_SOURCES
+                    "|${module_dir}|${nm}")
                 list(APPEND _unprovided "${nm}")
                 set_property(GLOBAL APPEND PROPERTY AROS_ARCH_OVERRIDE_GAPS
                     "${module_dir}: ${nm}")

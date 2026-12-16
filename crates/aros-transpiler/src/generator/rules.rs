@@ -583,8 +583,11 @@ pub(super) fn emit_icon_targets(out: &mut String, graph: &DependencyGraph) {
 
         let mut icons: Vec<_> = graph.icons.iter().collect();
         icons.sort_by(|a, b| {
-            a.srcdir
-                .cmp(&b.srcdir)
+            // Register selected icon-set implementations before fallback images.
+            b.iconset
+                .is_some()
+                .cmp(&a.iconset.is_some())
+                .then_with(|| a.srcdir.cmp(&b.srcdir))
                 .then_with(|| a.line.cmp(&b.line))
                 .then_with(|| a.dir.cmp(&b.dir))
                 .then_with(|| a.mmake.cmp(&b.mmake))

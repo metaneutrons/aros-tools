@@ -173,20 +173,8 @@ if(IS_DIRECTORY "${_boost_subset}")
 endif()
 
 # -----------------------------------------------------------------------------
-# The vendored ACPICA headers
-# -----------------------------------------------------------------------------
-#
-# Four arch/all-pc/kernel sources include libraries/acpica.h, which needs eight
-# headers from ACPICA's source/include. They normally arrive with the fetched
-# Port; a plain configure does not fetch Ports, so the build stopped at
-#
-#     GENINCDIR/libraries/acpica.h:47:10:
-#         fatal error: 'acpica/actypes.h' file not found
-#
-# and with it kernel-kernel and everything downstream of the kernel.
-#
-# arch/all-native/acpica/include/acpica carries them; see the README there.
-# Copied at configure time for the same reason the Boost subset above is.
+# Legacy source snapshots may vendor ACPICA. Newer trees provide the
+# public headers through the ordinary %fetch and %copy_includes graph.
 set(_acpica_subset "${AROS_SOURCE_DIR}/arch/all-native/acpica/include/acpica")
 if(IS_DIRECTORY "${_acpica_subset}")
     foreach(_root "${AROS_SDK_INCLUDE_DIR}" "${AROS_GENINC_DIR}")
@@ -199,8 +187,4 @@ if(IS_DIRECTORY "${_acpica_subset}")
     file(GLOB_RECURSE _acpica_staged "${AROS_SDK_INCLUDE_DIR}/acpica/*")
     list(LENGTH _acpica_staged _n_acpica)
     message(STATUS "🧵 AROS-NX: staged ${_n_acpica} vendored ACPICA header(s)")
-else()
-    message(WARNING
-        "arch/all-native/acpica/include/acpica is missing; kernel-kernel will "
-        "fail on acpica/actypes.h")
 endif()

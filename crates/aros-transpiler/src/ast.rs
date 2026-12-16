@@ -666,6 +666,8 @@ pub struct PythonOutputsDecl {
 /// Result of parsing an mmakefile.src.
 #[derive(Debug, Clone, Default)]
 pub struct ParsedMmakefile {
+    /// Explicit non-recursive removal of a single generated file.
+    pub generated_cleanups: Vec<(String, String)>,
     pub rust_plan: Option<crate::rust_rules::Plan>,
     pub assembly_headers: Vec<crate::assembly_headers::AssemblyHeaderDecl>,
     pub assembly_header_rejections: Vec<crate::assembly_headers::AssemblyHeaderRejection>,

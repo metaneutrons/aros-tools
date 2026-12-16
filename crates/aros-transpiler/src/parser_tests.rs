@@ -4104,3 +4104,39 @@ fn llvm_inventory_includes_the_common_and_board_setup_sources() {
         assert_eq!(target.source_files, ["esp32p4board", "jc1060p470c"]);
     }
 }
+
+#[test]
+fn linklib_uses_declared_source_root_and_only_exact_source_copies() {
+    let tree = TempTree::new();
+    let dir = tree.0.join("example");
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/input.c"), "").unwrap();
+    let file = dir.join("mmakefile.src");
+    let parse = |text: &str| {
+        fs::write(&file, text).unwrap();
+        super::parse_mmakefile_with_dirs_and_context(
+            &file,
+            &tree.0,
+            &DirVars::load(&tree.0),
+            &target_context("x86_64", "pc", ""),
+        )
+        .unwrap()
+        .targets[0]
+            .source_files
+            .clone()
+    };
+    assert_eq!(
+        parse("%build_linklib mmake=lib libname=lib srcdir=src files=input\n"),
+        ["src/input"]
+    );
+    let rule =
+        "%build_linklib mmake=lib libname=lib files=copy\ncopy.c: src/input.c\n\t@$(CP) $< $@\n";
+    assert_eq!(parse(rule), ["${AROS_SOURCE_DIR}/example/src/input.c"]);
+    for bad in [
+        format!("{rule}\t@transform\n"),
+        format!("{rule}copy.c: other.c\n"),
+        rule.replace("$(CP)", "$(MV)"),
+    ] {
+        assert_eq!(parse(&bad), ["copy"]);
+    }
+}

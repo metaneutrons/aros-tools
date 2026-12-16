@@ -78,7 +78,18 @@ impl DeclarationInputs<'_> {
         if supplied.is_some() {
             return crate::parser::evaluate_macro_sources_with_files(args, vars, context, supplied);
         }
-        let sources = crate::parser::evaluate_macro_sources(args, vars, context)?;
+        let mut sources = crate::parser::evaluate_macro_sources(args, vars, context)?;
+        // A single literal source copy needs no writable source checkout.
+        if self.joined.contains("$(CP) $< $@") && crate::parser::macro_arg(args, "srcdir").is_none()
+        {
+            for stem in &mut sources.c {
+                if !stem.contains('/') && !self.parent_dir.join(format!("{stem}.c")).exists() {
+                    if let Some(path) = literal_source_copy(*self, stem) {
+                        *stem = path;
+                    }
+                }
+            }
+        }
         if sources.diagnostics.is_empty() {
             return Ok(sources);
         }
@@ -116,4 +127,52 @@ impl DeclarationInputs<'_> {
             self.imported_paths,
         )
     }
+}
+
+fn literal_source_copy(inputs: DeclarationInputs<'_>, stem: &str) -> Option<String> {
+    let output = format!("{stem}.c");
+    let mut lines = inputs.joined.lines().enumerate().peekable();
+    let mut found = None;
+    while let Some((index, line)) = lines.next() {
+        let Some((target, source)) = line.split_once(':') else {
+            continue;
+        };
+        if target.trim() != output {
+            continue;
+        }
+        if found.is_some()
+            || inputs
+                .states
+                .is_some_and(|s| s.get(index) != Some(&crate::make_vars::ConditionalTruth::True))
+        {
+            return None;
+        }
+        let source = source.trim();
+        // Make distinguishes C (.c) from C++ (.C).
+        if Path::new(source).extension().and_then(|ext| ext.to_str()) != Some("c")
+            || source.starts_with('/')
+            || !source
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"/._-".contains(&c))
+        {
+            return None;
+        }
+        let (_, recipe) = lines.next()?;
+        if !recipe.starts_with('\t')
+            || recipe.trim().trim_start_matches('@') != "$(CP) $< $@"
+            || lines.peek().is_some_and(|(_, s)| s.starts_with('\t'))
+        {
+            return None;
+        }
+        let path = inputs.parent_dir.join(source).canonicalize().ok()?;
+        if !path.is_file() {
+            return None;
+        }
+        let root = inputs.root.canonicalize().ok()?;
+        found = Some(format!(
+            "${{AROS_SOURCE_DIR}}/{}",
+            path.strip_prefix(root).ok()?.to_str()?.replace('\\', "/")
+        ));
+    }
+    found
 }
