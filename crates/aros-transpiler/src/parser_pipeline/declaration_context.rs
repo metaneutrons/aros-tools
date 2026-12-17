@@ -213,18 +213,19 @@ pub(super) fn host_compiler_options(
     Ok(options)
 }
 
-/// Captures native linker arguments without interpreting target `USER_LDFLAGS`.
+/// An explicit ldflags argument replaces the default HOST_LDFLAGS in build_prog.
 /// Unknown host libraries remain explicit native linker operands. The graph
 /// uses only declared host providers to add ordering edges and never substitutes
 /// a target-ABI archive.
 pub(super) fn host_link_options(
+    explicit: Option<String>,
     scope: &crate::make_vars::VarScope,
     dirs: &crate::dirs::DirVars,
     root: &Path,
     rel_dir: &Path,
     line: usize,
 ) -> Result<Vec<String>, String> {
-    let Some(raw) = scope.raw_at("HOST_LDFLAGS", line) else {
+    let Some(raw) = explicit.or_else(|| scope.raw_at("HOST_LDFLAGS", line)) else {
         return Ok(Vec::new());
     };
     let lookup = |name: &str| match name {

@@ -63,12 +63,20 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             rel_dir,
             inv.line,
         );
-        let driver_link_options =
-            declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
+        let explicit_host_ldflags = host_compiler
+            .then(|| macro_arg(&inv.args, "ldflags"))
+            .flatten()
+            .filter(|value| !value.trim().is_empty());
+        let driver_link_options = if explicit_host_ldflags.is_some() {
+            // The expression itself controls whether USER_LDFLAGS participates.
+            Vec::new()
+        } else {
+            declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line)
+        };
         let mut declaration_flags =
             flags.at(inv, rel_dir, flag_report, inputs.imported_paths, None);
         let host_link_options = if host_compiler {
-            match host_link_options(scope, dirs, root, rel_dir, inv.line) {
+            match host_link_options(explicit_host_ldflags, scope, dirs, root, rel_dir, inv.line) {
                 Ok(options) => options,
                 Err(reason) => {
                     skipped_programs.push(format!(

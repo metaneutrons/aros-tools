@@ -226,6 +226,31 @@ fn program_startup_opt_out_is_preserved_in_generated_cmake() {
 }
 
 #[test]
+fn explicit_host_link_options_replace_defaults_and_expand_once() {
+    let tree = TempTree::new();
+    let module = tree.0.join("tools/example");
+    fs::create_dir_all(&module).unwrap();
+    fs::write(module.join("tool.c"), "int main(void) { return 0; }").unwrap();
+    let file = module.join("mmakefile.src");
+    fs::write(&file, r#"HOST_LDFLAGS := -ldefault
+USER_LDFLAGS := -L$(CROSSTOOLSDIR)/lib -lselected
+%build_prog mmake=host-tool progname=HostTool files=tool compiler=host ldflags="$(USER_LDFLAGS) -g3" targetdir=$(TOOLDIR)
+"#).unwrap();
+    let parsed = parse_mmakefile_with_dirs(&file, &tree.0, &DirVars::load(&tree.0)).unwrap();
+    assert!(
+        parsed.skipped_programs.is_empty(),
+        "{:?}",
+        parsed.skipped_programs
+    );
+    let target = &parsed.targets[0];
+    assert_eq!(
+        target.host_link_options,
+        ["-L${AROS_HOST_TOOL_DIR}/lib", "-lselected", "-g3"]
+    );
+    assert!(target.driver_link_options.is_empty());
+}
+
+#[test]
 fn host_program_compiler_role_and_dependencies_survive_cmake_generation() {
     let tree = TempTree::new();
     let module = tree.0.join("tools/example");
