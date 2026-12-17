@@ -119,7 +119,7 @@ semver = "1.0"
 fs2 = "0.4"
 # The board service must verify an address on the exact USB-ECM interface;
 # this is a small native interface-enumeration crate, not an external command.
-if-addrs = "0.15"
+if-addrs = "0.16"
 # Safe, platform-native socket options for the fail-closed DHCP interface
 # binding (`SO_BINDTODEVICE` on Linux and `IP_BOUND_IF` on macOS).
 socket2 = { version = "0.6", features = ["all"] }
