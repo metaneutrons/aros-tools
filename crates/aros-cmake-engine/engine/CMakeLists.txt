@@ -111,6 +111,13 @@ if(AROS_CROSS_TOOLCHAIN_ROOT AND NOT AROS_TOOLCHAIN STREQUAL "gnu")
     include_directories(BEFORE
         "$<$<COMPILE_LANGUAGE:CXX>:${AROS_CROSS_TOOLCHAIN_ROOT}/include/c++/v1>")
     add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>")
+    # Only consumers of the POSIX namespace need libc++'s locale API.
+    set(_aros_posix_cxx "$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<BOOL:$<TARGET_PROPERTY:AROS_NO_POSIXC_HEADERS>>>>")
+    set(AROS_LIBCXX_FEATURES_HEADER "${AROS_CMAKE_ENGINE_DIR}/LibcxxFeatures.h")
+    set(AROS_POSIX_CXX_OPTION
+        "$<${_aros_posix_cxx}:SHELL:-imacros '${AROS_LIBCXX_FEATURES_HEADER}'>")
+    add_compile_options("${AROS_POSIX_CXX_OPTION}")
+
 
     # Target builders legitimately prepend their own SDK namespaces after the
     # directory default above. Finalise every compiling target only after the
@@ -621,7 +628,7 @@ if(TARGET "linklibs-de265-fetch" OR
         FETCH_TARGET linklibs-de265-fetch
         OWNER datatypes-heic-linklibs-de265-genfiles
         KIND DE265
-        INPUT "${AROS_PORTS_DIR}/libde265/libde265-1.1.1/libde265/de265-version.h.in"
+        INPUT "libde265/de265-version.h.in"
         OUTPUT "${AROS_GEN_DIR}/workbench/classes/datatypes/heic/libde265/de265-version.h")
 endif()
 
@@ -638,7 +645,7 @@ if(TARGET "linklibs-heif-fetch" OR
         FETCH_TARGET linklibs-heif-fetch
         OWNER datatypes-heic-linklibs-heif-genfiles
         KIND HEIF
-        INPUT "${AROS_PORTS_DIR}/libheif/libheif-1.23.1/libheif/api/libheif/heif_version.h.in"
+        INPUT "libheif/api/libheif/heif_version.h.in"
         OUTPUT "${AROS_GEN_DIR}/workbench/classes/datatypes/heic/libheif/heif_version.h")
 endif()
 

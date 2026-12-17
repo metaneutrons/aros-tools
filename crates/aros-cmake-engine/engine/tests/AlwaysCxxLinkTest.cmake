@@ -75,6 +75,14 @@ foreach(_mode IN ITEMS development-no-lld development-lld locked locked-gnu lock
             endif()
         endforeach()
     endif()
+    foreach(_lang IN ITEMS C CXX)
+        file(READ "${_build}-${_mode}/mixed-${_lang}.options" _mixed)
+        if(NOT "-fwrapv" IN_LIST _mixed OR
+           (_lang STREQUAL "C" AND NOT "-std=gnu99" IN_LIST _mixed) OR
+           (_lang STREQUAL "CXX" AND "-std=gnu99" IN_LIST _mixed))
+            message(FATAL_ERROR "Unexpected ${_lang} dialect flags: ${_mixed}")
+        endif()
+    endforeach()
     foreach(_header_target IN ITEMS default-headers standard-headers explicit-headers)
         file(READ "${_build}-${_mode}/${_header_target}.includes" _includes)
         file(READ "${_build}-${_mode}/${_header_target}.options" _options)

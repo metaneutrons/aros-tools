@@ -1960,7 +1960,20 @@ function(aros_apply_includes target_name)
 
     if(DIRS)
         list(REMOVE_DUPLICATES DIRS)
-        target_include_directories(${target_name} PRIVATE ${DIRS})
+        # A leading, explicit private include tree supplies the module's
+        # platform headers. Do not let inherited SDK directories shadow it.
+        # Keep architecture overrides first and implicit paths quote-only.
+        if(INC_MODULE_DIR AND GENERIC_DIRS)
+            list(GET GENERIC_DIRS 0 _first_include)
+            if(_first_include STREQUAL "${INC_MODULE_DIR}/include")
+                target_include_directories(${target_name} BEFORE PRIVATE
+                    ${ARCH_DIRS} "${_first_include}")
+                list(REMOVE_ITEM DIRS ${ARCH_DIRS} "${_first_include}")
+            endif()
+        endif()
+        if(DIRS)
+            target_include_directories(${target_name} PRIVATE ${DIRS})
+        endif()
     endif()
 
     # A generated header can share its name with a system header: rom/dos
@@ -3078,6 +3091,7 @@ function(aros_fetch_archive)
         VERBATIM
     )
     add_custom_target(${FA_NAME} DEPENDS "${_stamp}")
+    set_property(TARGET ${FA_NAME} PROPERTY AROS_FETCH_ARCHIVE "${FA_ARCHIVE}")
     set_property(TARGET ${FA_NAME} PROPERTY
         AROS_FETCH_DESTINATION "${FA_DESTINATION}")
     set_property(TARGET ${FA_NAME} PROPERTY
@@ -3355,7 +3369,8 @@ function(aros_build_external_cmake)
         list(APPEND _target_flags "-D${_define}")
     endforeach()
     foreach(_option IN LISTS _parent_options)
-        if(_option STREQUAL "$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>")
+        if(_option STREQUAL "$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>" OR
+           (DEFINED AROS_POSIX_CXX_OPTION AND _option STREQUAL AROS_POSIX_CXX_OPTION))
             # Reapplied to the nested C++ flags below together with the
             # explicit libc++ include root.
             continue()
@@ -3423,6 +3438,12 @@ function(aros_build_external_cmake)
             "-nostdinc++ -I\"${AROS_CROSS_TOOLCHAIN_ROOT}/include/c++/v1\" ")
     endif()
 
+    # Nested CMake builds always receive the POSIX namespace. Keep the
+    # parent's feature defaults scoped to C++ in the child as well.
+    if(DEFINED AROS_POSIX_CXX_OPTION AND AROS_POSIX_CXX_OPTION IN_LIST _parent_options)
+        string(PREPEND _CXX_flags "-imacros \"${AROS_LIBCXX_FEATURES_HEADER}\" ")
+    endif()
+
     cmake_path(GET CMAKE_CURRENT_FUNCTION_LIST_DIR PARENT_PATH
         _aros_source_root)
     set(_output_verifier
@@ -3452,7 +3473,7 @@ function(aros_build_external_cmake)
         "-DCMAKE_INSTALL_PREFIX=${_prefix}"
         "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
         "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
-        "-DCMAKE_ASM_COMPILER=${CMAKE_ASM_COMPILER}"
+        "-DAROS_EXTERNAL_ASM_COMPILER=${CMAKE_ASM_COMPILER}"
         "-DCMAKE_AR=${CMAKE_AR}"
         "-DCMAKE_RANLIB=${CMAKE_RANLIB}"
         "-DCMAKE_C_FLAGS=${_C_flags}"
@@ -3514,6 +3535,15 @@ function(aros_build_external_cmake)
                 "-DAROS_COMPILER_CACHE_EXECUTABLE=${AROS_COMPILER_CACHE_EXECUTABLE}")
         endif()
     endif()
+
+    if(CMAKE_COMPILE_WARNING_AS_ERROR)
+        list(APPEND _forced_options "-DCMAKE_COMPILE_WARNING_AS_ERROR=ON")
+    endif()
+    # Load after the policy arguments so external projects get the same
+    # launcher policy even if they never include the AROS toolchain file.
+    set(_defaults "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ExternalCompilerDefaults.cmake")
+    list(APPEND _forced_options -C "${_defaults}")
+    list(APPEND _host_inputs "${_defaults}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CompilerCache.cmake")
 
     # Nested CMake depfiles are not visible to the parent Ninja graph. Check
     # the complete staged public SDK at build time (after generated headers),
