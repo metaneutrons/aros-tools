@@ -3472,13 +3472,13 @@ function(aros_build_external_cmake)
         "-DBUILD_SHARED_LIBS=OFF"
         "-DCMAKE_INSTALL_PREFIX=${_prefix}"
         "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
-        "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
+        "-DAROS_EXTERNAL_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
         "-DAROS_EXTERNAL_ASM_COMPILER=${CMAKE_ASM_COMPILER}"
         "-DCMAKE_AR=${CMAKE_AR}"
         "-DCMAKE_RANLIB=${CMAKE_RANLIB}"
         "-DCMAKE_C_FLAGS=${_C_flags}"
-        "-DCMAKE_CXX_FLAGS=${_CXX_flags}"
-        "-DCMAKE_ASM_FLAGS=${_ASM_flags}")
+        "-DAROS_EXTERNAL_CXX_FLAGS=${_CXX_flags}"
+        "-DAROS_EXTERNAL_ASM_FLAGS=${_ASM_flags}")
     if(EC_HOST_BUILD)
         if(EC_HOST_TOOLS OR EC_COMPILE_DEFINES OR EC_LIBRARY_GROUP)
             message(FATAL_ERROR "${EC_MMAKE_ID}: host library cannot consume target options")
