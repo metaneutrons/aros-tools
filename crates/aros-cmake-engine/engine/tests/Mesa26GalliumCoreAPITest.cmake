@@ -80,6 +80,7 @@ set(_expected_patches
     "4b7944694bba640d0a006213e2825268d90a1b111dc8545d2bc9e3887ecc4571"
     "b0f79ee22a6caeac6ddbc5d660003cc1101ec6fed6c8b6ce9a11731333605fca"
     "a143408dbc01430003ab9674a4a64c5a9f9e4caac7961a7bdffe7ef75fe6dc37"
+    "302376e3b68d009c6a93d2831da4d81f685083dd8bd7eea5fdf3a9720703c143"
 )
 if(NOT "${_patches}" STREQUAL "${_expected_patches}")
     message(FATAL_ERROR "Unexpected Mesa patch approval set")

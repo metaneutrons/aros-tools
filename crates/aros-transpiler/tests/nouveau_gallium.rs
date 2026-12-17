@@ -76,6 +76,8 @@ fn mesa2630_nouveau_uses_the_versioned_private_archive_contract() {
         .defines
         .contains(&"PACKAGE_VERSION=\"26.3.0\"".to_owned()));
     assert!(target.defines.contains(&"NOUVEAU_USE_UTIL_LIST".to_owned()));
+    assert_eq!(target.defines.iter().filter(|d| *d == "NDEBUG").count(), 1);
+    assert!(!target.undefines.iter().any(|d| d == "NDEBUG"));
     assert!(target
         .compile_options
         .contains(&"$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17>".to_owned()));
