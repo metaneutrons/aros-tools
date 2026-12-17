@@ -3445,7 +3445,7 @@ function(aros_build_external_cmake)
         "-DCMAKE_INSTALL_PREFIX=${_prefix}"
         "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
         "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
-        "-DCMAKE_ASM_COMPILER=${CMAKE_ASM_COMPILER}"
+        "-DAROS_EXTERNAL_ASM_COMPILER=${CMAKE_ASM_COMPILER}"
         "-DCMAKE_AR=${CMAKE_AR}"
         "-DCMAKE_RANLIB=${CMAKE_RANLIB}"
         "-DCMAKE_C_FLAGS=${_C_flags}"
@@ -3507,6 +3507,15 @@ function(aros_build_external_cmake)
                 "-DAROS_COMPILER_CACHE_EXECUTABLE=${AROS_COMPILER_CACHE_EXECUTABLE}")
         endif()
     endif()
+
+    if(CMAKE_COMPILE_WARNING_AS_ERROR)
+        list(APPEND _forced_options "-DCMAKE_COMPILE_WARNING_AS_ERROR=ON")
+    endif()
+    # Load after the policy arguments so external projects get the same
+    # launcher policy even if they never include the AROS toolchain file.
+    set(_defaults "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ExternalCompilerDefaults.cmake")
+    list(APPEND _forced_options -C "${_defaults}")
+    list(APPEND _host_inputs "${_defaults}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CompilerCache.cmake")
 
     # Nested CMake depfiles are not visible to the parent Ninja graph. Check
     # the complete staged public SDK at build time (after generated headers),

@@ -747,6 +747,60 @@ add_library(cache_asm STATIC asm.S)
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn external_compiler_defaults_work_with_and_without_asm() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let engine = directory.path().join("engine");
+    materialize(&engine).expect("materialize engine");
+    let source = directory.path().join("source");
+    fs::create_dir(&source).unwrap();
+    fs::write(
+        source.join("CMakeLists.txt"),
+        r#"
+cmake_minimum_required(VERSION 3.22)
+project(external LANGUAGES C)
+if(WITH_ASM)
+    enable_language(ASM)
+endif()
+if(NOT CMAKE_ASM_COMPILER STREQUAL CMAKE_C_COMPILER)
+    message(FATAL_ERROR "External assembler did not retain the selected compiler")
+endif()
+if(CMAKE_C_COMPILER_LAUNCHER)
+    message(FATAL_ERROR "Disabled frontend launcher survived")
+endif()
+"#,
+    )
+    .unwrap();
+    let compiler = Command::new("sh")
+        .args(["-c", "command -v cc"])
+        .output()
+        .unwrap();
+    assert!(compiler.status.success());
+    let compiler = String::from_utf8(compiler.stdout).unwrap();
+    for asm in ["ON", "OFF"] {
+        let out = Command::new("cmake")
+            .arg("-S")
+            .arg(&source)
+            .arg("-B")
+            .arg(directory.path().join(asm))
+            .arg(format!("-DWITH_ASM={asm}"))
+            .arg(format!("-DCMAKE_C_COMPILER={}", compiler.trim()))
+            .arg(format!("-DAROS_EXTERNAL_ASM_COMPILER={}", compiler.trim()))
+            .arg("-DAROS_COMPILER_CACHE_MODE=off")
+            .arg("-C")
+            .arg(engine.join("ExternalCompilerDefaults.cmake"))
+            .env("CMAKE_C_COMPILER_LAUNCHER", "/invalid-launcher")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            out.status.success() && !stderr.contains("unused-cli"),
+            "{stderr}"
+        );
+    }
+}
+
 fn cmake_path(path: &std::path::Path) -> String {
     path.to_string_lossy()
         .replace('\\', "\\\\")
