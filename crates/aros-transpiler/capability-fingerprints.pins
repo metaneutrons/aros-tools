@@ -67,7 +67,7 @@ wireless-makefile = 8948805d238f4f8622f39ce177ddfa2faedd75d8bff4c3e310acd9aa0a1f
 wireless-configure = 52604a66b05ae62139d9d4dfb28a105a5682c21b104474b8248d3b98b852cd1d
 wireless-options = c3a52c4aa08ed5fd68ae0ea0299ddbbd32a9b5bd55f4deedeebdadc4f27313ca
 adflib-recipe = b6aae3dcdaea6a99819c8ca5d0708f8abde0af124a49dfb45c63e03ef10f2b63
-adflib-iso-patch = 5c5a33a086d2b15f0dba72292861aec5301d5a45558877a47b21ccc7ca579fd9
+adflib-iso-patch = 2db4781b1484f898c4a4d50eadebfed5202c32298b8854b8d1878e3e3292173d
 adflib-patch = 54f79537ff25a9f759505ff13e9c0be3be63043321d7bd67199c103e67683fb6
 
 # Reviewed executable generator recipes. Class inventories remain archive inputs.
