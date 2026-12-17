@@ -148,7 +148,8 @@ endif()
 
 aros_host_tool(NAME flexcat
     SOURCES ${_flexcat_srcs}
-    DEFINES _GNU_SOURCE NO_INLINE_STDARG
+    # The fallback assignment in vasprintf.c is invalid for array-valued va_list.
+    DEFINES _GNU_SOURCE NO_INLINE_STDARG VA_COPY=va_copy
     INCLUDES "${AROS_SOURCE_DIR}/tools/flexcat/src"
     RAW_LDFLAGS ${_flexcat_iconv_ldflags})
 
