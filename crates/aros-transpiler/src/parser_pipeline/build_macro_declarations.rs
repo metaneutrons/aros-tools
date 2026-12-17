@@ -1,6 +1,6 @@
 //! Remaining build-macro declarations (`%build_progs`, `%build_linklib`, `%build_module_simple`, ...).
 
-use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
+use super::declaration_context::{host_compiler_options, DeclarationInputs, DeclarationOutputs};
 use super::{
     all_sources_are_fetch_owned, capability_diagnostic_with_owner, declaration_global_link_options,
     evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
@@ -60,6 +60,8 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         let Some(mmake_raw) = macro_arg(&inv.args, "mmake") else {
             continue;
         };
+        let host_compiler = module_type == ModuleType::LinkLib
+            && macro_arg(&inv.args, "compiler").as_deref() == Some("host");
         let vars = scope.snapshot(inv.line);
         let expression_context = MakeExprContext::new(scope, dirs, inv.line, root, rel_dir);
         let isa_link_options = declaration_global_link_options(
@@ -110,6 +112,20 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         let has_archive_compile_contract = plan.compile.is_some() || inherited.is_some();
         let mut declaration_flags =
             flags.at(inv, rel_dir, flag_report, inputs.imported_paths, inherited);
+        if host_compiler {
+            match host_compiler_options(&inv.args, scope, dirs, root, rel_dir, inv.line) {
+                Ok(options) => declaration_flags.compile_options.extend(options),
+                Err(reason) => {
+                    skipped_programs.push(format!(
+                        "{}:{}: %{} mmake={mmake_raw} {reason}",
+                        rel_dir.display(),
+                        inv.line + 1,
+                        inv.name
+                    ));
+                    continue;
+                }
+            }
+        }
         if let Some(contract) = plan.compile {
             contract.apply(&mut declaration_flags, &mut declaration_includes);
         } else if inherited.is_some() {
@@ -429,7 +445,13 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             && !variant_32bit;
         let canonical_linklib_output = canonical_linklib_eligible
             && (all_sources_are_fetch_owned(&sources, fetches) || plan.canonical);
-        let linklib_output_dir = plan.private_dir.map(str::to_owned).or_else(|| {
+        let linklib_output_dir = if host_compiler {
+            // Host linklibs share the native tool prefix managed by CMake.
+            // Their `libdir=$(CROSSTOOLSDIR)/lib` is represented by that
+            // builder and must not be interpreted as a target SDK output.
+            None
+        } else {
+            plan.private_dir.map(str::to_owned).or_else(|| {
             if !matches!(module_type, ModuleType::LinkLib) {
                 return None;
             }
@@ -458,7 +480,8 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                     }
                 }
             })
-        });
+        })
+        };
 
         let kobj_scoped_inputs = is_simple_module
             .then(|| capture_kobj_inputs(inv, &target_name))
@@ -467,6 +490,9 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             mmake_name,
             target_name,
             module_type,
+            host_compiler,
+            host_link_libs: Vec::new(),
+            host_link_options: Vec::new(),
             module_macro: is_simple_module.then_some(ModuleMacroForm::Simple),
             kobj_scoped_inputs,
             genmodule_only: false,

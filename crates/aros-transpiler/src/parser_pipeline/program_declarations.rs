@@ -1,6 +1,8 @@
 //! `%build_prog` declarations.
 
-use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
+use super::declaration_context::{
+    host_compiler_options, host_link_options, DeclarationInputs, DeclarationOutputs,
+};
 use super::{
     declaration_global_link_options, evaluate_name, evaluate_output_directory, expand_file_list,
     macro_arg, record_partial_source_lists, resolve_no_argument, resolve_yes_argument,
@@ -46,10 +48,15 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
         let Some(mmake_raw) = macro_arg(&inv.args, "mmake") else {
             continue;
         };
+        let host_compiler = macro_arg(&inv.args, "compiler").as_deref() == Some("host");
         let vars = scope.snapshot(inv.line);
         let expression_context = MakeExprContext::new(scope, dirs, inv.line, root, rel_dir);
         let isa_link_options = declaration_global_link_options(
-            "TARGET_ISA_LDFLAGS",
+            if host_compiler {
+                "HOST_ISA_LDFLAGS"
+            } else {
+                "TARGET_ISA_LDFLAGS"
+            },
             scope,
             dirs,
             root,
@@ -58,7 +65,36 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
         );
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
-        let declaration_flags = flags.at(inv, rel_dir, flag_report, inputs.imported_paths, None);
+        let mut declaration_flags =
+            flags.at(inv, rel_dir, flag_report, inputs.imported_paths, None);
+        let host_link_options = if host_compiler {
+            match host_link_options(scope, dirs, root, rel_dir, inv.line) {
+                Ok(options) => options,
+                Err(reason) => {
+                    skipped_programs.push(format!(
+                        "{}:{}: %build_prog mmake={mmake_raw} {reason}",
+                        rel_dir.display(),
+                        inv.line + 1
+                    ));
+                    continue;
+                }
+            }
+        } else {
+            Vec::new()
+        };
+        if host_compiler {
+            match host_compiler_options(&inv.args, scope, dirs, root, rel_dir, inv.line) {
+                Ok(options) => declaration_flags.compile_options.extend(options),
+                Err(reason) => {
+                    skipped_programs.push(format!(
+                        "{}:{}: %build_prog mmake={mmake_raw} {reason}",
+                        rel_dir.display(),
+                        inv.line + 1
+                    ));
+                    continue;
+                }
+            }
+        }
         let declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = if target.is_some_and(|context| {
             context
@@ -129,6 +165,8 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
 
         let use_libs =
             macro_arg(&inv.args, "uselibs").map_or_else(Vec::new, |l| expand_file_list(&l, &vars));
+        let host_link_libs = macro_arg(&inv.args, "usehostlibs")
+            .map_or_else(Vec::new, |l| expand_file_list(&l, &vars));
         let always_cxx_link =
             match resolve_yes_argument(&inv.args, "alwayscxxlink", scope, dirs, inv.line) {
                 Ok(value) => value,
@@ -179,6 +217,9 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             mmake_name,
             target_name: prog_name,
             module_type: ModuleType::Program,
+            host_compiler,
+            host_link_libs,
+            host_link_options,
             module_macro: None,
             kobj_scoped_inputs: None,
             genmodule_only: false,

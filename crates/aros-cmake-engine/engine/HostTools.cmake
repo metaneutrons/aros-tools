@@ -32,11 +32,41 @@ if(NOT IS_ABSOLUTE "${AROS_HOST_CC}")
         set(AROS_HOST_CC "${_aros_host_cc_resolved}")
     endif()
 endif()
+set(AROS_HOST_CXX "c++" CACHE STRING "C++ compiler for tools that run on the build machine")
+
+# Resolve the C++ driver only for a native program that actually needs it.
+# This keeps C-only host programs usable on installations without a host C++
+# compiler.
+function(aros_resolve_host_cxx out_var)
+    set(_compiler "${AROS_HOST_CXX}")
+    set(_resolved "")
+    if(_compiler)
+        if(IS_ABSOLUTE "${_compiler}" OR EXISTS "${_compiler}")
+            if(EXISTS "${_compiler}")
+                get_filename_component(_resolved "${_compiler}" ABSOLUTE)
+            endif()
+        else()
+            set(_program "_aros_resolved_host_cxx_program-NOTFOUND")
+            find_program(_program NAMES "${_compiler}" NO_CACHE)
+            set(_resolved "${_program}")
+        endif()
+    endif()
+    set(${out_var} "${_resolved}" PARENT_SCOPE)
+endfunction()
+
 # Native host-header recipes retain $(HOST_CFLAGS) as this explicit policy.
 # These are host flags, not target flags or an inferred Autoconf configuration.
 # An explicitly empty list is permitted; ambient CFLAGS are not imported.
-set(AROS_HOST_CFLAGS "-O2;-w" CACHE STRING
+set(AROS_HOST_CFLAGS "-O2" CACHE STRING
     "Explicit host C flag list for source-owned header-generator recipes")
+set(AROS_HOST_CXXFLAGS "-O2" CACHE STRING
+    "Explicit host C++ flag list for native host programs")
+set(AROS_HOST_CPPFLAGS "" CACHE STRING
+    "Explicit host preprocessor flag list for native host programs")
+set(AROS_HOST_ASMFLAGS "" CACHE STRING
+    "Explicit host assembler flag list for native host programs")
+set(AROS_HOST_LDFLAGS "" CACHE STRING
+    "Explicit host linker flags for native host programs")
 set(AROS_HOST_TOOL_DIR "${CMAKE_BINARY_DIR}/hosttools")
 file(MAKE_DIRECTORY "${AROS_HOST_TOOL_DIR}")
 
@@ -76,6 +106,9 @@ function(aros_host_tool)
     # pkg-config's -I/-L/-l set for libpng, for instance, which cannot be
     # reduced to a bare library name because the header and the library live
     # outside the default search paths on a Homebrew host.
+    # This legacy bootstrap-tool recipe keeps its existing warning-suppression
+    # flag local to this helper. Native %build_prog commands use the configured
+    # host language flags above and do not inherit this policy.
     add_custom_command(
         OUTPUT "${_exe}"
         COMMAND "${AROS_HOST_CC}" -O2 -w ${_flags} ${HT_RAW_CFLAGS} ${HT_SOURCES}

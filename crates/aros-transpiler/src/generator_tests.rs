@@ -226,6 +226,98 @@ fn program_startup_opt_out_is_preserved_in_generated_cmake() {
 }
 
 #[test]
+fn host_program_compiler_role_and_dependencies_survive_cmake_generation() {
+    let tree = TempTree::new();
+    let module = tree.0.join("tools/example");
+    fs::create_dir_all(&module).unwrap();
+    fs::write(module.join("host_tool.c"), "int main(void) { return 0; }\n").unwrap();
+    let file = module.join("mmakefile.src");
+    fs::write(
+        &file,
+        "AROSDIR := $(TARGETDIR)/$(AROS_DIR_AROS)\n\
+         USER_INCLUDES := -I$(GENINCDIR)\n\
+         USER_CPPFLAGS := -DDECLARED_CPP_FLAG=1\n\
+         USER_CFLAGS := -DDECLARED_C_FLAG=1\n\
+         USER_LDFLAGS := -Wl,--declared-link-flag\n\
+         HOST_LDFLAGS := -L$(CROSSTOOLSDIR)/lib -lhostarchive -lm\n\
+         HOST_ISA_LDFLAGS := -Wl,--host-isa-flag\n\
+         TARGET_ISA_LDFLAGS := -Wl,--target-isa-flag\n\
+         %build_prog mmake=fixture-host-tool progname=HostTool files=host_tool \\
+             compiler=host usehostlibs=hostmath targetdir=$(AROSDIR)/$(CURDIR) \\
+             cppflags=\"-I$(SRCDIR)/$(CURDIR)/include -idirafter $(AROS_INCLUDES)\" \\
+             cflags=\"$(HOST_CFLAGS) -std=gnu11\"\n\
+         #MM fixture-host-tool : fixture-host-prerequisite\n",
+    )
+    .unwrap();
+    let parsed = parse_mmakefile_with_dirs(&file, &tree.0, &DirVars::load(&tree.0)).unwrap();
+    assert!(
+        parsed.skipped_programs.is_empty(),
+        "{:?}",
+        parsed.skipped_programs
+    );
+    let target = parsed.targets.first().expect("host program target");
+    assert!(target.host_compiler);
+    assert_eq!(target.host_link_libs, ["hostmath"]);
+    assert_eq!(
+        target.host_link_options,
+        ["-L${AROS_HOST_TOOL_DIR}/lib", "-lhostarchive", "-lm"]
+    );
+    assert_eq!(
+        target.compile_options,
+        [
+            "-I${AROS_SOURCE_DIR}/tools/example/include",
+            "-idirafter",
+            "${AROS_SDK_INCLUDE_DIR}",
+            "-std=gnu11"
+        ]
+    );
+    assert_eq!(target.isa_link_options, ["-Wl,--host-isa-flag"]);
+    assert_eq!(
+        target.target_dir.as_deref(),
+        Some("${AROS_BUILD_DIR}/SYS/tools/example")
+    );
+
+    let mut graph = DependencyGraph::new();
+    for target in parsed.targets {
+        graph.add_target(target);
+    }
+    graph.meta_targets.insert(
+        "fixture-host-tool".into(),
+        ["fixture-host-prerequisite".into()].into_iter().collect(),
+    );
+    graph
+        .meta_targets
+        .insert("fixture-host-prerequisite".into(), Default::default());
+    let cmake = generate_cmake(&graph);
+    let host_call = cmake
+        .split("aros_add_program(\n    TARGET HostTool\n    MMAKE_ID fixture-host-tool")
+        .nth(1)
+        .expect("generated host program call");
+    let host_call = host_call.split(")\n").next().unwrap();
+    for expected in [
+        "HOST_COMPILER",
+        "INSTALL_DIR \"${AROS_BUILD_DIR}/SYS/tools/example\"",
+        "HOST_LIBS \"hostmath\"",
+        "HOST_LINK_OPTIONS \"-L${AROS_HOST_TOOL_DIR}/lib\" \"-lhostarchive\" \"-lm\"",
+        "COMPILE_OPTIONS \"-I${AROS_SOURCE_DIR}/tools/example/include\" \"-idirafter\" \"${AROS_SDK_INCLUDE_DIR}\" \"-std=gnu11\"",
+        "INCLUDES \"${CMAKE_BINARY_DIR}/GENINCDIR\"",
+        "DEFINES \"DECLARED_CPP_FLAG=1\" \"DECLARED_C_FLAG=1\"",
+        "DRIVER_LINK_OPTIONS \"-Wl,--declared-link-flag\"",
+        "ISA_LINK_OPTIONS \"-Wl,--host-isa-flag\"",
+    ] {
+        assert!(
+            host_call.contains(expected),
+            "missing {expected}:\n{host_call}"
+        );
+    }
+    assert!(!host_call.contains("--target-isa-flag"), "{host_call}");
+    assert!(
+        cmake.contains("aros_add_target_dependency(\"fixture-host-tool\" \"${dep}\")"),
+        "host target lost its MetaMake dependency edge:\n{cmake}"
+    );
+}
+
+#[test]
 fn module_macro_metadata_precedes_each_concrete_builder_without_inference() {
     let tree = TempTree::new();
     let module = tree.0.join("arch/all-pc/module-forms");

@@ -212,7 +212,7 @@ fn punctuated_uselib_fixture(source: &str, source_stems: &[&str]) -> (TempTree, 
 
     let mut graph = DependencyGraph::new();
     for mut target in parsed.targets {
-        if target.module_type == ModuleType::LinkLib {
+        if target.module_type == ModuleType::LinkLib && !target.host_compiler {
             // The fixture models a provider that already publishes its
             // canonical archive spelling; uselib edge correction must retain it.
             target.canonical_linklib_output = true;
@@ -228,6 +228,73 @@ fn punctuated_uselib_fixture(source: &str, source_stems: &[&str]) -> (TempTree, 
     }
     graph.make_meta_providers.extend(parsed.make_meta_providers);
     (tree, graph)
+}
+
+#[test]
+fn host_link_flags_order_only_the_native_archive_provider() {
+    let source = "HOST_LDFLAGS := -L$(CROSSTOOLSDIR)/lib -lfixture -lm\n\
+         %build_linklib mmake=host-linklibs-fixture libname=fixture files=hostlib compiler=host \\\n             libdir=$(CROSSTOOLSDIR)/lib cflags=$(HOST_CFLAGS)\n\
+         %build_linklib mmake=target-linklibs-fixture libname=fixture files=targetlib\n\
+         %build_prog mmake=host-fixture progname=fixture files=hostprog compiler=host\n";
+    let (_tree, mut graph) =
+        punctuated_uselib_fixture(source, &["hostlib", "targetlib", "hostprog"]);
+
+    let unresolved = graph.resolve_use_libs();
+    assert!(unresolved.is_empty(), "{unresolved:?}");
+    assert!(graph.targets["host-linklibs-fixture"].host_compiler);
+    assert_eq!(
+        graph.targets["host-linklibs-fixture"].linklib_output_dir,
+        None
+    );
+    assert_eq!(
+        graph.targets["host-fixture"].link_libs,
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        graph.targets["host-fixture"].host_link_options,
+        ["-L${AROS_HOST_TOOL_DIR}/lib", "-lfixture", "-lm"]
+    );
+    assert_eq!(
+        graph.meta_targets["host-fixture"],
+        HashSet::from(["host-linklibs-fixture".to_owned()])
+    );
+    assert!(!graph.meta_targets["host-fixture"].contains("target-linklibs-fixture"));
+
+    let generated = crate::generate_cmake(&graph);
+    let host_library = generated
+        .split("aros_add_linklib(\n    TARGET fixture\n    MMAKE_ID host-linklibs-fixture")
+        .nth(1)
+        .expect("generated host linklib target");
+    let host_library = host_library.split(")\n").next().unwrap();
+    assert!(host_library.contains("HOST_COMPILER"), "{host_library}");
+    assert!(!host_library.contains("OUTPUT_DIR"), "{host_library}");
+    let host_program = generated
+        .split("aros_add_program(\n    TARGET fixture\n    MMAKE_ID host-fixture")
+        .nth(1)
+        .expect("generated host program target");
+    let host_program = host_program.split(")\n").next().unwrap();
+    assert!(
+        host_program
+            .contains("HOST_LINK_OPTIONS \"-L${AROS_HOST_TOOL_DIR}/lib\" \"-lfixture\" \"-lm\""),
+        "{host_program}"
+    );
+
+    let (_tree, mut target_only_graph) = punctuated_uselib_fixture(
+        "HOST_LDFLAGS := -lfixture\n\
+         %build_linklib mmake=target-linklibs-fixture libname=fixture files=targetlib\n\
+         %build_prog mmake=host-fixture progname=fixture files=hostprog compiler=host\n",
+        &["targetlib", "hostprog"],
+    );
+    let unresolved = target_only_graph.resolve_use_libs();
+    assert!(unresolved.is_empty(), "{unresolved:?}");
+    assert!(!target_only_graph
+        .meta_targets
+        .get("host-fixture")
+        .is_some_and(|dependencies| dependencies.contains("target-linklibs-fixture")));
+    assert_eq!(
+        target_only_graph.targets["host-fixture"].host_link_options,
+        ["-lfixture"]
+    );
 }
 
 fn runtime_and_implementation_archive_fixture() -> (TempTree, DependencyGraph) {
@@ -459,6 +526,57 @@ fn inventory_external_archives_require_typed_uselibs_not_raw_link_options() {
             }
         }
     }
+}
+
+#[test]
+fn native_host_program_selects_only_a_host_abi_library_provider() {
+    let (_tree, mut graph) = punctuated_uselib_fixture(
+        "%build_prog mmake=host-consumer progname=consumer files=consumer \\\n         compiler=host uselibs=external-proof\n",
+        &["consumer"],
+    );
+    let target_provider = external_fixture();
+    let mut host_provider = external_fixture();
+    host_provider.host_build = true;
+    host_provider.mmake_name = "host-external-build".into();
+    host_provider.provider_target = "host-external-archive".into();
+    graph
+        .external_cmake
+        .extend([target_provider, host_provider]);
+
+    let unresolved = graph.resolve_use_libs();
+    assert!(unresolved.is_empty(), "{unresolved:?}");
+    assert_eq!(
+        graph.targets["host-consumer"].link_libs,
+        ["host-external-archive"]
+    );
+    let cmake = crate::generate_cmake(&graph);
+    let call = cmake
+        .split("aros_add_program(\n    TARGET consumer\n    MMAKE_ID host-consumer")
+        .nth(1)
+        .expect("generated host program call")
+        .split(")\n")
+        .next()
+        .unwrap();
+    assert!(call.contains("HOST_COMPILER"), "{call}");
+    assert!(call.contains("LIBS \"host-external-archive\""), "{call}");
+    assert!(!call.contains("LIBS \"external-archive\""), "{call}");
+
+    let (_tree, mut target_only_graph) = punctuated_uselib_fixture(
+        "%build_prog mmake=host-consumer progname=consumer files=consumer \\\n         compiler=host uselibs=external-proof\n",
+        &["consumer"],
+    );
+    target_only_graph.external_cmake.push(external_fixture());
+    let unresolved = target_only_graph.resolve_use_libs();
+    assert!(
+        unresolved.iter().any(|message| {
+            message.contains("host-consumer uselibs=external-proof")
+                && message.contains("has no link library")
+        }),
+        "{unresolved:?}"
+    );
+    assert!(target_only_graph.targets["host-consumer"]
+        .link_libs
+        .is_empty());
 }
 
 #[test]

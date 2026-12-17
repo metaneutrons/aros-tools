@@ -1718,6 +1718,10 @@ fn is_deferred_cmake_reference(name: &str) -> bool {
     matches!(
         name,
         "AROS_SOURCE_DIR"
+            | "AROS_DEVELOPER_INCLUDE_DIR"
+            | "AROS_GENINC_DIR"
+            | "AROS_HOST_TOOL_DIR"
+            | "AROS_SDK_INCLUDE_DIR"
             | "CMAKE_BINARY_DIR"
             | "AROS_BUILD_DIR"
             | "AROS_SYS_DIR"
