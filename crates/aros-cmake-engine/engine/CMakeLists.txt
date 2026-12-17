@@ -113,8 +113,10 @@ if(AROS_CROSS_TOOLCHAIN_ROOT AND NOT AROS_TOOLCHAIN STREQUAL "gnu")
     add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>")
     # Only consumers of the POSIX namespace need libc++'s locale API.
     set(_aros_posix_cxx "$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<BOOL:$<TARGET_PROPERTY:AROS_NO_POSIXC_HEADERS>>>>")
-    add_compile_options(
-        "$<${_aros_posix_cxx}:SHELL:-imacros '${AROS_CMAKE_ENGINE_DIR}/LibcxxFeatures.h'>")
+    set(AROS_LIBCXX_FEATURES_HEADER "${AROS_CMAKE_ENGINE_DIR}/LibcxxFeatures.h")
+    set(AROS_POSIX_CXX_OPTION
+        "$<${_aros_posix_cxx}:SHELL:-imacros '${AROS_LIBCXX_FEATURES_HEADER}'>")
+    add_compile_options("${AROS_POSIX_CXX_OPTION}")
 
 
     # Target builders legitimately prepend their own SDK namespaces after the

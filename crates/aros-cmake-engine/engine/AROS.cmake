@@ -3348,7 +3348,8 @@ function(aros_build_external_cmake)
         list(APPEND _target_flags "-D${_define}")
     endforeach()
     foreach(_option IN LISTS _parent_options)
-        if(_option STREQUAL "$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>")
+        if(_option STREQUAL "$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>" OR
+           (DEFINED AROS_POSIX_CXX_OPTION AND _option STREQUAL AROS_POSIX_CXX_OPTION))
             # Reapplied to the nested C++ flags below together with the
             # explicit libc++ include root.
             continue()
@@ -3414,6 +3415,12 @@ function(aros_build_external_cmake)
         # in nested C++ builds for the same reason as in the parent graph.
         string(PREPEND _CXX_flags
             "-nostdinc++ -I\"${AROS_CROSS_TOOLCHAIN_ROOT}/include/c++/v1\" ")
+    endif()
+
+    # Nested CMake builds always receive the POSIX namespace. Keep the
+    # parent's feature defaults scoped to C++ in the child as well.
+    if(DEFINED AROS_POSIX_CXX_OPTION AND AROS_POSIX_CXX_OPTION IN_LIST _parent_options)
+        string(PREPEND _CXX_flags "-imacros \"${AROS_LIBCXX_FEATURES_HEADER}\" ")
     endif()
 
     cmake_path(GET CMAKE_CURRENT_FUNCTION_LIST_DIR PARENT_PATH
