@@ -4,6 +4,20 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.23](https://github.com/metaneutrons/aros-tools/compare/v0.6.22...v0.6.23) (2026-12-17)
+
+
+### Features
+
+* **transpiler:** resolve native build dependencies and reproduce Guition firmware builds ([#614](https://github.com/metaneutrons/aros-tools/issues/614)) ([834491f](https://github.com/metaneutrons/aros-tools/commit/834491fd818a182a9fd87d251ea21f9348cb9576))
+
+
+### Bug Fixes
+
+* **collect:** define ARM EHABI index bounds in the final link ([#609](https://github.com/metaneutrons/aros-tools/issues/609)) ([d9226b1](https://github.com/metaneutrons/aros-tools/commit/d9226b1244dbac63d682b6806321f6b1b3c7993b))
+* **transpiler:** requalify port, icon and AROSTCP recipes against upstream AROS ([#606](https://github.com/metaneutrons/aros-tools/issues/606)) ([cc0e4e3](https://github.com/metaneutrons/aros-tools/commit/cc0e4e31186621f67cbec208ddf22870ea4744cd))
+* **transpiler:** resolve native source inventories, flags and build dependencies ([#615](https://github.com/metaneutrons/aros-tools/issues/615)) ([1c49560](https://github.com/metaneutrons/aros-tools/commit/1c4956066b89875fdc2a0ec2ab672ad6736129c8))
+
 ## [0.6.22](https://github.com/metaneutrons/aros-tools/compare/v0.6.21...v0.6.22) (2026-12-12)
 
 
