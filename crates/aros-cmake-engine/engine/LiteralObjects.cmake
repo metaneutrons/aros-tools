@@ -89,8 +89,11 @@ function(aros_compile_literal_object)
     if(NOT compiler_id MATCHES "^(GNU|Clang|AppleClang)$")
         message(FATAL_ERROR "Literal object: ${L_LANGUAGE} requires an audited GNU or Clang driver")
     endif()
+    # Only the engine's validated clock may precede the sealed runner.
+    # An additional compiler launcher still changes the compiler contract.
+    get_property(clock_launcher GLOBAL PROPERTY AROS_CLOCK_LAUNCHER)
     if(NOT "${compiler_arg1}" STREQUAL "" OR
-       NOT "${compiler_launcher}" STREQUAL "")
+       NOT "${compiler_launcher}" STREQUAL "${clock_launcher}")
         message(FATAL_ERROR
             "Literal object: compiler arguments and launchers are not supported")
     endif()
@@ -491,7 +494,7 @@ function(aros_compile_literal_object)
         VERBATIM)
     if(L_OUTPUT_MODE STREQUAL "DEPENDENCIES")
         add_custom_command(OUTPUT "${output}"
-            COMMAND "${CMAKE_COMMAND}"
+            COMMAND ${clock_launcher} "${CMAKE_COMMAND}"
                 "-DCOMMAND_FILE=${command_file}"
                 "-DCOMMAND_ROOT=${command_root}"
                 "-DCOMMAND_SHA256=${command_sha256}"
@@ -507,7 +510,7 @@ function(aros_compile_literal_object)
             list(APPEND object_dependencies "${source_dependency_output}")
         endif()
         add_custom_command(OUTPUT "${output}"
-            COMMAND "${CMAKE_COMMAND}"
+            COMMAND ${clock_launcher} "${CMAKE_COMMAND}"
                 "-DCOMMAND_FILE=${command_file}"
                 "-DCOMMAND_ROOT=${command_root}"
                 "-DCOMMAND_SHA256=${command_sha256}"
@@ -522,6 +525,8 @@ function(aros_compile_literal_object)
     add_dependencies("${compile_target}" "${check_target}")
     if(NOT source_dependency_owner STREQUAL "")
         add_dependencies("${compile_target}" "${source_dependency_owner}")
+        set_property(TARGET "${compile_target}" PROPERTY
+            AROS_LITERAL_DEPENDENCY_GENERATE_TARGETS "${source_dependency_generate_targets}")
     endif()
     add_custom_target("${L_NAME}")
     add_dependencies("${L_NAME}" "${compile_target}")
@@ -627,6 +632,22 @@ function(aros_literal_object_group)
     add_dependencies("${G_NAME}" ${owners})
     set_property(TARGET "${G_NAME}" PROPERTY AROS_LITERAL_OBJECT_COMPILE_TARGETS
         "${compile_targets}")
+endfunction()
+
+function(_aros_literal_header_consumers target_name result)
+    set(_consumers)
+    get_target_property(_literal_objects "${target_name}" AROS_LITERAL_OBJECT_COMPILE_TARGETS)
+    if(_literal_objects AND NOT _literal_objects STREQUAL "_literal_objects-NOTFOUND")
+        list(APPEND _consumers ${_literal_objects})
+        # The independent -M command reads headers before the object exists.
+        # Order it after the same generated inputs even for group owners.
+        foreach(_object IN LISTS _literal_objects)
+            get_property(_generators TARGET "${_object}"
+                PROPERTY AROS_LITERAL_DEPENDENCY_GENERATE_TARGETS)
+            list(APPEND _consumers ${_generators})
+        endforeach()
+    endif()
+    set("${result}" "${_consumers}" PARENT_SCOPE)
 endfunction()
 
 function(_aros_literal_reject_control_text value label)

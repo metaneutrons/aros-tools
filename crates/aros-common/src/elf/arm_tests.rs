@@ -293,27 +293,33 @@ fn installed_clang_arm_attributes_distinguish_cortex_a7_with_equal_eflags() {
             "Cortex-A7 ARM attribute tag {tag}"
         );
     }
-    // These are measured from the installed LLVM 11 driver, not copied from
-    // the Cortex-A7 case: its architecture+fp selection records VFPv3/NEONv1
-    // even with the same explicit FPU spelling. Equal e_flags prove neither.
-    for (tag, expected) in [(6, 10), (7, 65), (10, 3), (12, 1), (28, 1)] {
+    // LLVM 23 honors the explicit FPU for both CPU and architecture selections.
+    // Probe the lower FPU independently so equal ELF flags cannot mask a regression.
+    let neon_object = temporary.path().join("armv7-a-neon.o");
+    compile_arm_attribute_probe(
+        &driver,
+        &source,
+        &neon_object,
+        &["-march=armv7-a+fp", "-mfpu=neon"],
+    );
+    let neon_bytes = fs::read(neon_object).unwrap();
+    let neon_elf = crate::elf::read(&neon_bytes).unwrap();
+    assert_eq!(neon_elf.class, crate::elf::Class::Elf32);
+    assert_eq!(neon_elf.machine, MACHINE);
+    assert_eq!(neon_elf.flags, architecture_elf.flags);
+    let neon_attributes = read(&neon_bytes).unwrap();
+    for (tag, v4, v3) in [(6, 10, 10), (7, 65, 65), (10, 5, 3), (12, 2, 1), (28, 1, 1)] {
         assert_eq!(
             architecture_attributes.integer(tag).unwrap(),
-            expected,
-            "ARMv7-A/NEON-VFPv4 attribute tag {tag}; measured {:?}",
-            architecture_attributes.values
+            v4,
+            "ARMv7-A/NEON-VFPv4 attribute tag {tag}"
+        );
+        assert_eq!(
+            neon_attributes.integer(tag).unwrap(),
+            v3,
+            "ARMv7-A/NEON attribute tag {tag}"
         );
     }
-    assert_ne!(
-        cortex_a7_attributes.integer(10).unwrap(),
-        architecture_attributes.integer(10).unwrap(),
-        "architecture and CPU selections cannot share assumed FPU attributes"
-    );
-    assert_ne!(
-        cortex_a7_attributes.integer(12).unwrap(),
-        architecture_attributes.integer(12).unwrap(),
-        "architecture and CPU selections cannot share assumed SIMD attributes"
-    );
 }
 
 #[test]

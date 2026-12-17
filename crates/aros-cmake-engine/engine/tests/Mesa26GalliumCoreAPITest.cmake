@@ -61,15 +61,16 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../Mesa26GalliumCoreAPI.cmake")
 file(READ "${CMAKE_CURRENT_LIST_DIR}/../Mesa26GalliumCoreAPI.cmake" _gca_module)
 foreach(_required IN ITEMS
-    "mesa-26.2.5-aros.diff"
-    "bbfb69aad61d3b134459e2e510fc58c43cef0abbe95d32ddaacd10cecc9c6581"
+    "mesa-26.3.0-aros.diff"
+    "abbbc696df305deb548abe5a781dacf0e39e3c9f488684341dced729c146d575"
+    "63a9e1f0fa1493650b74fcca772e13fa17cf48e958d7ad255b7fcc7311a05134"
     "3dfe0d28d5b60437e84dd93643d73444f39f8fe23af895d04c3e58d5f0197f98"
     "14e53322da6dcd184474a1b7377a8c1f6a5aecd1bcce3386594c2c2c1558fc05"
-    "gen/workbench/libs/mesa/26.2.5/galliumcoreapi"
-    "gen/lib/mesa26.2.5"
-    "--mesa-version 26.2.5")
+    "gen/workbench/libs/mesa/26.3.0/galliumcoreapi"
+    "gen/lib/mesa26.3.0"
+    "--mesa-version 26.3.0")
     if(NOT _gca_module MATCHES "${_required}")
-        message(FATAL_ERROR "Mesa 26 GCA module lacks current 26.2.5 contract: ${_required}")
+        message(FATAL_ERROR "Mesa 26 GCA module lacks current 26.3.0 contract: ${_required}")
     endif()
 endforeach()
 foreach(_retired IN ITEMS
@@ -80,7 +81,7 @@ foreach(_retired IN ITEMS
     endif()
 endforeach()
 if(_gca_module MATCHES "mesa-26\\.0\\.0-aros\\.diff")
-    message(FATAL_ERROR "Mesa 26 GCA module still names the retired 26.0.0 patch")
+    message(FATAL_ERROR "Mesa 26 GCA module still names the retired 26.3.0 patch")
 endif()
 if(_gca_module MATCHES "67734c63c3f9ddcfade036eb14dbf981c0db0f158855f6f0b3b1ab3332c705c8")
     message(FATAL_ERROR "Mesa 26 GCA module still accepts the pre-LLVM-header import map")

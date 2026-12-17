@@ -34,14 +34,14 @@ if(DEFINED MESA26_TEST_PYTHON_ROOT)
     endforeach()
 endif()
 
-set(_build_root "${CMAKE_BINARY_DIR}/gen/workbench/libs/mesa/26.0.0")
+set(_build_root "${CMAKE_BINARY_DIR}/gen/workbench/libs/mesa/26.3.0")
 set(_local_root "${AROS_SOURCE_DIR}/workbench/libs/mesa/libglapi")
 aros_generate_python_outputs(
     OWNER mesa3d-linklib-glapi-generate
     SOURCE_ROOT "${MESA26_TEST_SOURCE_ROOT}"
     BUILD_ROOT "${_build_root}"
     FETCH_TARGET mesa3d-fetch
-    DRIVER_SCRIPT "${_local_root}/mesa26_generate.py"
+    DRIVER_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/../../generators/glapi.py"
     SOURCE_INPUTS
         src/mesa/glapi/glapi/gen/gl_and_es_API.xml
         src/glx/libgl-symbols.txt
@@ -93,7 +93,7 @@ aros_generate_python_outputs(
     SOURCE_ROOT "${MESA26_TEST_SOURCE_ROOT}"
     BUILD_ROOT "${_build_root}"
     FETCH_TARGET mesa3d-fetch
-    DRIVER_SCRIPT "${_mesa_root}/mesa26_generate.py"
+    DRIVER_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/../../generators/mesa.py"
     PACKAGE_FETCH_TARGETS mesa3d-mako-fetch mesa3d-markupsafe-fetch
     PACKAGE_SOURCE_ROOTS "${MESA26_TEST_PYTHON_ROOT}" "${MESA26_TEST_PYTHON_ROOT}"
     PACKAGE_PYTHON_PATHS . .
@@ -102,7 +102,6 @@ aros_generate_python_outputs(
         src/gallium/include/pipe/p_defines.h
         src/gallium/include/pipe/p_video_enums.h
         src/util/blend.h
-    LOCAL_INPUTS "${_mesa_root}/mesa20_generate.py"
     JOB
         SCRIPT ${_aux}/indices/u_indices_gen.py
         OUTPUT ${_aux}/indices/u_indices_gen.c

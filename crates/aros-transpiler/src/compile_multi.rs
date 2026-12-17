@@ -112,6 +112,7 @@ pub fn collect(
         }
     }
     let contract = CompileMultiTemplateContract::read(root);
+    let has_dependency_call = invocations.iter().any(|call| call.name == "include_deps");
     let mut groups = Vec::new();
     let mut rejections = Vec::new();
     let mut object_work = 0usize;
@@ -130,7 +131,7 @@ pub fn collect(
             continue;
         }
         let mut owner = "<unknown>".to_owned();
-        let result = (|| {
+        let result: Result<_, String> = (|| {
             if content.len() > MAX_BYTES
                 || effective.len() > MAX_BYTES
                 || !configuration.issues.is_empty()
@@ -316,12 +317,23 @@ pub fn collect(
                     output,
                     language: "C".into(),
                     arguments: compile,
+                    aggregate_isa: None,
                     dependency: Some(LiteralDependencyDecl {
                         output: format!("{targetdir}/{stem}.d"),
                         arguments: dependency,
                     }),
                     line: physical_line + 1,
                 });
+            }
+            if !invocations.iter().any(|c| c.name == "fetch")
+                && objects.iter().any(|o| {
+                    o.arguments
+                        .iter()
+                        .chain(o.dependency.iter().flat_map(|d| &d.arguments))
+                        .any(|a| a.contains(PORTS))
+                })
+            {
+                return Err("compile-multi path is not closed without an archive proof".into());
             }
             // `mmake` is a variable namespace, not an aggregate declaration.
             // Derive the owner only from the physical dependency selector and
@@ -355,6 +367,7 @@ pub fn collect(
                 directory,
             )?;
             let adjacent = context::prove(
+                &effective,
                 &invocations,
                 &origins,
                 positions
@@ -392,12 +405,21 @@ pub fn collect(
         })();
         match result {
             Ok(group) => groups.push(group),
-            Err(reason) => rejections.push(LiteralObjectRejection {
-                owner,
-                file: recipe.to_string_lossy().into_owned(),
-                line: physical_line + 1,
-                reason,
-            }),
+            Err(mut reason) => {
+                // Flag parsing can fail before the ownership proof. Report
+                // the independent missing source requirement in that case.
+                if !has_dependency_call && !reason.contains("include-deps") {
+                    reason.push_str(
+                        "; missing physical %include_deps declaration for the phony object owner",
+                    );
+                }
+                rejections.push(LiteralObjectRejection {
+                    owner,
+                    file: recipe.to_string_lossy().into_owned(),
+                    line: physical_line + 1,
+                    reason,
+                });
+            }
         }
     }
     // A failed competing declaration cannot leave the first claimant admitted.
@@ -508,7 +530,12 @@ fn source_directory(directory: &Path) -> String {
     }
 }
 
+const PORTS: &str = "${AROS_PORTS_DIR}";
+
 fn include_path(value: &str, directory: &Path) -> Result<String, String> {
+    if value.starts_with(PORTS) {
+        return rooted(value, PORTS);
+    }
     for root in [SOURCE, BUILD] {
         if value == root {
             return Ok(value.into());
@@ -551,6 +578,30 @@ fn flags(raw: &str, dirs: &DirVars, directory: &Path) -> Result<Vec<String>, Str
             result.push(format!("-I{}", include_path(path, directory)?));
             index += 1;
             continue;
+        }
+        if let Some((name, literal)) = word.strip_prefix("-D").and_then(|v| v.split_once('=')) {
+            let quoted = literal
+                .strip_prefix("'\"")
+                .and_then(|s| s.strip_suffix("\"'"))
+                .or_else(|| {
+                    literal
+                        .strip_prefix("\\\"")
+                        .and_then(|s| s.strip_suffix("\\\""))
+                });
+            if let Some(text) = quoted {
+                crate::literal_objects::validate_flag_value("-U", name, dirs)?;
+                if text.is_empty()
+                    || text.len() > 128
+                    || !text
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._:/+-".contains(&b))
+                {
+                    return Err("compile-multi string definition is not a safe literal".into());
+                }
+                result.push(format!("-D{name}=\"{text}\""));
+                index += 1;
+                continue;
+            }
         }
         crate::literal_objects::validate_flag_word(
             word,
@@ -621,8 +672,7 @@ fn check_scope(
         }
         if calls.iter().any(|call| {
             !(matches!(call.name.as_str(), "rule_compile_multi" | "include_deps")
-                || proven_adjacent_lines.contains(&index)
-                    && matches!(call.name.as_str(), "build_archspecific" | "common"))
+                || proven_adjacent_lines.contains(&index) && calls.len() == 1)
         }) {
             return Err("compile-multi scope contains an unproven adjacent GenMF macro".into());
         }

@@ -7,6 +7,15 @@ include_guard(GLOBAL)
 # targets must read each consuming target's paths, not another target's list.
 function(aros_add_quote_options target)
     cmake_parse_arguments(QUOTE "BEFORE" "" "" ${ARGN})
+    # Late catalog, flexcat and dependency paths may expose bootstrap
+    # libdefs. Always retain the owning generator ahead of those paths.
+    if(QUOTE_BEFORE)
+        get_property(_private TARGET "${target}" PROPERTY AROS_PRIVATE_MODULE_QUOTES)
+        if(_private)
+            list(PREPEND QUOTE_UNPARSED_ARGUMENTS ${_private})
+            list(REMOVE_DUPLICATES QUOTE_UNPARSED_ARGUMENTS)
+        endif()
+    endif()
     get_target_property(_sources "${target}" SOURCES)
     get_target_property(_deferred "${target}" AROS_DEFER_QUOTE_OPTIONS)
     foreach(_source IN LISTS _sources)

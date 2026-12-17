@@ -17,6 +17,7 @@ impl DependencyGraph {
                     && d.dest == decl.dest
                     && d.source_dir == decl.source_dir
                     && d.patterns == decl.patterns
+                    && d.optional_patterns == decl.optional_patterns
                     && d.excludes == decl.excludes
                     && d.flatten == decl.flatten
             });
@@ -187,9 +188,25 @@ impl DependencyGraph {
     /// Returns a configuration error when a private execution endpoint collides
     /// with a declared name or a copy prerequisite would re-enter its component.
     pub fn flatten_meta_cycles(&mut self) -> Result<Vec<String>> {
+        self.flatten_meta_cycles_for(None)
+    }
+
+    /// Resolve selected edges for cycle detection only. Preserve the exact
+    /// spelling of external, unknown and acyclic selector dependencies.
+    ///
+    /// # Errors
+    /// Rejects the same action collisions and re-entry as flatten_meta_cycles.
+    pub fn flatten_meta_cycles_for(
+        &mut self,
+        context: Option<&crate::TargetContext>,
+    ) -> Result<Vec<String>> {
+        fn bound<'a>(name: &'a str, aliases: &'a HashMap<String, String>) -> &'a str {
+            aliases.get(name).map_or(name, String::as_str)
+        }
         fn visit(
             node: &str,
             graph: &HashMap<String, HashSet<String>>,
+            aliases: &HashMap<String, String>,
             nodes: &HashSet<String>,
             seen: &mut HashSet<String>,
             order: &mut Vec<String>,
@@ -201,12 +218,12 @@ impl DependencyGraph {
                 .get(node)
                 .into_iter()
                 .flatten()
-                .map(String::as_str)
+                .map(|s| bound(s, aliases))
                 .filter(|dep| nodes.contains(*dep))
                 .collect();
             next.sort_unstable();
             for dep in next {
-                visit(dep, graph, nodes, seen, order);
+                visit(dep, graph, aliases, nodes, seen, order);
             }
             order.push(node.to_owned());
         }
@@ -229,18 +246,46 @@ impl DependencyGraph {
         }
 
         let nodes: HashSet<String> = self.meta_targets.keys().cloned().collect();
+        let mut aliases = HashMap::new();
+        if let Some(context) = context {
+            for dep in self
+                .meta_targets
+                .values()
+                .flatten()
+                .chain(self.copy_directories.iter().flat_map(|d| &d.dependencies))
+            {
+                if dep.contains("${") && !nodes.contains(dep) && !aliases.contains_key(dep) {
+                    if let Ok(endpoint) = super::native_endpoint(dep, context) {
+                        if nodes.contains(&endpoint) {
+                            aliases.insert(dep.clone(), endpoint);
+                        }
+                    }
+                }
+            }
+        }
         let mut names: Vec<String> = nodes.iter().cloned().collect();
         names.sort_unstable();
         let mut seen = HashSet::new();
         let mut order = Vec::with_capacity(names.len());
         for name in &names {
-            visit(name, &self.meta_targets, &nodes, &mut seen, &mut order);
+            visit(
+                name,
+                &self.meta_targets,
+                &aliases,
+                &nodes,
+                &mut seen,
+                &mut order,
+            );
         }
 
         let mut reverse: HashMap<String, Vec<String>> = HashMap::new();
         for (from, deps) in &self.meta_targets {
-            for to in deps.iter().filter(|dep| nodes.contains(*dep)) {
-                reverse.entry(to.clone()).or_default().push(from.clone());
+            for to in deps
+                .iter()
+                .map(|d| bound(d, &aliases))
+                .filter(|dep| nodes.contains(*dep))
+            {
+                reverse.entry(to.to_owned()).or_default().push(from.clone());
             }
         }
         for incoming in reverse.values_mut() {
@@ -261,7 +306,7 @@ impl DependencyGraph {
                 || self
                     .meta_targets
                     .get(&component[0])
-                    .is_some_and(|deps| deps.contains(&component[0]));
+                    .is_some_and(|deps| deps.iter().any(|d| bound(d, &aliases) == component[0]));
             if cyclic {
                 components.push(component);
             }
@@ -300,7 +345,7 @@ impl DependencyGraph {
                 if let Some(dependency) = declaration
                     .dependencies
                     .iter()
-                    .find(|dependency| members.contains(dependency.as_str()))
+                    .find(|dependency| members.contains(bound(dependency, &aliases)))
                 {
                     return Err(ArosError::Configuration {
                         file: declaration.file.clone(),
@@ -327,7 +372,7 @@ impl DependencyGraph {
                 if let Some(deps) = self.meta_targets.get(name) {
                     external.extend(
                         deps.iter()
-                            .filter(|dep| !members.contains(dep.as_str()))
+                            .filter(|dep| !members.contains(bound(dep, &aliases)))
                             .cloned(),
                     );
                 }
@@ -347,7 +392,7 @@ impl DependencyGraph {
             external.extend(lifted.iter().map(|(_, _, action)| action.clone()));
             for name in &component {
                 if let Some(deps) = self.meta_targets.get_mut(name) {
-                    deps.retain(|dep| !members.contains(dep.as_str()));
+                    deps.retain(|dep| !members.contains(bound(dep, &aliases)));
                     deps.extend(external.iter().cloned());
                 }
             }

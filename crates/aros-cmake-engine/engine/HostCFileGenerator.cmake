@@ -432,3 +432,63 @@ function(_aros_host_c_file_generator_validate_manifest json mode root label
     set(${out_hashes} "${_hashes}" PARENT_SCOPE)
     set(${out_sizes} "${_sizes}" PARENT_SCOPE)
 endfunction()
+
+# A source-validated host compiler rule shared by pattern and literal products.
+function(aros_host_data_batch owner source tool staging cache flags)
+    find_program(_compiler NAMES "${AROS_HOST_CC}" REQUIRED NO_CMAKE_FIND_ROOT_PATH NO_CACHE)
+    set(_dir "${AROS_SOURCE_DIR}/tools/${tool}")
+    set(_exe "${CMAKE_BINARY_DIR}/hosttools/${tool}")
+    set(_data "${staging}/${cache}")
+    set(_cached "${AROS_PORTS_SOURCE_DIR}/${cache}")
+    add_custom_command(OUTPUT "${_exe}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/hosttools"
+        COMMAND "${_compiler}" ${flags} "-I${_dir}" "${_dir}/${tool}.c" -o "${_exe}"
+        DEPENDS "${_dir}/${tool}.c" "${_dir}/Makefile" "${_compiler}" VERBATIM)
+    add_custom_command(OUTPUT "${_data}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${staging}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_cached}" "${_data}"
+        DEPENDS "${_cached}" VERBATIM)
+    set(_products)
+    foreach(_spec IN LISTS ARGN)
+        string(REPLACE "|" ";" _fields "${_spec}")
+        list(GET _fields 0 _output)
+        list(GET _fields 1 _input)
+        list(GET _fields 2 _option)
+        list(GET _fields 3 _uses_data)
+        set(_inputs "<none>")
+        if(_input MATCHES "%")
+            string(REPLACE "%" "*" _glob "${_input}")
+            file(GLOB _inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false "${source}/${_glob}")
+            if(NOT _inputs)
+                message(FATAL_ERROR "${owner}: empty source pattern ${_glob}")
+            endif()
+        elseif(_input)
+            set(_inputs "${source}/${_input}")
+        endif()
+        foreach(_file IN LISTS _inputs)
+            set(_args "${_option}")
+            set(_deps "${_exe}" "${source}/mmakefile.src")
+            set(_out "${_output}")
+            if(_uses_data)
+                list(APPEND _args "${staging}")
+                list(APPEND _deps "${_data}")
+            endif()
+            if(_input)
+                get_filename_component(_stem "${_file}" NAME_WLE)
+                if(NOT _stem MATCHES "^[A-Za-z0-9_+-][A-Za-z0-9_.+-]*$" OR IS_SYMLINK "${_file}")
+                    message(FATAL_ERROR "${owner}: invalid batch input ${_file}")
+                endif()
+                string(REPLACE "%" "${_stem}" _out "${_output}")
+                list(APPEND _args "${_file}")
+                list(APPEND _deps "${_file}")
+            endif()
+            get_filename_component(_parent "${_out}" DIRECTORY)
+            add_custom_command(OUTPUT "${_out}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${_parent}"
+                COMMAND "${_exe}" ${_args} "${_out}"
+                DEPENDS ${_deps} VERBATIM)
+            list(APPEND _products "${_out}")
+        endforeach()
+    endforeach()
+    add_custom_target("${owner}" DEPENDS ${_products})
+endfunction()

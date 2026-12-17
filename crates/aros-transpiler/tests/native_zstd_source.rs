@@ -1,30 +1,16 @@
 //! Explicit local zstd source probe; does not fetch ports or scan the full tree.
 
-use aros_common::{native_build_contract::load_bound_native_build_contract, TargetProfile};
 use aros_transpiler::{
     dirs::DirVars, parse_mmakefile_with_context, parse_mmakefile_with_dirs_and_context,
     DependencyGraph, ModuleType, TargetContext,
 };
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn selected_source_context() -> (PathBuf, TargetContext) {
     let root =
         PathBuf::from(std::env::var_os("AROS_TEST_P4_SOURCE").expect("select isolated source"));
-    let expected =
-        std::env::var("AROS_TEST_NATIVE_CONTRACT_SHA256").expect("pin native contract bytes");
-    let profiles = TargetProfile::load_from_file(&root.join("aros-targets.toml")).unwrap();
-    let profile = profiles
-        .iter()
-        .find(|profile| profile.name == "esp32p4-d1001")
-        .unwrap();
-    let loaded = load_bound_native_build_contract(
-        &root,
-        Path::new(profile.native_build_contract.as_deref().unwrap()),
-        profile,
-    )
-    .unwrap();
-    assert_eq!(loaded.sha256.as_str(), expected);
+    let (profile, loaded) = guition::load(&root);
     let selectors = profile.transpiler.as_ref().unwrap();
     let make_variables = loaded
         .contract
@@ -66,19 +52,26 @@ fn selected_p4_zstd_cold_inventory_and_optional_warm_archive_endpoint() {
         cold.source_inventory_patterns
     );
 
-    let expected_patterns: BTreeSet<_> = [
-        "${AROS_PORTS_DIR}/zstd/zstd-1.5.7/lib/common/*.c",
-        "${AROS_PORTS_DIR}/zstd/zstd-1.5.7/lib/compress/*.c",
-        "${AROS_PORTS_DIR}/zstd/zstd-1.5.7/lib/decompress/*.c",
-        "${AROS_PORTS_DIR}/zstd/zstd-1.5.7/lib/dictBuilder/*.c",
-    ]
-    .into_iter()
-    .collect();
-    let actual_patterns: BTreeSet<_> = cold
-        .source_inventory_patterns
-        .iter()
-        .map(String::as_str)
+    // Bind the archive name to the native recipe independently of the
+    // transpiler. Keep the four wildcard groups and exact warm list pinned.
+    let text = std::fs::read_to_string(&recipe).unwrap();
+    let versions: Vec<_> = text
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .filter(|(key, _)| key.trim() == "ZSTDVERSION")
+        .map(|(_, value)| value.trim())
         .collect();
+    let [version] = versions.as_slice() else {
+        panic!("expected one ZSTDVERSION")
+    };
+    assert!(version.split('.').all(|field| field.parse::<u32>().is_ok()));
+    let archive = format!("zstd-{version}");
+    let base = format!("${{AROS_PORTS_DIR}}/zstd/{archive}");
+    let expected_patterns: BTreeSet<_> = ["common", "compress", "decompress", "dictBuilder"]
+        .into_iter()
+        .map(|dir| format!("{base}/lib/{dir}/*.c"))
+        .collect();
+    let actual_patterns: BTreeSet<_> = cold.source_inventory_patterns.iter().cloned().collect();
     assert_eq!(
         actual_patterns, expected_patterns,
         "zstd cold wildcard inventory"
@@ -89,7 +82,7 @@ fn selected_p4_zstd_cold_inventory_and_optional_warm_archive_endpoint() {
         .iter()
         .find(|fetch| fetch.name == "workbench-libs-zstd-fetch")
         .expect("zstd wildcard inventory must retain its owning fetch");
-    assert_eq!(fetch.archive, "zstd-1.5.7");
+    assert_eq!(fetch.archive, archive);
     assert_eq!(fetch.destination, "${AROS_PORTS_DIR}/zstd");
 
     assert!(
@@ -190,7 +183,7 @@ fn selected_p4_zstd_cold_inventory_and_optional_warm_archive_endpoint() {
         "lib/dictBuilder/zdict",
     ]
     .into_iter()
-    .map(|stem| format!("${{AROS_PORTS_DIR}}/zstd/zstd-1.5.7/{stem}"))
+    .map(|stem| format!("{base}/{stem}"))
     .collect();
     assert_eq!(
         module.source_files, expected_sources,
@@ -212,8 +205,24 @@ fn selected_p4_zstd_cold_inventory_and_optional_warm_archive_endpoint() {
         closure.contains(&alias),
         "implicit alias absent: {closure:#?}"
     );
+    // A client archive builds its ABI headers independently of the runtime.
+    // Require both endpoints to resolve, and check the archive in isolation
+    // cannot pull a full library into an SDK-only build.
+    assert_eq!(closure.len(), 2);
+    assert!(closure.contains("workbench-libs-zstd-library-includes"));
+    let runtime = graph
+        .selected_dependency_closure(std::slice::from_ref(&module.mmake_name), &context, &[])
+        .expect("missing runtime endpoint");
+    assert!(runtime.contains("workbench-libs-zstd-library"));
+    let closure = graph
+        .selected_dependency_closure(&[alias.clone(), module.mmake_name.clone()], &context, &[])
+        .expect("client and runtime must also build together");
+    assert!(closure.contains(&alias));
     assert!(
         closure.contains("workbench-libs-zstd-library"),
         "library runtime endpoint absent: {closure:#?}"
     );
 }
+
+#[path = "../../aros-common/tests/support/guition.rs"]
+mod guition;

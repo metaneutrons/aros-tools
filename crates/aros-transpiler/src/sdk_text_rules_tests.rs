@@ -4,6 +4,13 @@ use crate::parser::TargetContext;
 use std::fs;
 use tempfile::tempdir;
 
+fn transform(rule: &SdkTextRuleDecl) -> (&str, &[SdkTextOperation]) {
+    let SdkTextRecipe::Transform { input, operations } = &rule.recipe else {
+        panic!("expected fetched transformation")
+    };
+    (input, operations)
+}
+
 fn fixture_root() -> tempfile::TempDir {
     let temp = tempdir().expect("temporary source root");
     fs::create_dir_all(temp.path().join("config")).expect("config directory");
@@ -138,12 +145,14 @@ fn scans_ordered_literal_sdk_template_operations() {
     let declaration = &decls[0];
     assert_eq!(declaration.owner, "example-pkgc");
     assert_eq!(declaration.fetch_owner, "example-fetch");
-    assert!(declaration.input.ends_with("/pkg/archive/example.pc.in"));
+    assert!(transform(declaration)
+        .0
+        .ends_with("/pkg/archive/example.pc.in"));
     assert!(declaration
         .output
         .ends_with("/SYS/Developer/lib/pkgconfig/example.pc"));
     assert_eq!(
-        declaration.operations,
+        transform(declaration).1,
         vec![
             SdkTextOperation::ReplaceAll {
                 token: "@PREFIX@".into(),
@@ -162,8 +171,8 @@ fn scans_ordered_literal_sdk_template_operations() {
             },
         ]
     );
-    assert!(declaration
-        .operations
+    assert!(transform(declaration)
+        .1
         .last()
         .unwrap()
         .cmake_argument()
@@ -535,7 +544,9 @@ fn infers_unique_most_specific_fetch_without_requiring_an_mm_edge() {
     assert_eq!(decls[0].owner, "lib-tools+config");
     assert_eq!(decls[0].fetch_owner, "fetch-bundle.v2");
     assert_eq!(decls[0].file_sha256, "");
-    assert!(decls[0].input.ends_with("/bundle/archive/template.pc.in"));
+    assert!(transform(&decls[0])
+        .0
+        .ends_with("/bundle/archive/template.pc.in"));
     assert!(decls[0].output.ends_with("/lib.tools+config.pc"));
 }
 
@@ -713,7 +724,7 @@ fn static_echo_mkdir_q_recipe_accepts_source_prerequisite_and_first_per_line_sed
     assert_eq!(decls.len(), 1);
     assert_eq!(decls[0].fetch_owner, "fetch-bundle.v2");
     assert_eq!(
-        decls[0].operations,
+        transform(&decls[0]).1,
         vec![
             SdkTextOperation::ReplaceFirstPerLine {
                 token: "@exec_prefix@".into(),
@@ -750,7 +761,7 @@ fn static_echo_mkdir_q_recipe_accepts_source_prerequisite_and_first_per_line_sed
         ]
     );
     assert_eq!(
-        decls[0].operations[7].cmake_argument(),
+        transform(&decls[0]).1[7].cmake_argument(),
         "REPLACE_FIRST_PER_LINE| -I${includedir}|"
     );
     let repeated = "@exec_prefix@ @exec_prefix@\n@exec_prefix@\n";
@@ -805,7 +816,7 @@ fn sed_literal_flags_distinguish_default_first_match_from_global() {
     let (decls, rejected) = scan(&first);
     assert!(rejected.is_empty(), "{rejected:#?}");
     assert_eq!(
-        decls[0].operations,
+        transform(&decls[0]).1,
         vec![SdkTextOperation::ReplaceFirstPerLine {
             token: "TOKEN".into(),
             replacement: "X".into(),
@@ -818,7 +829,7 @@ fn sed_literal_flags_distinguish_default_first_match_from_global() {
     let (decls, rejected) = scan(&all);
     assert!(rejected.is_empty(), "{rejected:#?}");
     assert_eq!(
-        decls[0].operations,
+        transform(&decls[0]).1,
         vec![SdkTextOperation::ReplaceAll {
             token: "TOKEN".into(),
             replacement: "X".into(),
@@ -869,4 +880,74 @@ fn unknown_recipe_line_rejects_selected_owner() {
     );
     assert!(decls.is_empty());
     assert!(rejected.iter().any(|item| item.owner == "example-pkgc"));
+}
+
+#[test]
+fn literal_pc_requires_closed_echo_and_explicit_fetch() {
+    let recipe = source(actual_shape_recipe()).split_once("\t@$(SED)").unwrap().0.replace("$(ARCHSRCDIR)/example.pc.in","") +
+        "\t@$(ECHO) \"prefix=/Developer\" > $@\n\t@$(ECHO) \"\" >> $@\n\t@$(ECHO) \"Libs: -L\\$${prefix}/lib\" >> $@\n";
+    let good = format!("ECHO := echo\n{recipe}");
+    let (rules, errors) = scan(&good);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(rules.len(), 1);
+    assert_eq!(
+        rules[0].recipe,
+        SdkTextRecipe::Literal("prefix=/Developer\n\nLibs: -L${prefix}/lib\n".into())
+    );
+    for bad in [
+        good.replace("echo\n", "printf\n"),
+        good.replace("prefix=/Developer", "$(shell true)"),
+        good.replace("prefix=/Developer", "$${unescaped}"),
+        good.replace("prefix=/Developer", "-n"),
+        good.replace("prefix=/Developer", "`uname`"),
+        good.replace("prefix=/Developer", "\\n"),
+        good.replace(" > $@", " >> $@"),
+        good.replace(" >> $@", " > $@"),
+        good.replace("#MM example-pkgc : example-fetch", ""),
+        good.replace(" >> $@", " >> other"),
+        good.replace("prefix=/Developer", "\\$${a;bad}"),
+    ] {
+        let (rules, errors) = scan(&bad);
+        assert!(
+            rules.is_empty() && !errors.is_empty(),
+            "{bad}\n{rules:?} {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn fetched_header_requires_exact_template_numeric_literals_and_ordering() {
+    let good = "ECHO := echo\nN := 42\nHEADER := $(PORTSDIR)/pkg/version.h\n%fetch mmake=unpack archive=pkg destination=$(PORTSDIR)/pkg\n#MM version : unpack\nversion : $(HEADER)\n$(HEADER) : | unpack\n\t@$(ECHO) \"Generating version.h...\"\n\t@sed -e 's/@MAJOR@/$(N)/' < $(HEADER).cmake > $@\n";
+    let (rules, errors) = scan(good);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(rules.len(), 1);
+    assert!(matches!(
+        rules[0].recipe,
+        SdkTextRecipe::FetchedHeader { .. }
+    ));
+    for bad in [
+        format!("{good}N := 4&2\n"),
+        format!("{good}HEADER := $(PORTSDIR)/pkg/other.h\n"),
+        good.replace("42", "4&2"),
+        good.replace("echo", "printf"),
+        good.replace("@MAJOR@", "@M.*@"),
+        good.replace("$(N)/'", "$(N)/g'"),
+        good.replace(".cmake", ".in"),
+        good.replace("> $@", "> $@; true"),
+        good.replace("| unpack", "| wrong"),
+        good.replace("#MM version : unpack", ""),
+        good.replace(
+            "destination=$(PORTSDIR)/pkg",
+            "destination=$(PORTSDIR)/other",
+        ),
+        good.replace("/version.h", "/../version.h"),
+        good.replace("/version.h", "/unsafe*/version.h"),
+        good.replace("/version.h", "/unsafe name/version.h"),
+    ] {
+        let (rules, errors) = scan(&bad);
+        assert!(
+            rules.is_empty() && !errors.is_empty(),
+            "{bad}\n{rules:?} {errors:?}"
+        );
+    }
 }

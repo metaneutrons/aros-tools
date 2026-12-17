@@ -576,8 +576,14 @@ mod tests {
     }
 
     fn capture(root: &Path, identity: ArosCompilerIdentity) -> LocalToolchainDescriptor {
-        LocalToolchainDescriptor::capture(root, "macos-aarch64", "esp32p4-d1001", TRIPLE, identity)
-            .unwrap()
+        LocalToolchainDescriptor::capture(
+            root,
+            "macos-aarch64",
+            "esp32p4-guition",
+            TRIPLE,
+            identity,
+        )
+        .unwrap()
     }
 
     fn descriptor_json(descriptor: &LocalToolchainDescriptor) -> Value {
@@ -636,7 +642,7 @@ mod tests {
         assert!(LocalToolchainDescriptor::capture(
             root.path(),
             "macos-aarch64",
-            "esp32p4-d1001",
+            "esp32p4-guition",
             TRIPLE,
             identity.clone(),
         )
@@ -650,7 +656,7 @@ mod tests {
         assert!(LocalToolchainDescriptor::capture(
             root.path(),
             "macos-aarch64",
-            "esp32p4-d1001",
+            "esp32p4-guition",
             TRIPLE,
             identity.clone(),
         )
@@ -666,7 +672,7 @@ mod tests {
         assert!(LocalToolchainDescriptor::capture(
             root.path(),
             "macos-aarch64",
-            "esp32p4-d1001",
+            "esp32p4-guition",
             TRIPLE,
             identity.clone(),
         )
@@ -680,7 +686,7 @@ mod tests {
         assert!(LocalToolchainDescriptor::capture(
             root.path(),
             "macos-aarch64",
-            "esp32p4-d1001",
+            "esp32p4-guition",
             TRIPLE,
             identity,
         )
@@ -743,7 +749,7 @@ mod tests {
         assert!(LocalToolchainDescriptor::capture(
             root.path(),
             "macos-aarch64",
-            "esp32p4-d1001",
+            "esp32p4-guition",
             TRIPLE,
             identity,
         )
@@ -777,7 +783,7 @@ mod tests {
         assert!(LocalToolchainDescriptor::capture(
             root.path(),
             "macos-aarch64",
-            "esp32p4-d1001",
+            "esp32p4-guition",
             TRIPLE,
             identity,
         )

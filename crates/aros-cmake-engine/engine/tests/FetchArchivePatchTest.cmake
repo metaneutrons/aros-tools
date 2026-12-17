@@ -80,6 +80,10 @@ set(_patch "${CMAKE_CURRENT_SOURCE_DIR}/patches/value.patch")
 set(_ports "${CMAKE_BINARY_DIR}/ports")
 set(_source "${_ports}/fixture-src")
 
+set(_ownership "")
+if(NOT TEST_ORDINARY)
+    set(_ownership SOURCE_DIR "${_source}" LOCAL_PATCH_FILES "${_patch}")
+endif()
 aros_fetch_archive(
     NAME fixture-fetch
     ARCHIVE fixture
@@ -93,8 +97,7 @@ aros_fetch_archive(
     BASE "${_ports}"
     PATCH_ORIGINS "${CMAKE_CURRENT_SOURCE_DIR}/patches"
     PATCHES "value.patch:fixture-src:-f,-p1"
-    SOURCE_DIR "${_source}"
-    LOCAL_PATCH_FILES "${_patch}")
+    ${_ownership})
 
 get_target_property(_fetch_stamp fixture-fetch AROS_FETCH_COMPLETION_STAMP)
 cmake_path(IS_PREFIX _ports "${_fetch_stamp}" NORMALIZE _stamp_in_payload)
@@ -135,6 +138,7 @@ function(_configure_fixture label)
         # engine's containment check is measured against whatever is named here.
         "-DAROS_SOURCE_DIR=${_source}"
         "-DAROS_RUST_TOOLS_DIR=${AROS_TEST_TOOLS_DIR}"
+        "-DTEST_ORDINARY=${TEST_ORDINARY}"
         "-DTEST_NORMALIZED_SIZE=${TEST_NORMALIZED_SIZE}"
         ${AROS_TEST_TOOL_ARGS} -G Ninja
         RESULT_VARIABLE _result
@@ -229,6 +233,22 @@ if(NOT invalid_representation_LOG MATCHES "AF0101" OR
 endif()
 _assert_contents("${_fetched_source}" "second\n" "source after rejected representation")
 _assert_contents("${_product}" "second\n" "product after rejected representation")
+
+# An ordinary local patch must invalidate its stamp too, without granting
+# permission to overwrite an existing destination.
+set(TEST_NORMALIZED_SIZE "")
+set(_build "${_root}/ordinary")
+set(TEST_ORDINARY ON)
+_configure_fixture(ordinary)
+_build_fixture(ordinary TRUE)
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
+file(WRITE "${_patch}" "${_first_patch}")
+_build_fixture(changed_input FALSE)
+if(NOT changed_input_LOG MATCHES "AF0501")
+    message(FATAL_ERROR "ordinary patch change did not reach protected fetch: ${changed_input_LOG}")
+endif()
+_assert_contents("${_build}/ports/fixture-src/value.txt" "second\n" "protected source")
+_assert_contents("${_build}/product.txt" "second\n" "protected product")
 
 file(REMOVE_RECURSE "${_root}")
 message(STATUS "direct fetch patch refresh test passed")

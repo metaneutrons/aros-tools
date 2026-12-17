@@ -45,10 +45,13 @@ use coverage_io::{
     find_mmakefiles, read_optional_coverage_source, CoverageReadError, CoverageReadPhase,
     CoverageReadResult,
 };
+mod extensions;
 mod genmf;
 pub mod genmf_cache;
 mod native_core;
 mod native_residency;
+mod parity;
+mod shared_programs;
 use genmf::{expand_all, ExpansionFailure};
 #[cfg(test)]
 mod genmf_cache_tests;
@@ -63,6 +66,8 @@ use genmf::{genmf_dependency_files, timestamps_are_fresh};
     after_help = "OBSERVABILITY:\n  --diagnostic-format human|json\n  --log-level off|error|warn|info|debug|trace\n  --log-format human|jsonl\n  --log-file PATH\n\nThe same settings are available through AROS_VERIFY_DIAGNOSTIC_FORMAT,\nAROS_VERIFY_LOG_LEVEL, AROS_VERIFY_LOG_FORMAT, and AROS_VERIFY_LOG_FILE.\nLogging is off by default. A selected file without a selected level uses info;\nexplicit off creates no sink, and a non-off level requires a local file."
 )]
 struct Args {
+    #[command(flatten)]
+    parity: parity::Inputs,
     /// Source tree root.
     #[arg(long, default_value = ".")]
     source: PathBuf,
@@ -374,13 +379,12 @@ struct Declaration {
 }
 
 const LLVM_PROVISIONING_FILE: &str = "tools/crosstools/llvm/mmakefile.src";
-const GCC_PROVISIONING_FILE: &str = "tools/crosstools/gnu/mmakefile.src";
-const GCC_LIBATOMIC_ARGUMENTS: &str = "mmake=tools-crosstools-gcc-libatomic srcdir=\"$(LIBATOMIC_SRCDIR)\" targetincludes=\"sdk-includes-$(AROS_TOOLCHAIN_RELEASE)\" targetlinklibs=\"gnu-libatomic-linklibs-$(AROS_TOOLCHAIN_RELEASE)\" basedir= gendir=\"$(LIBATOMIC_OBJDIR)\" extraoptions=\"$(LIBATOMIC_OPTS)\" install_env=\"$(LIBATOMIC_ENV)\"";
 const LEGACY_GRUB_FILE: &str = "arch/all-pc/boot/grub/mmakefile.src";
 const LEGACY_GRUB_ARGUMENTS: &str = "mmake=grub compiler=kernel install_target= srcdir=$(ARCHSRCDIR) extraoptions=\"$(GRUBOPTS)\" extracflags=\"$(GRUBCFLAGS)\"";
 
-/// Exact legacy declarations that provision the compiler installation used as
-/// an input by the modern CMake build.  They are not target-tree products.
+/// Exact declarations whose outputs are installed into the LLVM compiler
+/// prefix used by the modern CMake build, rather than emitted as ordinary
+/// source-tree targets.
 ///
 /// The declaration contract is only one layer of the check. The structural
 /// boundary below also verifies the few facts that make this classification
@@ -391,32 +395,16 @@ const LLVM_PROVISIONING_DECLARATIONS: &[(&str, &str)] = &[
         "mmake=crosstools-libunwind package=libunwind srcdir=$(LIBUNWIND_BUILDBASE) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_LIBUNWIND_CMAKEOPTIONS)\" compiler=host usecppflags=no",
     ),
     (
-        "crosstools-libunwind-release",
-        "mmake=crosstools-libunwind-release package=libunwind-release srcdir=$(LIBUNWIND_BUILDBASE) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_LIBUNWIND_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
-    ),
-    (
         "crosstools-llvm-runtimes",
         "mmake=crosstools-llvm-runtimes package=runtimes srcdir=$(LLVM_RUNTIMES_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_RUNTIMES_CMAKEOPTIONS)\" compiler=host usecppflags=no",
-    ),
-    (
-        "crosstools-llvm-runtimes-release",
-        "mmake=crosstools-llvm-runtimes-release package=runtimes-release srcdir=$(MONOTREE_BUILDBASE)/runtimes prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_RUNTIMES_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
     ),
     (
         "crosstools-compiler-rt",
         "mmake=crosstools-compiler-rt package=compiler-rt srcdir=$(COMPILER_RT_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT_CMAKEOPTIONS)\" compiler=host usecppflags=no",
     ),
     (
-        "crosstools-compiler-rt-release",
-        "mmake=crosstools-compiler-rt-release package=compiler-rt-release srcdir=$(COMPILER_RT_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
-    ),
-    (
         "crosstools-compiler-rt32",
         "mmake=crosstools-compiler-rt32 package=compiler-rt32 srcdir=$(COMPILER_RT_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT32_CMAKEOPTIONS)\" compiler=host usecppflags=no",
-    ),
-    (
-        "crosstools-compiler-rt32-release",
-        "mmake=crosstools-compiler-rt32-release package=compiler-rt32-release srcdir=$(COMPILER_RT_LINKLIB_SRCDIR) prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"$(LLVM_COMPILER_RT32_CMAKEOPTIONS)\" compiler=host usecppflags=no metadeps=\"setup sdk-includes-1\"",
     ),
     (
         "crosstools-llvm-toolchain",
@@ -427,7 +415,6 @@ const LLVM_PROVISIONING_DECLARATIONS: &[(&str, &str)] = &[
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct ToolchainProvisioningContext {
     llvm: bool,
-    gcc_libatomic: bool,
 }
 
 // Upstream routes LLVM 23 umbrella runtimes through the target source cache,
@@ -484,6 +471,41 @@ fn canonical_make_semantics(content: &str) -> String {
         .join("\n")
 }
 
+const LLVM_DEFAULT_SYSROOT_OPTION: &str = "-DDEFAULT_SYSROOT=\"$(AROS_DEVELOPER)\"";
+
+fn llvm_default_sysroot_matches(semantics: &str) -> bool {
+    let assignments: Vec<_> = semantics
+        .lines()
+        .filter_map(|line| {
+            let (left, _) = line.split_once('=')?;
+            let left = left.trim();
+            left.split_whitespace()
+                .any(|token| token.trim_end_matches([':', '?', '!', '+']) == "LLVM_CMAKEOPTIONS")
+                .then_some((line, left))
+        })
+        .collect();
+    let base_assignments = assignments
+        .iter()
+        .filter(|(_, left)| *left == "LLVM_CMAKEOPTIONS :")
+        .count();
+    let only_default_or_append_assignments = assignments.iter().all(|(_, left)| {
+        matches!(
+            *left,
+            "LLVM_CMAKEOPTIONS :" | "LLVM_CMAKEOPTIONS +" | "LLVM_CMAKEOPTIONS+"
+        )
+    });
+    let no_definition_or_undefinition = !semantics.lines().any(|line| {
+        line == "undefine LLVM_CMAKEOPTIONS" || line.starts_with("define LLVM_CMAKEOPTIONS")
+    });
+    base_assignments == 1
+        && only_default_or_append_assignments
+        && no_definition_or_undefinition
+        && assignments.iter().any(|(line, left)| {
+            *left == "LLVM_CMAKEOPTIONS :" && line.matches(LLVM_DEFAULT_SYSROOT_OPTION).count() == 1
+        })
+        && semantics.matches("-DDEFAULT_SYSROOT").count() == 1
+}
+
 /// CMake chooses the compiler before `project()`, making the toolchain an
 /// input to every target profile.  Fingerprint precisely that preamble rather
 /// than the rest of the independently evolving target build.
@@ -536,7 +558,7 @@ fn llvm_provisioning_context_matches_sources(
 
     llvm_lines.contains("LLVM_BUILD_BINDIR:=$(CROSSTOOLSDIR)/bin")
         && llvm_runtime_source_selectors_match(&llvm_semantics)
-        && llvm_lines.contains("AROS_TOOLCHAIN_DEFAULT_SYSROOT ?= $(AROS_DEVELOPER)")
+        && llvm_default_sysroot_matches(&llvm_semantics)
         && crosstools_placeholders == ["CROSSTOOLSDIR := @AROS_CROSSTOOLSDIR@"]
         && !cmake_lists.contains("CROSSTOOLSDIR")
         && cmake_lines.contains("set(CMAKE_SYSTEM_NAME Generic)")
@@ -560,40 +582,21 @@ fn detect_toolchain_provisioning_context(
         .is_some_and(|((mmake, make_config), cmake_lists)| {
             llvm_provisioning_context_matches_sources(&mmake, &make_config, cmake_lists)
         });
-    let gcc_libatomic = read(GCC_PROVISIONING_FILE)?.is_some_and(|gnu_mmake| {
-        let semantics = canonical_make_semantics(&gnu_mmake);
-        let lines: BTreeSet<&str> = semantics.lines().collect();
-        lines.contains(
-            "LIBATOMIC_OBJDIR := $(HOSTGENDIR)/$(CURDIR)/gcc/$(AROS_TARGET_CPU)-aros/libatomic",
-        ) && lines.contains(
-            "LIBATOMIC_SRCDIR := $(HOSTDIR)/Ports/host/gcc/gcc-$(GCC_VERSION)/libatomic",
-        ) && lines.contains(
-            "#MM tools-crosstools-gcc-libatomic : crosstools-gcc--fetch tools-crosstools-autolibs gnu-libatomic-cpu-linklibs-$(AROS_TOOLCHAIN_RELEASE)",
-        )
-    });
-    Ok(ToolchainProvisioningContext {
-        llvm,
-        gcc_libatomic,
-    })
+    Ok(ToolchainProvisioningContext { llvm })
 }
 
 fn is_toolchain_provisioning_declaration(
     declaration: &Declaration,
     context: ToolchainProvisioningContext,
 ) -> bool {
-    (context.llvm
+    context.llvm
         && declaration.file == LLVM_PROVISIONING_FILE
         && declaration.macro_name == "build_with_cmake"
         && LLVM_PROVISIONING_DECLARATIONS
             .iter()
             .any(|(mmake, arguments)| {
                 declaration.mmake == *mmake && declaration.arguments == *arguments
-            }))
-        || (context.gcc_libatomic
-            && declaration.file == GCC_PROVISIONING_FILE
-            && declaration.macro_name == "build_with_configure"
-            && declaration.mmake == "tools-crosstools-gcc-libatomic"
-            && declaration.arguments == GCC_LIBATOMIC_ARGUMENTS)
+            })
 }
 
 fn split_toolchain_provisioning<'a>(
@@ -867,6 +870,7 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
         )
     })?;
 
+    parity::invalidate(&report_dir).map_err(|error| report_failure(&report_dir, &error))?;
     let mmakefiles = find_mmakefiles(&root).map_err(coverage_read_failure)?;
     if mmakefiles.is_empty() {
         return Err(VerifyFailure::at_path(
@@ -959,6 +963,7 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
         )
     })?;
     let ours = collect_ours(&generated);
+    let split = shared_programs::check(&scoped_declarations, &shapes, &generated);
 
     // ---- Coverage -------------------------------------------------------
 
@@ -989,9 +994,42 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
     // Generated output is target-agnostic, and an undeclared id has no source
     // path from which an architecture can be inferred. Keep this global
     // integrity error in every profile rather than guessing it away.
+    let extension_required = scoped_declarations.iter().any(|d| {
+        d.mmake == "host-adflib"
+            && d.macro_name == "build_with_cmake"
+            && d.file == "tools/ADFlib/mmakefile.src"
+    });
+    let extension_valid = extension_required
+        && !all_declared.contains(extensions::TARGET)
+        && extensions::validate_pair(&generated);
+    let extension_failure = extension_required && !extension_valid;
+    write_named_inventory_report(
+        &report_dir.join("tools-extensions.txt"),
+        if extension_valid {
+            vec![extensions::TARGET.to_owned()]
+        } else {
+            vec![]
+        },
+        "tools-only target declarations",
+    )
+    .map_err(|error| report_failure(&report_dir, &error))?;
+    write_failure_report(
+        &report_dir.join("invalid-extensions.txt"),
+        if extension_failure {
+            vec![format!(
+                "{} requires matching host and target providers",
+                extensions::TARGET
+            )]
+        } else {
+            vec![]
+        },
+        "invalid tools-only target declarations",
+    )
+    .map_err(|error| report_failure(&report_dir, &error))?;
     let undeclared: Vec<&String> = ours
         .keys()
-        .filter(|k| !all_declared.contains(k.as_str()))
+        .filter(|k| !extension_valid || k.as_str() != extensions::TARGET)
+        .filter(|k| !all_declared.contains(k.as_str()) && !split.children.contains_key(k.as_str()))
         .collect();
     let emitted: Vec<&String> = ours
         .keys()
@@ -1062,8 +1100,11 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
 
     // ---- Shape ----------------------------------------------------------
 
-    let mut wrong_name = Vec::new();
+    let mut wrong_name = split.errors;
     for (mmake, target) in &ours {
+        if split.children.values().any(|owner| owner == mmake) {
+            continue;
+        }
         if architecture.is_some() && !declared.contains(mmake.as_str()) {
             continue;
         }
@@ -1203,15 +1244,19 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
     )
     .map_err(|error| report_failure(&report_dir, &error))?;
 
-    write_report(
-        &report_dir.join("unrealised-targets.txt"),
-        unrealised.clone(),
-        &format!(
-            "{} emitted declaration(s) never became a CMake target",
-            unrealised.len()
-        ),
-    )
-    .map_err(|error| report_failure(&report_dir, &error))?;
+    if args.build_dir.is_some() {
+        write_report(
+            &report_dir.join("unrealised-targets.txt"),
+            unrealised.clone(),
+            &format!(
+                "{} emitted declaration(s) never became a CMake target",
+                unrealised.len()
+            ),
+        )
+        .map_err(|error| report_failure(&report_dir, &error))?;
+    } else {
+        aros_common::outputln!("   realisation   not checked (no --build-dir)");
+    }
 
     if !by_macro.is_empty() {
         aros_common::outputln!("\n   {:24} {:>8} {:>8}", "macro", "declared", "missing");
@@ -1222,7 +1267,17 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
         }
     }
 
-    let failed = !missing.is_empty()
+    let differences = args.parity.check(&report_dir).map_err(|error| {
+        VerifyFailure::at_path(
+            DiagnosticCode::VerifyInput,
+            DiagnosticStage::GraphValidation,
+            format!("invalid comparison evidence: {error:#}"),
+            &report_dir,
+        )
+    })?;
+    let failed = differences
+        || extension_failure
+        || !missing.is_empty()
         || !undeclared.is_empty()
         || !wrong_name.is_empty()
         || !unrealised.is_empty()
@@ -1250,9 +1305,13 @@ fn verification_gap_failure(
         ),
     )
     .with_location(SourceLocation::new(report_dir.display().to_string()))
-    .with_hint(
-        "inspect genmf-errors.txt; fix the hanging expansion or deliberately adjust --genmf-timeout-seconds before retrying",
-    );
+    .with_hint(if timed_out.is_some() {
+        "inspect genmf-errors.txt; fix the hanging expansion or deliberately adjust --genmf-timeout-seconds before retrying"
+    } else if expansion_failures.is_empty() {
+        "inspect the reported target differences in the verification directory"
+    } else {
+        "inspect genmf-errors.txt and the reported target differences"
+    });
     if let Some(timeout) = timed_out {
         diagnostic = diagnostic.with_context(DiagnosticContext {
             tool: Some("python3 tools/genmf/genmf.py".to_owned()),
@@ -1322,471 +1381,8 @@ fn write_named_inventory_report(path: &Path, mut lines: Vec<String>, label: &str
     Ok(())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MakeTruth {
-    False,
-    True,
-    Unknown,
-}
-
-impl MakeTruth {
-    const fn not(self) -> Self {
-        match self {
-            Self::False => Self::True,
-            Self::True => Self::False,
-            Self::Unknown => Self::Unknown,
-        }
-    }
-
-    const fn and(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::False, _) | (_, Self::False) => Self::False,
-            (Self::True, Self::True) => Self::True,
-            _ => Self::Unknown,
-        }
-    }
-
-    const fn or(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::True, _) | (_, Self::True) => Self::True,
-            (Self::False, Self::False) => Self::False,
-            _ => Self::Unknown,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-struct MakeConditionalFrame {
-    parent: MakeTruth,
-    matched: MakeTruth,
-    current: MakeTruth,
-}
-
-impl MakeConditionalFrame {
-    const fn new(parent: MakeTruth, condition: MakeTruth) -> Self {
-        Self {
-            parent,
-            matched: condition,
-            current: parent.and(condition),
-        }
-    }
-
-    const fn else_if(&mut self, condition: MakeTruth) {
-        self.current = self.parent.and(self.matched.not()).and(condition);
-        self.matched = self.matched.or(condition);
-    }
-
-    const fn otherwise(&mut self) {
-        self.current = self.parent.and(self.matched.not());
-        self.matched = MakeTruth::True;
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MakeAssignmentKind {
-    Simple,
-    Recursive,
-    SetIfUnset,
-    Append,
-}
-
-/// File-local values needed by Make conditionals.
-///
-/// `None` means an assignment occurred under an unresolved guard or its value
-/// could not be expanded.  It must remain unknown; converting it to an empty
-/// string would incorrectly choose an `ifeq` branch.
-#[derive(Default)]
-struct MakeConditionScope {
-    values: BTreeMap<String, Option<String>>,
-    local_names: BTreeSet<String>,
-}
-
-fn make_assignment(line: &str) -> Option<(&str, &str, MakeAssignmentKind)> {
-    let trimmed = line.trim();
-    let (at, width, kind) = [
-        (":=", MakeAssignmentKind::Simple),
-        ("+=", MakeAssignmentKind::Append),
-        ("?=", MakeAssignmentKind::SetIfUnset),
-        ("=", MakeAssignmentKind::Recursive),
-    ]
-    .into_iter()
-    .filter_map(|(operator, kind)| trimmed.find(operator).map(|at| (at, operator.len(), kind)))
-    .min_by_key(|(at, _, _)| *at)?;
-    let name = trimmed[..at].trim();
-    if name.is_empty()
-        || !name
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
-    {
-        return None;
-    }
-    Some((name, trimmed[at + width..].trim(), kind))
-}
-
-fn strip_make_comment(line: &str) -> &str {
-    for (at, character) in line.char_indices() {
-        if character != '#' {
-            continue;
-        }
-        let escaped = line[..at]
-            .bytes()
-            .rev()
-            .take_while(|byte| *byte == b'\\')
-            .count()
-            % 2
-            == 1;
-        if !escaped {
-            return &line[..at];
-        }
-    }
-    line
-}
-
-fn make_directive_tail<'a>(line: &'a str, word: &str) -> Option<&'a str> {
-    let tail = line.strip_prefix(word)?;
-    (tail.is_empty()
-        || tail
-            .chars()
-            .next()
-            .is_some_and(|character| character.is_whitespace() || character == '('))
-    .then(|| tail.trim())
-}
-
-fn split_top_level_comma(raw: &str) -> Option<(&str, &str)> {
-    let mut parentheses = 0usize;
-    let mut braces = 0usize;
-    let mut quote = None;
-    for (at, character) in raw.char_indices() {
-        if let Some(delimiter) = quote {
-            if character == delimiter {
-                quote = None;
-            }
-            continue;
-        }
-        match character {
-            '\'' | '"' => quote = Some(character),
-            '(' => parentheses += 1,
-            ')' => parentheses = parentheses.saturating_sub(1),
-            '{' => braces += 1,
-            '}' => braces = braces.saturating_sub(1),
-            ',' if parentheses == 0 && braces == 0 => {
-                return Some((&raw[..at], &raw[at + 1..]));
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-fn take_condition_word(raw: &str) -> Option<(&str, &str)> {
-    let raw = raw.trim_start();
-    let first = raw.chars().next()?;
-    if matches!(first, '\'' | '"') {
-        let after_quote = &raw[first.len_utf8()..];
-        let end = after_quote.find(first)?;
-        return Some((&raw[..end + 2], &after_quote[end + 1..]));
-    }
-    let end = raw.find(char::is_whitespace).unwrap_or(raw.len());
-    Some((&raw[..end], &raw[end..]))
-}
-
-fn equality_operands(raw: &str) -> Option<(&str, &str)> {
-    let raw = raw.trim();
-    if raw.starts_with('(') && raw.ends_with(')') {
-        return split_top_level_comma(&raw[1..raw.len() - 1]);
-    }
-    let (left, rest) = take_condition_word(raw)?;
-    let (right, trailing) = take_condition_word(rest)?;
-    trailing.trim().is_empty().then_some((left, right))
-}
-
-fn unquote_condition_value(raw: &str) -> &str {
-    let raw = raw.trim();
-    if raw.len() >= 2 {
-        let bytes = raw.as_bytes();
-        if matches!(bytes[0], b'\'' | b'"') && bytes[0] == bytes[raw.len() - 1] {
-            return &raw[1..raw.len() - 1];
-        }
-    }
-    raw
-}
-
-fn condition_pattern_matches(pattern: &str, word: &str) -> bool {
-    let Some(percent) = pattern.find('%') else {
-        return pattern == word;
-    };
-    let prefix = &pattern[..percent];
-    let suffix = &pattern[percent + 1..];
-    word.len() >= prefix.len() + suffix.len() && word.starts_with(prefix) && word.ends_with(suffix)
-}
-
-fn expand_condition_function(
-    body: &str,
-    variables: &MakeConditionScope,
-    target: &ArchitectureScope,
-    depth: usize,
-) -> Option<String> {
-    let split = body.find(char::is_whitespace)?;
-    let name = body[..split].trim();
-    let arguments = body[split..].trim();
-    match name {
-        "strip" => Some(
-            expand_condition_operand(arguments, variables, target, depth - 1)?
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" "),
-        ),
-        "findstring" => {
-            let (needle, haystack) = split_top_level_comma(arguments)?;
-            let needle = expand_condition_operand(needle, variables, target, depth - 1)?;
-            let haystack = expand_condition_operand(haystack, variables, target, depth - 1)?;
-            Some(if haystack.contains(&needle) {
-                needle
-            } else {
-                String::new()
-            })
-        }
-        "filter" | "filter-out" => {
-            let (patterns, words) = split_top_level_comma(arguments)?;
-            let patterns = expand_condition_operand(patterns, variables, target, depth - 1)?;
-            let words = expand_condition_operand(words, variables, target, depth - 1)?;
-            let keep_matches = name == "filter";
-            Some(
-                words
-                    .split_whitespace()
-                    .filter(|word| {
-                        let matches = patterns
-                            .split_whitespace()
-                            .any(|pattern| condition_pattern_matches(pattern, word));
-                        matches == keep_matches
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            )
-        }
-        _ => None,
-    }
-}
-
-fn expand_condition_reference(
-    body: &str,
-    variables: &MakeConditionScope,
-    target: &ArchitectureScope,
-    depth: usize,
-) -> Option<String> {
-    let body = body.trim();
-    if !body.is_empty()
-        && body
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
-    {
-        if let Some(value) = variables.values.get(body) {
-            return value
-                .as_deref()
-                .and_then(|value| expand_condition_operand(value, variables, target, depth - 1));
-        }
-        if let Some(value) = target.make_value(body) {
-            return Some(value);
-        }
-        return variables.local_names.contains(body).then(String::new);
-    }
-    expand_condition_function(body, variables, target, depth)
-}
-
-fn expand_condition_operand(
-    raw: &str,
-    variables: &MakeConditionScope,
-    target: &ArchitectureScope,
-    depth: usize,
-) -> Option<String> {
-    if depth == 0 {
-        return None;
-    }
-    let mut output = String::with_capacity(raw.len());
-    let mut cursor = 0usize;
-    while cursor < raw.len() {
-        let Some(relative) = raw[cursor..].find('$') else {
-            output.push_str(&raw[cursor..]);
-            break;
-        };
-        let dollar = cursor + relative;
-        output.push_str(&raw[cursor..dollar]);
-        let next = *raw.as_bytes().get(dollar + 1)?;
-        if next == b'$' {
-            output.push('$');
-            cursor = dollar + 2;
-            continue;
-        }
-        let (open, close) = match next {
-            b'(' => (b'(', b')'),
-            b'{' => (b'{', b'}'),
-            _ => return None,
-        };
-        let mut nesting = 1usize;
-        let mut end = dollar + 2;
-        while end < raw.len() {
-            let byte = raw.as_bytes()[end];
-            if byte == b'$' && raw.as_bytes().get(end + 1) == Some(&open) {
-                nesting += 1;
-                end += 2;
-                continue;
-            }
-            if byte == close {
-                nesting -= 1;
-                if nesting == 0 {
-                    break;
-                }
-            }
-            end += 1;
-        }
-        if end == raw.len() {
-            return None;
-        }
-        output.push_str(&expand_condition_reference(
-            &raw[dollar + 2..end],
-            variables,
-            target,
-            depth - 1,
-        )?);
-        cursor = end + 1;
-    }
-    Some(unquote_condition_value(output.trim()).to_owned())
-}
-
-fn evaluate_make_conditional(
-    directive: &str,
-    arguments: &str,
-    variables: &MakeConditionScope,
-    target: &ArchitectureScope,
-) -> MakeTruth {
-    const MAX_EXPANSION_DEPTH: usize = 16;
-    let value = match directive {
-        "ifeq" | "ifneq" => equality_operands(arguments).and_then(|(left, right)| {
-            Some(
-                expand_condition_operand(left, variables, target, MAX_EXPANSION_DEPTH)?
-                    == expand_condition_operand(right, variables, target, MAX_EXPANSION_DEPTH)?,
-            )
-        }),
-        "ifdef" | "ifndef" => {
-            let name = arguments.trim();
-            let value = variables
-                .values
-                .get(name)
-                .map_or_else(|| target.make_value(name), Clone::clone);
-            value.map(|value| !value.is_empty())
-        }
-        _ => None,
-    };
-    let Some(mut value) = value else {
-        return MakeTruth::Unknown;
-    };
-    if matches!(directive, "ifneq" | "ifndef") {
-        value = !value;
-    }
-    if value {
-        MakeTruth::True
-    } else {
-        MakeTruth::False
-    }
-}
-
-/// Selects the branch state for each logical line using only target values we
-/// know.  An unresolved condition stays `Unknown`; callers retain declarations
-/// from both possible branches so profile mode never hides an unsupported or
-/// externally configured declaration merely by guessing its value.
-fn make_conditional_line_states(joined: &str, target: &ArchitectureScope) -> Vec<MakeTruth> {
-    const MAX_EXPANSION_DEPTH: usize = 16;
-    let mut variables = MakeConditionScope::default();
-    let mut stack: Vec<MakeConditionalFrame> = Vec::new();
-    let mut states = Vec::with_capacity(joined.lines().count());
-
-    for raw_line in joined.lines() {
-        let branch_state = stack.last().map_or(MakeTruth::True, |frame| frame.current);
-        states.push(branch_state);
-
-        let line = strip_make_comment(raw_line);
-        let trimmed = line.trim();
-        if trimmed.starts_with('#') || trimmed.starts_with('%') {
-            continue;
-        }
-        if let Some((directive, arguments)) = ["ifeq", "ifneq", "ifdef", "ifndef"]
-            .into_iter()
-            .find_map(|word| make_directive_tail(trimmed, word).map(|tail| (word, tail)))
-        {
-            let parent = stack.last().map_or(MakeTruth::True, |frame| frame.current);
-            let condition = evaluate_make_conditional(directive, arguments, &variables, target);
-            stack.push(MakeConditionalFrame::new(parent, condition));
-            continue;
-        }
-        if trimmed == "endif" {
-            stack.pop();
-            continue;
-        }
-        if trimmed == "else" || trimmed.starts_with("else ") {
-            // Evaluate an `else ifeq` against the scope before borrowing the
-            // top frame mutably.
-            let condition = trimmed
-                .strip_prefix("else")
-                .map(str::trim)
-                .filter(|tail| !tail.is_empty())
-                .map(|tail| {
-                    ["ifeq", "ifneq", "ifdef", "ifndef"]
-                        .into_iter()
-                        .find_map(|word| {
-                            make_directive_tail(tail, word).map(|arguments| (word, arguments))
-                        })
-                        .map_or(MakeTruth::Unknown, |(directive, arguments)| {
-                            evaluate_make_conditional(directive, arguments, &variables, target)
-                        })
-                });
-            if let Some(frame) = stack.last_mut() {
-                if let Some(condition) = condition {
-                    frame.else_if(condition);
-                } else {
-                    frame.otherwise();
-                }
-            }
-            continue;
-        }
-
-        let Some((name, value, kind)) = make_assignment(line) else {
-            continue;
-        };
-        variables.local_names.insert(name.to_owned());
-        if branch_state == MakeTruth::False {
-            continue;
-        }
-        if branch_state == MakeTruth::Unknown {
-            variables.values.insert(name.to_owned(), None);
-            continue;
-        }
-        if kind == MakeAssignmentKind::SetIfUnset
-            && (variables.values.contains_key(name) || target.make_value(name).is_some())
-        {
-            continue;
-        }
-
-        let value = match kind {
-            MakeAssignmentKind::Simple => {
-                expand_condition_operand(value, &variables, target, MAX_EXPANSION_DEPTH)
-            }
-            MakeAssignmentKind::Append => match variables.values.get(name) {
-                Some(Some(old)) => Some(if old.is_empty() || value.is_empty() {
-                    format!("{old}{value}")
-                } else {
-                    format!("{old} {value}")
-                }),
-                Some(None) => None,
-                None => Some(value.to_owned()),
-            },
-            MakeAssignmentKind::Recursive | MakeAssignmentKind::SetIfUnset => {
-                Some(value.to_owned())
-            }
-        };
-        variables.values.insert(name.to_owned(), value);
-    }
-    states
-}
+mod make_conditions;
+use make_conditions::{make_conditional_line_states, strip_make_comment, MakeTruth};
 
 /// Reads every `%build_* ... mmake=<name>` from the tree.
 ///

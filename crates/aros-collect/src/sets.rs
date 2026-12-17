@@ -136,25 +136,28 @@ fn parse(section: &str) -> Option<Result<Parsed, String>> {
 ///
 /// Returns the sets and, for reporting, the section names that look like a set
 /// and could not be laid out. Nothing is dropped silently.
-pub fn discover(sections: &[String]) -> (Vec<SymbolSet>, Vec<String>) {
-    let mut found: BTreeMap<String, SymbolSet> = BTreeMap::new();
+pub fn discover_for_layout(sections: &[String], layout: Layout) -> (Vec<SymbolSet>, Vec<String>) {
+    let mut found: BTreeMap<String, (usize, SymbolSet)> = BTreeMap::new();
     let mut skipped = Vec::new();
 
-    for section in sections {
+    for (index, section) in sections.iter().enumerate() {
         match parse(section) {
             None => {}
             Some(Err(reason)) => skipped.push(reason),
             Some(Ok(parsed)) => {
                 let base = parsed.section;
-                let entry = found
-                    .entry(parsed.name.clone())
-                    .or_insert_with(|| SymbolSet {
-                        name: parsed.name,
-                        section: base.clone(),
-                        priorities: Vec::new(),
-                        bare: false,
-                        aros_set: parsed.aros_set,
-                    });
+                let (_, entry) = found.entry(parsed.name.clone()).or_insert_with(|| {
+                    (
+                        index,
+                        SymbolSet {
+                            name: parsed.name,
+                            section: base.clone(),
+                            priorities: Vec::new(),
+                            bare: false,
+                            aros_set: parsed.aros_set,
+                        },
+                    )
+                });
                 if entry.section != base {
                     skipped.push(format!(
                         "{section}: set {} already comes from {}, and one set \
@@ -175,24 +178,50 @@ pub fn discover(sections: &[String]) -> (Vec<SymbolSet>, Vec<String>) {
         }
     }
 
-    let mut sets: Vec<SymbolSet> = found.into_values().collect();
-    for set in &mut sets {
-        set.priorities.sort_unstable();
+    // gensets.c keeps independent sets in first-section order. Preserve
+    // this layout in KOBJs and the established name order in direct modules.
+    let mut groups: Vec<_> = found.into_values().collect();
+    if matches!(layout, Layout::Kernel) {
+        groups.sort_by_key(|(index, _)| *index);
     }
-    // Sets are independent arrays, so the order they appear in the script has
-    // no meaning; sorted by name it is stable across runs. Within a set the
-    // order is the priority order, and that one does matter.
-    sets.sort_by(|left, right| left.name.cmp(&right.name));
+    let sets = groups
+        .into_iter()
+        .map(|(_, mut set)| {
+            set.priorities.sort_unstable();
+            set
+        })
+        .collect();
     (sets, skipped)
+}
+
+#[derive(Clone, Copy)]
+pub enum Layout {
+    Module,
+    Kernel,
+}
+
+impl Layout {
+    pub const fn section(self) -> &'static str {
+        match self {
+            Self::Module => ".aros.sets",
+            Self::Kernel => ".rodata",
+        }
+    }
 }
 
 /// The linker script that lays the sets out.
 ///
 /// The reference puts `.aros.startup` first in `.text`. DOS RunCommand enters
 /// the first loaded hunk, so the startup code must precede the set arrays in
-/// section-header order. The arrays remain in their own allocatable section
-/// rather than being folded into `.rodata` by this partial-link script.
-pub fn script(sets: &[SymbolSet], class: Class, machine: u16, libreq: &str) -> String {
+/// section-header order. Kernel links use the native aligned read-only data
+/// layout. Ordinary module links keep their separate set section.
+pub fn script(
+    sets: &[SymbolSet],
+    class: Class,
+    machine: u16,
+    libreq: &str,
+    layout: Layout,
+) -> String {
     let word = class.pointer_directive();
     let width = class.pointer_bytes();
     let mut out = String::new();
@@ -208,8 +237,18 @@ pub fn script(sets: &[SymbolSet], class: Class, machine: u16, libreq: &str) -> S
     }
 
     out.push_str(
-        "SECTIONS\n{\n  .text : {\n    KEEP(*(.aros.startup))\n    *(.text)\n    *(.text.*)\n  }\n  .aros.sets : {\n",
+        "SECTIONS\n{\n  .text : {\n    KEEP(*(.aros.startup))\n    *(.text)\n    *(.text.*)\n  }\n  ",
     );
+    out.push_str(layout.section());
+    // Native collect-aros uses LDSCRIPT_PART3B before emitting the sets.
+    match layout {
+        // With only LONG records, lld otherwise gives the section byte
+        // alignment. An odd-sized .text then makes the first ALIGN(4)
+        // insert padding inside .aros.sets instead of before it.
+        Layout::Module if sets.is_empty() && !libreq.is_empty() => out.push_str(" : ALIGN(4) {\n"),
+        Layout::Module => out.push_str(" : {\n"),
+        Layout::Kernel => out.push_str(" 0 : {\n    *(.rodata)\n    *(.rodata.*)\n    *(.gnu.linkonce.r.*)\n    . = ALIGN(0x10);\n"),
+    }
     for set in sets {
         let name = &set.name;
         let _ = writeln!(out, "    . = ALIGN({width});");
@@ -250,6 +289,27 @@ pub fn script(sets: &[SymbolSet], class: Class, machine: u16, libreq: &str) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn discover(sections: &[String]) -> (Vec<SymbolSet>, Vec<String>) {
+        discover_for_layout(sections, Layout::Module)
+    }
+
+    #[test]
+    fn library_words_without_input_sets_require_section_alignment() {
+        let text = script(&[], Class::Elf64, 62, "    LONG(36)\n", Layout::Module);
+        assert!(text.contains(".aros.sets : ALIGN(4) {\n    LONG(36)"));
+    }
+
+    #[test]
+    fn kernel_preserves_first_set_order_and_sorts_priorities() {
+        let sections = names(&[".aros.set.Z.4", ".aros.set.A.0", ".aros.set.Z.1"]);
+        let (sets, skipped) = discover_for_layout(&sections, Layout::Kernel);
+        assert!(skipped.is_empty());
+        assert_eq!(sets[0].name, "Z");
+        assert_eq!(sets[0].priorities, [1, 4]);
+        assert_eq!(sets[1].name, "A");
+        assert_eq!(discover(&sections).0[0].name, "A");
+    }
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|name| (*name).to_owned()).collect()
@@ -315,7 +375,7 @@ mod tests {
     #[test]
     fn the_script_states_the_count_and_the_terminator() {
         let (sets, _) = discover(&names(&[".aros.set.INITLIB.10", ".aros.set.INITLIB.-1"]));
-        let text = script(&sets, Class::Elf64, 62, "");
+        let text = script(&sets, Class::Elf64, 62, "", Layout::Module);
         assert!(text.contains("EXTERN(__INITLIB__symbol_set_handler_missing)"));
         assert!(text.contains("__INITLIB_LIST__ = .;"));
         assert!(text.contains("QUAD((__INITLIB_END__ - __INITLIB_LIST__) / 8 - 2)"));
@@ -333,15 +393,35 @@ mod tests {
     }
 
     #[test]
+    fn kernel_sets_follow_aligned_constants() {
+        let (sets, _) = discover(&names(&[".aros.set.INITLIB.0"]));
+        let text = script(&sets, Class::Elf32, 3, "", Layout::Kernel);
+        assert!(!text.contains(".aros.sets"));
+        assert!(text.contains(".rodata 0 :"));
+        assert!(text.find("*(.rodata.*)").unwrap() < text.find("ALIGN(0x10)").unwrap());
+        assert!(text.find("ALIGN(0x10)").unwrap() < text.find("__INITLIB_LIST__").unwrap());
+    }
+
+    #[test]
     fn a_32_bit_object_gets_32_bit_entries() {
         let (sets, _) = discover(&names(&[".aros.set.INITLIB.0"]));
-        let text = script(&sets, Class::Elf32, 3, "");
+        let text = script(&sets, Class::Elf32, 3, "", Layout::Module);
         assert!(text.contains("LONG((__INITLIB_END__ - __INITLIB_LIST__) / 4 - 2)"));
         assert!(!text.contains(".ARM.exidx"));
+    }
 
-        let arm = script(&sets, Class::Elf32, EM_ARM, "");
-        assert!(arm.contains(
-            "PROVIDE_HIDDEN(__exidx_start = .);\n    *(.ARM.exidx* .gnu.linkonce.armexidx.*)\n    PROVIDE_HIDDEN(__exidx_end = .);"
-        ));
+    #[test]
+    fn arm_index_bounds_follow_the_entries_in_both_layouts() {
+        let expected = concat!(
+            "PROVIDE_HIDDEN(__exidx_start = .);\n",
+            "    *(.ARM.exidx* .gnu.linkonce.armexidx.*)\n",
+            "    PROVIDE_HIDDEN(__exidx_end = .);"
+        );
+        for layout in [Layout::Module, Layout::Kernel] {
+            let text = script(&[], Class::Elf32, EM_ARM, "", layout);
+            assert!(text.contains(expected));
+            assert_eq!(text.matches(".ARM.exidx :").count(), 1);
+            assert!(text.find(".ARM.exidx :").unwrap() < text.find(".eh_frame :").unwrap());
+        }
     }
 }

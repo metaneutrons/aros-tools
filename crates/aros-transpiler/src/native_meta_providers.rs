@@ -72,6 +72,9 @@ pub fn validate(
     target: Option<&crate::TargetContext>,
 ) -> Vec<RejectedProvider> {
     let mut local_producers = BTreeSet::new();
+    for (owner, _) in &parsed.generated_cleanups {
+        local_producers.insert(owner.clone());
+    }
     for header in &parsed.assembly_headers {
         local_producers.insert(header.owner.clone());
         local_producers.insert(header.aggregate_owner.clone());
@@ -143,6 +146,7 @@ pub fn validate(
             .iter()
             .map(|rule| rule.owner.clone()),
     );
+    local_producers.extend(parsed.archive_guards.iter().map(|g| g.owner.clone()));
     local_producers.extend(parsed.sdk_file_copies.iter().map(|rule| rule.owner.clone()));
     local_producers.extend(
         parsed
@@ -385,6 +389,8 @@ mod tests {
             cxx_source_files: Vec::new(),
             always_cxx_link: false,
             no_startup: false,
+            resident_entry: false,
+            version_extra: None,
             detach: false,
             objc_source_files: Vec::new(),
             asm_source_files: Vec::new(),
@@ -399,10 +405,12 @@ mod tests {
             linklib_name: None,
             config_file: None,
             config_override_file: None,
+            module_include_dir: None,
             genmodule_linklibs: None,
             config_relative_libraries: Vec::new(),
             linklib_output_dir: None,
             canonical_linklib_output: false,
+            has_archive_compile_contract: false,
             canonical_linklib_eligible: false,
             compiler_flags: Vec::new(),
             include_dirs: Vec::new(),

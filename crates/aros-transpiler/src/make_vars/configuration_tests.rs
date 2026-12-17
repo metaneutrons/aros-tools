@@ -152,9 +152,9 @@ fn quoted_configured_empty_value_is_not_an_unquoted_empty_value() {
 
 #[test]
 fn make_error_guards_stop_the_proof_only_when_they_may_run() {
-    let guarded = "B ?= d1001\nifeq ($(B),bad)\n$(error bad board)\nendif\nifeq ($(B),d1001)\nF := one\nelse\n$(error unsupported $(B))\nendif\n";
+    let guarded = "B ?= fixture\nifeq ($(B),bad)\n$(error bad board)\nendif\nifeq ($(B),fixture)\nF := one\nelse\n$(error unsupported $(B))\nendif\n";
     let known = TargetContext {
-        make_variables: [("B".into(), "d1001".into())].into(),
+        make_variables: [("B".into(), "fixture".into())].into(),
         ..TargetContext::default()
     };
     let (scope, _) = collect_vars_impl(guarded, Some(&known));
@@ -193,10 +193,20 @@ fn legacy_platform_follows_configure_variant_rule() {
     );
     assert_eq!(
         context("esp32p4", Some("smp")).legacy_platform().as_deref(),
-        Some("smp-riscv")
+        Some("esp32p4-riscv")
     );
     assert_eq!(
         context("pc", Some("smp")).legacy_platform().as_deref(),
+        Some("pc-riscv")
+    );
+    assert_eq!(
+        context("board", Some("custom"))
+            .legacy_platform()
+            .as_deref(),
+        Some("custom-riscv")
+    );
+    assert_eq!(
+        context("pc", Some("custom")).legacy_platform().as_deref(),
         Some("pc-riscv")
     );
     assert_eq!(context("esp32p4", None).legacy_platform(), None);
@@ -204,7 +214,7 @@ fn legacy_platform_follows_configure_variant_rule() {
         context("esp32p4", Some("smp"))
             .value_of("AROS_TARGET_PLATFORM")
             .as_deref(),
-        Some("smp-riscv")
+        Some("esp32p4-riscv")
     );
 }
 
@@ -852,4 +862,97 @@ USER_CPPFLAGS += -DSTDC_LIB32
         before.defines,
         ["_GNU_SOURCE", "__ISO_C_VISIBLE=2011", "lint"]
     );
+}
+
+#[test]
+fn numeric_shell_condition_uses_make_values_without_executing_commands() {
+    let scope =
+        super::collect_vars("VERSION := 23.1.0\nMAJOR := $(word 1,$(subst ., ,$(VERSION)))\n");
+    let context = crate::parser::TargetContext::default();
+    for (condition, expected) in [
+        (
+            "($(shell test $(MAJOR) -gt 21; echo $$?),0)",
+            super::ConditionalTruth::True,
+        ),
+        (
+            "($(shell test $(MAJOR) -lt 21; echo $$?),0)",
+            super::ConditionalTruth::False,
+        ),
+        (
+            "($(shell test $(MAJOR) -gt 21; echo $$?; pwd),0)",
+            super::ConditionalTruth::Unknown,
+        ),
+        (
+            "($(shell test $(UNKNOWN) -gt 21; echo $$?),0)",
+            super::ConditionalTruth::Unknown,
+        ),
+        (
+            "($(shell test -f foo; echo $$?),0)",
+            super::ConditionalTruth::Unknown,
+        ),
+    ] {
+        assert_eq!(
+            super::evaluate_conditional("ifeq", condition, &scope, &context, 2),
+            expected,
+            "{condition}"
+        );
+    }
+}
+
+#[test]
+fn literal_port_file_tests_distinguish_cold_missing_and_materialized() {
+    use ConditionalTruth::{False, True, Unknown};
+    let ports = tempfile::tempdir().unwrap();
+    let mut dirs = DirVars::default();
+    dirs.set_materialized_path("AROS_PORTS_DIR", ports.path().to_owned());
+    let selected = || {
+        let input = "BASE = $(PORTSDIR)/pkg\nifneq ($(wildcard $(BASE)/inventory.mk),)\nFILES = supplied\nelse\nFILES = fallback\nendif\n";
+        let (_, states) = collect_port_scope(input, &TargetContext::default(), &dirs);
+        (states[2], states[4])
+    };
+    assert_eq!(selected(), (Unknown, Unknown));
+    std::fs::create_dir(ports.path().join("pkg")).unwrap();
+    assert_eq!(selected(), (False, True));
+    std::fs::write(ports.path().join("pkg/inventory.mk"), b"").unwrap();
+    assert_eq!(selected(), (True, False));
+    for path in [
+        "../escape",
+        "pkg/*",
+        "pkg/../escape",
+        "/absolute",
+        "pkg/a b",
+    ] {
+        assert!(
+            port_file_test(ports.path(), &format!("${{AROS_PORTS_DIR}}/{path}"), None).is_none()
+        );
+    }
+}
+
+#[test]
+fn nested_port_condition_requires_a_materialized_anchor() {
+    use ConditionalTruth::{False, True, Unknown};
+    let tree = tempfile::tempdir().unwrap();
+    let ports = tree.path().join("ports");
+    let check = || {
+        let input = "BASE = $(PORTSDIR)/pkg/version\nifneq ($(wildcard $(BASE)/old/tools),)\nDIR := old\nelse\nDIR := new\nendif\n";
+        let (_, states) = collect_vars_with_source(
+            input,
+            Some(&TargetContext::default()),
+            tree.path(),
+            Some(&ports),
+        );
+        (states[2], states[4])
+    };
+    std::fs::create_dir_all(ports.join("pkg")).unwrap();
+    assert_eq!(check(), (Unknown, Unknown));
+    std::fs::create_dir(ports.join("pkg/version")).unwrap();
+    assert_eq!(check(), (False, True));
+    std::fs::create_dir_all(ports.join("pkg/version/old/tools")).unwrap();
+    assert_eq!(check(), (True, False));
+    #[cfg(unix)]
+    {
+        std::fs::rename(ports.join("pkg/version/old"), ports.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink(ports.join("elsewhere"), ports.join("pkg/version/old")).unwrap();
+        assert_eq!(check(), (Unknown, Unknown));
+    }
 }

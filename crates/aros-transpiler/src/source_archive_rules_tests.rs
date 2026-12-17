@@ -572,13 +572,8 @@ fn unsafe_members_and_outside_archive_root_are_refused() {
 }
 
 #[test]
-#[ignore = "requires the isolated P4 checkout via AROS_P4_SOURCE_ROOT"]
 fn actual_p4_openurl_and_hidd_archive_rules_are_source_owned() {
-    let source_root = std::env::var("AROS_P4_SOURCE_ROOT")
-        .expect("explicit P4 archive source probe requires AROS_P4_SOURCE_ROOT");
-    let source_root = Path::new(&source_root)
-        .canonicalize()
-        .expect("AROS_P4_SOURCE_ROOT must resolve");
+    let source_root = crate::testing::root();
     let dirs = DirVars::load(&source_root);
     let mut seen = BTreeSet::new();
     for (relative_dir, expected_owner, expected_suffix, glob) in [

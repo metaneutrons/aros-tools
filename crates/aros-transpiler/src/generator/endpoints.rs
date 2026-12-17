@@ -12,6 +12,7 @@ pub(super) fn collect_endpoint_names(graph: &DependencyGraph) -> HashSet<String>
             .filter(|(_, target)| target.module_type != ModuleType::ModuleHeaders)
             .map(|(name, _)| name)
             .chain(graph.icon_targets.keys())
+            .chain(graph.generated_cleanups.iter().map(|(owner, _)| owner))
             .cloned()
             .chain(graph.catalogs.iter().map(|catalog| catalog.mmake.clone()))
             .chain(
@@ -29,12 +30,14 @@ pub(super) fn collect_endpoint_names(graph: &DependencyGraph) -> HashSet<String>
                     .iter()
                     .map(|rule| rule.owner.clone()),
             )
+            .chain(graph.host_batches.iter().map(|batch| batch.owner.clone()))
             .chain(
                 graph
                     .source_text_rules
                     .iter()
                     .map(|rule| rule.owner.clone()),
             )
+            .chain(graph.archive_guards.iter().map(|guard| guard.owner.clone()))
             .chain(graph.sdk_file_copies.iter().map(|rule| rule.owner.clone()))
             .chain(
                 graph

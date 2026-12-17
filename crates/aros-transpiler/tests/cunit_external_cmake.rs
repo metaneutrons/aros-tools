@@ -188,13 +188,18 @@ fn aom_external_contract_and_fetch_patch_are_profile_exact() {
         assert_eq!(parsed.external_cmake.len(), 1, "{cpu}");
         let declaration = parsed.external_cmake[0].clone();
         assert_eq!(declaration.mmake_name, "datatypes-heic-linklibs-aom");
-        assert_eq!(
-            declaration.local_patch_files,
-            ["${AROS_SOURCE_DIR}/workbench/classes/datatypes/heic/libaom-3.12.1-aros.diff"]
-        );
+        let fetch = parsed
+            .fetches
+            .iter()
+            .find(|f| f.name == declaration.fetch_target)
+            .unwrap();
+        assert_eq!(fetch.archive, "libaom-3.15.3");
+        assert_eq!(fetch.patches, "::");
+        assert!(declaration.local_patch_files.is_empty());
         assert!(declaration.options.starts_with(&[
             "-DBUILD_SHARED_LIBS=OFF".to_owned(),
             "-DENABLE_NASM=ON".to_owned(),
+            "-DENABLE_APPS=OFF".to_owned(),
             "-DENABLE_EXAMPLES=OFF".to_owned(),
             "-DENABLE_TESTS=OFF".to_owned(),
             "-DENABLE_TOOLS=OFF".to_owned(),
@@ -212,10 +217,8 @@ fn aom_external_contract_and_fetch_patch_are_profile_exact() {
         graph.add_fetches(parsed.fetches);
         graph.add_external_cmake(declaration);
         let cmake = generate_cmake(&graph);
-        assert!(cmake.contains(
-            "    SOURCE_DIR \"${AROS_PORTS_DIR}/libaom/libaom-3.12.1\"\n\
-             \x20   LOCAL_PATCH_FILES \"${AROS_SOURCE_DIR}/workbench/classes/datatypes/heic/libaom-3.12.1-aros.diff\""
-        ));
+        assert!(cmake.contains("    SOURCE_DIR \"${AROS_PORTS_DIR}/libaom/libaom-3.15.3\""));
+        assert!(!cmake.contains("    LOCAL_PATCH_FILES"));
         assert!(!cmake.contains("SOURCE_SHA256"));
         assert!(!cmake.contains("LOCAL_PATCH_SHA256"));
     }
@@ -331,6 +334,10 @@ fn every_llvm_external_cmake_declaration_stays_explicitly_skipped() {
             expected.insert("crosstools-compiler-rt32");
             expected.insert("crosstools-compiler-rt32-release");
         }
+        let source = std::fs::read_to_string(root.join(relative)).unwrap();
+        expected.retain(|name| {
+            !name.ends_with("-release") || source.contains(&format!("mmake={name}"))
+        });
         assert_eq!(identities, expected, "{cpu}: {skipped:#?}");
     }
 }

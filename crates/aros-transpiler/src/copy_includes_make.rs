@@ -1,21 +1,8 @@
 //! Strict GNU Make expression subset used by `%copy_includes`.
 
 use super::ExternalVarLookup;
+use crate::make_expr::{EvaluationBudget, MAX_EXPANSION_DEPTH};
 use std::collections::HashMap;
-
-pub(super) fn split_assignment(line: &str) -> Option<(&str, &str, bool)> {
-    if let Some((l, r)) = line.split_once(":=") {
-        return Some((l, r, false));
-    }
-    if let Some((l, r)) = line.split_once("+=") {
-        return Some((l, r, true));
-    }
-    let (l, r) = line.split_once('=')?;
-    if l.contains(':') || l.is_empty() {
-        return None;
-    }
-    Some((l, r, false))
-}
 
 pub(super) fn collect_local_assignments(lines: &[&str], vars: &mut HashMap<String, String>) {
     let mut pending: Option<String> = None;
@@ -37,7 +24,9 @@ pub(super) fn collect_local_assignments(lines: &[&str], vars: &mut HashMap<Strin
         if line.starts_with('\t') || trimmed.starts_with('#') || trimmed.starts_with('%') {
             continue;
         }
-        let Some((lhs, rhs, append)) = split_assignment(payload) else {
+        let Some((lhs, rhs, append)) =
+            crate::make_vars::local_assignment(payload, |name| vars.contains_key(name))
+        else {
             continue;
         };
         let name = lhs.trim().to_owned();
@@ -64,19 +53,7 @@ pub(super) fn collect_local_assignments(lines: &[&str], vars: &mut HashMap<Strin
 /// `$(ACPICA_INCLUDES)/*.h` as `acpica/*.h`. Without this mapping the
 /// declaration cannot be resolved and `<acpica/actypes.h>` never reaches the
 /// SDK, which is what the ACPI-dependent drivers fail on.
-pub(super) fn map_var(name: &str) -> Option<&'static str> {
-    match name {
-        "SRCDIR" => Some("${AROS_SOURCE_DIR}"),
-        "TOP" => Some("${AROS_BUILD_DIR}"),
-        "PORTSDIR" => Some("${AROS_PORTS_DIR}"),
-        "PORTSSOURCEDIR" => Some("${AROS_PORTS_SOURCE_DIR}"),
-        // Same mapping as includes.rs: the generated per-module tree lives
-        // under <build>/gen, not at the build root.
-        "GENDIR" => Some("${CMAKE_BINARY_DIR}/gen"),
-        "GENINCDIR" => Some("${CMAKE_BINARY_DIR}/GENINCDIR"),
-        _ => None,
-    }
-}
+pub(super) use crate::dirs::build_location as map_var;
 
 /// Substitutes `$(VAR)` references from `vars`, leaving unknown ones in place.
 pub(super) fn substitute(
@@ -85,36 +62,73 @@ pub(super) fn substitute(
     external: ExternalVarLookup<'_>,
     depth: usize,
 ) -> String {
-    if depth == 0 || !raw.contains("$(") {
-        return raw.to_owned();
+    // Preserve the unresolved expression on exhaustion, never a partial expansion.
+    let mut out = String::new();
+    if expand_into(
+        raw,
+        vars,
+        external,
+        depth,
+        &mut EvaluationBudget::default(),
+        &mut out,
+    )
+    .is_some()
+    {
+        out
+    } else {
+        raw.to_owned()
     }
-    let mut out = String::with_capacity(raw.len());
+}
+
+fn expand_into(
+    raw: &str,
+    vars: &HashMap<String, String>,
+    external: ExternalVarLookup<'_>,
+    depth: usize,
+    budget: &mut EvaluationBudget,
+    out: &mut String,
+) -> Option<()> {
+    fn append(text: &str, budget: &mut EvaluationBudget, out: &mut String) -> Option<()> {
+        budget.charge_emitted(text.len()).ok()?;
+        out.push_str(text);
+        Some(())
+    }
+    budget.charge_scanned(raw.len()).ok()?;
+    if depth == 0 {
+        return append(raw, budget, out);
+    }
     let mut rest = raw;
     while let Some(start) = rest.find("$(") {
-        out.push_str(&rest[..start]);
+        budget.charge_work(1).ok()?;
+        append(&rest[..start], budget, out)?;
         let Some(end) = matching_paren(rest, start + 1) else {
-            out.push_str(&rest[start..]);
-            return out;
+            return append(&rest[start..], budget, out);
         };
         let name = &rest[start + 2..end];
-        // `$(call WILDCARD, ...)` is handled later, keep it verbatim.
-        if name.starts_with("call ") || name.contains(' ') {
-            out.push_str(&rest[start..=end]);
-        } else if let Some(m) = map_var(name) {
-            out.push_str(m);
-        } else if let Some(v) = vars
-            .get(name)
-            .cloned()
-            .or_else(|| external.and_then(|f| f(name)))
-        {
-            out.push_str(&substitute(&v, vars, external, depth - 1));
+        let reference = &rest[start..=end];
+        if name.contains(' ') {
+            append(reference, budget, out)?;
+        } else if let Some(mapped) = map_var(name) {
+            append(mapped, budget, out)?;
+        } else if let Some(value) = vars.get(name) {
+            expand_into(value, vars, external, depth - 1, budget, out)?;
+        } else if let Some(value) = external.and_then(|lookup| lookup(name)) {
+            expand_into(&value, vars, external, depth - 1, budget, out)?;
         } else {
-            out.push_str(&rest[start..=end]);
+            append(reference, budget, out)?;
         }
         rest = &rest[end + 1..];
     }
-    out.push_str(rest);
-    out
+    append(rest, budget, out)
+}
+
+#[test]
+fn excessive_fanout_leaves_the_original_reference() {
+    let vars = HashMap::from([("A".to_owned(), "$(A)".repeat(32))]);
+    assert_eq!(
+        substitute("before$(A)after", &vars, None, 8),
+        "before$(A)after"
+    );
 }
 
 /// Finds the `)` matching the `$(` that starts at `open`, counting nesting.
@@ -140,26 +154,59 @@ pub(super) const fn matching_paren(text: &str, open: usize) -> Option<usize> {
 ///
 /// CMake's `file(GLOB)` does not understand character classes, so they are
 /// turned into separate patterns here.
-pub(super) fn expand_char_classes(pattern: &str) -> Vec<String> {
-    let Some(open) = pattern.find('[') else {
-        return vec![pattern.to_owned()];
-    };
-    let Some(close) = pattern[open..].find(']').map(|i| i + open) else {
-        return vec![pattern.to_owned()];
-    };
-    let prefix = &pattern[..open];
-    let suffix = &pattern[close + 1..];
-    let mut out = Vec::new();
-    for ch in pattern[open + 1..close].chars() {
-        for tail in expand_char_classes(suffix) {
-            out.push(format!("{prefix}{ch}{tail}"));
+fn expand_char_classes(pattern: &str, budget: &mut EvaluationBudget) -> Option<Vec<String>> {
+    let mut rest = pattern;
+    let mut choices = Vec::new();
+    let mut total = 1usize;
+    while let Some((before, tail)) = rest.split_once('[') {
+        if choices.len() >= MAX_EXPANSION_DEPTH {
+            return None;
         }
+        let (body, next) = tail.split_once(']')?;
+        let mut chars = body.bytes().peekable();
+        let mut letters = Vec::new();
+        while let Some(first) = chars.next() {
+            if !first.is_ascii_alphanumeric() && first != b'_' {
+                return None;
+            }
+            let last = if chars.peek() == Some(&b'-') {
+                chars.next();
+                chars.next()?
+            } else {
+                first
+            };
+            if last < first || !(first..=last).all(|c| c.is_ascii_alphanumeric() || c == b'_') {
+                return None;
+            }
+            budget.charge_work(usize::from(last - first) + 1).ok()?;
+            letters.extend(first..=last);
+        }
+        if letters.is_empty() {
+            return None;
+        }
+        total = total.checked_mul(letters.len())?;
+        choices.push((before, letters));
+        rest = next;
     }
-    if out.is_empty() {
-        vec![pattern.to_owned()]
-    } else {
-        out
+    budget.charge_items(total).ok()?;
+    budget
+        .charge_emitted(total.checked_mul(pattern.len())?)
+        .ok()?;
+    budget.charge_work(total.checked_mul(choices.len())?).ok()?;
+    let mut result = Vec::with_capacity(total);
+    for mut index in 0..total {
+        let mut divisor = total;
+        let mut value = String::with_capacity(pattern.len());
+        for (prefix, letters) in &choices {
+            divisor /= letters.len();
+            value.push_str(prefix);
+            value.push(char::from(letters[index / divisor]));
+            index %= divisor;
+        }
+        value.push_str(rest);
+        result.push(value);
     }
+    Some(result)
 }
 
 /// Extracts the file list from an `includes=` value.
@@ -281,15 +328,22 @@ pub(super) fn resolve_file_list(
     vars: &HashMap<String, String>,
     external: ExternalVarLookup<'_>,
 ) -> Option<ResolvedFileList> {
-    let substituted = substitute(raw, vars, external, 8);
-    resolve_file_list_expression(substituted.trim(), vars, external)
+    resolve_inner(raw, vars, external, &mut EvaluationBudget::default(), 0)
 }
-
-pub(super) fn resolve_file_list_expression(
-    expression: &str,
+fn resolve_inner(
+    raw: &str,
     vars: &HashMap<String, String>,
     external: ExternalVarLookup<'_>,
+    budget: &mut EvaluationBudget,
+    depth: usize,
 ) -> Option<ResolvedFileList> {
+    if depth >= MAX_EXPANSION_DEPTH {
+        return None;
+    }
+    budget.charge_scanned(raw.len()).ok()?;
+    let substituted = substitute(raw, vars, external, 8);
+    let expression = substituted.trim();
+    budget.charge_scanned(expression.len()).ok()?;
     for function in ["addprefix", "addsuffix"] {
         if let Some(arguments) = outer_make_function(expression, function) {
             let (affix, words) = split_top_level_comma(arguments)?;
@@ -297,9 +351,12 @@ pub(super) fn resolve_file_list_expression(
             if affix.contains("$(") || affix.contains(char::is_whitespace) {
                 return None;
             }
-            let mut resolved = resolve_file_list(words.trim(), vars, external)?;
+            let mut resolved = resolve_inner(words.trim(), vars, external, budget, depth + 1)?;
             for list in [&mut resolved.patterns, &mut resolved.excludes] {
                 for word in list {
+                    budget
+                        .charge_emitted(word.len().checked_add(affix.len())?)
+                        .ok()?;
                     *word = if function == "addprefix" {
                         format!("{affix}{word}")
                     } else {
@@ -313,8 +370,16 @@ pub(super) fn resolve_file_list_expression(
 
     if let Some(arguments) = outer_make_function(expression, "filter") {
         let (raw_filters, raw_words) = split_top_level_comma(arguments)?;
-        let filters = resolve_file_list(raw_filters.trim(), vars, external)?;
-        let mut words = resolve_file_list(raw_words.trim(), vars, external)?;
+        let filters = resolve_inner(raw_filters.trim(), vars, external, budget, depth + 1)?;
+        let mut words = resolve_inner(raw_words.trim(), vars, external, budget, depth + 1)?;
+        budget
+            .charge_work(
+                filters
+                    .patterns
+                    .len()
+                    .checked_mul(words.patterns.len() + words.excludes.len())?,
+            )
+            .ok()?;
         let matches = |word: &str| {
             filters.patterns.iter().any(|filter| {
                 if let Some((prefix, suffix)) = filter.split_once('%') {
@@ -332,7 +397,7 @@ pub(super) fn resolve_file_list_expression(
     }
 
     if let Some(arguments) = outer_make_function(expression, "sort") {
-        let mut resolved = resolve_file_list(arguments, vars, external)?;
+        let mut resolved = resolve_inner(arguments, vars, external, budget, depth + 1)?;
         resolved.patterns.sort();
         resolved.patterns.dedup();
         resolved.excludes.sort();
@@ -350,7 +415,9 @@ pub(super) fn resolve_file_list_expression(
         }
         let mut resolved = ResolvedFileList::default();
         for pattern in expanded.split_whitespace() {
-            resolved.patterns.extend(expand_char_classes(pattern));
+            resolved
+                .patterns
+                .extend(expand_char_classes(pattern, budget)?);
         }
         return (!resolved.patterns.is_empty()).then_some(resolved);
     }
@@ -365,9 +432,12 @@ pub(super) fn resolve_file_list_expression(
         if pattern.contains("$(") || replacement.contains("$(") {
             return None;
         }
-        let mut resolved = resolve_file_list(arguments[2], vars, external)?;
+        let mut resolved = resolve_inner(arguments[2], vars, external, budget, depth + 1)?;
         for list in [&mut resolved.patterns, &mut resolved.excludes] {
             for word in list.iter_mut() {
+                budget
+                    .charge_emitted(word.len().checked_add(replacement.len())?)
+                    .ok()?;
                 *word = apply_percent_substitution(word, &pattern, &replacement);
             }
         }
@@ -375,7 +445,7 @@ pub(super) fn resolve_file_list_expression(
     }
 
     if let Some(arguments) = outer_make_function(expression, "notdir") {
-        let mut resolved = resolve_file_list(arguments, vars, external)?;
+        let mut resolved = resolve_inner(arguments, vars, external, budget, depth + 1)?;
         for list in [&mut resolved.patterns, &mut resolved.excludes] {
             for entry in list.iter_mut() {
                 *entry = entry.rsplit('/').next().unwrap_or(entry).to_owned();
@@ -386,7 +456,7 @@ pub(super) fn resolve_file_list_expression(
 
     if let Some(arguments) = outer_make_function(expression, "filter-out") {
         let (filters, words) = split_top_level_comma(arguments)?;
-        let filters = resolve_file_list(filters.trim(), vars, external)?;
+        let filters = resolve_inner(filters.trim(), vars, external, budget, depth + 1)?;
         // Pattern filters would need to be evaluated against the fetched
         // directory at build time.  Keep this deliberately bounded to the
         // literal exclusion form that the header publisher uses; anything
@@ -399,7 +469,7 @@ pub(super) fn resolve_file_list_expression(
         {
             return None;
         }
-        let mut resolved = resolve_file_list(words.trim(), vars, external)?;
+        let mut resolved = resolve_inner(words.trim(), vars, external, budget, depth + 1)?;
         resolved.excludes.extend(filters.patterns);
         resolved.excludes.extend(filters.excludes);
         resolved.excludes.sort();
@@ -415,7 +485,7 @@ pub(super) fn resolve_file_list_expression(
     // otherwise be cut short at the inner `)`.
     while let Some(start) = rest.find("$(call") {
         let head = &rest[..start];
-        push_plain_tokens(head, &mut resolved.patterns)?;
+        push_plain_tokens(head, &mut resolved.patterns, budget)?;
         // `matching_paren` expects to start on the `(`.
         let end = matching_paren(rest, start + 1)?;
         let inner = &rest[start..end];
@@ -431,11 +501,11 @@ pub(super) fn resolve_file_list_expression(
             if g.contains("$(") {
                 return None;
             }
-            resolved.patterns.extend(expand_char_classes(&g));
+            resolved.patterns.extend(expand_char_classes(&g, budget)?);
         }
         rest = &rest[end + 1..];
     }
-    push_plain_tokens(rest, &mut resolved.patterns)?;
+    push_plain_tokens(rest, &mut resolved.patterns, budget)?;
 
     if resolved.patterns.is_empty() {
         return None;
@@ -444,12 +514,34 @@ pub(super) fn resolve_file_list_expression(
 }
 
 /// Adds literal file names, rejecting anything still holding a Make variable.
-pub(super) fn push_plain_tokens(text: &str, out: &mut Vec<String>) -> Option<()> {
+fn push_plain_tokens(
+    text: &str,
+    out: &mut Vec<String>,
+    budget: &mut EvaluationBudget,
+) -> Option<()> {
     for tok in text.split_whitespace() {
         if tok.contains("$(") {
             return None;
         }
-        out.extend(expand_char_classes(tok));
+        out.extend(expand_char_classes(tok, budget)?);
     }
     Some(())
+}
+
+#[test]
+fn checked_globs() {
+    let resolve = |raw: &str| resolve_file_list(raw, &HashMap::new(), None);
+    assert_eq!(
+        resolve("[a-c].[hi]").unwrap().patterns,
+        ["a.h", "a.i", "b.h", "b.i", "c.h", "c.i"]
+    );
+    for input in [
+        "[a-z]".repeat(12),
+        "[ab]".repeat(10000),
+        "[!a]".into(),
+        "[z-a]".into(),
+        format!("{}x{}", "$(sort ".repeat(120), ")".repeat(120)),
+    ] {
+        assert!(resolve(&input).is_none());
+    }
 }

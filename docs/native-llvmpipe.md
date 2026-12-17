@@ -1,8 +1,7 @@
 # Native PC llvmpipe development
 
-This is a development capability, not a claim about a published tools release
-or ARM graphics qualification. The native Target-LLVM producer currently
-supports `pc-x86_64`, LLVM 11 and Mesa 26. The AROS source must contain the
+The development probe targets `pc-x86_64` with LLVM 23.1.0 and Mesa 26.3.0.
+The LLVM 23.1.0 guest run is pending qualification. The AROS source must contain the
 reviewed Gallivm inventory and genuine LLVM RTTI references; zero-valued RTTI
 substitutes are rejected.
 
@@ -10,10 +9,10 @@ substitutes are rejected.
 
 The transpiler admits a fingerprinted LLVM recipe, a checksum-locked archive
 and its source-owned AROS patch. The generic external-CMake producer builds
-44 explicit static components, installs LLVM headers, verifies the declared
+65 explicit static components, installs LLVM headers, verifies the declared
 products before stamping success and exposes a grouped link interface.
 Its TableGen executable comes from the verified cross-toolchain and must
-report LLVM 11.0.0. It never runs a target executable as a host generator.
+report LLVM 23.1.0. It never runs a target executable as a host generator.
 The external archive-group contract requires CMake 3.24 or newer.
 
 The SDK must preserve Classic configure's public platform ABI padding even
@@ -29,7 +28,7 @@ archive and the tessellator have real producer edges. The HIDD retains the
 complete Gallivm archive and links the Target-LLVM interface. Runtime filenames
 use the source module identity, so the loader can open `llvmpipe.hidd`.
 The ISO/probe dependency closure also includes `gl.library`,
-`mesa3dgl26-0.library` and its source-selected `SYS/GL.default` setting.
+`mesa3dgl26-3.library` and its source-selected `SYS/GL.default` setting.
 
 Source-owned `rellib` directives are consumer requirements for datatypes,
 devices and libraries, independent of client-archive production. The link

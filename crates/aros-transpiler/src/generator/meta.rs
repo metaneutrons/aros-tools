@@ -373,6 +373,17 @@ pub(super) fn emit_host_headers_and_objects(out: &mut String, graph: &Dependency
 
 /// Emits the default link set and the package declarations.
 pub(super) fn emit_link_set_and_packages(out: &mut String, graph: &DependencyGraph) {
+    for link in &graph.embedded_links {
+        for (role, value) in [
+            ("PACKAGE", &link.package),
+            ("OBJECT", &link.object),
+            ("FORMAT", &link.format),
+            ("ARCH", &link.architecture),
+            ("SECTION", &link.rename),
+        ] {
+            writeln!(out, "set(AROS_CORE_BINARY_{role} {})", cmake_arg(value)).unwrap();
+        }
+    }
     // The compiler spec's default link set, in spec order. Declared before the
     // package section, because aros_link_kickstart resolves it while this file
     // is being read: the kickstart link is one of its consumers, and with the

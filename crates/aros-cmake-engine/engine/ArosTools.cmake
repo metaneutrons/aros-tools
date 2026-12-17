@@ -80,3 +80,21 @@ function(aros_configure_rust_tools)
             "AROS_*_BIN cache entries explicitly.")
     endif()
 endfunction()
+
+# GNU binds AROS_COLLECT_BIN to the verified compiler driver front end.
+# Direct links require the suite CLI (--ld, --report and --localize-kobj).
+# Resolve it only for consumers of that protocol, never via ambient PATH.
+function(aros_resolve_direct_collector out)
+    set(_direct "${AROS_COLLECT_BIN}")
+    if(AROS_TOOLCHAIN STREQUAL "gnu")
+        if(NOT IS_ABSOLUTE "${AROS_RUST_TOOLS_DIR}")
+            message(FATAL_ERROR "Direct collection requires an absolute aros-tools suite path")
+        endif()
+        set(_direct "${AROS_RUST_TOOLS_DIR}/aros-collect")
+    endif()
+    aros_path_is_executable("${_direct}" _executable)
+    if(NOT _executable)
+        message(FATAL_ERROR "Missing executable direct collector at ${_direct}")
+    endif()
+    set(${out} "${_direct}" PARENT_SCOPE)
+endfunction()

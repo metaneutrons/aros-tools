@@ -174,7 +174,7 @@ pub(super) fn verify_application_elf(
         symbol.name == REQUIRED_STARTUP_SYMBOL
             && match symbol.home {
                 Home::Absolute => true,
-                Home::Undefined => false,
+                Home::Undefined | Home::Reserved(_) => false,
                 Home::Section(index) => {
                     index != 0 && object.sections.iter().any(|section| section.index == index)
                 }

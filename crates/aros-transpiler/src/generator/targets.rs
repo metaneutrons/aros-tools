@@ -16,6 +16,13 @@ pub(super) fn emit_concrete_targets(
     let mut concrete_targets: Vec<_> = graph.targets.values().collect();
     concrete_targets.sort_by(|a, b| a.mmake_name.cmp(&b.mmake_name));
     for target in concrete_targets {
+        if graph
+            .rust_plans
+            .iter()
+            .any(|p| p.archives.contains_key(&target.mmake_name))
+        {
+            continue;
+        }
         let macro_name = match target.module_type {
             ModuleType::Library => "aros_add_library",
             ModuleType::Abi => "aros_add_module_abi",
@@ -48,9 +55,13 @@ pub(super) fn emit_concrete_targets(
         if let Some(form) = target.module_macro {
             writeln!(
                 out,
-                "aros_record_module_macro(OWNER {} FORM {})",
+                "aros_record_module_macro(OWNER {} FORM {}{})",
                 target.mmake_name,
-                form.cmake_form()
+                form.cmake_form(),
+                target
+                    .version_extra
+                    .as_ref()
+                    .map_or_else(String::new, |v| format!(" VERSION_EXTRA {}", cmake_arg(v)))
             )
             .unwrap();
         }
@@ -132,7 +143,11 @@ pub(super) fn emit_concrete_targets(
             writeln!(out, "    LINKLIB_NAME {}", cmake_arg(linklib_name)).unwrap();
         }
         if let Some(selected) = graph.native_selected_client_archives.as_ref().filter(|_| {
-            supports_genmodule_client_archives(&target.module_type) && !target.genmodule_only
+            target
+                .genmodule_linklibs
+                .as_ref()
+                .is_some_and(|metadata| metadata.enabled)
+                && !target.genmodule_only
         }) {
             // Public ABI headers are still needed by the runtime. Native
             // selection must not publish an unrequested client archive into
@@ -237,6 +252,12 @@ pub(super) fn emit_concrete_targets(
             }
         }
 
+        if target.module_type == ModuleType::Program {
+            if let Some(names) = graph.external_uselibs.get(&target.mmake_name) {
+                let names: Vec<_> = names.iter().map(|name| cmake_arg(name)).collect();
+                writeln!(out, "    EXTERNAL_USELIBS {}", names.join(" ")).unwrap();
+            }
+        }
         if !target.use_libs.is_empty() {
             writeln!(out, "    USELIBS {}", target.use_libs.join(" ")).unwrap();
         }
@@ -341,6 +362,14 @@ pub(super) fn emit_concrete_targets(
         }
 
         writeln!(out, ")").unwrap();
+        if target.resident_entry {
+            writeln!(
+                out,
+                "aros_attach_resident_entry({})",
+                cmake_arg(&target.mmake_name)
+            )
+            .unwrap();
+        }
         for product in graph
             .sdk_program_outputs
             .iter()
@@ -409,10 +438,11 @@ pub(super) fn emit_post_target_bindings(out: &mut String, graph: &DependencyGrap
         .targets
         .get("linklibs-gallium_vc4")
         .is_some_and(|target| {
-            target
-                .defines
-                .iter()
-                .any(|value| value == "AROS_MESA_MAJOR=26")
+            target.has_archive_compile_contract
+                && target
+                    .defines
+                    .iter()
+                    .any(|value| value == "AROS_MESA_MAJOR=26")
         })
     {
         writeln!(out, "aros_build_mesa26_gallium_core_api()\n").unwrap();

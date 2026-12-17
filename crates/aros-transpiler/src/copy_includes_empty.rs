@@ -156,6 +156,7 @@ pub fn collect_proven_empty(
             dest: ".".to_owned(),
             source_dir: rel_dir.to_string_lossy().replace('\\', "/"),
             patterns: Vec::new(),
+            optional_patterns: Vec::new(),
             excludes: Vec::new(),
             flatten: false,
             proven_empty: true,

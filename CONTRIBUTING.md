@@ -56,11 +56,11 @@ The previous full default remains available only through explicit `all`.
 | --- | --- | --- |
 | Editing a focused crate | `cargo test -p <crate> --locked` | Fast regression feedback; not the workspace gate. |
 | Ordinary local iteration / before pushing | `scripts/check-workspace.sh` | Quality + portable Rust; no source checkout or product build. |
-| Source/transpiler behavior changes and PR source lane | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_MESA20_SOURCE_ROOT=... AROS_TEST_MESA26_SOURCE_ROOT=... scripts/check-workspace.sh source-test` | Full locked Rust suite; the current source and historical Mesa 20 regression trees are validated separately. No CMake fixtures. |
+| Source/transpiler behavior changes and PR source lane | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_MESA26_SOURCE_ROOT=... scripts/check-workspace.sh source-test` | Full locked Rust suite against the current source checkout. No CMake fixtures. |
 | Documentation changes | `scripts/check-workspace.sh docs` | Locked npm/Astro build, generated links and deployment dry-run. |
-| Integrated `main` or explicit integration run | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_MESA20_SOURCE_ROOT=... AROS_TEST_MESA26_SOURCE_ROOT=... scripts/check-workspace.sh test` | Full Rust suite + every host-compatible self-contained root CMake fixture. Package-qualified fixtures are reported separately. |
+| Integrated `main` or explicit integration run | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_MESA26_SOURCE_ROOT=... scripts/check-workspace.sh test` | Full Rust suite + every host-compatible self-contained root CMake fixture. Package-qualified fixtures are reported separately. |
 | GNU compiler-package fixture after extraction | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_GNU_SOURCE_PRESET=... AROS_TEST_GNU_TOOLCHAIN_ROOT=... AROS_TEST_AROS=... scripts/check-workspace.sh gnu-package-test` | Runs only the GNU RV32 compiler-role fixture against the already extracted schema-v2 package. It does not run Cargo or install/extract the package. |
-| Feature/milestone acceptance or release candidate | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_MESA20_SOURCE_ROOT=... AROS_TEST_MESA26_SOURCE_ROOT=... scripts/check-workspace.sh all` | Quality + docs + integration; requires the host coverage below. |
+| Feature/milestone acceptance or release candidate | `AROS_TEST_SOURCE_ROOT=... AROS_TEST_MESA26_SOURCE_ROOT=... scripts/check-workspace.sh all` | Quality + docs + integration; requires the host coverage below. |
 
 Every pull request retains commit hygiene, the stable Linux x86-64 check,
 quality gate and documentation build. Documentation (`README.md`,
@@ -168,13 +168,32 @@ AROS_TEST_AROS=/absolute/path/to/aros \
   scripts/check-workspace.sh gnu-package-test
 ```
 
+For native package changes, run the differential test on two independent
+builds from the same source revision, target profile and compiler release.
+Use the actual packages embedded in the two core ELFs.
+
+```sh
+AROS_TEST_METAMAKE_CORE=/reference/core.elf \
+AROS_TEST_METAMAKE_PACKAGE=/reference/board.pkg \
+AROS_TEST_CMAKE_CORE=/candidate/core.elf \
+AROS_TEST_CMAKE_PACKAGE=/candidate/board.pkg \
+  scripts/check-workspace.sh native-parity-test
+```
+
+The test checks member order, ELF identity, load permissions, resident entry
+placement, symbol definitions, allocated sections and relocation inventories.
+It validates the binary input symbol range before normalizing the input path.
+Load sizes, allocated section sizes and alignment must match. Resident
+version labels must agree after excluding the build date. Exported symbol
+addresses, sizes, relocation offsets and addends must match.
+Retain the separate native-core, media, size and board checks.
+
 The current source must match `[integration]` in `contracts/aros-source-v1.toml`
 (or `[source]` in an older contract without that table). The `[source]` and
 `[producer]` pins remain the paired identities of the qualified toolchain
 producer; advancing development integration does not retarget that release.
 `AROS_TEST_MESA26_SOURCE_ROOT` selects that same current tree for Mesa 26
-capability probes. The gate no longer pins a Mesa 20 tree; tests that read
-`AROS_TEST_MESA20_SOURCE_ROOT` take it from the caller's environment.
+capability probes.
 
 The source-coupled Rust tests and the source-dependent CMake engine fixtures
 were qualified against the retired AROS-NX tree. Against upstream AROS they do
@@ -205,6 +224,18 @@ malformed reports and use after expiry. This is not an exemption for SSR, an
 application runtime or another repository. Replace the affected dependency when
 a verified fix is available, then remove the exception; do not extend it
 implicitly.
+
+## Reproducing build dates
+
+Set `SOURCE_DATE_EPOCH` to the source commit time in Unix seconds before
+configuring a fresh build tree. For example, use
+`export SOURCE_DATE_EPOCH=$(git -C "$AROS_TEST_SOURCE_ROOT" show -s --format=%ct)`.
+CMake caches that value as `AROS_SOURCE_DATE_EPOCH`. To change an existing
+tree, pass `-DAROS_SOURCE_DATE_EPOCH=<seconds>` at configure time. The
+engine uses UTC for its dates, C and C++ compiler launchers and the reference
+genmodule clock. Explicit module dates still win. Without a pinned epoch
+the default is the local build date. Matching dates alone do not guarantee
+identical binaries across different toolchains or compiler flags.
 
 ## Design rules
 

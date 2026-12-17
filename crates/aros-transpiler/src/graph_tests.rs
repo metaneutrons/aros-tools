@@ -21,6 +21,7 @@ fn identical_header_copies_keep_each_distinct_mmake_owner() {
         dest: "GL".to_owned(),
         source_dir: "${AROS_PORTS_DIR}/example/include/GL".to_owned(),
         patterns: vec!["gl.h".to_owned()],
+        optional_patterns: Vec::new(),
         excludes: Vec::new(),
         flatten: true,
         proven_empty: false,
@@ -348,6 +349,79 @@ fn selected_client_archive_retains_source_selector_spelling() {
     assert!(!crate::generate_cmake(&graph).contains("NO_CLIENT_ARCHIVES"));
 }
 
+fn external_fixture() -> crate::ast::ExternalCMakeDecl {
+    crate::ast::ExternalCMakeDecl {
+        mmake_name: "external-build".to_owned(),
+        source_dir: "${AROS_PORTS_DIR}/external-proof".to_owned(),
+        binary_dir: "${AROS_BUILD_DIR}/external-proof".to_owned(),
+        install_prefix: "${AROS_BUILD_DIR}/external-proof/install".to_owned(),
+        fetch_target: "external-fetch".to_owned(),
+        local_patch_files: Vec::new(),
+        provided_library: "external-proof".to_owned(),
+        provider_target: "external-archive".to_owned(),
+        library_products: vec!["libexternal-proof.a".to_owned()],
+        header_products: Vec::new(),
+        auxiliary_products: Vec::new(),
+        public_include_dirs: Vec::new(),
+        options: Vec::new(),
+        host_build: false,
+        install_subdir: None,
+        build_targets: Vec::new(),
+        install_components: Vec::new(),
+        library_group: false,
+        host_tools: Vec::new(),
+        compile_defines: Vec::new(),
+        dir_path: "compiler/external-proof".into(),
+    }
+}
+
+#[test]
+fn target_archive_wildcards_require_one_complete_nonhost_group() {
+    for case in ["valid", "host", "partial", "ambiguous", "missing", "single"] {
+        let (_tree, mut graph) = punctuated_uselib_fixture(
+            "PARTS := $(wildcard $(AROS_DEVELOPER)/lib/libDemo*.a)\nUSER_LDFLAGS := -pthread $(PARTS)\n%build_module mmake=consumer-id modname=consumer modtype=library files=consumer\n",
+            &["consumer"],
+        );
+        let mut group = external_fixture();
+        group.provided_library = "Demo".into();
+        group.library_group = case != "single";
+        group.host_build = case == "host";
+        group.library_products = ["DemoA", "DemoB"]
+            .map(|name| format!("{}/lib/lib{name}.a", group.install_prefix))
+            .to_vec();
+        if case == "partial" {
+            group.library_products.push("unrelated.a".into());
+        }
+        if case == "ambiguous" {
+            graph.external_cmake.push(group.clone());
+        }
+        if case != "missing" {
+            graph.external_cmake.push(group);
+        }
+        let unresolved = graph.resolve_use_libs();
+        let valid = case == "valid";
+        assert_eq!(
+            unresolved.iter().any(|d| d.contains("archive pattern")),
+            !valid,
+            "{case} {unresolved:?}"
+        );
+        let options = &graph.targets["consumer-id"].link_options;
+        assert_eq!(
+            options.iter().any(|s| s == "external-archive"),
+            valid,
+            "{case} {options:?}"
+        );
+        assert!(!options.iter().any(|s| s.contains('*')));
+        assert_eq!(
+            graph
+                .meta_targets
+                .get("consumer-id")
+                .is_some_and(|deps| deps.contains("external-build")),
+            valid
+        );
+    }
+}
+
 #[test]
 fn inventory_external_archives_require_typed_uselibs_not_raw_link_options() {
     for pending in [false, true] {
@@ -364,27 +438,7 @@ fn inventory_external_archives_require_typed_uselibs_not_raw_link_options() {
                 let target = graph.targets.remove("consumer-id").unwrap();
                 graph.inventory_targets.push((&target).into());
             }
-            graph.external_cmake.push(crate::ast::ExternalCMakeDecl {
-                mmake_name: "external-build".to_owned(),
-                source_dir: "${AROS_PORTS_DIR}/external-proof".to_owned(),
-                binary_dir: "${AROS_BUILD_DIR}/external-proof".to_owned(),
-                install_prefix: "${AROS_BUILD_DIR}/external-proof/install".to_owned(),
-                fetch_target: "external-fetch".to_owned(),
-                local_patch_files: Vec::new(),
-                provided_library: "external-proof".to_owned(),
-                provider_target: "external-archive".to_owned(),
-                library_products: vec!["libexternal-proof.a".to_owned()],
-                header_products: Vec::new(),
-                auxiliary_products: Vec::new(),
-                public_include_dirs: Vec::new(),
-                options: Vec::new(),
-                build_targets: Vec::new(),
-                install_components: Vec::new(),
-                library_group: false,
-                host_tools: Vec::new(),
-                compile_defines: Vec::new(),
-                dir_path: "compiler/external-proof".into(),
-            });
+            graph.external_cmake.push(external_fixture());
             let diagnostics = graph
                 .resolve_inventory_link_edges(&TargetContext::default())
                 .unwrap();
@@ -526,6 +580,8 @@ fn punctuated_uselib_ambiguous_and_missing_providers_keep_the_generated_edge() {
     assert_eq!(unresolved.len(), 1, "{unresolved:#?}");
     assert!(unresolved[0].contains("consumer-id uselibs=widget.static has no link library"));
     assert!(missing.targets["consumer-id"].link_libs.is_empty());
+    assert_eq!(missing.external_uselibs["consumer-id"], ["widget.static"]);
+    assert!(!ambiguous.external_uselibs.contains_key("consumer-id"));
     for consumer in ["consumer-id", "consumer-id-kobj"] {
         assert!(missing.meta_targets[consumer].contains("linklibs-widget.static"));
         assert!(!missing.meta_targets[consumer].contains("linklibs-widget-static"));
@@ -963,8 +1019,26 @@ fn zlib_sources_and_transformed_header_have_direct_fetch_edges() {
     }
 
     assert!(graph.resolve_header_transforms().is_empty());
-    assert_eq!(graph.header_transforms.len(), 1);
-    let transform = &graph.header_transforms[0];
+    assert_eq!(graph.header_transforms.len(), 6);
+    for name in ["ioapi.h", "unzip.h", "zip.h", "crypt.h", "ints.h"] {
+        let header = graph
+            .header_transforms
+            .iter()
+            .find(|h| h.output == format!("${{AROS_SDK_INCLUDE_DIR}}/minizip/{name}"))
+            .unwrap();
+        assert!(header.copy_only);
+        assert_eq!(header.name, "workbench-libs-minizip-includes-copy");
+        assert_eq!(
+            header.input,
+            format!("${{AROS_PORTS_DIR}}/zlib/zlib/contrib/minizip/{name}")
+        );
+        assert_eq!(header.dependencies, ["zlib-fetch"]);
+    }
+    let transform = graph
+        .header_transforms
+        .iter()
+        .find(|h| h.name == "workbench-libs-z-geninc")
+        .unwrap();
     assert_eq!(transform.dependencies, ["zlib-fetch"]);
     assert_eq!(
         transform.consumers,
@@ -1828,38 +1902,77 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
         .iter()
         .filter(|package| package.is_kickstart)
         .collect();
-    // Three source declarations are not closed: Efika spells PKG_HIDDS as
-    // PKD_HIDDS, i386 leaves LEGACY_RSRCS undefined, and ESP32P4 assigns
-    // PKG_DEVS only inside a condition the parser cannot safely evaluate.
-    // Previously partial packages hid these defects; require explicit refusal
-    // rather than infer absent members. The valid x86-64 deferred path must
-    // still be retained.
-    assert_eq!(skipped_packages.len(), 3, "{skipped_packages:#?}");
+    // The port-series tree includes an extra board package. Upstream
+    // currently has only the platform aliases in that directory.
+    let p4 = root.join("arch/riscv-esp32p4/boot/mmakefile.src").is_file();
+    assert_eq!(
+        skipped_packages.len(),
+        2 + usize::from(p4),
+        "{skipped_packages:#?}"
+    );
     assert!(skipped_packages
         .iter()
         .any(|reason| reason.contains("kernel-package-efika-arm") && reason.contains("PKD_HIDDS")));
     assert!(skipped_packages
         .iter()
         .any(|reason| reason.contains("kernel-legacy-pc-i386") && reason.contains("LEGACY_RSRCS")));
-    assert!(skipped_packages.iter().any(
-        |reason| reason.contains("kernel-package-esp32p4-riscv") && reason.contains("PKG_DEVS")
-    ));
-    assert_eq!(packages.len(), 15);
+    assert_eq!(
+        p4,
+        skipped_packages
+            .iter()
+            .any(|reason| reason.contains("kernel-package-esp32p4-riscv")
+                && reason.contains("is guarded by an unresolved Make conditional"))
+    );
+    let sbi = root.join("arch/riscv64-sbi/boot/mmakefile.src").is_file();
+    assert_eq!(packages.len(), if sbi { 14 } else { 15 });
     assert_eq!(kickstarts.len(), 4);
     assert_eq!(
         packages
             .iter()
             .map(|package| package.resolved.len())
             .sum::<usize>(),
-        // Vanilla's PC VMD HIDD adds one member to the x86-64 BSP.
-        // Each formerly partial source declaration contributed two members.
-        407
+        // The upstream SBI tree and the port-series tree have different BSPs.
+        if sbi {
+            if p4 {
+                381
+            } else {
+                376
+            }
+        } else {
+            407
+        }
     );
+    if root.join("rom/hidds/dwspi/mmakefile.src").is_file() {
+        let pkg = packages
+            .iter()
+            .find(|p| p.mmake == "kernel-package-raspi-aarch64")
+            .unwrap();
+        for name in [
+            "bcm7271bt.resource",
+            "spi.hidd",
+            "spi-bcm2708.hidd",
+            "dwi2c.hidd",
+            "dwspi.hidd",
+        ] {
+            assert!(
+                pkg.resolved.iter().any(|m| m.runtime_name == name),
+                "{name}: {:?}",
+                pkg.resolved
+                    .iter()
+                    .map(|m| &m.runtime_name)
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
     for (package_name, expected_members) in [
         ("kernel-package-fs", &["pfs3-handler"][..]),
         ("kernel-package-raspi-aarch64", &["battclock.resource"][..]),
         (
-            "kernel-bsp-opensbi-riscv64",
+            if sbi {
+                "kernel-bsp-sbi-riscv64"
+            } else {
+                "kernel-bsp-opensbi-riscv64"
+            },
             &["pfs3-handler", "security.library"][..],
         ),
         (
@@ -1901,4 +2014,52 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
             );
         }
     }
+}
+
+#[test]
+fn selected_meta_cycles_keep_external_and_unknown_prerequisites() {
+    let mut graph = DependencyGraph::new();
+    let dynamic = "exec-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}";
+    let external = "leaf-${AROS_TARGET_CPU}";
+    for (name, deps) in [
+        ("includes", vec![dynamic, external]),
+        ("exec-pc-x86_64", vec!["kernel"]),
+        ("kernel", vec!["includes", "header"]),
+        ("leaf-x86_64", vec![]),
+        ("other", vec![dynamic]),
+    ] {
+        graph.add_explicit_meta_rule(MetaTargetRule {
+            name: name.into(),
+            dependencies: deps.into_iter().map(str::to_owned).collect(),
+        });
+    }
+    let before = graph.meta_targets.clone();
+    let mut target = TargetContext {
+        cpu: Some("x86_64".into()),
+        ..Default::default()
+    };
+    assert!(graph
+        .flatten_meta_cycles_for(Some(&target))
+        .unwrap()
+        .is_empty());
+    assert_eq!(graph.meta_targets, before);
+    target.platform = Some("pc".into());
+    assert_eq!(
+        graph.flatten_meta_cycles_for(Some(&target)).unwrap().len(),
+        1
+    );
+    for member in ["includes", "exec-pc-x86_64", "kernel"] {
+        assert_eq!(
+            graph.meta_targets[member],
+            HashSet::from([external.to_owned(), "header".into()])
+        );
+    }
+    assert!(graph.meta_targets["other"].contains(dynamic));
+    assert!(graph
+        .explicit_meta_edges
+        .contains(&("includes".into(), dynamic.into())));
+    assert!(graph
+        .flatten_meta_cycles_for(Some(&target))
+        .unwrap()
+        .is_empty());
 }

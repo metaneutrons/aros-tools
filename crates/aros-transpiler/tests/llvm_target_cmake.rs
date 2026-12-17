@@ -13,7 +13,7 @@ fn context() -> TargetContext {
         cpu32: Some("i386".to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         target_llvm_ver: Some("23.1.0".to_owned()),
         ..TargetContext::default()
     }
@@ -22,11 +22,13 @@ fn context() -> TargetContext {
 #[test]
 fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
     let root = common::source_root();
+    let mut target = context();
+    target.target_llvm_ver = None;
     let parsed = parse_mmakefile_with_dirs_and_context(
         &root.join("workbench/libs/llvm/mmakefile.src"),
         &root,
         &DirVars::load(&root),
-        &context(),
+        &target,
     )
     .unwrap();
     assert!(
@@ -37,8 +39,8 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
     let [declaration] = parsed.external_cmake.as_slice() else {
         panic!("missing real Target LLVM: {:#?}", parsed.skipped_programs);
     };
-    assert_eq!(declaration.library_products.len(), 65);
-    assert_eq!(declaration.build_targets.len(), 65);
+    assert_eq!(declaration.library_products.len(), 67);
+    assert_eq!(declaration.build_targets.len(), 67);
     assert_eq!(declaration.header_products.len(), 8);
     assert!(!declaration
         .header_products
@@ -83,6 +85,8 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
         "HOST_TOOLS",
         "libLLVMExecutionEngine.a",
         "libLLVMRuntimeDyld.a",
+        "libLLVMPasses.a",
+        "libLLVMHipStdPar.a",
     ] {
         assert!(
             cmake.contains(required),
@@ -95,44 +99,22 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
 fn target_llvm_rejects_an_explicit_unqualified_version_selector() {
     let root = common::source_root();
     let mut target = context();
-    target.target_llvm_ver = Some("21.1.0".to_owned());
-    let error = parse_mmakefile_with_dirs_and_context(
-        &root.join("workbench/libs/llvm/mmakefile.src"),
-        &root,
-        &DirVars::load(&root),
-        &target,
-    )
-    .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("supports 11.0.0 and 23.1.0, not 21.1.0"));
-}
-
-#[test]
-fn target_llvm_retains_the_explicit_llvm11_legacy_provider() {
-    let root = common::source_root();
-    let mut target = context();
-    target.target_llvm_ver = Some("11.0.0".to_owned());
-    let parsed = parse_mmakefile_with_dirs_and_context(
-        &root.join("workbench/libs/llvm/mmakefile.src"),
-        &root,
-        &DirVars::load(&root),
-        &target,
-    )
-    .unwrap();
-    let [declaration] = parsed.external_cmake.as_slice() else {
-        panic!("missing explicit LLVM 11 legacy provider");
-    };
-    assert_eq!(declaration.build_targets.len(), 44);
-    assert_eq!(
-        declaration.install_prefix,
-        "${AROS_BUILD_DIR}/gen/external-install/llvm11"
-    );
-    assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen@11.0.0"]);
-    let [fetch] = parsed.fetches.as_slice() else {
-        panic!("missing explicit LLVM 11 source");
-    };
-    assert_eq!(fetch.archive, "llvm-11.0.0.src");
+    for version in ["11.0.0", "21.1.0"] {
+        target.target_llvm_ver = Some(version.to_owned());
+        let error = parse_mmakefile_with_dirs_and_context(
+            &root.join("workbench/libs/llvm/mmakefile.src"),
+            &root,
+            &DirVars::load(&root),
+            &target,
+        )
+        .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("unsupported TARGET_LLVM_VER={version}")),
+            "{error}"
+        );
+    }
 }
 
 #[test]
@@ -145,22 +127,32 @@ fn target_llvm_rejects_changed_recipe_instead_of_emitting_empty_meta_success() {
     let source = std::fs::read_to_string(root.join(relative)).unwrap();
     std::fs::write(
         &destination,
-        source.replace("-DLLVM_ENABLE_RTTI=ON", "-DLLVM_ENABLE_RTTI=OFF"),
+        format!("{source}\nLLVM_TARGET_CMAKEOPTIONS += -DLLVM_ENABLE_RTTI=OFF\n"),
     )
     .unwrap();
-    let error = parse_mmakefile_with_dirs_and_context(
+    let parsed = parse_mmakefile_with_dirs_and_context(
         &destination,
         temp.path(),
         &DirVars::load(temp.path()),
         &context(),
     )
-    .unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("unsupported upstream recipe drift"),
-        "{error}"
-    );
+    .unwrap();
+    assert!(parsed.external_cmake.is_empty());
+    assert!(parsed
+        .capability_errors
+        .iter()
+        .any(|error| error.message.contains("unsupported upstream recipe drift")));
+    let mut graph = DependencyGraph::new();
+    for rule in parsed.meta_rules {
+        graph.add_meta_rule(rule);
+    }
+    assert!(graph
+        .selected_dependency_closure(
+            &["workbench-libs-llvm".into()],
+            &context(),
+            &parsed.capability_errors
+        )
+        .is_err());
 }
 
 fn raspi_context(cpu: &str, float_abi: &str) -> TargetContext {
@@ -198,7 +190,7 @@ fn raspi_target_llvm_owns_architecture_specific_complete_products() {
         let [declaration] = parsed.external_cmake.as_slice() else {
             panic!("missing {backend} target LLVM provider");
         };
-        let expected_count = if cpu == "arm" { 63 } else { 66 };
+        let expected_count = 66;
         assert_eq!(declaration.build_targets.len(), expected_count);
         assert_eq!(declaration.library_products.len(), expected_count);
         assert_eq!(declaration.header_products.len(), 8);
@@ -276,14 +268,14 @@ fn raspi_target_llvm_rejects_unqualified_version_and_selector_substitutions() {
                 .unwrap_err();
         assert!(error
             .to_string()
-            .contains("supports 11.0.0 and 23.1.0, not 21.1.0"));
+            .contains("unsupported TARGET_LLVM_VER=21.1.0"));
     }
     for mut target in [
         raspi_context("arm", "soft"),
         raspi_context("aarch64", "hard"),
         raspi_context("riscv", ""),
     ] {
-        // An unqualified tuple must not inherit either closed provider.
+        // An unqualified tuple must not inherit the closed provider.
         target.target_llvm_ver = Some("23.1.0".to_owned());
         let parsed =
             parse_mmakefile_with_dirs_and_context(&recipe, &root, &DirVars::load(&root), &target)
@@ -292,5 +284,39 @@ fn raspi_target_llvm_rejects_unqualified_version_and_selector_substitutions() {
             .external_cmake
             .iter()
             .any(|item| item.provided_library == "LLVM"));
+    }
+}
+
+#[test]
+fn target_llvm_rejects_drift_in_included_version_logic_and_patch() {
+    let source = common::source_root();
+    let recipe = "workbench/libs/llvm/mmakefile.src";
+    let config = "workbench/libs/llvm/llvm-version.cfg";
+    let patch = "tools/crosstools/llvm/llvm-23.1.0.src-aros.diff";
+    for changed in [config, patch] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        for path in [recipe, config, patch] {
+            let dest = root.join(path);
+            std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+            let mut data = std::fs::read(source.join(path)).unwrap();
+            if path == changed {
+                data.extend_from_slice(b"\n# drift\n");
+            }
+            std::fs::write(dest, data).unwrap();
+        }
+        let parsed = parse_mmakefile_with_dirs_and_context(
+            &root.join(recipe),
+            root,
+            &DirVars::load(root),
+            &context(),
+        )
+        .unwrap();
+        assert!(parsed.external_cmake.is_empty());
+        assert!(parsed
+            .capability_errors
+            .iter()
+            .any(|e| e.message.contains(changed)
+                && e.message.contains("unsupported upstream recipe drift")));
     }
 }

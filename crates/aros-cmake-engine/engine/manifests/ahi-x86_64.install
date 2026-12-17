@@ -65,9 +65,13 @@ elf  Devs/AHI/hdaudio.audio
 mode  Devs/AudioModes/HDAUDIO
 elf  Devs/AHI/nvhdmi.audio
 mode  Devs/AudioModes/NVHDMI
+elf  Devs/AHI/amdhdmi.audio
+mode  Devs/AudioModes/AMDHDMI
 elf  Devs/AHI/sb128.audio
 mode  Devs/AudioModes/SB128
 elf  Devs/AHI/via-ac97.audio
 mode  Devs/AudioModes/VIA-AC97
 elf  Devs/AHI/cmi8738.audio
 mode  Devs/AudioModes/CMI8738
+elf  Devs/AHI/emu10kx.audio
+mode  Devs/AudioModes/EMU10KX

@@ -124,7 +124,15 @@ mod tests {
                 .into_iter()
                 .map(|profile| profile.name)
                 .collect::<Vec<_>>(),
-            ["pc-x86_64", "rpi-aarch64", "arm-raspi", "opensbi-riscv64"]
+            [
+                "pc-x86_64",
+                "rpi-aarch64",
+                "arm-raspi",
+                "opensbi-riscv64",
+                "esp32p4-guition",
+                "esp32p4-jc1060p470c-v1",
+                "esp32p4-jc1060p470c-v2"
+            ]
         );
         assert!(!targets_file(&root).exists());
     }

@@ -42,7 +42,7 @@ fn production_hidds_preserve_always_cxx_link_for_every_current_architecture() {
 
         for (mmake, relative) in [
             ("hidd-softpipe", "workbench/hidds/softpipe/mmakefile.src"),
-            ("hidd-nouveau", "workbench/hidds/nouveau/mmakefile.src"),
+            ("hidd-nvgfx", "workbench/hidds/nvgfx/mmakefile.src"),
         ] {
             let parsed = parse_mmakefile_with_dirs_and_context_and_fetches(
                 &root.join(relative),

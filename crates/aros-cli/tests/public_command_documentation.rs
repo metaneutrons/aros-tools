@@ -487,7 +487,7 @@ fn published_aros_examples_parse_and_have_a_semantic_fixture_owner() {
             for argument in &mut invocation {
                 if matches!(
                     argument.as_str(),
-                    "REVIEWED_SHA256" | "PREVIEW_TOKEN_SHA256"
+                    "REVIEWED_SHA256" | "PREVIEW_TOKEN_SHA256" | "$REVIEWED_MANIFEST_SHA256"
                 ) {
                     *argument = "0".repeat(64);
                 }

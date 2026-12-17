@@ -9,8 +9,9 @@ mod generated;
 mod header;
 mod meta;
 mod rules;
+mod rust;
 mod targets;
-pub use header::generated_header;
+pub use header::{generated_header, native_release_options};
 
 /// Names reserved by typed CMake producers, also used before normalization.
 pub(crate) fn concrete_endpoint_names(graph: &DependencyGraph) -> HashSet<String> {
@@ -119,20 +120,6 @@ fn emit_configure_builds(
     }
 }
 
-/// Whether a public header deliberately lives below a foreign architecture
-/// directory but is part of the architecture-independent SDK API.
-///
-/// `hidd/unixio.h` is consumed by the native PC and Sam440 serial/parallel
-/// drivers as well as hosted targets. Keep this exception exact so unrelated
-/// foreign CPU and ASM headers retain the collision protection in AROS.cmake.
-fn copy_includes_allows_foreign_arch(decl: &crate::copy_includes::CopyIncludesDecl) -> bool {
-    decl.source_dir == "arch/all-unix/hidd/unixio/include"
-        && decl.dest == "hidd"
-        && decl.patterns == ["*.h"]
-        && decl.excludes.is_empty()
-        && decl.flatten
-}
-
 /// Generates modern CMake code from the parsed dependency graph.
 ///
 /// # Panics
@@ -170,6 +157,7 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
     external::emit_lane_declarations(&mut out, graph, &mut all_targets);
     generated::emit_script_outputs(&mut out, graph);
     generated::emit_python_outputs(&mut out, graph);
+    rust::emit(&mut out, graph);
     generated::emit_include_copies(&mut out, graph);
     generated::emit_flexcat_headers_and_ilbm(&mut out, graph);
     generated::emit_flexcat_sources(&mut out, graph);
@@ -189,9 +177,15 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
     rules::emit_sdk_asset_rules(&mut out, graph);
     rules::emit_host_header_rules(&mut out, graph);
     rules::emit_host_file_generators(&mut out, graph);
+    for batch in &graph.host_batches {
+        batch.emit(&mut out);
+    }
     rules::emit_header_transforms(&mut out, graph);
     rules::emit_icon_targets(&mut out, graph);
     rules::emit_catalogs(&mut out, graph);
+    for (owner, file) in &graph.generated_cleanups {
+        writeln!(out, "add_custom_target({} COMMAND \"${{CMAKE_COMMAND}}\" -E rm -f \"${{AROS_GEN_DIR}}/{file}\" VERBATIM)",cmake_arg(owner)).unwrap();
+    }
     meta::emit_meta_banner(&mut out);
 
     let all_metas: HashSet<&str> = graph.meta_targets.keys().map(String::as_str).collect();

@@ -252,11 +252,8 @@ pub(crate) fn collect_from_snapshot(
     let candidates = pair_candidates(&stages, &compiles, &configured_lib, &local_generated);
     let aggregates = collect_aggregates(&lines, scope, dirs, root, rel_dir, line_states, &controls);
 
-    // GNU Make chooses the first applicable implicit rule whose prerequisite
-    // ought to exist. Every active ordinary target participates, including
-    // targets not requested by the selected native graph. Keep lane evidence
-    // independently of whether the aggregate is otherwise admissible.
-    let mut declared_intermediates = BTreeSet::new();
+    // GNU Make 4.4 retries the legacy "mentioned elsewhere" heuristic
+    // only after ordinary implicit chaining fails. A buildable chain wins.
     let mut conditional_intermediates = BTreeMap::<String, (String, usize)>::new();
     let unresolved_membership = aggregates
         .iter()
@@ -275,11 +272,7 @@ pub(crate) fn collect_from_snapshot(
             if let Ok(ObjectPath::Intermediate { path, .. }) =
                 parse_selected_object_path(prerequisite, &configured_lib, &local_generated, dirs)
             {
-                // Ought-to-exist selection depends on each declared path even
-                // if a sibling prerequisite later makes this owner unsupported.
-                if aggregate.state == ConditionalTruth::True && aggregate.control_valid {
-                    declared_intermediates.insert(path);
-                } else {
+                if aggregate.state != ConditionalTruth::True || !aggregate.control_valid {
                     conditional_intermediates
                         .entry(path)
                         .or_insert_with(|| (aggregate.owner.clone(), aggregate.line));
@@ -290,8 +283,6 @@ pub(crate) fn collect_from_snapshot(
 
     let mut groups_by_owner: BTreeMap<String, SdkObjectGroupDecl> = BTreeMap::new();
     let mut prior_owner_lines = BTreeMap::<String, usize>::new();
-    let mut all_path_decls = BTreeMap::<String, (SdkObjectDecl, String, usize)>::new();
-    let mut conflicted_paths = BTreeSet::new();
     for aggregate in aggregates {
         let has_object = aggregate.prerequisites.iter().any(|item| {
             Path::new(item)
@@ -357,6 +348,9 @@ pub(crate) fn collect_from_snapshot(
         let mut selected = Vec::<(SdkObjectDecl, String)>::new();
         let mut lane_for_basename = BTreeMap::<String, String>::new();
         let mut failure = None;
+        // Earlier prerequisites of this aggregate have already been built
+        // when Make searches for the staging rule in a clean serial build.
+        let mut declared_intermediates = BTreeSet::new();
         for object in object_paths {
             let basename = match &object {
                 ObjectPath::Intermediate { basename, .. } | ObjectPath::Output { basename, .. } => {
@@ -369,6 +363,7 @@ pub(crate) fn collect_from_snapshot(
                 .filter(|candidate| candidate.source_exists(root));
             let candidate = match &object {
                 ObjectPath::Intermediate { path, .. } => {
+                    declared_intermediates.insert(path.clone());
                     let matching = choices
                         .filter(|candidate| candidate.intermediate == *path)
                         .collect::<Vec<_>>();
@@ -505,50 +500,9 @@ pub(crate) fn collect_from_snapshot(
                 .map(|(declaration, _)| declaration.clone())
                 .collect(),
         };
-        for declaration in &group.objects {
-            let keys = [
-                format!("intermediate:{}", declaration.intermediate),
-                format!("output:{}", declaration.output),
-            ];
-            if keys.iter().any(|key| conflicted_paths.contains(key)) {
-                rejections.push(reject(
-                    "object output conflicts with another source declaration".into(),
-                ));
-                failure = Some("conflicting source declaration".into());
-                continue;
-            }
-            let conflict = keys.iter().find_map(|key| {
-                all_path_decls.get(key).and_then(|(prior, owner, line)| {
-                    (prior != declaration).then(|| (key.clone(), owner.clone(), *line))
-                })
-            });
-            if let Some((key, prior_owner, prior_line)) = conflict {
-                conflicted_paths.insert(key);
-                groups_by_owner.remove(&prior_owner);
-                rejections.push(SdkObjectRejection {
-                    owner: prior_owner,
-                    file: file.clone(),
-                    line: prior_line,
-                    reason:
-                        "same SDK object intermediate/output has conflicting compile declarations"
-                            .into(),
-                });
-                rejections.push(reject(
-                    "same SDK object intermediate/output has conflicting compile declarations"
-                        .into(),
-                ));
-                failure = Some("conflicting source declaration".into());
-            } else {
-                for key in keys {
-                    all_path_decls
-                        .entry(key)
-                        .or_insert_with(|| (declaration.clone(), group.owner.clone(), group.line));
-                }
-            }
-        }
-        if failure.is_none() {
-            groups_by_owner.insert(group.owner.clone(), group);
-        }
+        // Owners can request different lanes. The selected closure and
+        // full renderer both enforce uniqueness of the products they emit.
+        groups_by_owner.insert(group.owner.clone(), group);
     }
     rejections.sort_by(|left, right| {
         (&left.file, left.line, &left.owner, &left.reason).cmp(&(

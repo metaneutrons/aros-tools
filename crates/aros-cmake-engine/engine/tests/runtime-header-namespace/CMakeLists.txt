@@ -118,8 +118,7 @@ _add_namespace_probe(default-cxx "${_probe_cpp_source}" 1 4)
 _add_namespace_probe(noposixc-c "${_probe_source}" 2 4)
 _add_namespace_probe(noposixc-cxx "${_probe_cpp_source}" 2 4)
 if(TEST_AROS_TOOLCHAIN STREQUAL "gnu")
-    # GCC orders normal generated roots before SYSTEM namespaces regardless
-    # of where its AROS specs place the same namespace directories.
+    # Generated roots must win with both implicit and separate SDK layouts.
     set(_explicit_generated_id 4)
 else()
     # LLVM retains the existing declaration-local BEFORE include order.
@@ -142,3 +141,14 @@ foreach(_language IN ITEMS c cpp)
         "${AROS_SOURCE_DIR}/explicit-module-angle.${_language}")
     aros_apply_includes("${_target}" MODULE_DIR "${_module_dir}")
 endforeach()
+
+# Direct object builds must stage shared header trees without pulling in
+# unrelated copies, even if the destination shares the same string prefix.
+file(MAKE_DIRECTORY "${AROS_SOURCE_DIR}/api")
+file(WRITE "${AROS_SOURCE_DIR}/api/part.h" "/* API */\n")
+aros_copy_dir_recursive(NAME generated-api SOURCE api DESTINATION "${AROS_GENINC_DIR}/generated")
+aros_copy_dir_recursive(NAME public-api SOURCE api DESTINATION "${AROS_SDK_INCLUDE_DIR}/public")
+aros_copy_dir_recursive(NAME data-only SOURCE api DESTINATION "${AROS_SDK_INCLUDE_DIR}-data")
+file(WRITE "${CMAKE_BINARY_DIR}/copied.c"
+    "#include <generated/part.h>\n#include <public/part.h>\nint copied;\n")
+add_library(copied-headers OBJECT "${CMAKE_BINARY_DIR}/copied.c")

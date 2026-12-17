@@ -1,6 +1,6 @@
 schema_version = 1
 
-# Upstream AROS is the only source. The producer pins the same commit in the
+# Upstream AROS is the release source. The producer pins the same commit in the
 # scalar AROS_SOURCE_REPOSITORY/AROS_SOURCE_COMMIT of the workflow below.
 [source]
 repository = "aros-development-team/AROS"
@@ -10,3 +10,8 @@ commit = "f3d8ad15e59aafa4ded4392f4ce1ee62bb149dea"
 repository = "metaneutrons/aros-toolchains"
 commit = "71d73c15605f20eeeb915bc09ab17772f9f4a786"
 workflow = ".github/workflows/ci.yml"
+
+# Development only. Release producer inputs remain pinned above.
+[integration]
+repository = "metaneutrons/AROS"
+commit = "a2666a9e48cb88126cdc47134f7626cda4f2882a"

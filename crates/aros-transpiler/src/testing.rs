@@ -126,20 +126,6 @@ pub fn root() -> PathBuf {
     root
 }
 
-/// Historical Mesa 20 oracle, never substituted for the current source tree.
-///
-/// # Panics
-///
-/// Panics if the regression checkout is unset or cannot be canonicalized.
-#[must_use]
-pub fn mesa20_root() -> PathBuf {
-    let configured = std::env::var_os("AROS_TEST_MESA20_SOURCE_ROOT")
-        .expect("AROS_TEST_MESA20_SOURCE_ROOT must name the pinned Mesa 20 checkout");
-    PathBuf::from(configured)
-        .canonicalize()
-        .expect("AROS_TEST_MESA20_SOURCE_ROOT must resolve to a directory")
-}
-
 /// A concrete target profile, the way CMake derives one for a preset.
 #[must_use]
 pub fn target_context(cpu: &str, platform: &str, float_abi: &str) -> TargetContext {
@@ -160,4 +146,90 @@ pub fn target_context(cpu: &str, platform: &str, float_abi: &str) -> TargetConte
 #[must_use]
 pub fn dirs() -> DirVars {
     DirVars::load(&root())
+}
+
+#[path = "../../aros-common/tests/support/guition.rs"]
+pub(crate) mod guition;
+
+use guition::{board, producer};
+#[path = "../../aros-common/tests/support/guition_sdk.rs"]
+mod guition_sdk;
+
+pub(crate) fn guition_sdk(
+    root: &std::path::Path,
+) -> (
+    aros_common::TargetProfile,
+    aros_common::native_consumer_contract::NativeConsumerContract,
+) {
+    let (_, profile, loaded) = guition_sdk::load(root);
+    (profile, loaded.contract)
+}
+
+pub(crate) enum GuitionContract {
+    Build,
+    Sdk,
+}
+
+impl GuitionContract {
+    pub(crate) fn context(self, root: &std::path::Path) -> TargetContext {
+        let host = aros_common::target::native_host_key().unwrap();
+        macro_rules! fields {
+            ($profile:expr,$contract:expr) => {{
+                let c = $contract;
+                let vars = c.make_variables_for_host(host).unwrap();
+                (
+                    $profile,
+                    c.abi.source_cpu,
+                    vars,
+                    c.make_include_bindings,
+                    c.generated_make_templates,
+                    c.inputs,
+                )
+            }};
+        }
+        let (profile, cpu, vars, bindings, templates, inputs) = match self {
+            Self::Build => {
+                let (profile, loaded) = guition::load(root);
+                fields!(profile, loaded.contract)
+            }
+            Self::Sdk => {
+                let (profile, contract) = guition_sdk(root);
+                fields!(profile, contract)
+            }
+        };
+        let selectors = profile.transpiler.unwrap();
+        let generated_make_templates =
+            aros_common::native_make_template::resolve_generated_make_templates(
+                root,
+                &templates,
+                &inputs
+                    .iter()
+                    .map(|i| (i.path.clone(), i.sha256.clone()))
+                    .collect(),
+            )
+            .unwrap();
+        TargetContext {
+            cpu: Some(cpu),
+            platform: Some(profile.platform),
+            family: Some(selectors.family),
+            variant: Some(selectors.variant),
+            toolchain: Some(selectors.toolchain),
+            cpu32: Some(selectors.cpu32),
+            use_mmu: Some(if selectors.use_mmu { "1" } else { "0" }.into()),
+            float_abi: profile.float_abi,
+            make_variables: vars,
+            make_include_bindings: bindings,
+            native_producer_dir: Some(
+                PathBuf::from(std::env::var_os("AROS_TEST_NATIVE_PRODUCER").unwrap())
+                    .canonicalize()
+                    .unwrap(),
+            ),
+            native_configuration_inputs: inputs
+                .into_iter()
+                .map(|i| (i.path, i.sha256.to_string()))
+                .collect(),
+            generated_make_templates,
+            ..TargetContext::default()
+        }
+    }
 }

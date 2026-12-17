@@ -10,7 +10,7 @@ if(DEFINED AROS_NATIVE_BUILD_CONTRACT_TEST_CHILD)
             "${AROS_NATIVE_BUILD_CONTRACT_TEST_SOURCE}/${AROS_NATIVE_BUILD_CONTRACT_TEST_RELATIVE_PATH}")
     endif()
     set(AROS_NATIVE_BUILD_CONTRACT_SHA256 "${AROS_NATIVE_BUILD_CONTRACT_TEST_SHA256}")
-    set(AROS_TARGET_PROFILE "esp32p4-d1001")
+    set(AROS_TARGET_PROFILE "esp32p4-fixture")
     set(AROS_TARGET_CPU "riscv")
     set(AROS_TARGET_TRIPLE "riscv-aros")
     set(AROS_TOOLCHAIN "gnu")
@@ -160,7 +160,7 @@ include("${_native_contract_module}")
 set(AROS_SOURCE_DIR "${_positive_source}")
 set(AROS_NATIVE_BUILD_CONTRACT "${_positive_source}/native-build-v1.json")
 set(AROS_NATIVE_BUILD_CONTRACT_SHA256 "${_positive_sha}")
-set(AROS_TARGET_PROFILE "esp32p4-d1001")
+set(AROS_TARGET_PROFILE "esp32p4-fixture")
 set(AROS_TARGET_CPU "riscv")
 set(AROS_TARGET_TRIPLE "riscv-aros")
 set(AROS_TOOLCHAIN "gnu")
@@ -173,7 +173,7 @@ set(AROS_GNU_TARGET_COMPILE_OPTIONS
 
 aros_validate_native_build_contract()
 aros_native_transpiler_arguments(_selected_arguments)
-if(NOT _selected_arguments STREQUAL "--native-profile;esp32p4-d1001;--native-contract-sha256;${_positive_sha}")
+if(NOT _selected_arguments STREQUAL "--native-profile;esp32p4-fixture;--native-contract-sha256;${_positive_sha}")
     message(FATAL_ERROR "Native transpiler selection differs from the validated source identity")
 endif()
 if(NOT AROS_NATIVE_BUILD_MAKE_VARIABLES_JSON STREQUAL "{}")
@@ -183,7 +183,7 @@ if(NOT AROS_NATIVE_BUILD_MAKE_INCLUDE_BINDINGS_JSON STREQUAL "{}")
     message(FATAL_ERROR "Absent source Make include bindings must stay empty, not be inferred")
 endif()
 if(NOT AROS_NATIVE_BUILD_CONTRACT_VALIDATED OR
-   NOT AROS_NATIVE_BUILD_PROFILE STREQUAL "esp32p4-d1001" OR
+   NOT AROS_NATIVE_BUILD_PROFILE STREQUAL "esp32p4-fixture" OR
    NOT AROS_NATIVE_BUILD_ABI_ISA STREQUAL "rv32imafc_zicsr_zifencei_zaamo_zalrsc" OR
    NOT AROS_NATIVE_BUILD_CORE_RESOURCES STREQUAL "kernel;task" OR
    NOT AROS_NATIVE_BUILD_PACKAGE_TARGET STREQUAL "kernel-package-esp32p4-riscv" OR

@@ -127,7 +127,7 @@ on a configured tree.
 ## Exercise the native PC llvmpipe path
 
 This development lane requires the reviewed Mesa 26/Gallivm source recipes,
-Target-LLVM 11 and CMake 3.24 or newer. It does not qualify ARM graphics.
+Target-LLVM 23.1.0 and CMake 3.24 or newer. Guest qualification is pending.
 From the configured AROS checkout, using the newly built tools:
 
 ```sh

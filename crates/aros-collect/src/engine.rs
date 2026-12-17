@@ -37,6 +37,7 @@ enum LinkMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Frontend {
     Direct,
+    KernelObject,
     Driver,
 }
 
@@ -282,15 +283,28 @@ pub fn run_entry(
     run(&request, logger, diagnostics)
 }
 
+pub struct DirectLink {
+    pub linker: PathBuf,
+    pub args: Vec<OsString>,
+    pub output: PathBuf,
+    pub report: Option<PathBuf>,
+    pub keep_script: Option<PathBuf>,
+    pub kobj: bool,
+}
+
 pub fn run_direct(
-    linker: PathBuf,
-    args: Vec<OsString>,
-    output: PathBuf,
-    report: Option<PathBuf>,
-    keep_script: Option<PathBuf>,
+    link: DirectLink,
     logger: &Logger,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> CollectorResult<()> {
+    let DirectLink {
+        linker,
+        args,
+        output,
+        report,
+        keep_script,
+        kobj,
+    } = link;
     let request = EngineRequest {
         name: "aros-collect".into(),
         linker,
@@ -305,7 +319,11 @@ pub fn run_direct(
         ignore_undefined: true,
         report,
         keep_script,
-        frontend: Frontend::Direct,
+        frontend: if kobj {
+            Frontend::KernelObject
+        } else {
+            Frontend::Direct
+        },
     };
     run(&request, logger, diagnostics)
 }
@@ -1004,9 +1022,18 @@ where
         }
     }
     let section_names = object.section_names();
-    let (found, mut reported) = sets::discover(&section_names);
-    let (requirements, libreq_reported) = libreq::discover(&object.symbols);
-    reported.extend(libreq_reported);
+    let layout = if matches!(request.frontend, Frontend::KernelObject) {
+        sets::Layout::Kernel
+    } else {
+        sets::Layout::Module
+    };
+    let (found, mut reported) = sets::discover_for_layout(&section_names, layout);
+    let libreq::Collection {
+        requirements,
+        skipped,
+        merged,
+    } = libreq::discover_for_layout(&object.symbols, layout);
+    reported.extend(skipped);
     if !reported.is_empty() {
         for line in &reported {
             let diagnostic = Diagnostic::warning(
@@ -1060,6 +1087,7 @@ where
         object.class,
         object.machine,
         &libreq::script(&requirements),
+        layout,
     );
     fs::write(&script, script_body).map_err(|error| {
         failure(
@@ -1116,9 +1144,11 @@ where
         ));
     }
 
-    if request.frontend.is_driver() && request.mode == LinkMode::Final && !request.ignore_undefined
-    {
-        let output = read_object(&final_staged).map_err(|error| {
+    let audit_undefined = request.frontend.is_driver()
+        && request.mode == LinkMode::Final
+        && !request.ignore_undefined;
+    if audit_undefined || !merged.is_empty() {
+        let (output, bytes) = read_object_bytes(&final_staged).map_err(|error| {
             failure(
                 DiagnosticCode::CollectorObjectInspection,
                 DiagnosticStage::ObjectInspection,
@@ -1126,17 +1156,38 @@ where
                 request_context(request),
             )
         })?;
-        let undefined = undefined_names(&output);
-        if !undefined.is_empty() {
-            return Err(failure(
-                DiagnosticCode::CollectorUndefinedSymbols,
-                DiagnosticStage::UndefinedAudit,
-                format!(
-                    "undefined symbols remain after the final link: {}",
-                    undefined.into_iter().collect::<Vec<_>>().join(", ")
-                ),
-                request_context(request),
-            ));
+        if !merged.is_empty() {
+            libreq::verify_words(&object, &output, &bytes, &requirements, layout.section())
+                .map_err(|error| {
+                    failure(
+                        DiagnosticCode::CollectorSetCollection,
+                        DiagnosticStage::SetCollection,
+                        format!("{error:#}"),
+                        request_context(request),
+                    )
+                })?;
+            for message in merged {
+                logger.event(
+                    LogLevel::Info,
+                    "collection.libreq.merged",
+                    &message,
+                    &request_context(request),
+                )?;
+            }
+        }
+        if audit_undefined {
+            let undefined = undefined_names(&output);
+            if !undefined.is_empty() {
+                return Err(failure(
+                    DiagnosticCode::CollectorUndefinedSymbols,
+                    DiagnosticStage::UndefinedAudit,
+                    format!(
+                        "undefined symbols remain after the final link: {}",
+                        undefined.into_iter().collect::<Vec<_>>().join(", ")
+                    ),
+                    request_context(request),
+                ));
+            }
         }
     }
     if request.strip_output {
@@ -1245,8 +1296,14 @@ impl Drop for Cleanup {
 }
 
 fn read_object(path: &Path) -> Result<Object> {
+    read_object_bytes(path).map(|(object, _)| object)
+}
+
+fn read_object_bytes(path: &Path) -> Result<(Object, Vec<u8>)> {
     let bytes = fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
-    aros_common::elf::read(&bytes).with_context(|| format!("cannot parse {}", path.display()))
+    let object = aros_common::elf::read(&bytes)
+        .with_context(|| format!("cannot parse {}", path.display()))?;
+    Ok((object, bytes))
 }
 
 fn request_context(request: &EngineRequest) -> DiagnosticContext {
@@ -1255,6 +1312,7 @@ fn request_context(request: &EngineRequest) -> DiagnosticContext {
         mode: Some(
             match request.frontend {
                 Frontend::Direct => "direct",
+                Frontend::KernelObject => "kobj",
                 Frontend::Driver => match request.mode {
                     LinkMode::Final => "final",
                     LinkMode::Incremental => "incremental",

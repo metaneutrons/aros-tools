@@ -294,13 +294,63 @@ function(_aros_native_core_check_output out_var raw_path label)
     set(${out_var} "${_path}" PARENT_SCOPE)
 endfunction()
 
+# Materialize the exact binary section selected by the source link rule.
+# The package target supplies ordering and its output supplies freshness.
+function(aros_add_native_binary_object)
+    cmake_parse_arguments(PARSE_ARGV 0 BO ""
+        "NAME;PRODUCER;PACKAGE;OUTPUT;OBJCOPY;FORMAT;ARCH;SECTION;RECIPE" "")
+    if(BO_UNPARSED_ARGUMENTS OR BO_KEYWORDS_MISSING_VALUES)
+        message(FATAL_ERROR "Malformed binary object arguments")
+    endif()
+    foreach(_key IN ITEMS NAME PRODUCER PACKAGE OUTPUT OBJCOPY FORMAT ARCH SECTION RECIPE)
+        if(NOT BO_${_key})
+            message(FATAL_ERROR "Missing binary object ${_key}")
+        endif()
+    endforeach()
+    _aros_native_core_valid_name("${BO_NAME}" "binary object target")
+    _aros_native_core_valid_name("${BO_ARCH}" "architecture")
+    _aros_native_core_valid_name("${BO_FORMAT}" "object format")
+    if(NOT BO_SECTION MATCHES "^[.]data=[.][A-Za-z0-9_.-]+,alloc,load,readonly,data,contents$")
+        message(FATAL_ERROR "Invalid embedded section")
+    endif()
+    get_property(_packages GLOBAL PROPERTY AROS_PACKAGE_TARGETS)
+    if(NOT TARGET "${BO_PRODUCER}" OR NOT BO_PRODUCER IN_LIST _packages)
+        message(FATAL_ERROR "Binary input requires a registered package producer")
+    endif()
+    get_target_property(_published "${BO_PRODUCER}" AROS_PACKAGE_OUTPUT)
+    if(NOT _published STREQUAL BO_PACKAGE)
+        message(FATAL_ERROR "Binary input differs from published package")
+    endif()
+    _aros_native_core_check_output(_package "${BO_PACKAGE}" "binary input")
+    _aros_native_core_check_output(_object "${BO_OUTPUT}" "binary output")
+    if(_package STREQUAL _object OR NOT _object MATCHES "[.]o$")
+        message(FATAL_ERROR "Invalid embedded object output")
+    endif()
+    foreach(_input IN ITEMS OBJCOPY RECIPE)
+        if(NOT IS_ABSOLUTE "${BO_${_input}}" OR NOT EXISTS "${BO_${_input}}" OR IS_DIRECTORY "${BO_${_input}}")
+            message(FATAL_ERROR "Missing binary object ${_input}")
+        endif()
+    endforeach()
+    get_filename_component(_dir "${_object}" DIRECTORY)
+    add_custom_command(OUTPUT "${_object}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${_dir}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${_object}" "${_object}.tmp"
+        COMMAND "${BO_OBJCOPY}" -I binary -O "${BO_FORMAT}" -B "${BO_ARCH}"
+                --rename-section "${BO_SECTION}" "${_package}" "${_object}.tmp"
+        COMMAND "${CMAKE_COMMAND}" -E rename "${_object}.tmp" "${_object}"
+        DEPENDS "${BO_PRODUCER}" "${_package}" "${BO_OBJCOPY}" "${BO_RECIPE}"
+        VERBATIM)
+    add_custom_target("${BO_NAME}" DEPENDS "${_object}")
+    set_property(TARGET "${BO_NAME}" PROPERTY AROS_BINARY_OBJECT_OUTPUT "${_object}")
+endfunction()
+
 # aros_add_native_core(NAME <target>
 #     OUTPUT <absolute-build-path> LINKER_SCRIPT <source-bound-path>
 #     MODULES <resolved-module-targets...>
 #     LINKLIBS <resolved-static-archive-targets...>
 #     BUILTINS <explicit-archive-path> LINKER <verified-linker-path>)
 function(aros_add_native_core)
-    set(oneValueArgs NAME OUTPUT LINKER_SCRIPT BUILTINS LINKER)
+    set(oneValueArgs NAME OUTPUT LINKER_SCRIPT BUILTINS LINKER BINARY_TARGET)
     set(multiValueArgs MODULES LINKLIBS)
     cmake_parse_arguments(PARSE_ARGV 0 NC "" "${oneValueArgs}" "${multiValueArgs}")
 
@@ -461,15 +511,33 @@ function(aros_add_native_core)
         list(APPEND _archive_deps "${_archive}")
     endforeach()
 
+    set(_binary "")
+    if(NC_BINARY_TARGET)
+        get_target_property(_binary "${NC_BINARY_TARGET}" AROS_BINARY_OBJECT_OUTPUT)
+        if(NOT _binary OR _binary IN_LIST _member_objects)
+            message(FATAL_ERROR "Missing or duplicate native binary input")
+        endif()
+    endif()
+    # Claim the non-loadable ABI metadata before a platform script can
+    # discard it. GNU ld merges the real input attributes, including those
+    # from archives. The source-owned memory map and assertions stay intact.
+    set(_metadata_script "")
+    set(_metadata_args "")
+    if(AROS_TOOLCHAIN STREQUAL "gnu" AND AROS_GNU_TARGET_ARCHITECTURE MATCHES "^rv(32|64)")
+        set(_metadata_script "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${NC_NAME}-attributes.ld")
+        file(CONFIGURE OUTPUT "${_metadata_script}" CONTENT
+            "SECTIONS { .riscv.attributes 0 : { KEEP(*(.riscv.attributes)) } }\n" @ONLY)
+        list(APPEND _metadata_args -T "${_metadata_script}")
+    endif()
     get_filename_component(_output_dir "${_output}" DIRECTORY)
     add_custom_command(
         OUTPUT "${_output}" "${_map}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_output_dir}"
-        COMMAND "${NC_LINKER}" -Map "${_map}" -T "${NC_LINKER_SCRIPT}"
-                -o "${_output}" ${_member_objects}
+        COMMAND "${NC_LINKER}" -Map "${_map}" ${_metadata_args} -T "${NC_LINKER_SCRIPT}"
+                -o "${_output}" ${_member_objects} ${_binary}
                 ${_archive_files} "${NC_BUILTINS}"
-        DEPENDS ${_kobj_targets} ${_member_objects} ${_archive_deps}
-                "${NC_LINKER_SCRIPT}" "${NC_LINKER}" "${NC_BUILTINS}"
+        DEPENDS ${_kobj_targets} ${_member_objects} ${NC_BINARY_TARGET} ${_binary} ${_archive_deps}
+                ${_metadata_script} "${NC_LINKER_SCRIPT}" "${NC_LINKER}" "${NC_BUILTINS}"
         COMMENT "Native core link ${NC_NAME}"
         COMMAND_EXPAND_LISTS
         VERBATIM)

@@ -176,7 +176,13 @@ impl NativeOwnerProjection {
                 .ok()
                 .and_then(|path| path.components().next())
                 .and_then(|component| component.as_os_str().to_str());
-            if !source_namespace.is_some_and(|namespace| namespace.starts_with(&format!("{tag}-")))
+            // Shared native code can name its lane role-first, while its
+            // source directory is CPU-first. Require this exact primary CPU
+            // and the independent literal client edge for that spelling.
+            let shared = role_first_namespace(source_namespace, tag, context.cpu.as_deref());
+            if !shared
+                && !source_namespace
+                    .is_some_and(|namespace| namespace.starts_with(&format!("{tag}-")))
             {
                 continue;
             }
@@ -198,6 +204,20 @@ impl NativeOwnerProjection {
                     })
                 {
                     continue;
+                }
+                if shared {
+                    let client = format!("{consumer}-linklib");
+                    let paired = format!("{dependency}-linklib");
+                    let mut edges = declarations_by_target
+                        .get(client.as_str())
+                        .into_iter()
+                        .flatten()
+                        .filter(|d| d.dependencies.iter().any(|e| e.concrete == paired));
+                    let Some(edge) = edges.next() else { continue };
+                    if edges.next().is_some() {
+                        return Err(format!("ambiguous shared client route to {paired}"));
+                    }
+                    self.verify_handwritten_virtual_edge(root, edge, &client, &paired)?;
                 }
                 candidates.entry((consumer, dependency)).or_default().push((
                     effect,
@@ -376,6 +396,29 @@ impl NativeOwnerProjection {
         }))
     }
 
+    pub(super) fn verified_include_route(
+        &self,
+        root: &Path,
+        main: &str,
+        endpoint: &str,
+    ) -> Result<Option<String>, String> {
+        let mut route = None;
+        for tag in selected_primary_tags(&self.architecture_context) {
+            let consumer = format!("{main}-{tag}-set-archincludes");
+            for declaration in self.graph.declarations().iter().filter(|d| {
+                d.target == consumer && d.dependencies.iter().any(|e| e.concrete == endpoint)
+            }) {
+                self.verify_handwritten_virtual_edge(root, declaration, &consumer, endpoint)?;
+                if route.replace(tag.clone()).is_some() {
+                    return Err(format!(
+                        "ambiguous architecture include route to {endpoint}"
+                    ));
+                }
+            }
+        }
+        Ok(route)
+    }
+
     fn verify_handwritten_virtual_edge(
         &self,
         root: &Path,
@@ -538,6 +581,17 @@ fn is_direct_source_origin(
     })
 }
 
+fn role_first_namespace(namespace: Option<&str>, tag: &str, cpu: Option<&str>) -> bool {
+    let (Some(cpu), Some((role, source_cpu)), Some(dir)) = (cpu, tag.rsplit_once('-'), namespace)
+    else {
+        return false;
+    };
+    valid_identity(role)
+        && valid_identity(cpu)
+        && source_cpu == cpu
+        && dir == format!("{cpu}-{role}")
+}
+
 fn selected_primary_tags(context: &TargetContext) -> BTreeSet<String> {
     let mut tags = BTreeSet::new();
     for value in [context.cpu.as_deref(), context.platform.as_deref()]
@@ -590,7 +644,7 @@ fn validate_recipe(recipe: &str) -> Result<&str, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{NativeOwnerProjection, VerifiedArchLaneAlias};
+    use super::{role_first_namespace, NativeOwnerProjection, VerifiedArchLaneAlias};
     use crate::arch_endpoint_effects::{ArchEndpointEffect, ArchEndpointEffectData};
     use crate::arch_sources::collect_arch_sources;
     use crate::genmf_projection::{expand_bytes, Limits as GenmfLimits};
@@ -891,6 +945,66 @@ mod tests {
             HashSet::from(["kernel-debug-i386".into()]),
         );
         graph
+    }
+
+    #[test]
+    fn role_first_tag_matches_only_the_primary_cpu_directory() {
+        assert!(role_first_namespace(
+            Some("cpu-shared"),
+            "shared-cpu",
+            Some("cpu")
+        ));
+        assert!(!role_first_namespace(
+            Some("cpu-shared"),
+            "shared-cpu",
+            Some("other")
+        ));
+        assert!(!role_first_namespace(
+            Some("cpu-other"),
+            "shared-cpu",
+            Some("cpu")
+        ));
+        assert!(!role_first_namespace(
+            Some("cpu-shared"),
+            "shared-cpu",
+            None
+        ));
+    }
+
+    #[test]
+    fn include_route_needs_its_own_exact_selected_source_edge() {
+        let edge =
+            "#MM- kernel-debug-x86_64-set-archincludes : kernel-debug-other-set-archincludes";
+        for (source, expected) in [
+            (edge, Some("x86_64")),
+            (SELECTOR_EDGE, None),
+            (
+                "#MM- kernel-debug-i386-set-archincludes : kernel-debug-other-set-archincludes",
+                None,
+            ),
+        ] {
+            let f = fixture(source, false);
+            assert_eq!(
+                f.projection
+                    .verified_include_route(
+                        f.root.path(),
+                        "kernel-debug",
+                        "kernel-debug-other-set-archincludes"
+                    )
+                    .unwrap()
+                    .as_deref(),
+                expected
+            );
+        }
+        let f = fixture(&format!("{edge} extra"), false);
+        assert!(f
+            .projection
+            .verified_include_route(
+                f.root.path(),
+                "kernel-debug",
+                "kernel-debug-other-set-archincludes"
+            )
+            .is_err());
     }
 
     #[test]

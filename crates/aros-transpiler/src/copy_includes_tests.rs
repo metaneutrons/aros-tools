@@ -14,6 +14,8 @@ top_srcdir := $(top_mesa3dgldir)\n\
     let scan = collect_copy_includes_with_scope(
         source,
         &PathBuf::from("workbench/libs/mesa"),
+        std::path::Path::new("."),
+        &crate::dirs::DirVars::default(),
         &scope,
         Some(&target),
     );
@@ -876,5 +878,116 @@ fn aboutaros_private_python_headers_are_modelled_with_their_consumer() {
         );
         assert_eq!(declaration.consumer_source_stems, ["aboutaros"]);
         assert_eq!(declaration.arguments.last(), Some(&declaration.output));
+    }
+}
+
+#[test]
+fn generator_selects_distinct_normal_prerequisites_in_make_order() {
+    let src = r"
+INDEX := 3
+$(GENDIR)/item.h: make.py input input extra | folder
+	$(Q)$(PYTHON) $(word 1,$^) $(word $(INDEX),$^) $(word 2,$^) $^ > $@.tmp && mv -f $@.tmp $@
+";
+    let scan = collect_copy_includes(src, Path::new("module"));
+    assert!(
+        scan.skipped_script_outputs.is_empty(),
+        "{:?}",
+        scan.skipped_script_outputs
+    );
+    assert_eq!(scan.script_outputs.len(), 1);
+    let rule = &scan.script_outputs[0];
+    assert!(rule.stdout);
+    assert_eq!(rule.script, "make.py");
+    assert_eq!(rule.depends, ["make.py", "input", "extra"]);
+    assert_eq!(
+        rule.arguments,
+        ["extra", "input", "make.py", "input", "extra"]
+    );
+}
+
+#[test]
+fn generator_rejects_unproven_prerequisites_and_shell_operations() {
+    for command in [
+        "$(word 0,$^) > $@",
+        "$(word 2,$^) > $@",
+        "$(word $(unknown),$^) > $@",
+        "$< > $@.tmp && mv -f other $@",
+        "$< > $@.tmp && mv -f $@.tmp other",
+        "$< > $@.tmp && mv -f $@.tmp $@ && true",
+        "$< >> $@",
+        "$< > other > $@",
+    ] {
+        let src = format!("$(GENDIR)/item.h: make.py | folder\n\t$(PYTHON) {command}\n");
+        let scan = collect_copy_includes(&src, Path::new("module"));
+        assert!(scan.script_outputs.is_empty(), "{command}");
+        assert_eq!(scan.skipped_script_outputs.len(), 1, "{command}");
+    }
+}
+
+#[test]
+fn generator_cleanup_cannot_claim_unrelated_files() {
+    for companion in [
+        "",
+        "$(GENDIR)/other.h: $(GENDIR)/unit.c\n\tother recipe",
+        "$(GENDIR)/other.h: unrelated.c",
+    ] {
+        let src = format!("$(GENDIR)/unit.c: make.py\n\t$(PYTHON) $< $(GENDIR)/other.h $@ || ($(RM) $(GENDIR)/other.h $@; false)\n{companion}\n");
+        let scan = collect_copy_includes(&src, Path::new("module"));
+        assert!(scan.script_outputs.is_empty());
+        assert_eq!(scan.skipped_script_outputs.len(), 1);
+    }
+}
+
+#[test]
+fn filtered_generator_owns_only_selected_outputs_and_its_directory() {
+    let source = r"D := $(GENDIR)/$(CURDIR)/gen
+FILES := $(D)/trace.c $(D)/trace.h $(D)/config.h
+$(filter-out %/config.h,$(FILES)) : $(SRCDIR)/$(CURDIR)/trace.py
+	@$(IF) $(TEST) ! -d $(D) ; then $(MKDIR) $(D) ; else $(NOP) ; fi
+	$(Q)$(PYTHON) $(PYTHON_FLAGS) $< -C $(D)/trace.c \
+	    -H $(D)/trace.h
+";
+    let scan = |text: &str| collect_copy_includes(text, std::path::Path::new("example"));
+    let result = scan(source);
+    assert_eq!(
+        result.script_outputs.len(),
+        1,
+        "{:?}",
+        result.skipped_script_outputs
+    );
+    let rule = &result.script_outputs[0];
+    assert!(rule.output.ends_with("/gen/trace.c"));
+    assert_eq!(rule.additional_outputs, [rule.output.replace(".c", ".h")]);
+    assert!(rule.arguments.iter().any(|arg| arg == "-H"));
+    for invalid in [
+        source.replace("$(MKDIR) $(D)", "$(MKDIR) other"),
+        source.replace("$(D) ;", "other ;"),
+        source.replace("%/config.h", "%/%"),
+        format!("{source}\t@another-command\n"),
+    ] {
+        assert!(scan(&invalid).script_outputs.is_empty());
+    }
+}
+
+#[test]
+fn shell_arguments_do_not_claim_python_outputs_but_direct_invocations_are_audited() {
+    let parse = |command: &str| {
+        collect_copy_includes(
+            &format!("$(UNRESOLVED)/out.h: input.py\n\t$(Q){command}\n"),
+            std::path::Path::new("example"),
+        )
+    };
+    for command in [
+        "$(SHELL) tool.sh $(PYTHON)",
+        "export VAR=x && $(PYTHON) input.py",
+    ] {
+        let scan = parse(command);
+        assert!(scan.script_outputs.is_empty());
+        assert!(scan.skipped_script_outputs.is_empty());
+    }
+    for command in ["$(PYTHON) input.py", "cd subdir && $(PYTHON) input.py"] {
+        let scan = parse(command);
+        assert!(scan.script_outputs.is_empty());
+        assert_eq!(scan.skipped_script_outputs.len(), 1);
     }
 }

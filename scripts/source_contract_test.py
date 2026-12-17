@@ -11,22 +11,23 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class SourceContractTests(unittest.TestCase):
-    def validate(self, integration="", workflow_commit="a" * 40):
+    def validate(self, integration="", workflow_commit="a" * 40, repository="owner/source", *, outputs=False):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             contract = root / "source.toml"
             contract.write_text(
-                'schema_version = 1\n[source]\nrepository = "owner/source"\n'
+                f'schema_version = 1\n[source]\nrepository = "{repository}"\n'
                 f'commit = "{"a" * 40}"\n[producer]\nrepository = "owner/producer"\n'
                 f'commit = "{"b" * 40}"\nworkflow = ".github/workflows/build.yml"\n'
                 + integration
             )
             workflow = root / "build.yml"
-            workflow.write_text('env:\n  AROS_SOURCE_REPOSITORY: owner/source\n'
+            workflow.write_text(f'env:\n  AROS_SOURCE_REPOSITORY: {repository}\n'
                                 f'  AROS_SOURCE_COMMIT: {workflow_commit}\n')
             return subprocess.run(
                 [sys.executable, str(ROOT / "scripts/validate-source-contract.py"),
-                 "--contract", str(contract), "--producer-workflow", str(workflow)],
+                 "--contract", str(contract), "--producer-workflow", str(workflow)]
+                + (["--print-producer-outputs"] if outputs else []),
                 capture_output=True, text=True, timeout=30,
             )
 
@@ -42,6 +43,26 @@ class SourceContractTests(unittest.TestCase):
         result = self.validate(integration, workflow_commit="c" * 40)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("producer commit mismatch", result.stderr)
+
+    def test_development_fork_preserves_release_repository(self):
+        integration = '[integration]\nrepository = "metaneutrons/AROS"\ncommit = "' + "c" * 40 + '"\n'
+        result = self.validate(integration, repository="aros-development-team/AROS")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(self.validate(integration).returncode, 0)
+
+    def test_ci_exports_only_verified_producer_inputs(self):
+        fork = '[integration]\nrepository = "metaneutrons/AROS"\ncommit = "' + "c" * 40 + '"\n'
+        result = self.validate(fork, repository="aros-development-team/AROS", outputs=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "producer_repository=owner/producer",
+            "producer_commit=" + "b" * 40,
+            "producer_workflow=.github/workflows/build.yml",
+        ])
+        for rejected in (self.validate(fork, outputs=True),
+                         self.validate(workflow_commit="d" * 40, outputs=True)):
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertEqual(rejected.stdout, "")
 
     def test_wrong_integration_repository_is_rejected(self):
         result = self.validate('[integration]\nrepository = "other/source"\n'

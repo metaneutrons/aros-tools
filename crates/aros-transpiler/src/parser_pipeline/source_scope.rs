@@ -267,6 +267,32 @@ pub(super) fn collect_native_packages(
     (packages, skipped)
 }
 
+/// Ordinary expansions retain their include directives. Match physical
+/// sites against a byte-for-byte reconstruction before considering them read.
+pub(super) fn bind_flag_imports(
+    scope: &mut crate::make_vars::VarScope,
+    root: &Path,
+    source: &Path,
+    text: &str,
+    scan: &crate::local_make_includes::LocalMakeIncludeScan,
+    joined: &str,
+) {
+    let Some(anchors) = literal_object_source_anchors(root, source, text, scan, joined) else {
+        return;
+    };
+    let sites = scan
+        .fragments
+        .iter()
+        .map(|f| (f.included_from.as_path(), f.include_line))
+        .collect::<std::collections::BTreeSet<_>>();
+    scope.bind_flag_imports(anchors.into_iter().enumerate().filter_map(|(line, site)| {
+        let site = site?;
+        sites
+            .contains(&(site.source.as_path(), site.line))
+            .then_some(line)
+    }));
+}
+
 /// Map physical declaration starts to an independently reconstructed, inlined
 /// scope. Continuation tails and inserted configuration lines never acquire
 /// the identity of a physical declaration in the invoking recipe.
@@ -333,7 +359,7 @@ pub(super) fn reconstruct_literal_source(
                     reconstructed.physical_anchors.push(None);
                     continue;
                 }
-                let resolved_fragment_path = root.join(&fragment_path);
+                let resolved_fragment_path = fragment.resolved_path(root);
                 if std::fs::canonicalize(&resolved_fragment_path)
                     .ok()
                     .as_deref()

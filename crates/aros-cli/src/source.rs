@@ -1,8 +1,10 @@
 //! Transactional source-checkout creation and verified upstream synchronization.
 
 mod gitmodules;
+mod producer;
 mod repository_security;
 mod transpiler_context;
+pub use producer::SyncValidation;
 
 use crate::{build_tools, observability, repo};
 use aros_common::{CommitState, DiagnosticCode, DiagnosticStage, PublicationFailureClass};
@@ -326,7 +328,7 @@ pub fn sync(
     repo_root: &Path,
     expected_upstream_url: &str,
     upstream_branch: &str,
-    transpile: bool,
+    options: &SyncValidation,
 ) -> Result<()> {
     let transport = observability::classify(
         validate_url(expected_upstream_url, "expected upstream"),
@@ -352,7 +354,7 @@ pub fn sync(
         repo_root,
         expected_upstream_url,
         upstream_branch,
-        transpile,
+        options,
         transport,
         &lock,
     );
@@ -363,7 +365,7 @@ fn sync_locked(
     repo_root: &Path,
     expected_upstream_url: &str,
     upstream_branch: &str,
-    transpile: bool,
+    options: &SyncValidation,
     transport: TransportKind,
     lock: &RepoLock,
 ) -> Result<()> {
@@ -419,7 +421,7 @@ fn sync_locked(
                 &final_head,
                 expected_upstream_url,
                 transport,
-                transpile,
+                options,
             ),
             SOURCE_VALIDATION,
             "standalone source candidate validation failed",
@@ -452,7 +454,7 @@ fn sync_locked(
         Relation::Equal => "already at the fetched upstream commit",
         Relation::Ahead => "local branch already contains the fetched upstream commit",
     };
-    let graph_status = if transpile {
+    let graph_status = if options.transpile {
         format!("{graphs} declared target profile(s) validated in isolation")
     } else {
         "skipped explicitly with --no-transpile".to_owned()
@@ -890,7 +892,7 @@ fn validate_candidate(
     commit: &str,
     upstream_url: &str,
     transport: TransportKind,
-    transpile: bool,
+    options: &SyncValidation,
 ) -> Result<CandidateValidation> {
     let temporary = tempfile::Builder::new()
         .prefix("aros-sync-candidate-")
@@ -942,10 +944,10 @@ fn validate_candidate(
         if !repo::is_repo_root(&checkout) {
             bail!("the upstream candidate no longer has the required AROS source layout");
         }
-        if !transpile {
+        if !options.transpile {
             return Ok(0);
         }
-        validate_target_graphs(repo_root, &checkout, temporary.path())
+        validate_target_graphs(repo_root, &checkout, temporary.path(), options, commit)
     })();
     match validation {
         Ok(graphs) => Ok(CandidateValidation {
@@ -963,11 +965,18 @@ fn validate_candidate(
     }
 }
 
-fn validate_target_graphs(repo_root: &Path, checkout: &Path, output_root: &Path) -> Result<usize> {
+fn validate_target_graphs(
+    repo_root: &Path,
+    checkout: &Path,
+    output_root: &Path,
+    options: &SyncValidation,
+    commit: &str,
+) -> Result<usize> {
     let tools = build_tools::ensure(repo_root)?;
     let transpiler = tools.bin_dir.join(executable_name("aros-transpiler"));
     let profiles = repo::load_target_profiles(checkout)
         .wrap_err("candidate graph validation could not resolve the effective target profiles")?;
+    let producer = options.bind(checkout, commit, &profiles)?;
     let outputs = output_root.join("graphs");
     fs::create_dir_all(&outputs)
         .into_diagnostic()
@@ -976,9 +985,16 @@ fn validate_target_graphs(repo_root: &Path, checkout: &Path, output_root: &Path)
         let profile_dir = outputs.join(&profile.name);
         fs::create_dir_all(&profile_dir).into_diagnostic()?;
         let graph = profile_dir.join("generated_targets.cmake");
-        let architecture = profile.arch.to_string();
+
         let context = transpiler_context::resolve(checkout, profile)?;
         let mut command = Command::new(&transpiler);
+        let architecture = match &producer {
+            Some(export) if profile.native_build_contract.is_some() => {
+                export.configure(&mut command, profile)?;
+                profile.arch.source_cpu()
+            }
+            _ => profile.arch.to_string(),
+        };
         command
             .arg("--source-dir")
             .arg(checkout)
@@ -1003,7 +1019,10 @@ fn validate_target_graphs(repo_root: &Path, checkout: &Path, output_root: &Path)
             TRANSPILER_TIMEOUT,
             &[0],
         )?;
-        if !graph.is_file() {
+        if !graph
+            .symlink_metadata()
+            .is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+        {
             bail!(
                 "target-graph validation for profile '{}' returned success without publishing '{}'",
                 profile.name,

@@ -423,13 +423,31 @@ fn parsed_named_generator_executes_through_the_actual_cmake_engine() {
         "import pathlib, sys\npathlib.Path(sys.argv[1]).write_text('generated\\n')\n",
     )
     .unwrap();
+    let stdout_script = source.join("compiler/unit/report.py");
+    fs::write(
+        &stdout_script,
+        "import pathlib, sys\nprint(','.join(pathlib.Path(x).name for x in sys.argv[1:]))\n",
+    )
+    .unwrap();
+    fs::write(source.join("compiler/unit/data.txt"), "data").unwrap();
+    let pair_script = source.join("compiler/unit/pair.py");
+    fs::write(
+        &pair_script,
+        "import pathlib, sys\nfor path in sys.argv[1:]: pathlib.Path(path).write_text('pair')\n",
+    )
+    .unwrap();
     let content = concat!(
         ".PHONY: unit-genfiles\n",
         "$(GENDIR)/$(CURDIR)/a/generated.c: $(SRCDIR)/$(CURDIR)/generate.py\n",
         "\t$(PYTHON) $(SRCDIR)/$(CURDIR)/generate.py $@\n",
         "$(GENDIR)/$(CURDIR)/b/generated.c: $(SRCDIR)/$(CURDIR)/generate.py\n",
         "\t$(PYTHON) $(SRCDIR)/$(CURDIR)/generate.py $@\n",
-        "#MM\nunit-genfiles : $(GENDIR)/$(CURDIR)/a/generated.c $(GENDIR)/$(CURDIR)/b/generated.c\n"
+        "$(GENDIR)/$(CURDIR)/report.h: $(SRCDIR)/$(CURDIR)/report.py $(SRCDIR)/$(CURDIR)/data.txt $(SRCDIR)/$(CURDIR)/generate.py\n",
+        "\t$(PYTHON) $(word 1,$^) $(word 3,$^) $(word 2,$^) > $@.tmp && mv -f $@.tmp $@\n",
+        "$(GENDIR)/$(CURDIR)/pair.c: $(SRCDIR)/$(CURDIR)/pair.py\n",
+        "\t$(PYTHON) $< $(GENDIR)/$(CURDIR)/pair.h $@ || ($(RM) $(GENDIR)/$(CURDIR)/pair.h $@; false)\n",
+        "$(GENDIR)/$(CURDIR)/pair.h: $(GENDIR)/$(CURDIR)/pair.c\n",
+        "#MM\nunit-genfiles : $(GENDIR)/$(CURDIR)/pair.c $(GENDIR)/$(CURDIR)/a/generated.c $(GENDIR)/$(CURDIR)/b/generated.c $(GENDIR)/$(CURDIR)/report.h\n"
     );
     fs::write(source.join("compiler/unit/mmakefile.src"), content).unwrap();
     let parsed = crate::parse_mmakefile_with_dirs_and_context(
@@ -459,9 +477,9 @@ fn parsed_named_generator_executes_through_the_actual_cmake_engine() {
         .extend(parsed.script_output_aggregates);
     graph.add_script_outputs(parsed.script_outputs);
     graph.resolve_script_outputs();
-    assert_eq!(graph.script_outputs.len(), 2);
+    assert_eq!(graph.script_outputs.len(), 4);
     assert_ne!(graph.script_outputs[0].owner, graph.script_outputs[1].owner);
-    assert_eq!(graph.script_output_aggregates[0].generators.len(), 2);
+    assert_eq!(graph.script_output_aggregates[0].generators.len(), 4);
     fs::write(
         source.join("generated.cmake"),
         crate::generate_cmake(&graph),
@@ -527,6 +545,31 @@ fn parsed_named_generator_executes_through_the_actual_cmake_engine() {
         fs::read_to_string(build.join("gen/compiler/unit/b/generated.c")).unwrap(),
         "generated\n"
     );
+    let pair = build.join("gen/compiler/unit/pair.c");
+    let header = pair.with_extension("h");
+    assert_eq!(fs::read_to_string(&pair).unwrap(), "pair");
+    assert_eq!(fs::read_to_string(&header).unwrap(), "pair");
+    let producer = fs::read(&pair_script).unwrap();
+    // Even a zero exit status must not validate an old companion header.
+    fs::write(
+        &pair_script,
+        "import pathlib, sys\npathlib.Path(sys.argv[2]).write_text('partial')\n",
+    )
+    .unwrap();
+    assert!(!run().status.success());
+    assert!(!pair.exists() && !header.exists());
+    fs::write(&pair_script, producer).unwrap();
+    assert!(run().status.success());
+    let report = build.join("gen/compiler/unit/report.h");
+    let expected = "generate.py,data.txt\n";
+    assert_eq!(fs::read_to_string(&report).unwrap(), expected);
+    let original = fs::read(&stdout_script).unwrap();
+    fs::write(&stdout_script, "print('partial')\nraise SystemExit(7)\n").unwrap();
+    assert!(!run().status.success());
+    assert_eq!(fs::read_to_string(&report).unwrap(), expected);
+    assert!(!report.with_extension("h.aros-python-tmp").exists());
+    fs::write(&stdout_script, original).unwrap();
+    assert!(run().status.success());
     fs::remove_file(&output).unwrap();
     fs::write(
         source.join("compiler/unit/generate.py"),

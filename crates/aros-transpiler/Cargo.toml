@@ -19,6 +19,7 @@ name = "aros-transpiler"
 path = "src/main.rs"
 
 [dependencies]
+shlex = "2"
 aros-cmake-engine.workspace = true
 aros-common.workspace = true
 clap.workspace = true

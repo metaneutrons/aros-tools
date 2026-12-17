@@ -934,18 +934,17 @@ fn new_temporary(path: &Path) -> FetchResult<File> {
 /// judged by the format's leading bytes. Names of formats aros-fetch does not
 /// unpack are not judged.
 fn foreign_archive_payload(candidate: &str, payload: &Path) -> FetchResult<Option<String>> {
-    let (format, signatures): (&str, &[&[u8]]) =
-        if has_extensions(candidate, &["tar", "gz"]) || has_extensions(candidate, &["tgz"]) {
-            ("gzip", &[b"\x1f\x8b"])
-        } else if has_extensions(candidate, &["tar", "bz2"]) {
-            ("bzip2", &[b"BZh"])
-        } else if has_extensions(candidate, &["tar", "xz"]) {
-            ("xz", &[b"\xfd7zXZ\x00"])
-        } else if has_extensions(candidate, &["zip"]) {
-            ("zip", &[b"PK\x03\x04", b"PK\x05\x06"])
-        } else {
-            return Ok(None);
-        };
+    let (format, signatures): (&str, &[&[u8]]) = if is_gzip_tar(candidate) {
+        ("gzip", &[b"\x1f\x8b"])
+    } else if has_extensions(candidate, &["tar", "bz2"]) {
+        ("bzip2", &[b"BZh"])
+    } else if has_extensions(candidate, &["tar", "xz"]) {
+        ("xz", &[b"\xfd7zXZ\x00"])
+    } else if has_extensions(candidate, &["zip"]) {
+        ("zip", &[b"PK\x03\x04", b"PK\x05\x06"])
+    } else {
+        return Ok(None);
+    };
     let mut head = [0_u8; 6];
     let mut length = 0;
     let mut file = File::open(payload)
@@ -1546,7 +1545,7 @@ fn stage_or_defer_marker<'a>(
 fn unpack_archive(archive: &Path, name: &str, staging: &Path) -> FetchResult<()> {
     let file = File::open(archive)
         .map_err(|error| extraction_failure(name, format!("cannot open archive: {error}")))?;
-    if has_extensions(name, &["tar", "gz"]) || has_extensions(name, &["tgz"]) {
+    if is_gzip_tar(name) {
         unpack_tar(GzDecoder::new(BufReader::new(file)), name, staging)
     } else if has_extensions(name, &["tar", "bz2"]) {
         unpack_tar(BzDecoder::new(BufReader::new(file)), name, staging)
@@ -1557,9 +1556,15 @@ fn unpack_archive(archive: &Path, name: &str, staging: &Path) -> FetchResult<()>
     } else {
         Err(extraction_failure(
             name,
-            "unsupported archive format; expected .tar.gz, .tgz, .tar.bz2, .tar.xz, or .zip",
+            "unsupported archive format; expected .tar.gz, .tgz, .crate, .tar.bz2, .tar.xz, or .zip",
         ))
     }
+}
+
+fn is_gzip_tar(name: &str) -> bool {
+    has_extensions(name, &["tar", "gz"])
+        || has_extensions(name, &["tgz"])
+        || has_extensions(name, &["crate"])
 }
 
 fn has_extensions(name: &str, extensions: &[&str]) -> bool {

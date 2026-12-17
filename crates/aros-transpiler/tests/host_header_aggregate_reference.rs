@@ -1,7 +1,9 @@
-//! Opt-in parity check for the source-owned m68k and i386 gencall headers.
+//! Source parity check for the source-owned m68k and i386 gencall headers.
 //!
 //! This exercises the exact P4 Make declarations, their parsed aggregate
 //! models, and the generated CMake rules. It does not run Make or build AROS.
+
+mod common;
 
 use aros_transpiler::{
     dirs::DirVars, generate_cmake, host_header_aggregates::HostHeaderAggregateDecl,
@@ -25,9 +27,8 @@ const I386_SOURCE: &str = "arch/i386-all/include/gencall.c";
 const I386_MMAKEFILE: &str = "arch/i386-all/include/mmakefile.src";
 
 #[test]
-#[ignore = "requires explicit AROS_TEST_P4_SOURCE_ROOT"]
 fn actual_p4_gencall_aggregates_match_independent_host_tools() {
-    let source_root = required_source_root();
+    let source_root = common::source_root();
     let m68k_source = source_root.join(M68K_SOURCE);
     let i386_source = source_root.join(I386_SOURCE);
     let m68k_makefile = source_root.join(M68K_MMAKEFILE);
@@ -253,14 +254,6 @@ set(AROS_HOST_CC [==[{}]==])
         "aros/m68k/libcall.h",
         &expected_headers["aros/m68k/libcall.h"],
     );
-}
-
-fn required_source_root() -> PathBuf {
-    let value = std::env::var_os("AROS_TEST_P4_SOURCE_ROOT")
-        .unwrap_or_else(|| panic!("AROS_TEST_P4_SOURCE_ROOT must be set explicitly"));
-    PathBuf::from(value)
-        .canonicalize()
-        .unwrap_or_else(|error| panic!("AROS_TEST_P4_SOURCE_ROOT must name a directory: {error}"))
 }
 
 fn assert_source_recipe(path: &Path, exact_facts: &[&str]) {

@@ -698,12 +698,12 @@ fn source_command(command: SourceCommand, repo_root: Option<&Path>) -> Result<()
         SourceCommand::Sync {
             upstream,
             upstream_branch,
-            transpile,
+            validation,
         } => source::sync(
             required_repo(repo_root)?,
             &upstream,
             &upstream_branch,
-            transpile,
+            &validation,
         ),
     }
 }
@@ -821,7 +821,7 @@ fn test(repo_root: &Path, options: TestOptions) -> Result<()> {
             "Booting [{}] from ISO{} for {}s...",
             style(&preset).yellow().bold(),
             if require_llvmpipe_jit {
-                " with required llvmpipe LLVM 11 JIT proof"
+                " with required llvmpipe LLVM 23.1.0 JIT proof"
             } else {
                 ""
             },
@@ -846,7 +846,7 @@ fn test(repo_root: &Path, options: TestOptions) -> Result<()> {
     if report.is_success() {
         if request.require_llvmpipe_jit {
             aros_common::outputln!(
-                "{CHECK} {}the ISO boot produced the required llvmpipe LLVM 11 JIT proof without a classified guest failure or exception.",
+                "{CHECK} {}the ISO boot produced the required llvmpipe LLVM 23.1.0 JIT proof without a classified guest failure or exception.",
                 style("PASS: ").green().bold()
             );
         } else {

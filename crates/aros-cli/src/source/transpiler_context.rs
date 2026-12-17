@@ -370,7 +370,7 @@ mod tests {
             return;
         };
         let root = Path::new(&root);
-        let profiles = TargetProfile::load_from_file(&root.join("aros-targets.toml")).unwrap();
+        let profiles = crate::repo::load_target_profiles(root).unwrap();
         assert!(!profiles.is_empty());
         for profile in profiles {
             let context = resolve(root, &profile).unwrap_or_else(|error| {

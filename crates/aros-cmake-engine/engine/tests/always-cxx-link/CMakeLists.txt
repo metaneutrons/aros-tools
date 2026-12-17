@@ -17,7 +17,7 @@ if(TEST_LOCKED_TOOLCHAIN)
         "${AROS_CROSS_TOOLCHAIN_ROOT}/lib/libc++.a"
         "${AROS_CROSS_TOOLCHAIN_ROOT}/lib/libc++abi.a"
         "${AROS_CROSS_TOOLCHAIN_ROOT}/lib/libunwind.a"
-        "${AROS_CROSS_TOOLCHAIN_ROOT}/lib/clang/11.0.0/lib/aros/libclang_rt.builtins-x86_64.a")
+        "${AROS_CROSS_TOOLCHAIN_ROOT}/lib/clang/23/lib/aros/libclang_rt.builtins-x86_64.a")
     set(AROS_CROSS_TOOLCHAIN_CXX_RUNTIME_LIBRARIES
         ${_expected_cxx_runtime_libraries})
     list(GET _expected_cxx_runtime_libraries 3
@@ -37,19 +37,16 @@ if(TEST_LOCKED_TOOLCHAIN)
             ${_expected_cxx_runtime_libraries})
         list(GET _expected_cxx_runtime_libraries 2
             AROS_CROSS_TOOLCHAIN_BUILTINS_ARCHIVE)
-        file(MAKE_DIRECTORY "${AROS_CROSS_TOOLCHAIN_ROOT}/lib")
-        foreach(_runtime IN LISTS _expected_cxx_runtime_libraries)
-            file(WRITE "${_runtime}" "GNU runtime template fixture\n")
-        endforeach()
         if(TEST_ESCAPED_GNU_LINKER)
             set(AROS_LINKER_BIN "${CMAKE_BINARY_DIR}/outside-gnu-ld")
             file(WRITE "${AROS_LINKER_BIN}" "escaped fixture\n")
         endif()
     endif()
-    get_filename_component(_builtins_dir
-        "${AROS_CROSS_TOOLCHAIN_BUILTINS_ARCHIVE}" DIRECTORY)
-    file(MAKE_DIRECTORY "${_builtins_dir}")
-    file(WRITE "${AROS_CROSS_TOOLCHAIN_BUILTINS_ARCHIVE}" "fixture\n")
+    foreach(_runtime IN LISTS _expected_cxx_runtime_libraries)
+        get_filename_component(_runtime_dir "${_runtime}" DIRECTORY)
+        file(MAKE_DIRECTORY "${_runtime_dir}")
+        file(WRITE "${_runtime}" "runtime template fixture\n")
+    endforeach()
     if(NOT TEST_NATIVE_SDK_OBJECTS)
         add_custom_target(linklibs-startup)
     endif()
@@ -191,14 +188,21 @@ if(TEST_LOCKED_TOOLCHAIN)
     if(NOT TEST_NATIVE_SDK_OBJECTS)
         set_property(TARGET aros-cxx-startup-objects PROPERTY COMPILE_OPTIONS "")
     endif()
+    if(NOT TEST_NATIVE_SDK_OBJECTS AND NOT TEST_NATIVE_CONSUMER)
+        foreach(_headers IN ITEMS compiler-stdc-includes compiler-posixc-includes
+                kernel-task-includes kernel-dos-includes)
+            add_custom_target("${_headers}")
+        endforeach()
+        aros_bind_c_startup_target(linklibs-startup)
+        get_target_property(_startup_dependencies linklibs-startup MANUALLY_ADDED_DEPENDENCIES)
+        if(NOT "aros-c-detach" IN_LIST _startup_dependencies)
+            message(FATAL_ERROR "startup aggregate lost detach.o")
+        endif()
+    endif()
     aros_bind_cxx_startup_target("linklibs-startup")
-    # Every link goes through aros-collect, which runs the prefix-owned ld.lld
-    # twice; the second pass is what turns the .aros.set.* sections into the
-    # arrays the code reads. The rule used to start with ld.lld directly, and
-    # this expectation still said so, which is why this fixture was red from
-    # the day that rule changed (OPEN-POINTS 45). What matters here is
-    # unchanged: the locked release links with its own linker, under its own
-    # sysroot, partially.
+    # Direct aros-collect runs its set pass over ld.lld -r. The GNU
+    # compiler front end needs -Ur to request that same pass. Plain -r
+    # leaves set functions and library version references unresolved.
     set(_expected_link_prefix
         "^\"[^\"]*/aros-collect\" --ld \"${AROS_CROSS_TOOLCHAIN_ROOT}/bin/ld[.]lld\" -- -r")
     if(TEST_GNU_TOOLCHAIN)
@@ -207,7 +211,7 @@ if(TEST_LOCKED_TOOLCHAIN)
         # extras, so it takes the linker arguments directly. aros-collect's
         # `--ld` form produces a module without its resident tag.
         set(_expected_link_prefix
-            "^\"[^\"]+\" -r")
+            "^\"[^\"]+\" -Ur ")
         if("${CMAKE_C_LINK_EXECUTABLE}${CMAKE_CXX_LINK_EXECUTABLE}" MATCHES "--ld ")
             message(FATAL_ERROR "GNU native links must not use the direct --ld form")
         endif()
@@ -217,7 +221,9 @@ if(TEST_LOCKED_TOOLCHAIN)
             message(FATAL_ERROR "GNU native consumer retained an LLVM-only compile/link contract")
         endif()
     endif()
-    if(NOT CMAKE_C_LINK_EXECUTABLE MATCHES "${_expected_link_prefix}" OR
+    if(NOT CMAKE_C_CREATE_SHARED_MODULE MATCHES "${_expected_link_prefix}" OR
+       NOT CMAKE_CXX_CREATE_SHARED_MODULE MATCHES "${_expected_link_prefix}" OR
+       NOT CMAKE_C_LINK_EXECUTABLE MATCHES "${_expected_link_prefix}" OR
        NOT CMAKE_C_LINK_EXECUTABLE MATCHES
             "--sysroot=.*/SYS/Developer" OR
        NOT CMAKE_C_LINK_EXECUTABLE MATCHES
@@ -421,9 +427,54 @@ aros_set_default_link_set(
     "stdc|fixture-stdc|nostdc|"
     "stdc.static|fixture-stdc.static||nostdc"
     "exec|fixture-exec|nosysbase|")
+add_executable(explicit-only EXCLUDE_FROM_ALL module.c)
+target_link_libraries(explicit-only PRIVATE fixture-stdc.static)
+if(TEST_MISSING_CXX_ARCHIVE)
+    list(GET _expected_cxx_runtime_libraries 0 _missing)
+    file(REMOVE "${_missing}")
+endif()
 file(WRITE "${CMAKE_BINARY_DIR}/generated_targets.spec-switches.txt"
+    "cxx-program\tstatic-cxx\n"
+    "explicit-only\tstatic\tnostdlib\n"
     "static.commands\tstatic\tnosysbase\nno-startup-program\tstatic\n")
+if(TEST_GNU_TOOLCHAIN AND AROS_NATIVE_BUILD_CONTRACT_VALIDATED)
+    # Model the driver interface alongside the fixture's synthetic archives.
+    set(_compiler "${CMAKE_C_COMPILER}")
+    set(CMAKE_C_COMPILER "${CMAKE_BINARY_DIR}/query-gnu")
+    file(WRITE "${CMAKE_C_COMPILER}" [=[#!/bin/sh
+test "$1" = '-###' || exit 1
+sysbase=-lexec
+runtime='-lposixc -lstdcio -lstdc'
+for arg in "$@"; do
+    case "$arg" in
+        -nosysbase) sysbase= ;;
+        -static) runtime=-lstdc.static ;;
+    esac
+done
+echo collect-aros --start-group -lgcc $sysbase $runtime --end-group -lgcc >&2
+]=])
+    file(CHMOD "${CMAKE_C_COMPILER}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+endif()
 aros_apply_default_link_set()
+get_target_property(_runtime_options cxx-program LINK_OPTIONS)
+if(TEST_LOCKED_TOOLCHAIN OR TEST_DEVELOPMENT_LLD)
+    if("-static-libstdc++" IN_LIST _runtime_options)
+        message(FATAL_ERROR "C++ driver flag leaked to the direct linker")
+    endif()
+elseif(NOT "-static-libstdc++" IN_LIST _runtime_options)
+    message(FATAL_ERROR "C++ driver lost the static runtime request")
+endif()
+get_target_property(_explicit explicit-only LINK_LIBRARIES)
+if(NOT _explicit STREQUAL "fixture-stdc.static")
+    message(FATAL_ERROR "nostdlib must preserve only the named archive, got ${_explicit}")
+endif()
+if(TEST_GNU_TOOLCHAIN AND AROS_NATIVE_BUILD_CONTRACT_VALIDATED)
+    set(CMAKE_C_COMPILER "${_compiler}")
+    get_target_property(_group no-startup-program LINK_LIBRARIES)
+    if(NOT "${_group}" MATCHES "--start-group;[^;]+libgcc.a;fixture-exec;fixture-stdc.static;--end-group")
+        message(FATAL_ERROR "Native driver order or rescan group missing: ${_group}")
+    endif()
+endif()
 foreach(_program IN ITEMS static.commands-module static.commands-second
         no-startup-program)
     get_target_property(_libraries "${_program}" LINK_LIBRARIES)
@@ -638,4 +689,56 @@ if(TEST_LOCKED_TOOLCHAIN)
         _assert_manual_dependency("${_cxx_target}" "${AROS_CXX_STARTUP_TARGET}" TRUE)
     endforeach()
     _assert_manual_dependency(hidd-c-default "${AROS_CXX_STARTUP_TARGET}" FALSE)
+endif()
+
+# A program can explicitly include a foreign namespace without publishing
+# it or exposing unrelated, ambiguous or conditionally included headers.
+if(NOT TEST_LOCKED_TOOLCHAIN AND NOT TEST_DEVELOPMENT_LLD)
+    set(AROS_SOURCE_DIR "${CMAKE_BINARY_DIR}/private-fixture")
+    foreach(arch IN ITEMS arm-all ppc-all)
+        set(dir "${AROS_SOURCE_DIR}/arch/${arch}/include")
+        file(MAKE_DIRECTORY "${dir}")
+        file(WRITE "${dir}/ambiguous.h" "/* ${arch} */")
+    endforeach()
+    foreach(name IN ITEMS unique excluded optional selected)
+        file(WRITE "${dir}/${name}.h" "/* ${name} */")
+    endforeach()
+    foreach(arch IN ITEMS arm-all ppc-all)
+        aros_copy_includes(NAME foreign-copy DEST foreign SOURCE "arch/${arch}/include"
+            PATTERNS "*.h" FLATTEN EXCLUDES excluded.h)
+    endforeach()
+    add_custom_target(selected-owner)
+    add_custom_target(private-owner)
+    set_property(GLOBAL APPEND PROPERTY AROS_STAGED_HEADER_BINDINGS
+        "foreign/selected.h|selected-owner")
+    _aros_private_header("generated/api.h" private-owner "${CMAKE_BINARY_DIR}/private-api")
+    set(source "${CMAKE_BINARY_DIR}/probe.cpp")
+    file(WRITE "${source}" [=[
+#include <foreign/unique.h>
+#include <foreign/excluded.h>
+#include <foreign/ambiguous.h>
+#include <foreign/selected.h>
+#if 0
+#include <foreign/optional.h>
+#endif
+#include <generated/api.h>
+]=])
+    add_executable(private-probe EXCLUDE_FROM_ALL "${source}")
+    _aros_collect_transitive_header_bindings(owners hashes TARGET private-probe "${source}")
+    if(NOT owners STREQUAL "selected-owner" OR TARGET foreign-copy
+       OR EXISTS "${AROS_SDK_INCLUDE_DIR}/foreign/unique.h"
+       OR EXISTS "${AROS_GENINC_DIR}/foreign/unique.h")
+        message(FATAL_ERROR "private lookup changed the shared header contract")
+    endif()
+    _assert_manual_dependency(private-probe private-owner TRUE)
+    get_target_property(roots private-probe INCLUDE_DIRECTORIES)
+    set(headers "")
+    foreach(root IN LISTS roots)
+        file(GLOB files RELATIVE "${root}" "${root}/foreign/*.h")
+        list(APPEND headers ${files})
+    endforeach()
+    if(NOT headers STREQUAL "foreign/unique.h" OR
+       NOT "${CMAKE_BINARY_DIR}/private-api" IN_LIST roots)
+        message(FATAL_ERROR "unexpected private headers: ${headers} from ${roots}")
+    endif()
 endif()

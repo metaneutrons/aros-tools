@@ -146,7 +146,7 @@ pub struct BootReport {
     pub untested: Vec<String>,
     /// ISO image identity, when QEMU booted from a CD-ROM image.
     pub iso_image: Option<IsoImageEvidence>,
-    /// Whether the strict llvmpipe LLVM 11 GLSL/JIT proof was requested.
+    /// Whether the strict llvmpipe LLVM 23.1.0 GLSL/JIT proof was requested.
     pub require_llvmpipe_jit: bool,
     /// Proof parsed from this run's serial log.
     pub llvmpipe_jit_proof: Option<LlvmPipeJitProof>,
@@ -174,7 +174,7 @@ pub struct BootRequest {
     pub modules: Vec<PathBuf>,
     /// Existing ISO image to boot instead of the build's multiboot image.
     pub iso_image: Option<PathBuf>,
-    /// Require the llvmpipe LLVM 11 GLSL/JIT probe proof in the serial log.
+    /// Require the llvmpipe LLVM 23.1.0 GLSL/JIT probe proof in the serial log.
     pub require_llvmpipe_jit: bool,
     pub seconds: u64,
     /// Root below which this invocation creates one private retained run.
@@ -817,7 +817,7 @@ impl IncrementalProofEvidence {
             serial.read_new_lines(JIT_LOG_BYTES_PER_POLL, |line| {
                 serial_window.push_line(line);
                 let trimmed = line.trim();
-                if trimmed == "=== LLVMPipe LLVM 11 GLSL/JIT PROBE PASS ===" {
+                if trimmed == "=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE PASS ===" {
                     *pass_marker_seen = true;
                 }
                 if has_llvmpipe_jit_fail_line(trimmed) {
@@ -868,7 +868,8 @@ fn has_guest_failure_line(line: &str) -> bool {
 }
 
 fn has_llvmpipe_jit_fail_line(line: &str) -> bool {
-    line.contains("[llvmpipe-jit] FAIL") || line == "=== LLVMPipe LLVM 11 GLSL/JIT PROBE FAIL ==="
+    line.contains("[llvmpipe-jit] FAIL")
+        || line == "=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE FAIL ==="
 }
 
 fn run_controlled_qemu_until_jit_evidence(
@@ -1322,7 +1323,7 @@ mod tests {
     #[test]
     fn jit_parser_requires_renderer_symbol_pixel_and_exact_pass_marker() {
         let proof = parse_llvmpipe_jit_proof(&valid_jit_serial()).unwrap();
-        assert_eq!(proof.renderer, "llvmpipe (LLVM 11.0.0, 256 bits)");
+        assert_eq!(proof.renderer, "llvmpipe (LLVM 23.1.0, 256 bits)");
         assert_eq!(proof.function, "fs_variant_whole");
         assert_eq!(proof.address, "FFEEDDCCBBAA9988");
         assert_eq!(proof.pixel, [64, 128, 191, 255]);
@@ -1335,9 +1336,9 @@ mod tests {
         );
 
         for serial in [
-            "=== LLVMPipe LLVM 11 GLSL/JIT PROBE PASS ===\n",
+            "=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE PASS ===\n",
             "[llvmpipe-mcjit] function=fs_variant_whole address=FFEEDDCCBBAA9988\n",
-            "[llvmpipe-jit] GL_RENDERER: llvmpipe (LLVM 11.0.0, 256 bits)\n\
+            "[llvmpipe-jit] GL_RENDERER: llvmpipe (LLVM 23.1.0, 256 bits)\n\
              [llvmpipe-mcjit] function=fs_variant_whole address=FFEEDDCCBBAA9988\n\
              [llvmpipe-jit] center RGBA: 64 128 191 255\n",
         ] {
@@ -1352,17 +1353,18 @@ mod tests {
     fn jit_parser_rejects_wrong_renderer_symbols_null_addresses_pixels_and_fail_markers() {
         let good = valid_jit_serial();
         for serial in [
-            good.replace("LLVM 11.0.0", "LLVM 110.0.0"),
-            good.replace("LLVM 11.0.0", "LLVM 11.0.01"),
-            good.replace("LLVM 11.0.0", "LLVM 11.0.0-dev"),
+            good.replace("LLVM 23.1.0", "LLVM 11.0.0"),
+            good.replace("LLVM 23.1.0", "LLVM 230.1.0"),
+            good.replace("LLVM 23.1.0", "LLVM 23.1.01"),
+            good.replace("LLVM 23.1.0", "LLVM 23.1.0-dev"),
             good.replace("function=fs_variant_whole", "function=<unnamed>"),
             good.replace("function=fs_variant_whole", "function=other_variant"),
             good.replace("address=FFEEDDCCBBAA9988", "address=0000000000000000"),
             good.replace("64 128 191 255", "64 128 181 255"),
-            good.replace("=== LLVMPipe LLVM 11 GLSL/JIT PROBE EXIT PASS ===", ""),
+            good.replace("=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE EXIT PASS ===", ""),
             format!(
-                "=== LLVMPipe LLVM 11 GLSL/JIT PROBE EXIT PASS ===\n{}",
-                good.replace("=== LLVMPipe LLVM 11 GLSL/JIT PROBE EXIT PASS ===", "")
+                "=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE EXIT PASS ===\n{}",
+                good.replace("=== LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE EXIT PASS ===", "")
             ),
             format!("{good}\n[llvmpipe-jit] FAIL: shader compilation failed\n"),
             good.replace("address=FFEEDDCCBBAA9988", "address=0000000000000000"),
@@ -1909,11 +1911,11 @@ mod tests {
     }
 
     fn valid_jit_serial() -> String {
-        "[llvmpipe-jit] GL_RENDERER: llvmpipe (LLVM 11.0.0, 256 bits)\n\
+        "[llvmpipe-jit] GL_RENDERER: llvmpipe (LLVM 23.1.0, 256 bits)\n\
          [llvmpipe-mcjit] function=fs_variant_whole address=FFEEDDCCBBAA9988\n\
          [llvmpipe-jit] center RGBA: 64 128 191 255; expected 64 128 191 255 +/- 8\n\
-         === LLVMPipe LLVM 11 GLSL/JIT PROBE PASS ===\n\
-         === LLVMPipe LLVM 11 GLSL/JIT PROBE EXIT PASS ===\n"
+         === LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE PASS ===\n\
+         === LLVMPipe LLVM 23.1.0 GLSL/JIT PROBE EXIT PASS ===\n"
             .to_owned()
     }
 }

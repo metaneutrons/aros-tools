@@ -99,11 +99,109 @@ endif()
 # each mode in a fresh build tree: generated headers and CMake archive claims
 # therefore cannot hide collisions between cases.
 if(AROS_ARCHIVE_PROBE)
+    if(AROS_ARCHIVE_PROBE STREQUAL "resource-stubs")
+        set(AROS_SOURCE_DIR "${CMAKE_BINARY_DIR}/fixture")
+        set(_dir "${AROS_SOURCE_DIR}/rom/sample")
+        file(MAKE_DIRECTORY "${_dir}")
+        file(WRITE "${_dir}/sample.conf" [=[##begin config
+version 1.0
+options nostubs, noautoinit
+##end config
+##begin functionlist
+void Probe(ULONG value) (D0)
+##end functionlist
+]=])
+        file(WRITE "${_dir}/probe.c" "void Probe(void) {}\n")
+        # Genmodule defaults resources to nostubs. Test explicit linklibfiles
+        # through the same private archive builder as generated autoinit.
+        file(WRITE "${_dir}/client_stub.c" "int sample_client(void) {return 1;}\n")
+        set(_private "${CMAKE_BINARY_DIR}/gen/rom/sample")
+        aros_add_resource(TARGET sample MMAKE_ID kernel-sample DIRECTORY "${_dir}"
+            GENMODULE_LINKLIBS OUTPUT_DIR "${_private}" SOURCES probe LINKLIB_SOURCES client_stub)
+        get_target_property(_sources kernel-sample-linklib SOURCES)
+        get_target_property(_defines kernel-sample COMPILE_DEFINITIONS)
+        get_target_property(_name kernel-sample-linklib OUTPUT_NAME)
+        if(NOT _sources MATCHES "client_stub[.]c" OR _sources MATCHES "(autoinit|regcall_stubs)[.]c" OR
+           NOT _name STREQUAL "sample.resource" OR NOT "__AROS_RESNAME__=sample" IN_LIST _defines)
+            message(FATAL_ERROR "Resource client mismatch: ${_sources} ${_defines} ${_name}")
+        endif()
+        file(WRITE "${_dir}/consumer.c"
+            "extern int sample_client(void); int main(void) {return sample_client() != 1;}\n")
+        # The fixture configures with the host compiler. Its executable
+        # creation flags belong to the host driver, not the AROS direct ld.
+        if(APPLE)
+            string(REPLACE "<LINK_FLAGS>" "" CMAKE_C_LINK_EXECUTABLE "${CMAKE_C_LINK_EXECUTABLE}")
+        endif()
+        add_executable(stub-consumer "${_dir}/consumer.c")
+        target_link_libraries(stub-consumer PRIVATE kernel-sample-linklib)
+        return()
+    endif()
+    if(AROS_ARCHIVE_PROBE MATCHES "^device-(client|runtime)$")
+        set(_dir "${AROS_SOURCE_DIR}/rom/timer")
+        set(_private "${CMAKE_BINARY_DIR}/gen/rom/timer")
+        set(_selection "")
+        if(AROS_ARCHIVE_PROBE STREQUAL "device-runtime")
+            aros_test_bind_native_build_validation("${AROS_SOURCE_DIR}"
+                "${CMAKE_CURRENT_BINARY_DIR}/native-build-contract-test.json")
+            set(_selection NO_CLIENT_ARCHIVES)
+        endif()
+        aros_add_device(TARGET timer MMAKE_ID kernel-timer DIRECTORY "${_dir}"
+            ${_selection} GENMODULE_LINKLIBS OUTPUT_DIR "${_private}" SOURCES addtime)
+        if(AROS_ARCHIVE_PROBE STREQUAL "device-runtime")
+            if(TARGET kernel-timer-linklib OR NOT TARGET kernel-timer OR
+               NOT TARGET kernel-timer-includes OR NOT TARGET kernel-timer-genmodfiles)
+                message(FATAL_ERROR "Runtime selection must retain device ABI without a client archive")
+            endif()
+            return()
+        endif()
+        get_target_property(_name kernel-timer-linklib OUTPUT_NAME)
+        get_target_property(_dir_out kernel-timer-linklib ARCHIVE_OUTPUT_DIRECTORY)
+        get_target_property(_sources kernel-timer-linklib SOURCES)
+        get_target_property(_defines kernel-timer COMPILE_DEFINITIONS)
+        get_target_property(_runtime kernel-timer OUTPUT_NAME)
+        if(NOT _name STREQUAL "timer.device" OR NOT _dir_out STREQUAL _private OR
+           NOT _sources MATCHES "timer_autoinit[.]c" OR NOT _runtime STREQUAL "timer.device" OR
+           NOT "__AROS_DEVNAME__=timer" IN_LIST _defines OR "__AROS_LIBNAME__=timer" IN_LIST _defines)
+            message(FATAL_ERROR "Device client mismatch: ${_name} ${_dir_out} ${_sources} ${_runtime} ${_defines}")
+        endif()
+        return()
+    endif()
+    if(AROS_ARCHIVE_PROBE STREQUAL "foreign-sdk")
+        foreach(_root IN ITEMS "${AROS_GENINC_DIR}" "${AROS_SDK_INCLUDE_DIR}" "${AROS_DEVELOPER_INCLUDE_DIR}")
+            file(MAKE_DIRECTORY "${_root}/proto")
+            file(WRITE "${_root}/proto/bsdsocket.h" "selected platform")
+            list(APPEND _guarded "${_root}/proto/bsdsocket.h")
+        endforeach()
+        _aros_generate_module_support(_foreign TARGET bsdsocket
+            MMAKE_ID foreign-sdk DIRECTORY "${AROS_SOURCE_DIR}/arch/all-mingw32/bsdsocket"
+            MODTYPE library)
+        file(WRITE "${CMAKE_BINARY_DIR}/guarded.txt" "${_guarded}")
+        return()
+    endif()
+
     set(_tiff_dir "${AROS_SOURCE_DIR}/workbench/libs/tiff")
     set(_tiff_source "${_tiff_dir}/tif_aros.c")
     set(_tiff_config "${_tiff_dir}/tiff.conf")
     if(NOT EXISTS "${_tiff_source}" OR NOT EXISTS "${_tiff_config}")
         message(FATAL_ERROR "archive probe requires the source-owned TIFF module")
+    endif()
+
+    if(AROS_ARCHIVE_PROBE STREQUAL "private-header")
+        set(_headers "${AROS_GEN_DIR}/private/include")
+        aros_set_module_include_directory(private-header "${_headers}")
+        _aros_generate_module_support(_private TARGET tiff
+            MMAKE_ID private-header DIRECTORY "${_tiff_dir}" MODTYPE library)
+        list(LENGTH _private_HEADERS _count)
+        if(NOT _count EQUAL 5)
+            message(FATAL_ERROR "Expected one private set of five published headers")
+        endif()
+        foreach(_header IN LISTS _private_HEADERS)
+            cmake_path(IS_PREFIX _headers "${_header}" NORMALIZE _local)
+            if(NOT _local)
+                message(FATAL_ERROR "Explicit includedir escaped into the SDK")
+            endif()
+        endforeach()
+        return()
     endif()
 
     if(AROS_ARCHIVE_PROBE MATCHES "^explicit-name-(distinct|case-only)$")
@@ -122,6 +220,10 @@ if(AROS_ARCHIVE_PROBE)
             GENMODULE_LINKLIBS
             LINKLIB_NAME "${_explicit_name}"
             SOURCES "${_tiff_source}")
+        get_target_property(_archive_deps archive-explicit-linklib MANUALLY_ADDED_DEPENDENCIES)
+        if(NOT "archive-explicit-linklib-rel" IN_LIST _archive_deps)
+            message(FATAL_ERROR "The module linklib endpoint must also build the declared relative archive")
+        endif()
         foreach(_suffix "" "-rel")
             if(_suffix STREQUAL "-rel")
                 set(_archive_suffix _rel)

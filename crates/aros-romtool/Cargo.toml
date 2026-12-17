@@ -24,5 +24,6 @@ clap.workspace = true
 anyhow.workspace = true
 
 [dev-dependencies]
+object = { version = "0.37.3", default-features = false, features = ["read_core", "elf", "std"] }
 serde_json.workspace = true
 tempfile.workspace = true

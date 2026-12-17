@@ -28,14 +28,17 @@ use std::path::{Path, PathBuf};
 use aros_common::native_make_template::ResolvedGeneratedMakeTemplate;
 
 mod fragment_paths;
+mod host_defaults;
+mod numeric_format;
 mod path_rules;
+pub(crate) mod source_constants;
 mod source_options;
 use path_rules::{
     assert_bound_regular, bound_include_key, is_local_candidate, lexical_normalize,
     resolve_local_path, safe_bound_path,
 };
-pub(crate) use source_options::contains_options;
 pub(crate) use source_options::verify_absent as verify_absent_source_options;
+pub(crate) use source_options::{contains_options, imports_compiler_bundle};
 
 const MAX_RESOLVED_TEMPLATE_BYTES: usize = 256 * 1024;
 const MAX_TEMPLATE_BINDINGS: usize = 16;
@@ -55,7 +58,7 @@ pub struct LocalMakeIncludeLimits {
 /// Which proven-safe fragment shapes a caller wants to insert.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LocalMakeFragmentPolicy {
-    /// Accept exactly one plain source-list variable, with no nested references
+    /// Accept one plain list or independent, materialized C inventories, with no nested references
     /// or fragment-local conditionals.
     ///
     /// This intentionally small first tranche covers sibling inventories such
@@ -154,6 +157,8 @@ impl std::fmt::Display for LocalMakeIncludeIssue {
 /// Provenance for one fragment inserted at an include site.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IncludedLocalMakeFragment {
+    // Preserve the verified owner when replaying physical line positions.
+    producer_root: Option<PathBuf>,
     /// Exact optional source options path proved absent. No bytes or
     /// declaration owners are imported; replay rechecks the absence.
     pub presence: NativeIncludePresence,
@@ -171,7 +176,7 @@ pub struct IncludedLocalMakeFragment {
     /// silently opting a large conditional configuration fragment into target
     /// generation.
     pub has_conditionals: bool,
-    /// Whether this is exactly one plain, self-contained list assignment.
+    /// Whether this is a self-contained literal inventory.
     pub plain_source_list: bool,
     /// Whether the fragment passed the complete literal-define-header grammar.
     pub literal_define_header: bool,
@@ -190,6 +195,13 @@ pub enum NativeIncludePresence {
 }
 
 impl IncludedLocalMakeFragment {
+    pub(crate) fn owner<'a>(&'a self, root: &'a Path) -> &'a Path {
+        self.producer_root.as_deref().unwrap_or(root)
+    }
+
+    pub(crate) fn resolved_path(&self, root: &Path) -> PathBuf {
+        self.owner(root).join(&self.path)
+    }
     /// Whether this event imports no bytes and requires an absence replay.
     #[must_use]
     pub const fn is_proven_absent(&self) -> bool {
@@ -384,7 +396,7 @@ pub fn inline_native_make_configuration_for_selection(
     clippy::too_many_arguments,
     reason = "explicit include policy and source bindings are independent inputs"
 )]
-fn inline_make_includes(
+pub(crate) fn inline_make_includes(
     content: &str,
     source_root: &Path,
     mmake_relative_path: &Path,
@@ -453,18 +465,38 @@ fn inline_make_includes(
         curdir: curdir.to_path_buf(),
         limits,
         policy,
+        projection: None,
         files_read: 0,
         bytes_read: 0,
         active: Vec::new(),
         bindings: bindings.clone(),
         templates: templates.clone(),
-        native_context: selected.cloned(),
+        native_context: selected
+            .filter(|_| policy == LocalMakeFragmentPolicy::NativeConfiguration)
+            .cloned(),
+        port_context: selected
+            .filter(|_| policy == LocalMakeFragmentPolicy::SafeVariableScopes)
+            .cloned(),
         native_dirs: None,
         native_prefix: String::new(),
         option_directives: 0,
         options_scope_required: false,
     };
     let expanded = expand_text(content, mmake_relative_path, false, &mut state);
+    if state
+        .projection
+        .is_some_and(|probe| !probe.isolated(&expanded.text))
+    {
+        let mut scan = original();
+        scan.issues.push(issue(
+            mmake_relative_path,
+            1,
+            LocalMakeIncludeIssueKind::UnsafeSyntax,
+            mmake_relative_path.display().to_string(),
+            "optional host discovery may affect another declaration",
+        ));
+        return scan;
+    }
     LocalMakeIncludeScan {
         options_scope_required: state.options_scope_required,
         expanded: expanded.text,
@@ -474,10 +506,12 @@ fn inline_make_includes(
 }
 
 struct ExpansionState {
+    projection: Option<host_defaults::Projection>,
     native_dirs: Option<crate::dirs::DirVars>,
     options_scope_required: bool,
     option_directives: usize,
     native_context: Option<crate::TargetContext>,
+    port_context: Option<crate::TargetContext>,
     native_prefix: String,
     root: PathBuf,
     /// GNU Make's `CURDIR` remains the declaring mmakefile directory while an
@@ -533,18 +567,21 @@ fn expand_text(
         let line_no = index + 1;
 
         let mut resolved_options = None;
-        let fragment_relative_path = if inside_fragment && !is_local_candidate(include.path) {
+        let prefix = &output.text[..output.text.len() - chunk.len()];
+        let fragment_relative_path = if is_local_candidate(include.path) {
+            None
+        } else if inside_fragment {
             fragment_paths::resolve(
                 include.path,
-                &output.text[..output.text.len() - chunk.len()],
+                prefix,
                 &state.root.join(source),
                 &state.root,
                 &state.curdir,
             )
-            .filter(|path| is_local_candidate(path))
         } else {
-            None
-        };
+            fragment_paths::resolve_parent(include.path, prefix, source, &state.root, &state.curdir)
+        }
+        .filter(|path| is_local_candidate(path));
         if let Some(path) = &fragment_relative_path {
             include.path = path;
         }
@@ -565,6 +602,7 @@ fn expand_text(
                         .text
                         .push_str("# Verified source configuration include\n");
                     output.fragments.push(IncludedLocalMakeFragment {
+                        producer_root: None,
                         path,
                         included_from: source.to_path_buf(),
                         include_line: line_no,
@@ -680,7 +718,7 @@ fn expand_text(
             "{previous_prefix}{}",
             &output.text[..output.text.len() - chunk.len()]
         );
-        let expansion = expand_one_fragment(include, source, line_no, state);
+        let expansion = expand_one_fragment(include, source, line_no, state, !inside_fragment);
         state.native_prefix = previous_prefix;
         match expansion {
             Ok(fragment) => {
@@ -716,11 +754,27 @@ fn expand_text(
     output
 }
 
+impl ExpansionState {
+    fn relative_file<'a>(&self, path: &'a Path) -> Option<&'a Path> {
+        if let Some(context) = &self.native_context {
+            if let Some(owner) = context.native_producer_dir.as_ref() {
+                if let Ok(relative) = path.strip_prefix(owner) {
+                    if context.input_root(&self.root, &relative.to_string_lossy()) == owner {
+                        return Some(relative);
+                    }
+                }
+            }
+        }
+        path.strip_prefix(&self.root).ok()
+    }
+}
+
 fn expand_one_fragment(
     include: IncludeDirective<'_>,
     included_from: &Path,
     include_line: usize,
     state: &mut ExpansionState,
+    top_level: bool,
 ) -> Result<TextExpansion, Vec<LocalMakeIncludeIssue>> {
     let mut path = resolve_local_path(include.path, included_from, include_line, state)?;
     if let Some(key) = bound_include_key(include.path, state) {
@@ -741,14 +795,18 @@ fn expand_one_fragment(
                     "native include replacement must be a normalized source-relative .mk file",
                 )]);
             }
-            path = resolve_local_path(replacement, included_from, include_line, state)?;
-            assert_bound_regular(
-                &path,
-                &state.root,
-                included_from,
-                include_line,
-                include.path,
-            )?;
+            let owner = state
+                .native_context
+                .as_ref()
+                .map_or(state.root.as_path(), |t| {
+                    t.input_root(&state.root, replacement)
+                });
+            path = if owner == state.root {
+                resolve_local_path(replacement, included_from, include_line, state)?
+            } else {
+                owner.join(replacement)
+            };
+            assert_bound_regular(&path, owner, included_from, include_line, include.path)?;
         }
     }
     if state.active.len() >= state.limits.depth {
@@ -826,19 +884,48 @@ fn expand_one_fragment(
             "the local fragment is not valid UTF-8 text",
         )]);
     };
-    let relative = path
-        .strip_prefix(&state.root)
-        .unwrap_or(&path)
-        .to_path_buf();
-    let safety = if state.policy == LocalMakeFragmentPolicy::LiteralDefineHeader {
+    let relative = state.relative_file(&path).unwrap_or(&path).to_path_buf();
+    let body = match &state.port_context {
+        Some(target) if body.contains("$(shell") => {
+            let filtered = omit_inactive_shell_assignments(&state.native_prefix, &body, target);
+            if top_level
+                && include.optional
+                && state.projection.is_none()
+                && filtered.contains("$(shell ")
+            {
+                state.projection = host_defaults::project(&filtered);
+                state
+                    .projection
+                    .as_ref()
+                    .map(|probe| probe.body.clone())
+                    .unwrap_or(filtered)
+            } else {
+                filtered
+            }
+        }
+        _ => body,
+    };
+    let numeric = state
+        .port_context
+        .as_ref()
+        .and_then(|_| numeric_format::Assignment::find(&body));
+    let mut safety = if state.policy == LocalMakeFragmentPolicy::LiteralDefineHeader {
         validate_literal_define_header_fragment(&body, &relative)?
     } else {
+        // Validate the structural grammar before following nested includes.
+        // The numeric expression itself is checked at its exact include site.
         validate_fragment(
             &body,
             &relative,
             state.policy == LocalMakeFragmentPolicy::NativeConfiguration,
+            numeric.as_ref(),
         )?
     };
+    if state.policy == LocalMakeFragmentPolicy::PlainSourceLists && !safety.plain_source_list {
+        safety.plain_source_list = path
+            .parent()
+            .is_some_and(|dir| materialized_c_inventories(&body, dir, &safety));
+    }
     if state.policy == LocalMakeFragmentPolicy::PlainSourceLists && !safety.plain_source_list {
         return Err(vec![issue(
             included_from,
@@ -849,6 +936,9 @@ fn expand_one_fragment(
         )]);
     }
 
+    let producer_root = (!path.starts_with(&state.root))
+        .then(|| state.native_context.as_ref()?.native_producer_dir.clone())
+        .flatten();
     state.active.push(path);
     let mut nested = expand_text(&body, &relative, true, state);
     state.active.pop();
@@ -856,8 +946,20 @@ fn expand_one_fragment(
         return Err(nested.issues);
     }
 
+    if let (Some(format), Some(target)) = (numeric, state.port_context.as_ref()) {
+        if !format.render(&mut nested.text, &state.native_prefix, target) {
+            return Err(vec![issue(
+                &relative,
+                format.line,
+                LocalMakeIncludeIssueKind::UnsafeSyntax,
+                format.text,
+                "numeric format operands are not proven literal bytes",
+            )]);
+        }
+    }
     let mut fragments = Vec::with_capacity(nested.fragments.len() + 1);
     fragments.push(IncludedLocalMakeFragment {
+        producer_root,
         presence: NativeIncludePresence::Present,
         path: relative,
         included_from: included_from.to_path_buf(),
@@ -936,6 +1038,7 @@ fn expand_generated_template(
     Ok(TextExpansion {
         text: template.expanded_text,
         fragments: vec![IncludedLocalMakeFragment {
+            producer_root: None,
             presence: NativeIncludePresence::Present,
             path: template_path,
             included_from: included_from.to_path_buf(),
@@ -978,7 +1081,7 @@ fn validate_resolved_template(
         )]);
     }
 
-    let safety = validate_fragment(content, source, true)?;
+    let safety = validate_fragment(content, source, true, None)?;
     if safety.has_conditionals || safety.assigned_variables.is_empty() {
         return Err(vec![issue(
             source,
@@ -1315,10 +1418,54 @@ fn paths_overlap(left: &str, right: &str) -> bool {
             .is_some_and(|suffix| suffix.starts_with('/'))
 }
 
+// A configured selector may make a shell-based default unreachable.
+// Evaluate the actual prefix, retaining physical line positions. Never
+// execute a command or discard an unknown guard or a recipe.
+fn omit_inactive_shell_assignments(
+    prefix: &str,
+    body: &str,
+    target: &crate::TargetContext,
+) -> String {
+    omit_inactive_lines(prefix, body, target, |_| false)
+}
+
+fn omit_inactive_lines(
+    prefix: &str,
+    body: &str,
+    target: &crate::TargetContext,
+    extra: impl Fn(&str) -> bool,
+) -> String {
+    use crate::make_vars::{collect_vars_impl_with_forward_locals, ConditionalTruth};
+    let text = format!("{prefix}\n{body}");
+    let (joined, origins) = crate::parser::join_continuations_with_origins(&text);
+    let (_, states) = collect_vars_impl_with_forward_locals(&joined, Some(target), true);
+    let offset = prefix.matches('\n').count() + 1;
+    let mut output = String::new();
+    for (index, line) in body.split_inclusive('\n').enumerate() {
+        let physical = offset + index;
+        let inactive = origins.binary_search(&physical).is_ok_and(|at| {
+            states.get(at) == Some(&ConditionalTruth::False)
+                && origins.get(at + 1).is_none_or(|next| *next == physical + 1)
+        });
+        if inactive
+            && !line.starts_with('\t')
+            && !line.trim_end().ends_with('\\')
+            && (assignment(line.trim()).is_some_and(|(_, rhs)| rhs.contains("$(shell "))
+                || extra(line))
+        {
+            output.push_str("# Inactive Make assignment\n");
+        } else {
+            output.push_str(line);
+        }
+    }
+    output
+}
+
 fn validate_fragment(
     content: &str,
     source: &Path,
     native_configuration: bool,
+    numeric: Option<&numeric_format::Assignment<'_>>,
 ) -> Result<FragmentSafety, Vec<LocalMakeIncludeIssue>> {
     let mut assigned = BTreeSet::new();
     let mut conditional_depth = 0usize;
@@ -1378,7 +1525,9 @@ fn validate_fragment(
             continue;
         }
         active_content_seen = true;
-        if let Some(function) = unsafe_make_function(uncommented) {
+        let numeric_line = numeric
+            .is_some_and(|item| item.line == logical.line && item.text.trim() == uncommented);
+        if let Some(function) = unsafe_make_function(uncommented).filter(|_| !numeric_line) {
             issues.push(issue(
                 source,
                 logical.line,
@@ -1487,325 +1636,8 @@ fn validate_fragment(
     }
 }
 
-/// Validates the one recipe-bearing local fragment shape which can be
-/// represented without executing Make or a shell.
-///
-/// The complete fragment is checked atomically. Assignments and balanced Make
-/// conditionals may compute the source inventory before the output rule. The
-/// rule itself has no prerequisites and its recipe is exactly one literal
-/// overwrite followed by literal appends to the same header basename. No
-/// assignment or second rule may follow the output rule.
-fn validate_literal_define_header_fragment(
-    content: &str,
-    source: &Path,
-) -> Result<FragmentSafety, Vec<LocalMakeIncludeIssue>> {
-    let mut assigned = BTreeSet::new();
-    let mut conditional_depth = 0usize;
-    let mut has_conditionals = false;
-    let mut rule_seen = false;
-    let mut recipe_count = 0usize;
-    let mut recipe_destination: Option<String> = None;
-    let mut issues = Vec::new();
-
-    for logical in logical_lines(content) {
-        let trimmed = logical.text.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        if logical.recipe {
-            let Some((definition, destination, append)) = literal_define_recipe(trimmed) else {
-                issues.push(issue(
-                    source,
-                    logical.line,
-                    LocalMakeIncludeIssueKind::UnsafeSyntax,
-                    trimmed,
-                    "only literal `echo \"#define IDENT VALUE\" >header` recipes are permitted",
-                ));
-                continue;
-            };
-            if !rule_seen {
-                issues.push(issue(
-                    source,
-                    logical.line,
-                    LocalMakeIncludeIssueKind::UnsafeSyntax,
-                    trimmed,
-                    "a define recipe must follow its single header output rule",
-                ));
-                continue;
-            }
-            if recipe_count == 0 {
-                if conditional_depth != 0 || append {
-                    issues.push(issue(
-                        source,
-                        logical.line,
-                        LocalMakeIncludeIssueKind::UnsafeSyntax,
-                        trimmed,
-                        "the first define must unconditionally overwrite the output",
-                    ));
-                }
-            } else if !append {
-                issues.push(issue(
-                    source,
-                    logical.line,
-                    LocalMakeIncludeIssueKind::UnsafeSyntax,
-                    trimmed,
-                    "every define after the first must append to the output",
-                ));
-            }
-            if let Some(previous) = &recipe_destination {
-                if previous != destination {
-                    issues.push(issue(
-                        source,
-                        logical.line,
-                        LocalMakeIncludeIssueKind::UnsafeSyntax,
-                        trimmed,
-                        "all literal defines must redirect to the same header basename",
-                    ));
-                }
-            } else {
-                recipe_destination = Some(destination.to_owned());
-            }
-            debug_assert!(!definition.is_empty());
-            recipe_count += 1;
-            continue;
-        }
-        if trimmed.starts_with("#MM") {
-            issues.push(issue(
-                source,
-                logical.line,
-                LocalMakeIncludeIssueKind::UnsafeSyntax,
-                trimmed,
-                "MetaMake graph declarations are not permitted in local variable fragments",
-            ));
-            continue;
-        }
-        if trimmed.starts_with('#') {
-            continue;
-        }
-        let uncommented = strip_make_comment(trimmed).trim();
-        if uncommented.is_empty() {
-            continue;
-        }
-        if let Some(function) = unsafe_make_function(uncommented) {
-            issues.push(issue(
-                source,
-                logical.line,
-                LocalMakeIncludeIssueKind::UnsafeSyntax,
-                uncommented,
-                format!("the side-effecting Make function `{function}` is not permitted"),
-            ));
-            continue;
-        }
-        if parse_include_directive(uncommented).is_some() {
-            issues.push(issue(
-                source,
-                logical.line,
-                LocalMakeIncludeIssueKind::UnsafeSyntax,
-                uncommented,
-                "a literal define-header fragment may not import another Make scope",
-            ));
-            continue;
-        }
-        if starts_directive(uncommented, "ifeq")
-            || starts_directive(uncommented, "ifneq")
-            || starts_directive(uncommented, "ifdef")
-            || starts_directive(uncommented, "ifndef")
-        {
-            conditional_depth += 1;
-            has_conditionals = true;
-            continue;
-        }
-        if uncommented == "else"
-            || starts_directive(uncommented, "else ifeq")
-            || starts_directive(uncommented, "else ifneq")
-            || starts_directive(uncommented, "else ifdef")
-            || starts_directive(uncommented, "else ifndef")
-        {
-            if conditional_depth == 0 {
-                issues.push(issue(
-                    source,
-                    logical.line,
-                    LocalMakeIncludeIssueKind::UnsafeSyntax,
-                    uncommented,
-                    "an else directive has no matching local conditional",
-                ));
-            }
-            continue;
-        }
-        if uncommented == "endif" {
-            if conditional_depth == 0 {
-                issues.push(issue(
-                    source,
-                    logical.line,
-                    LocalMakeIncludeIssueKind::UnsafeSyntax,
-                    uncommented,
-                    "an endif directive has no matching local conditional",
-                ));
-            } else {
-                conditional_depth -= 1;
-            }
-            continue;
-        }
-        if let Some((name, _)) = assignment(uncommented) {
-            if rule_seen {
-                issues.push(issue(
-                    source,
-                    logical.line,
-                    LocalMakeIncludeIssueKind::UnsafeSyntax,
-                    uncommented,
-                    "assignments after a generated-header rule are not permitted",
-                ));
-            } else {
-                assigned.insert(name.to_owned());
-            }
-            continue;
-        }
-        if let Some(target) = literal_header_rule_target(uncommented) {
-            if rule_seen || conditional_depth != 0 {
-                issues.push(issue(
-                    source,
-                    logical.line,
-                    LocalMakeIncludeIssueKind::UnsafeSyntax,
-                    uncommented,
-                    "the fragment must contain one unconditional header output rule",
-                ));
-            } else {
-                debug_assert!(!target.is_empty());
-                rule_seen = true;
-            }
-            continue;
-        }
-
-        issues.push(issue(
-            source,
-            logical.line,
-            LocalMakeIncludeIssueKind::UnsafeSyntax,
-            uncommented,
-            "only assignments, conditionals and one literal define-header rule are permitted",
-        ));
-    }
-
-    if conditional_depth != 0 {
-        issues.push(issue(
-            source,
-            content.lines().count().max(1),
-            LocalMakeIncludeIssueKind::UnsafeSyntax,
-            "conditional",
-            "a local fragment leaves a Make conditional open",
-        ));
-    }
-    if !rule_seen || recipe_count == 0 || assigned.is_empty() {
-        issues.push(issue(
-            source,
-            1,
-            LocalMakeIncludeIssueKind::DeferredScope,
-            source.display().to_string(),
-            "the fragment is not a complete declaration-owned literal define-header scope",
-        ));
-    }
-
-    if issues.is_empty() {
-        Ok(FragmentSafety {
-            assigned_variables: assigned.into_iter().collect(),
-            has_conditionals,
-            plain_source_list: false,
-            literal_define_header: true,
-        })
-    } else {
-        Err(issues)
-    }
-}
-
-/// Returns the rule target only for a single-token rule with no prerequisites.
-fn literal_header_rule_target(line: &str) -> Option<&str> {
-    if line.contains("::") || line.contains('|') || line.contains(';') {
-        return None;
-    }
-    let (target, prerequisites) = line.split_once(':')?;
-    let target = target.trim();
-    if !prerequisites.trim().is_empty()
-        || target.is_empty()
-        || target.chars().any(char::is_whitespace)
-        || target.contains('%')
-        || target.contains('`')
-        || target.contains('\\')
-    {
-        return None;
-    }
-    Some(target)
-}
-
-/// Parses exactly `echo "#define IDENT VALUE" >header` or its append form.
-fn literal_define_recipe(line: &str) -> Option<(&str, &str, bool)> {
-    let quoted = line.strip_prefix("echo \"")?;
-    let close = quoted.rfind('"')?;
-    let definition = quoted[..close].strip_prefix("#define ")?.trim();
-    let redirect = quoted[close + 1..].trim();
-    let (append, destination) = if let Some(destination) = redirect.strip_prefix(">>") {
-        (true, destination.trim())
-    } else {
-        (false, redirect.strip_prefix('>')?.trim())
-    };
-    if redirect
-        .strip_prefix(if append { ">>" } else { ">" })?
-        .trim()
-        != destination
-        || destination.is_empty()
-        || destination == "."
-        || destination == ".."
-        || destination.contains('/')
-        || destination.contains('\\')
-        || Path::new(destination).extension() != Some(std::ffi::OsStr::new("h"))
-        || !destination.chars().all(|character| {
-            character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.')
-        })
-    {
-        return None;
-    }
-
-    let mut words = definition.split_whitespace();
-    let name = words.next()?;
-    let value = words.next()?;
-    if name.is_empty()
-        || value.is_empty()
-        || words.next().is_some()
-        || !name.chars().enumerate().all(|(index, character)| {
-            character == '_'
-                || character.is_ascii_alphabetic()
-                || (index > 0 && character.is_ascii_digit())
-        })
-        || !value.chars().all(|character| {
-            character.is_ascii_alphanumeric()
-                || matches!(
-                    character,
-                    '_' | '+'
-                        | '.'
-                        | ','
-                        | ':'
-                        | '/'
-                        | '<'
-                        | '>'
-                        | '='
-                        | '!'
-                        | '&'
-                        | '|'
-                        | '%'
-                        | '*'
-                        | '~'
-                        | '?'
-                        | '@'
-                        | '#'
-                        | '^'
-                        | '('
-                        | ')'
-                        | '-'
-                )
-        })
-    {
-        return None;
-    }
-    Some((definition, destination, append))
-}
+mod literal_header;
+use literal_header::validate_literal_define_header_fragment;
 
 struct LogicalLine {
     line: usize,
@@ -1867,17 +1699,51 @@ fn assignment(line: &str) -> Option<(&str, &str)> {
     valid.then(|| (name, line[at + width..].trim()))
 }
 
+// Grouped inventories must prove that every list consists solely of
+// source stems owned by this directory. Never import configuration,
+// conditionals, reassignment, optional sources or computed Make words.
+fn materialized_c_inventories(body: &str, dir: &Path, safety: &FragmentSafety) -> bool {
+    if safety.has_conditionals || safety.assigned_variables.len() < 2 {
+        return false;
+    }
+    let mut names = BTreeSet::new();
+    for line in logical_lines(body) {
+        let text = strip_make_comment(&line.text).trim();
+        if text.is_empty() {
+            continue;
+        }
+        let Some((name, value)) = assignment(text) else {
+            return false;
+        };
+        if !name.ends_with("_SOURCES")
+            || !names.insert(name.to_owned())
+            || !text[name.len()..].trim_start().starts_with('=')
+            || !is_plain_source_list(value)
+        {
+            return false;
+        }
+        for stem in value.split_whitespace() {
+            if stem.split('/').any(|part| matches!(part, "" | "." | ".."))
+                || !dir
+                    .join(format!("{stem}.c"))
+                    .canonicalize()
+                    .is_ok_and(|path| path.starts_with(dir) && path.is_file())
+            {
+                return false;
+            }
+        }
+    }
+    names.len() == safety.assigned_variables.len()
+}
+
 fn is_plain_source_list(value: &str) -> bool {
     let mut words = value.split_whitespace().peekable();
     words.peek().is_some()
         && words.all(|word| {
             let word = word.trim_matches('"');
-            !word.is_empty()
-                && !word.starts_with('-')
-                && word.chars().all(|character| {
-                    character.is_ascii_alphanumeric()
-                        || matches!(character, '_' | '-' | '.' | '/' | '+')
-                })
+            // A plain source inventory is relative. Absolute paths and
+            // parent traversal must not escape through this fast path.
+            !word.starts_with('-') && word.split('/').all(crate::dirs::literal_path_component)
         })
 }
 
@@ -1981,3 +1847,21 @@ fn issue(
 #[cfg(test)]
 #[path = "local_make_includes_tests.rs"]
 mod tests;
+
+#[test]
+fn shell_defaults_require_a_proven_inactive_branch() {
+    let target = crate::testing::target_context("x86_64", "pc", "");
+    let body = "ifeq ($(AROS_TARGET_CPU),arm)\nVALUE := $(shell cat $(DIR)/default)\nendif\n";
+    let filtered = omit_inactive_shell_assignments("# comment\n", body, &target);
+    assert_eq!(filtered.lines().count(), body.lines().count());
+    assert!(!filtered.contains("$(shell"));
+    for active_or_unknown in [
+        body.replace("arm", "x86_64"),
+        body.replace("AROS_TARGET_CPU", "UNKNOWN"),
+    ] {
+        assert_eq!(
+            omit_inactive_shell_assignments("", &active_or_unknown, &target),
+            active_or_unknown
+        );
+    }
+}

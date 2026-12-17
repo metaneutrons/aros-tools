@@ -28,7 +28,7 @@ fn test_contract(root: &Path, make_body: &str) -> Contract {
         engine_root: root.join("engine"),
         build_root,
         source_dir: root.join("source/workbench/devs/AHI"),
-        source_manifest: root.join("source/workbench/devs/AHI/ahi-build.inputs"),
+        source_manifest: root.join("engine/manifests/ahi-build.inputs"),
         source_manifest_sha256: "0".repeat(64),
         product_manifest: root.join("engine/manifests/ahi-x86_64.install"),
         product_manifest_sha256: "0".repeat(64),

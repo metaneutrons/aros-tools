@@ -248,6 +248,37 @@ function(_configure_archive_probe _mode _expectation _expected_pattern)
     endif()
 endfunction()
 
+_configure_archive_probe("device-client" accept "")
+_configure_archive_probe("device-runtime" accept "")
+_configure_archive_probe("resource-stubs" accept "")
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${_root}/archive-probes/resource-stubs"
+    --target stub-consumer COMMAND_ERROR_IS_FATAL ANY)
+# Even an explicit foreign build must not publish into any selected SDK root.
+_configure_archive_probe("foreign-sdk" accept "")
+set(_probe_build "${_root}/archive-probes/foreign-sdk")
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${_probe_build}"
+    --target foreign-sdk-includes-generated COMMAND_ERROR_IS_FATAL ANY)
+file(GLOB _private "${_probe_build}/genmodule/arch/all-mingw32/bsdsocket/*/include/proto/bsdsocket.h")
+list(LENGTH _private _count)
+if(NOT _count EQUAL 1)
+    message(FATAL_ERROR "Foreign module must still generate its private ABI headers")
+endif()
+file(READ "${_probe_build}/guarded.txt" _guarded)
+foreach(_header IN LISTS _guarded)
+    file(READ "${_header}" _actual)
+    if(NOT _actual STREQUAL "selected platform")
+        message(FATAL_ERROR "Foreign module overwrote ${_header}")
+    endif()
+endforeach()
+
+_configure_archive_probe("private-header" accept "")
+set(_probe_build "${_root}/archive-probes/private-header")
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${_probe_build}"
+    --target private-header-includes-generated COMMAND_ERROR_IS_FATAL ANY)
+if(NOT EXISTS "${_probe_build}/gen/private/include/proto/tiff.h")
+    message(FATAL_ERROR "Module did not publish its header to the declared directory")
+endif()
+
 # An explicit source linklibname owns the primary output, not a copy made
 # after linking the module spelling. Classic compares the two names ignoring
 # case before emitting the additional spelling; Ninja must have exactly one

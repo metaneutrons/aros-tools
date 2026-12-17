@@ -124,6 +124,19 @@ function(aros_generate_python_outputs)
             OUTPUT_VARIABLE _driver)
         cmake_path(IS_PREFIX _repository_root "${_driver}" NORMALIZE
             _driver_is_owned)
+        # Bundled adapters are part of the engine identity. Only these
+        # exact files may live outside the selected source checkout.
+        file(REAL_PATH "${_driver}" _driver_real)
+        cmake_path(IS_PREFIX _repository_real_root "${_driver_real}" NORMALIZE _driver_source_owned)
+        set(_engine_drivers
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/generators/mesa.py"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/generators/glapi.py")
+        if(_driver IN_LIST _engine_drivers AND NOT IS_SYMLINK "${_driver}")
+            file(REAL_PATH "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" _engine_root)
+            cmake_path(IS_PREFIX _engine_root "${_driver_real}" NORMALIZE _driver_is_owned)
+        elseif(NOT _driver_source_owned)
+            set(_driver_is_owned FALSE)
+        endif()
         if(NOT _driver_is_owned OR _driver STREQUAL _repository_root OR
            NOT EXISTS "${_driver}" OR IS_DIRECTORY "${_driver}")
             message(FATAL_ERROR
@@ -556,6 +569,14 @@ function(aros_generate_python_outputs)
             endforeach()
         endif()
 
+        set(_host_generator "")
+        if(PJ_ARGUMENTS MATCHES "^cbindgen;")
+            find_program(AROS_CBINDGEN_EXECUTABLE NAMES cbindgen)
+            if(AROS_CBINDGEN_EXECUTABLE)
+                set(_host_generator "${AROS_CBINDGEN_EXECUTABLE}")
+                list(APPEND _job_dependencies "${_host_generator}")
+            endif()
+        endif()
         add_custom_command(
             OUTPUT "${_output}"
             COMMAND "${CMAKE_COMMAND}"
@@ -567,6 +588,7 @@ function(aros_generate_python_outputs)
                 "-DREQUIRE_FLEX_BISON=${PG_REQUIRE_FLEX_BISON}"
                 "-DFLEX_EXECUTABLE=${_python_generator_flex}"
                 "-DBISON_EXECUTABLE=${_python_generator_bison}"
+                "-DCBINDGEN_EXECUTABLE=${_host_generator}"
                 "-DGENERATOR_SCRIPT=${_script}"
                 "-DLOCAL_SCRIPT=${PJ_LOCAL_SCRIPT}"
                 "-DREPOSITORY_ROOT=${_repository_root}"
@@ -632,8 +654,8 @@ endfunction()
 # source that does not exist at configure time still resolves.
 function(aros_generate_intree_script_outputs)
     set(options STDOUT)
-    set(oneValueArgs OWNER SCRIPT WORKING_DIRECTORY)
-    set(multiValueArgs ARGUMENTS OUTPUTS DEPENDS DEPENDENCY_TARGETS CONSUMERS)
+    set(oneValueArgs OWNER SCRIPT WORKING_DIRECTORY PYTHON_PATH)
+    set(multiValueArgs ARGUMENTS OUTPUTS DEPENDS DEPENDENCY_TARGETS CONSUMERS PACKAGE_TARGETS)
     cmake_parse_arguments(IG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
     if(IG_UNPARSED_ARGUMENTS OR IG_KEYWORDS_MISSING_VALUES)
         message(FATAL_ERROR
@@ -716,60 +738,48 @@ function(aros_generate_intree_script_outputs)
             message(FATAL_ERROR
                 "${IG_OWNER}: ${_output} is already owned by ${_previous}")
         endif()
+        set_property(GLOBAL PROPERTY "AROS_PYTHON_OUTPUT_OWNER_${_output_key}" "${IG_OWNER}")
         get_filename_component(_directory "${_output}" DIRECTORY)
         if(NOT _directory IN_LIST _directories)
             list(APPEND _directories "${_directory}")
         endif()
     endforeach()
 
-    if(IG_STDOUT)
-        set(_runner_arguments
-            "-DRUN_OWNER=${IG_OWNER}"
-            "-DRUN_PYTHON=${Python3_EXECUTABLE}"
-            "-DRUN_SCRIPT=${IG_SCRIPT}"
-            "-DRUN_OUTPUT=${IG_OUTPUTS}"
-            "-DRUN_BUILD_ROOT=${CMAKE_BINARY_DIR}")
-        if(IG_WORKING_DIRECTORY)
-            list(APPEND _runner_arguments
-                "-DRUN_WORKING_DIRECTORY=${IG_WORKING_DIRECTORY}")
-        endif()
-        list(LENGTH IG_ARGUMENTS _argument_count)
-        list(APPEND _runner_arguments "-DRUN_ARGUMENT_COUNT=${_argument_count}")
-        set(_argument_index 0)
-        foreach(_argument IN LISTS IG_ARGUMENTS)
-            list(APPEND _runner_arguments
-                "-DRUN_ARGUMENT_${_argument_index}=${_argument}")
-            math(EXPR _argument_index "${_argument_index} + 1")
-        endforeach()
-        add_custom_command(
-            OUTPUT ${IG_OUTPUTS}
-            COMMAND "${CMAKE_COMMAND}" ${_runner_arguments}
-                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/RunPythonStdout.cmake"
-            DEPENDS ${_file_dependencies} ${IG_DEPENDENCY_TARGETS}
-            COMMENT "Generating ${IG_OWNER} with ${IG_SCRIPT}"
-            VERBATIM)
-    else()
-        if(IG_WORKING_DIRECTORY)
-            set(_direct_working_directory "${IG_WORKING_DIRECTORY}")
-        else()
-            set(_direct_working_directory "${CMAKE_CURRENT_BINARY_DIR}")
-        endif()
-        add_custom_command(
-            OUTPUT ${IG_OUTPUTS}
-            COMMAND "${CMAKE_COMMAND}" -E make_directory ${_directories}
-            COMMAND "${Python3_EXECUTABLE}" "${IG_SCRIPT}" ${IG_ARGUMENTS}
-            DEPENDS ${_file_dependencies} ${IG_DEPENDENCY_TARGETS}
-            WORKING_DIRECTORY "${_direct_working_directory}"
-            COMMENT "Generating ${IG_OWNER} with ${IG_SCRIPT}"
-            VERBATIM)
+    set(_runner_arguments
+        "-DRUN_OWNER=${IG_OWNER}"
+        "-DRUN_PYTHON=${Python3_EXECUTABLE}"
+        "-DRUN_SCRIPT=${IG_SCRIPT}"
+        "-DRUN_STDOUT=${IG_STDOUT}"
+        "-DRUN_BUILD_ROOT=${CMAKE_BINARY_DIR}")
+    if(IG_WORKING_DIRECTORY)
+        list(APPEND _runner_arguments "-DRUN_WORKING_DIRECTORY=${IG_WORKING_DIRECTORY}")
+    elseif(NOT IG_STDOUT)
+        list(APPEND _runner_arguments "-DRUN_WORKING_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}")
     endif()
-
-    foreach(_output IN LISTS IG_OUTPUTS)
-        string(SHA256 _output_key "${_output}")
-        set_property(GLOBAL PROPERTY
-            "AROS_PYTHON_OUTPUT_OWNER_${_output_key}" "${IG_OWNER}")
+    foreach(_kind OUTPUT ARGUMENT)
+        list(LENGTH IG_${_kind}S _count)
+        list(APPEND _runner_arguments "-DRUN_${_kind}_COUNT=${_count}")
+        set(_index 0)
+        foreach(_value IN LISTS IG_${_kind}S)
+            list(APPEND _runner_arguments "-DRUN_${_kind}_${_index}=${_value}")
+            math(EXPR _index "${_index} + 1")
+        endforeach()
     endforeach()
-
+    if(IG_PYTHON_PATH)
+        list(APPEND _runner_arguments "-DRUN_PYTHON_PATH=${IG_PYTHON_PATH}")
+        foreach(_target IN LISTS IG_PACKAGE_TARGETS)
+            aros_fetch_completion_stamp(_stamp "${_target}")
+            list(APPEND _file_dependencies "${_stamp}")
+        endforeach()
+    endif()
+    set(_runner "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/RunPythonRecipe.cmake")
+    add_custom_command(
+        OUTPUT ${IG_OUTPUTS}
+        COMMAND "${CMAKE_COMMAND}" -E make_directory ${_directories}
+        COMMAND "${CMAKE_COMMAND}" ${_runner_arguments} -P "${_runner}"
+        DEPENDS ${_file_dependencies} ${IG_DEPENDENCY_TARGETS} "${_runner}"
+        COMMENT "Generating ${IG_OWNER} with ${IG_SCRIPT}"
+        VERBATIM)
     add_custom_target("${IG_OWNER}" DEPENDS ${IG_OUTPUTS})
     set_property(TARGET "${IG_OWNER}" PROPERTY AROS_PYTHON_OUTPUT_OWNER TRUE)
     set_property(TARGET "${IG_OWNER}" PROPERTY AROS_PYTHON_OUTPUTS "${IG_OUTPUTS}")

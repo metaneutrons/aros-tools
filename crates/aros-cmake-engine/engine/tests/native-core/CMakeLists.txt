@@ -287,7 +287,32 @@ elseif(_case STREQUAL "symlink-output")
     set(_output "${CMAKE_BINARY_DIR}/gen/escape/core.elf")
 endif()
 
+set(_binary_args "")
+if(_case MATCHES "^binary-")
+    find_program(_objcopy NAMES llvm-objcopy gobjcopy objcopy REQUIRED)
+    set(_package "${CMAKE_BINARY_DIR}/payload.pkg")
+    file(WRITE "${CMAKE_BINARY_DIR}/input" "first-payload")
+    add_custom_command(OUTPUT "${_package}"
+        COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_BINARY_DIR}/input" "${_package}"
+        DEPENDS "${CMAKE_BINARY_DIR}/input" VERBATIM)
+    add_custom_target(package-fixture DEPENDS "${_package}")
+    set_property(TARGET package-fixture PROPERTY AROS_PACKAGE_OUTPUT "${_package}")
+    if(NOT _case STREQUAL "binary-unregistered")
+        set_property(GLOBAL APPEND PROPERTY AROS_PACKAGE_TARGETS package-fixture)
+    endif()
+    if(_case STREQUAL "binary-mismatch")
+        set(_package "${CMAKE_BINARY_DIR}/other.pkg")
+    endif()
+    aros_add_native_binary_object(NAME binary-fixture PRODUCER package-fixture
+        PACKAGE "${_package}" OUTPUT "${CMAKE_BINARY_DIR}/objects/data.o"
+        OBJCOPY "${_objcopy}" FORMAT elf64-x86-64 ARCH i386:x86-64
+        SECTION .data=.payload,alloc,load,readonly,data,contents
+        RECIPE "${CMAKE_CURRENT_LIST_FILE}")
+    set(_binary_args BINARY_TARGET binary-fixture)
+endif()
+
 aros_add_native_core(
+    ${_binary_args}
     NAME native-core-fixture
     OUTPUT "${_output}"
     LINKER_SCRIPT "${_script}"

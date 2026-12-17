@@ -283,7 +283,7 @@ enum Commands {
         #[arg(long, value_name = "PATH", conflicts_with_all = ["packages", "modules"])]
         iso: Option<PathBuf>,
 
-        /// Require the serial proof from the LLVM 11 llvmpipe GLSL/JIT probe
+        /// Require the serial proof from the LLVM 23.1.0 llvmpipe GLSL/JIT probe
         #[arg(long, requires = "iso")]
         require_llvmpipe_jit: bool,
 
@@ -363,9 +363,8 @@ enum SourceCommand {
         #[arg(long = "branch", value_name = "BRANCH", default_value = "master")]
         upstream_branch: String,
 
-        /// Skip standalone-candidate target-graph validation
-        #[arg(long = "no-transpile", action = clap::ArgAction::SetFalse)]
-        transpile: bool,
+        #[command(flatten)]
+        validation: source::SyncValidation,
     },
 }
 

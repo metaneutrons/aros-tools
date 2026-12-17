@@ -1,12 +1,12 @@
 include_guard(GLOBAL)
 
-# Materialise a source-proven pkg-config-style SDK text product. The only
+# Materialise a source-proven SDK text product. The only
 # supported operations are encoded literals from the scanner; this function
 # never invokes Make, sed, a shell, or a source-provided command.
 function(aros_transform_sdk_text)
     set(oneValueArgs NAME INPUT OUTPUT FETCH FILE FILE_SHA256)
     set(multiValueArgs OPERATIONS)
-    cmake_parse_arguments(PARSE_ARGV 0 ST "" "${oneValueArgs}" "${multiValueArgs}")
+    cmake_parse_arguments(PARSE_ARGV 0 ST "FETCHED_HEADER" "${oneValueArgs}" "${multiValueArgs}")
 
     if(ST_UNPARSED_ARGUMENTS OR ST_KEYWORDS_MISSING_VALUES OR
        NOT ST_NAME OR NOT ST_INPUT OR NOT ST_OUTPUT OR NOT ST_FETCH OR
@@ -89,14 +89,18 @@ function(aros_transform_sdk_text)
         message(FATAL_ERROR
             "${ST_NAME}: configured Developer/lib root escapes the build directory")
     endif()
-    cmake_path(IS_PREFIX _pkgconfig_root "${_output}" NORMALIZE _output_inside_pkgconfig)
-    if(NOT _output_inside_pkgconfig OR _output STREQUAL _pkgconfig_root)
-        message(FATAL_ERROR
-            "${ST_NAME}: SDK text output must be below Developer/lib/pkgconfig: ${_output}")
-    endif()
-    cmake_path(GET _output FILENAME _output_name)
-    if(NOT _output_name MATCHES "^[A-Za-z0-9][A-Za-z0-9_.+-]*[.]pc$")
-        message(FATAL_ERROR "${ST_NAME}: SDK text output must be one safe `.pc` file")
+    if(ST_FETCHED_HEADER)
+        _aros_check_template_header("${_input}" "${_output}" "${ST_FILE}" "${ST_OPERATIONS}")
+    else()
+        cmake_path(IS_PREFIX _pkgconfig_root "${_output}" NORMALIZE _output_inside_pkgconfig)
+        if(NOT _output_inside_pkgconfig OR _output STREQUAL _pkgconfig_root)
+            message(FATAL_ERROR
+                "${ST_NAME}: SDK text output must be below Developer/lib/pkgconfig: ${_output}")
+        endif()
+        cmake_path(GET _output FILENAME _output_name)
+        if(NOT _output_name MATCHES "^[A-Za-z0-9][A-Za-z0-9_.+-]*[.]pc$")
+            message(FATAL_ERROR "${ST_NAME}: SDK text output must be one safe `.pc` file")
+        endif()
     endif()
     if(_input STREQUAL _output)
         message(FATAL_ERROR "${ST_NAME}: SDK text input and output are identical")
@@ -230,13 +234,19 @@ function(aros_transform_sdk_text)
     set_property(GLOBAL PROPERTY "AROS_SDK_TEXT_OUTPUT_${_output_key}" "${ST_NAME}")
 
     set(_serialized_operations "${ST_OPERATIONS}")
+    set(_product_root "${_developer_lib_root}")
+    if(ST_FETCHED_HEADER)
+        set(_product_root "${_fetch_destination}")
+        list(APPEND _declaration_arguments "-DFETCHED_HEADER=ON")
+        list(APPEND _declaration_dependencies "${CMAKE_CURRENT_FUNCTION_LIST_FILE}")
+    endif()
     add_custom_command(
         OUTPUT "${_output}"
         COMMAND "${CMAKE_COMMAND}"
             "-DINPUT=${_input}"
             "-DOUTPUT=${_output}"
             "-DBINARY_ROOT=${_binary_root}"
-            "-DOUTPUT_ROOT=${_developer_lib_root}"
+            "-DOUTPUT_ROOT=${_product_root}"
             "-DINPUT_ROOT=${_fetch_destination}"
             "-DOPERATIONS=${_serialized_operations}"
             ${_declaration_arguments}
@@ -291,4 +301,20 @@ function(_aros_validate_sdk_text_replacement owner replacement)
     if(_without_prefix MATCHES "[$]")
         message(FATAL_ERROR "${owner}: unsupported variable in SDK text replacement")
     endif()
+endfunction()
+
+# Shared by configuration and build-time revalidation. Both callers verify
+# that the template itself is strictly inside the declared extraction tree.
+function(_aros_check_template_header input output declaration operations)
+    cmake_path(GET output FILENAME name)
+    list(LENGTH operations count)
+    if(NOT declaration OR NOT name MATCHES "^[A-Za-z0-9][A-Za-z0-9_.+-]*[.]h$" OR
+       NOT input STREQUAL "${output}.cmake" OR count LESS 1 OR count GREATER 64)
+        message(FATAL_ERROR "Expected one source-bound sibling header template")
+    endif()
+    foreach(operation IN LISTS operations)
+        if(NOT operation MATCHES "^REPLACE_FIRST_PER_LINE[|]@[A-Za-z0-9_]+@[|][0-9]+$")
+            message(FATAL_ERROR "Invalid numeric header substitution")
+        endif()
+    endforeach()
 endfunction()

@@ -1058,7 +1058,7 @@ ICONS := A
     }
 
     #[test]
-    fn real_tree_has_all_182_declarations_and_179_identities() {
+    fn real_tree_preserves_icon_declarations_identities_and_variants() {
         let root = root();
         let dirs = dirs();
         let mut targets = Vec::new();
@@ -1081,14 +1081,25 @@ ICONS := A
             skipped.extend(scan.skipped);
         }
 
-        assert_eq!(targets.len(), 182);
+        let touchscreen = usize::from(
+            root.join("workbench/prefs/touchscreen/mmakefile.src")
+                .is_file(),
+        );
+        assert_eq!(
+            targets
+                .iter()
+                .filter(|item| item.mmake == "workbench-prefs-touchscreen-icon")
+                .count(),
+            touchscreen
+        );
+        assert_eq!(targets.len(), 182 + touchscreen);
         let ids: HashSet<_> = targets.iter().map(|target| target.mmake.as_str()).collect();
-        assert_eq!(ids.len(), 179);
+        assert_eq!(ids.len(), 179 + touchscreen);
         assert_eq!(skipped.len(), 1, "{skipped:#?}");
         assert!(skipped[0].contains("AROS_DIR__TOOLS"));
         // 181 resolvable declarations plus ten conditional variants across
         // the Medium and Small monitor and raspi WiFi preference files.
-        assert_eq!(sets.len(), 191);
+        assert_eq!(sets.len(), 191 + touchscreen);
 
         // `srcdir=$(SRCDIR)/$(CURDIR)/icons` binds CURDIR to the declaring
         // directory rather than dropping the declaration.

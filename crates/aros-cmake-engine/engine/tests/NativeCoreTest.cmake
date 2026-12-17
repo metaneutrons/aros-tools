@@ -43,7 +43,7 @@ function(_native_core_configure name expect_success expected_message)
                 -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY
                 "-DAROS_TEST_ENGINE_DIR=${_engine}"
                 "-DNATIVE_CORE_CASE=${name}"
-                "-DNATIVE_CORE_LINKER=${_native_core_lld}"
+                "-DNATIVE_CORE_LINKER=${_native_core_lld}" ${ARGN}
         RESULT_VARIABLE _result
         OUTPUT_VARIABLE _stdout
         ERROR_VARIABLE _stderr)
@@ -63,7 +63,43 @@ function(_native_core_configure name expect_success expected_message)
     set(NATIVE_CORE_BUILD "${_build}" PARENT_SCOPE)
 endfunction()
 
+_native_core_configure(binary-unregistered FALSE "requires a registered package")
+_native_core_configure(binary-mismatch FALSE "differs from published package")
+_native_core_configure(binary-success TRUE "")
+set(_elf "${NATIVE_CORE_BUILD}/gen/native-core/core.elf")
+foreach(_payload IN ITEMS first-payload second-payload)
+    file(WRITE "${NATIVE_CORE_BUILD}/input" "${_payload}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${NATIVE_CORE_BUILD}"
+        --target native-core-fixture COMMAND_ERROR_IS_FATAL ANY)
+    file(STRINGS "${_elf}" _actual REGEX "first-payload|second-payload")
+    if(NOT "${_actual}" STREQUAL "${_payload}")
+        message(FATAL_ERROR "Unexpected linked payload: ${_actual}")
+    endif()
+endforeach()
+file(TIMESTAMP "${_elf}" _before "%s.%f")
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${NATIVE_CORE_BUILD}"
+    --target native-core-fixture COMMAND_ERROR_IS_FATAL ANY)
+file(TIMESTAMP "${_elf}" _after "%s.%f")
+if(NOT _before STREQUAL _after)
+    message(FATAL_ERROR "Unchanged binary package caused a relink")
+endif()
+
+# Inspect the generated input without passing RISC-V metadata to the x86 fixture.
+set(_metadata "CMakeFiles/native-core-fixture-attributes.ld")
+foreach(_arch IN ITEMS rv32imafc rv64gc)
+    _native_core_configure("${_arch}" TRUE "" -DAROS_TOOLCHAIN=gnu
+        "-DAROS_GNU_TARGET_ARCHITECTURE=${_arch}")
+    file(READ "${NATIVE_CORE_BUILD}/${_metadata}" _script)
+    string(FIND "${_script}" "KEEP(*(.riscv.attributes))" _keep)
+    if(_keep LESS 0)
+        message(FATAL_ERROR "native-core ${_arch} lost input ABI attributes")
+    endif()
+endforeach()
+
 _native_core_configure(success TRUE "")
+if(EXISTS "${NATIVE_CORE_BUILD}/${_metadata}")
+    message(FATAL_ERROR "RISC-V metadata leaked into another target")
+endif()
 set(_success_build "${NATIVE_CORE_BUILD}")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" --build "${_success_build}"

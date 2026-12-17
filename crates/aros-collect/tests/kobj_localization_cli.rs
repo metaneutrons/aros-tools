@@ -169,6 +169,10 @@ fn real_rv32_collected_kobj_matches_reference_localization_bytes() {
 int DOSBase;
 int SysBase;
 int __aros_lib_fixture = 1;
+__asm__(".weak __aros_libreq_TestBase.9\n__aros_libreq_TestBase.9 = 9\n"
+        ".weak __aros_libreq_TestBase.12\n__aros_libreq_TestBase.12 = 12\n");
+extern const unsigned __aros_libreq_TestBase __attribute__((weak));
+const unsigned *minimum = &__aros_libreq_TestBase;
 int __ORDINARY = 2;
 extern int __MISSING_LIST__;
 int *use_missing(void) { return &__MISSING_LIST__; }
@@ -193,7 +197,11 @@ void (*entry)(void) __attribute__((section(".aros.set.INITLIB.10"))) = init;
     let actual = root.path().join("actual.o");
     let script = root.path().join("sets.ld");
     let report = root.path().join("sets.txt");
+    let log = root.path().join("collector.jsonl");
     run(Command::new(collector())
+        .arg("--log-file")
+        .arg(&log)
+        .arg("--log-level=info")
         .arg("--ld")
         .arg(&ld)
         .arg("--keep-script")
@@ -206,6 +214,24 @@ void (*entry)(void) __attribute__((section(".aros.set.INITLIB.10"))) = init;
     assert!(fs::read_to_string(&script)
         .unwrap()
         .contains("__INITLIB_LIST__"));
+    let events = fs::read_to_string(log).unwrap();
+    assert!(events.contains("collection.libreq.merged"));
+    assert!(!events.contains("collection.skipped"));
+    let collected = fs::read(&actual).unwrap();
+    let elf = aros_common::elf::read(&collected).unwrap();
+    let word = elf
+        .symbols
+        .iter()
+        .find(|symbol| symbol.name == "__aros_libreq_TestBase")
+        .unwrap();
+    let section = elf
+        .sections
+        .iter()
+        .find(|section| section.name == ".aros.sets")
+        .unwrap();
+    assert_eq!(word.home, aros_common::elf::Home::Section(section.index));
+    let offset = usize::try_from(section.offset + word.value).unwrap();
+    assert_eq!(&collected[offset..offset + 4], &12u32.to_le_bytes());
     assert!(!report.exists(), "all fixture sets must be supported");
     let reference = root.path().join("reference.o");
     fs::copy(&actual, &reference).unwrap();
@@ -259,6 +285,7 @@ void (*entry)(void) __attribute__((section(".aros.set.INITLIB.10"))) = init;
         "__INITLIB_LIST__",
         "__INITLIB_END__",
         "__aros_lib_fixture",
+        "__aros_libreq_TestBase",
     ] {
         let symbol = object
             .symbols

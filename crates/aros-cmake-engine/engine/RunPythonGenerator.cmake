@@ -190,6 +190,7 @@ set(_generator_environment
     "PYTHONNOUSERSITE=1"
     "PYTHONPATH=${_native_python_path}")
 if(_driver)
+    list(APPEND _generator_environment "AROS_CBINDGEN_EXECUTABLE=${CBINDGEN_EXECUTABLE}")
     if(REQUIRE_FLEX_BISON)
         list(APPEND _generator_environment
             "AROS_FLEX_EXECUTABLE=${FLEX_EXECUTABLE}"

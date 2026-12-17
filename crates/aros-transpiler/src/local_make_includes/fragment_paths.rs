@@ -20,6 +20,34 @@ use crate::{evaluate_make_expr, MakeExprContext};
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
+/// A parent mmakefile can contain recipes and arbitrary Make code. Resolve
+/// only includes rooted in one local, unconditional simple assignment. The
+/// assignment prefix and include expression both pass through the bounded
+/// Make evaluator, then the resulting path is constrained to the source root.
+/// Do not infer bindings across an unmodelled directive.
+pub(super) fn resolve_parent(
+    include: &str,
+    prefix: &str,
+    source: &Path,
+    root: &Path,
+    curdir: &Path,
+) -> Option<String> {
+    let variable = include.trim().strip_prefix("$(")?.split_once(")/")?.0;
+    if matches!(variable, "SRCDIR" | "CURDIR" | "TOP")
+        || !crate::make_vars::is_scoped_variable_name(variable)
+    {
+        return None;
+    }
+
+    let relative = evaluate_path(include, prefix, source, root, curdir, true)?;
+    // Only the current directory can own a local inventory. Shared literal
+    // configuration files still pass through the normal source-root policy.
+    if let Ok(local) = Path::new(&relative).strip_prefix(curdir) {
+        return Some(format!("$(SRCDIR)/$(CURDIR)/{}", local.to_str()?));
+    }
+    Some(format!("$(SRCDIR)/{relative}"))
+}
+
 /// Resolves an include in a fragment to a literal source-relative path.
 pub(super) fn resolve(
     include_path: &str,
@@ -29,11 +57,37 @@ pub(super) fn resolve(
     curdir: &Path,
 ) -> Option<String> {
     let relative_fragment = fragment_path.strip_prefix(root).ok()?;
-    let makefile = format!("${{AROS_SOURCE_DIR}}/{}", relative_fragment.to_str()?);
+    let relative = evaluate_path(
+        include_path,
+        fragment,
+        relative_fragment,
+        root,
+        curdir,
+        false,
+    )?;
+    Some(format!("$(SRCDIR)/{relative}"))
+}
+
+fn evaluate_path(
+    include_path: &str,
+    fragment: &str,
+    source: &Path,
+    root: &Path,
+    curdir: &Path,
+    parent: bool,
+) -> Option<String> {
+    let makefile = format!(
+        "${{AROS_SOURCE_DIR}}/{}",
+        source.to_str().filter(|s| !s.is_empty())?
+    );
     let scope = collect_vars("");
     let dirs = DirVars::default();
-    let context =
-        MakeExprContext::new(&scope, &dirs, 0, root, curdir).with_literal_source_wildcards();
+    let context = MakeExprContext::new(&scope, &dirs, 0, root, curdir);
+    let context = if parent {
+        context
+    } else {
+        context.with_literal_source_wildcards()
+    };
     let mut locals = BTreeMap::new();
     let evaluate = |raw: &str, locals: &BTreeMap<String, Option<String>>| {
         let lookup = |name: &str| match name {
@@ -42,7 +96,7 @@ pub(super) fn resolve(
         };
         evaluate_make_expr(raw, &context.with_lookup(&lookup)).ok()
     };
-    for (name, value) in top_level_simple_assignments(fragment)? {
+    for (name, value) in top_level_simple_assignments(fragment, parent)? {
         let expanded = value
             .and_then(|raw| evaluate(&raw, &locals))
             .filter(|value| !value.replace("${AROS_SOURCE_DIR}", "").contains('$'));
@@ -54,20 +108,23 @@ pub(super) fn resolve(
     let path = Path::new(relative);
     if relative.is_empty()
         || relative.contains('$')
-        || relative.split_whitespace().count() != 1
+        || relative.contains(char::is_whitespace)
         || path.is_absolute()
         || path.components().any(|part| part == Component::ParentDir)
     {
         return None;
     }
-    Some(format!("$(SRCDIR)/{relative}"))
+    Some(relative.to_owned())
 }
 
 /// Collects `NAME := value` assignments outside any conditional.
 ///
 /// A name assigned in any other way, or inside a conditional, is recorded as
 /// unknown, so a later reference cannot see a value Make might not have.
-fn top_level_simple_assignments(fragment: &str) -> Option<Vec<(String, Option<String>)>> {
+fn top_level_simple_assignments(
+    fragment: &str,
+    parent: bool,
+) -> Option<Vec<(String, Option<String>)>> {
     let mut assignments = Vec::new();
     let mut depth = 0usize;
     let mut pending = String::new();
@@ -80,7 +137,10 @@ fn top_level_simple_assignments(fragment: &str) -> Option<Vec<(String, Option<St
         }
         pending.push_str(trimmed);
         let line = std::mem::take(&mut pending);
-        let code = line.split('#').next().unwrap_or("").trim();
+        let code = super::strip_make_comment(&line).trim();
+        if parent && line.starts_with('\t') {
+            return None;
+        }
         if code.is_empty() || line.starts_with('\t') {
             continue;
         }
@@ -94,16 +154,23 @@ fn top_level_simple_assignments(fragment: &str) -> Option<Vec<(String, Option<St
                 depth = depth.checked_sub(1)?;
                 continue;
             }
-            "else" => continue,
+            "include" | "-include" | "sinclude" if parent => {
+                assignments.clear();
+                continue;
+            }
+            "else" if depth > 0 => continue,
             _ => {}
         }
         let Some((name, operator, value)) = split_assignment(code) else {
+            if parent {
+                return None;
+            }
             continue;
         };
         let known = depth == 0 && operator == ":=";
         assignments.push((name.to_owned(), known.then(|| value.to_owned())));
     }
-    Some(assignments)
+    (!parent || (depth == 0 && pending.is_empty())).then_some(assignments)
 }
 
 fn split_assignment(line: &str) -> Option<(&str, &str, &str)> {

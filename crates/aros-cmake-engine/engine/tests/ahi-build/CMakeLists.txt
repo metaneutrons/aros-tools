@@ -15,7 +15,7 @@ if(NOT AROS_AHI_RUNNER_BIN)
 endif()
 
 set(AROS_AHI_SOURCE_ROOT "${AROS_REPO_ROOT}")
-set(AROS_SFDC_SOURCE_ROOT "${AROS_REPO_ROOT}")
+set(AROS_SOURCE_DIR "${AROS_REPO_ROOT}")
 set(_tools "${CMAKE_BINARY_DIR}/fixture-tools")
 file(MAKE_DIRECTORY "${_tools}" "${CMAKE_BINARY_DIR}/hosttools"
     "${CMAKE_BINARY_DIR}/SDK/include/asm"
@@ -111,9 +111,9 @@ set(AROS_AHI_MAKE "${_tools}/mock-gmake.sh")
 set(AROS_AHI_FLEXCAT "${CMAKE_BINARY_DIR}/hosttools/flexcat")
 set(AROS_AHI_BUILD_TRIPLET "aarch64-apple-darwin")
 
-include("${AROS_TEST_ENGINE_DIR}/SfdcHostTool.cmake")
+include("${AROS_TEST_ENGINE_DIR}/SfdHeaders.cmake")
 include("${AROS_TEST_ENGINE_DIR}/AhiBuild.cmake")
-aros_build_host_sfdc(PERL "${HOST_PERL}")
+_aros_sfd_prepare_tool()
 aros_build_ahi(
     MMAKE_ID workbench-devs-AHI-subsystem
     MODE "${AHI_FIXTURE_MODE}"

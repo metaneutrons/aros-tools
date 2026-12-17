@@ -98,6 +98,12 @@ pub(super) fn emit_external_cmake(out: &mut String, graph: &DependencyGraph) {
         declarations.sort_by(|left, right| left.mmake_name.cmp(&right.mmake_name));
         for declaration in declarations {
             writeln!(out, "aros_build_external_cmake(").unwrap();
+            if declaration.host_build {
+                writeln!(out, "    HOST_BUILD").unwrap();
+            }
+            if let Some(subdir) = &declaration.install_subdir {
+                writeln!(out, "    INSTALL_SUBDIR {}", cmake_arg(subdir)).unwrap();
+            }
             // MMAKE identities have already passed the strict capability
             // profile's target-name validation. Keep the canonical unquoted
             // spelling used by every other generated declaration so
@@ -321,6 +327,27 @@ pub(super) fn emit_lane_declarations(
             }
             writeln!(out).unwrap();
         }
+    }
+
+    let mut private_headers: Vec<_> = graph
+        .targets
+        .iter()
+        .filter_map(|(id, target)| {
+            target
+                .module_include_dir
+                .as_ref()
+                .map(|directory| (id, directory))
+        })
+        .collect();
+    private_headers.sort();
+    for (id, directory) in private_headers {
+        writeln!(
+            out,
+            "aros_set_module_include_directory({} {})",
+            cmake_arg(id),
+            cmake_arg(directory)
+        )
+        .unwrap();
     }
 
     // The genmodule config a declaration names with `conffile=`. Declared

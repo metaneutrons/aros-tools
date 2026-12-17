@@ -293,6 +293,17 @@ class GnuPackageFixtureGateTests(unittest.TestCase):
         self.assertIn(f"-DGNU_READELF={self.package / 'riscv-aros-readelf'}", cmake_args)
         self.assertNotIn("--format", json.dumps(records))
 
+    def test_source_without_local_catalog_still_requires_cli_verification(self):
+        source, _cli, runtime_log, env = self._runtime_fixture()
+        (source / "aros-targets.toml").unlink()
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT)], cwd=self.root, env=env,
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        records = [json.loads(line) for line in runtime_log.read_text().splitlines()]
+        self.assertEqual(sum(item["name"] == "aros" for item in records), 2)
+
     def test_missing_explicit_mode_inputs_do_not_invoke_runtime(self):
         source, _cli, runtime_log, env = self._runtime_fixture()
         del env["AROS_TEST_GNU_SOURCE_PRESET"]

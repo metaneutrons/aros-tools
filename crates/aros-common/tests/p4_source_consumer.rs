@@ -2,7 +2,12 @@
 //! Contract validation is not native build, package, media or boot evidence.
 
 use aros_common::native_consumer_contract::load_bound_native_consumer_contract;
-use aros_common::TargetProfile;
+#[path = "support/board.rs"]
+mod board;
+#[path = "support/guition_sdk.rs"]
+mod guition_sdk;
+#[path = "support/producer.rs"]
+mod producer;
 use std::{fs, path::Path};
 
 #[test]
@@ -11,27 +16,16 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
     let source = std::env::var_os("AROS_TEST_P4_SOURCE")
         .expect("AROS_TEST_P4_SOURCE selects the source checkout");
     let root = Path::new(&source);
-    let profile_text = fs::read_to_string(root.join("aros-targets.toml")).unwrap();
-    let profiles = TargetProfile::parse_config(&profile_text, "aros-targets.toml").unwrap();
-    let selected = profiles
-        .targets
-        .iter()
-        .filter(|profile| profile.name == "esp32p4-riscv-gnu")
-        .collect::<Vec<_>>();
-    assert_eq!(selected.len(), 1, "P4 SDK profile must be unique");
-    let profile = selected[0];
+    let (producer, selected, binding) = guition_sdk::load(root);
+    let profile = &selected;
     let relative = Path::new(profile.native_consumer_contract.as_deref().unwrap());
-    let binding = load_bound_native_consumer_contract(root, relative, profile).unwrap();
     let contract = &binding.contract;
     assert_eq!(contract.roots, ["core-linklibs", "includes", "linklibs"]);
     let probes = contract.require_native_sdk_link_probes().unwrap();
-    assert_eq!(
-        probes.c.source,
-        "arch/riscv-esp32p4/native-sdk/probes/application.c"
-    );
+    assert_eq!(probes.c.source, "sdk-control/guition/probes/application.c");
     assert_eq!(
         probes.cxx.source,
-        "arch/riscv-esp32p4/native-sdk/probes/application.cpp"
+        "sdk-control/guition/probes/application.cpp"
     );
     assert!(probes.c.libraries.is_empty());
     assert!(probes.cxx.libraries.is_empty());
@@ -60,10 +54,11 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
             ["@ENABLE_EXECSMP@"],
         "#define __AROSEXEC_SMP__"
     );
+    let linker_script = "arch/riscv-esp32p4/boot/kobj-romtag.ld";
     assert!(contract
         .inputs
         .iter()
-        .any(|input| input.path == "config/kobj-romtag.ld"));
+        .any(|input| input.path == linker_script));
 
     // Copy only the explicitly measured regular inputs into an isolated root.
     // Counterprobes never alter the original source or any build tree.
@@ -71,11 +66,12 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
     for input in &contract.inputs {
         let destination = isolated.path().join(&input.path);
         fs::create_dir_all(destination.parent().unwrap()).unwrap();
-        fs::copy(root.join(&input.path), destination).unwrap();
+        let owner = aros_common::native_build_contract::input_owner(root, &producer, &input.path);
+        fs::copy(owner.join(&input.path), destination).unwrap();
     }
     let contract_path = isolated.path().join(relative);
     fs::create_dir_all(contract_path.parent().unwrap()).unwrap();
-    let original = fs::read(root.join(relative)).unwrap();
+    let original = fs::read(&binding.path).unwrap();
     fs::write(&contract_path, &original).unwrap();
     load_bound_native_consumer_contract(isolated.path(), relative, profile).unwrap();
 
@@ -143,7 +139,7 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
     fs::write(&profile_path, old_profile).unwrap();
     load_bound_native_consumer_contract(isolated.path(), relative, profile).unwrap();
 
-    let script = isolated.path().join("config/kobj-romtag.ld");
+    let script = isolated.path().join(linker_script);
     let old_script = fs::read(&script).unwrap();
     fs::write(&script, b"altered isolated linker contract\n").unwrap();
     let failure = load_bound_native_consumer_contract(isolated.path(), relative, profile)

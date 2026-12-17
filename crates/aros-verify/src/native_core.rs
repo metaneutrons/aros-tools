@@ -50,15 +50,19 @@ const OBSERVABILITY_POLICY: aros_common::ObservabilityPolicy = aros_common::Obse
     about = "Check source-bound native-core ELF residency against its GNU toolchain"
 )]
 struct NativeCoreArgs {
-    /// Explicit source checkout containing aros-targets.toml.
+    /// Explicit AROS source checkout.
     #[arg(long)]
     source: PathBuf,
 
-    /// Unique profile name from the explicit source checkout.
+    /// Optional external root of the pinned profile catalogue and controls.
+    #[arg(long)]
+    native_producer: Option<PathBuf>,
+
+    /// Unique profile name from the selected catalogue.
     #[arg(long)]
     profile: String,
 
-    /// Source-relative native-build contract path.
+    /// Contract path relative to the selected catalogue.
     #[arg(long)]
     contract: PathBuf,
 
@@ -359,8 +363,8 @@ fn verify(args: &NativeCoreArgs) -> anyhow::Result<NativeCoreReport> {
         &toolchain.objdump_path,
         &elf_path,
         &policy.section,
-        flash,
-        sram,
+        (flash, sram),
+        &object.symbols,
         OBJDUMP_CAPTURE_BYTES,
         OBJDUMP_TIMEOUT,
     )
@@ -436,8 +440,13 @@ fn load_source_binding(args: &NativeCoreArgs) -> anyhow::Result<SourceBinding> {
     {
         anyhow::bail!("source root is not a directory: {}", root.display());
     }
-    let config_path = canonical_source_file(&root, Path::new("aros-targets.toml"))
-        .context("explicit source checkout must contain a safe aros-targets.toml")?;
+    let catalogue = args
+        .native_producer
+        .as_deref()
+        .unwrap_or(&root)
+        .canonicalize()?;
+    let config_path = canonical_source_file(&catalogue, Path::new("aros-targets.toml"))
+        .context("selected catalogue must contain a safe aros-targets.toml")?;
     let config = snapshot_file(&config_path, MAX_SOURCE_CONFIG_BYTES)
         .context("cannot measure explicit source aros-targets.toml")?;
     let loaded = TargetProfile::load_config(&config_path)
@@ -457,11 +466,23 @@ fn load_source_binding(args: &NativeCoreArgs) -> anyhow::Result<SourceBinding> {
     }
     let expected_contract = Sha256Digest::parse(&args.contract_sha256)
         .context("--contract-sha256 must be exactly 64 hexadecimal characters")?;
-    let contract = aros_common::native_build_contract::load_bound_native_build_contract(
-        &root,
-        &args.contract,
-        &profile,
-    )
+    let contract = if args.native_producer.is_some() {
+        if profile.native_build_contract.as_deref() != args.contract.to_str() {
+            anyhow::bail!("contract path differs from the selected producer profile");
+        }
+        aros_common::native_build_contract::load_profile_producer_contract(
+            &root,
+            &catalogue,
+            &profile,
+            &expected_contract,
+        )
+    } else {
+        aros_common::native_build_contract::load_bound_native_build_contract(
+            &root,
+            &args.contract,
+            &profile,
+        )
+    }
     .context("cannot load source-bound native-build contract")?;
     if contract.sha256 != expected_contract {
         anyhow::bail!(
@@ -613,14 +634,20 @@ fn run_residency_check(
     objdump_path: &Path,
     elf_path: &Path,
     section: &str,
-    flash: super::native_residency::AddressRange,
-    sram: super::native_residency::AddressRange,
+    (flash, sram): (
+        super::native_residency::AddressRange,
+        super::native_residency::AddressRange,
+    ),
+    symbols: &[elf::Symbol],
     capture_limit: usize,
     timeout: Duration,
 ) -> anyhow::Result<Vec<String>> {
     let mut command = Command::new(objdump_path);
     command
         .arg("-dr")
+        // GNU objdump otherwise elides runs of zeroes as "...". Require a
+        // complete disassembly instead of admitting gaps in the parser.
+        .arg("--disassemble-zeroes")
         .arg(format!("--section={section}"))
         .arg(elf_path);
     let output = run_output_with_timeout(&mut command, capture_limit, timeout)
@@ -642,7 +669,7 @@ fn run_residency_check(
     std::str::from_utf8(stderr_bytes).context("objdump stderr is not complete UTF-8 output")?;
     let disassembly = std::str::from_utf8(disassembly_bytes)
         .context("objdump stdout is not complete UTF-8 output")?;
-    super::native_residency::check_sram_residency(disassembly, flash, sram)
+    super::native_residency::check_sram_residency(disassembly, symbols, flash, sram)
         .context("objdump output is malformed or has flash references in SRAM text")
 }
 
@@ -663,12 +690,15 @@ fn verify_file_unchanged(
 
 fn verify_source_unchanged(args: &NativeCoreArgs, source: &SourceBinding) -> anyhow::Result<()> {
     verify_file_unchanged(&source.config_path, &source.config, MAX_SOURCE_CONFIG_BYTES)?;
-    let current = aros_common::native_build_contract::load_bound_native_build_contract(
-        &source.root,
-        &args.contract,
-        &source.profile,
-    )
-    .context("cannot revalidate source-bound contract and its declared inputs")?;
+    let binding = load_source_binding(args)
+        .context("cannot revalidate source-bound contract and its declared inputs")?;
+    if binding.root != source.root
+        || binding.config_path != source.config_path
+        || binding.config.sha256 != source.config.sha256
+    {
+        anyhow::bail!("native source or catalogue changed during verification");
+    }
+    let current = binding.contract;
     if current.sha256 != source.contract.sha256
         || current.contract != source.contract.contract
         || current.path != source.contract.path
@@ -753,6 +783,7 @@ mod tests {
         let rendered = error.to_string();
         for option in [
             "--source",
+            "--native-producer",
             "--profile",
             "--contract",
             "--contract-sha256",
@@ -787,7 +818,7 @@ mod tests {
     #[test]
     fn explicit_toolchain_profile_alias_binds_but_board_name_does_not() {
         let profile: TargetProfile = serde_json::from_value(serde_json::json!({
-            "name": "esp32p4-d1001",
+            "name": "esp32p4-guition",
             "arch": "riscv32",
             "platform": "esp32",
             "bsp": "esp32p4",
@@ -795,7 +826,10 @@ mod tests {
         }))
         .expect("deserialize minimal explicit source profile");
         assert!(manifest_profile_matches_source(&profile, "rv32-p4-local"));
-        assert!(!manifest_profile_matches_source(&profile, "esp32p4-d1001"));
+        assert!(!manifest_profile_matches_source(
+            &profile,
+            "esp32p4-guition"
+        ));
         assert!(!manifest_profile_matches_source(&profile, "rv32-p4-other"));
     }
 
@@ -843,8 +877,10 @@ mod tests {
             directory.path(),
             &format!(
                 r#"[ "$1" = "-dr" ] || exit 91
-[ "$2" = "--section=.sramtext" ] || exit 92
-case "$3" in *.elf) ;; *) exit 93 ;; esac
+[ "$2" = "--disassemble-zeroes" ] || exit 92
+[ "$3" = "--section=.sramtext" ] || exit 93
+case "$4" in *.elf) ;; *) exit 94 ;; esac
+[ "$#" = 4 ] || exit 95
 {VALID_DISASSEMBLY}"#
             ),
         );
@@ -855,8 +891,8 @@ case "$3" in *.elf) ;; *) exit 93 ;; esac
             &objdump,
             &elf,
             ".sramtext",
-            flash,
-            sram,
+            (flash, sram),
+            &[],
             OBJDUMP_CAPTURE_BYTES,
             Duration::from_secs(2),
         )
@@ -879,8 +915,8 @@ case "$3" in *.elf) ;; *) exit 93 ;; esac
             &malformed,
             &elf,
             ".sramtext",
-            flash,
-            sram,
+            (flash, sram),
+            &[],
             OBJDUMP_CAPTURE_BYTES,
             Duration::from_secs(2),
         )
@@ -892,8 +928,8 @@ case "$3" in *.elf) ;; *) exit 93 ;; esac
             &failing,
             &elf,
             ".sramtext",
-            flash,
-            sram,
+            (flash, sram),
+            &[],
             OBJDUMP_CAPTURE_BYTES,
             Duration::from_secs(2),
         )
@@ -913,8 +949,8 @@ case "$3" in *.elf) ;; *) exit 93 ;; esac
             &slow,
             &elf,
             ".sramtext",
-            flash,
-            sram,
+            (flash, sram),
+            &[],
             OBJDUMP_CAPTURE_BYTES,
             Duration::from_millis(50),
         )
@@ -926,8 +962,8 @@ case "$3" in *.elf) ;; *) exit 93 ;; esac
             &verbose,
             &elf,
             ".sramtext",
-            flash,
-            sram,
+            (flash, sram),
+            &[],
             128,
             Duration::from_secs(2),
         )

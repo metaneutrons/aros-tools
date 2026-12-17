@@ -59,8 +59,58 @@ pub fn encode_bound_native_partition_table(
     table_offset: u32,
     flash_bytes: u64,
 ) -> Result<NativePartitionArtifact, String> {
-    let loaded = load_bound_native_build_contract(source_root, relative_contract, profile)
-        .map_err(|error| error.to_string())?;
+    encode_revalidated_partition_table(
+        source_root,
+        || {
+            load_bound_native_build_contract(source_root, relative_contract, profile)
+                .map_err(|error| error.to_string())
+        },
+        profile,
+        expected_contract_sha256,
+        table_offset,
+        flash_bytes,
+    )
+}
+
+/// Encode a table using a pinned producer contract and checkout-owned CSV.
+///
+/// # Errors
+/// Rejects contract, geometry and source drift before and after generation.
+pub fn encode_producer_native_partition_table(
+    source_root: &Path,
+    path: &Path,
+    profile: &TargetProfile,
+    expected: &Sha256Digest,
+    table_offset: u32,
+    flash_bytes: u64,
+) -> Result<NativePartitionArtifact, String> {
+    encode_revalidated_partition_table(
+        source_root,
+        || {
+            crate::native_build_contract::load_producer_native_build_contract(
+                source_root,
+                path,
+                profile,
+                expected,
+            )
+            .map_err(|error| error.to_string())
+        },
+        profile,
+        expected,
+        table_offset,
+        flash_bytes,
+    )
+}
+
+pub fn encode_revalidated_partition_table(
+    source_root: &Path,
+    reload: impl Fn() -> Result<crate::native_build_contract::LoadedNativeBuildContract, String>,
+    profile: &TargetProfile,
+    expected_contract_sha256: &Sha256Digest,
+    table_offset: u32,
+    flash_bytes: u64,
+) -> Result<NativePartitionArtifact, String> {
+    let loaded = reload()?;
     if &loaded.sha256 != expected_contract_sha256 {
         return Err("native partition source contract SHA-256 differs".into());
     }
@@ -89,8 +139,7 @@ pub fn encode_bound_native_partition_table(
         return Err("bound partition source exceeds its byte budget".into());
     }
     let artifact = encode_esp_partition_source(&bytes, &input.sha256, table_offset, flash_bytes)?;
-    let revalidated = load_bound_native_build_contract(source_root, relative_contract, profile)
-        .map_err(|error| error.to_string())?;
+    let revalidated = reload()?;
     if revalidated != loaded {
         return Err("native partition source contract changed during generation".into());
     }

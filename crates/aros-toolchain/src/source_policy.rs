@@ -281,7 +281,7 @@ mod tests {
                 format!("native_consumer_contract = '{CONTRACT_PATH}'\n")
             });
             let profile = format!(
-                "[[targets]]\nname = '{SOURCE_PRESET}'\ntoolchain_profile = '{COMPILER_PROFILE}'\narch = 'riscv32'\nplatform = 'esp32p4'\nbsp = 'esp32p4'\nfloat_abi = 'ilp32f'\n{contract_declaration}[targets.transpiler]\nfamily = 'riscv'\nvariant = 'esp32p4'\ntoolchain = 'gnu'\ncpu32 = 'riscv'\nuse_mmu = false\n[targets.bootstrap_abi]\nflavour = 'native'\nplatform_smp = true\n"
+                "[[targets]]\nname = '{SOURCE_PRESET}'\ntoolchain_profile = '{COMPILER_PROFILE}'\narch = 'riscv32'\nplatform = 'esp32p4'\nbsp = 'jc1060p470c-v2'\nfloat_abi = 'ilp32f'\n{contract_declaration}[targets.transpiler]\nfamily = 'riscv'\nvariant = 'esp32p4'\ntoolchain = 'gnu'\ncpu32 = 'riscv'\nuse_mmu = false\n[targets.bootstrap_abi]\nflavour = 'native'\nplatform_smp = true\n"
             );
             fs::write(root.join(SOURCE_PROFILE_FILE), profile.as_bytes()).unwrap();
             fs::write(root.join("policy.json"), b"{}\n").unwrap();
@@ -294,6 +294,7 @@ mod tests {
                 ];
                 let mut consumer = json!({
                     "schema": schema,
+                    "make_variables": {"P4_BOARD":"jc1060p470c-v2"},
                     "profile": SOURCE_PRESET,
                     "source_baseline": "0123456789abcdef0123456789abcdef01234567",
                     "roots": ["includes", "linklibs"],

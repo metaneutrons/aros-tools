@@ -743,6 +743,7 @@ mod tests {
             output: output.into(),
             language: "C".into(),
             arguments: Vec::new(),
+            aggregate_isa: None,
             dependency: None,
             line: 15,
         }

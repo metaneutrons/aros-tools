@@ -143,6 +143,37 @@ function(_test_manifest label config module
                 "${label}: manifest differs from reference genmodule\n"
                 "expected: ${_expected}\nactual: ${_actual}")
         endif()
+        # writefiles alone cannot detect an incorrect archive member order.
+        list(REMOVE_ITEM _reference_command writefiles)
+        list(INSERT _reference_command -2 writemakefile)
+        execute_process(COMMAND ${_reference_command} COMMAND_ERROR_IS_FATAL ANY)
+        file(GLOB _makefiles "${_gen_dir}/Makefile.*")
+        list(LENGTH _makefiles _count)
+        if(NOT _count EQUAL 1)
+            message(FATAL_ERROR "${label} requires one reference Makefile")
+        endif()
+        file(READ "${_makefiles}" _make)
+        string(REPLACE "\\\n" " " _make "${_make}")
+        foreach(_variant NORMAL REL)
+            set(_prefix "")
+            if(_variant STREQUAL "REL")
+                set(_prefix REL)
+            endif()
+            string(REGEX MATCH "_${_prefix}LINKLIBFILES [+=]+([^\n]*)" _rule "${_make}")
+            if(NOT _rule)
+                message(FATAL_ERROR "${label} missing native ${_variant} archive rule")
+            endif()
+            separate_arguments(_native UNIX_COMMAND "${CMAKE_MATCH_1}")
+            set(_ordered "")
+            foreach(_path IN LISTS _manifest_${_variant}_STUBS
+                    _manifest_${_variant}_AUTOINIT _manifest_${_variant}_GETLIBBASE)
+                get_filename_component(_stem "${_path}" NAME_WLE)
+                list(APPEND _ordered "${_stem}")
+            endforeach()
+            if(NOT "${_native}" STREQUAL "${_ordered}")
+                message(FATAL_ERROR "${label} ${_variant} archive order differs from genmodule")
+            endif()
+        endforeach()
         file(REMOVE_RECURSE "${_root}")
     endif()
 endfunction()
@@ -150,13 +181,13 @@ endfunction()
 # These two declarations exercise both the large GL function surface and the
 # declaration-private POSIX LFA variant used by the four restored linklibs.
 _test_manifest(gl
-    "${_source_root}/workbench/libs/gl/gl.conf" gl 935 463 1)
+    "${_source_root}/workbench/libs/gl/gl.conf" gl 943 467 1)
 _test_manifest(posixc_lfa
     "${_source_root}/compiler/crt/posixc/posixc_lfa.conf" posixc 35 13 1)
 _test_manifest(zstd
-    "${_source_root}/workbench/libs/zstd/zstd.conf" zstd 143 67 1)
+    "${_source_root}/workbench/libs/zstd/zstd.conf" zstd 151 71 1)
 _test_manifest(mesa_override
-    "${_source_root}/workbench/libs/gl/gl.conf" mesa3dgl26-0 935 463 1
+    "${_source_root}/workbench/libs/gl/gl.conf" mesa3dgl26-3 943 467 1
     "${_source_root}/workbench/libs/mesa/mesa3dgl.conf")
 
 aros_genmodule_writefiles_manifest(_resource_auto_on
@@ -225,6 +256,7 @@ if(_unsupported_result EQUAL 0)
     message(FATAL_ERROR "unsupported genmodule type unexpectedly resolved AUTO includes")
 endif()
 set(_unsupported_log "${_unsupported_stdout}\n${_unsupported_stderr}")
+string(REGEX REPLACE "[ \t\r\n]+" " " _unsupported_log "${_unsupported_log}")
 string(FIND "${_unsupported_log}"
     "cannot resolve automatic include policy" _unsupported_diagnostic)
 if(_unsupported_diagnostic LESS 0)
@@ -304,7 +336,7 @@ endif()
 aros_genmodule_writefiles_manifest(_mesa_override
     CONFIG "${_source_root}/workbench/libs/gl/gl.conf"
     CONFIG_OVERRIDE "${_source_root}/workbench/libs/mesa/mesa3dgl.conf"
-    MODULE mesa3dgl26-0
+    MODULE mesa3dgl26-3
     MODTYPE library
     GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/genmodule-manifest-mesa-facts/gen"
     STUB_DIR "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/genmodule-manifest-mesa-facts/stubs")
@@ -360,8 +392,8 @@ set(_zstd_relative_archive
     ${_zstd_REL_STUBS}
     ${_zstd_REL_AUTOINIT}
     ${_zstd_REL_GETLIBBASE})
-_assert_list_length(_zstd_normal_archive 70 "zstd normal client archive")
-_assert_list_length(_zstd_relative_archive 70 "zstd relative client archive")
+_assert_list_length(_zstd_normal_archive 74 "zstd normal client archive")
+_assert_list_length(_zstd_relative_archive 74 "zstd relative client archive")
 if(NOT _zstd_HAS_REL_LINKLIB)
     message(FATAL_ERROR "zstd: rellinklib option was not preserved")
 endif()

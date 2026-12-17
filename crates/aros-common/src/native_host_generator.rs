@@ -201,7 +201,7 @@ fn filename(value: &str) -> bool {
         })
 }
 
-fn compile_flag(value: &str) -> bool {
+pub fn compile_flag(value: &str) -> bool {
     matches!(
         value,
         "-g" | "-O0"

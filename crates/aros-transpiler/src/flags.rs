@@ -9,30 +9,35 @@
 //! `#if defined(__OOP_NOMETHODBASES__)`. Without the define, every use of those
 //! fields fails to compile.
 //!
-//! Scope is deliberately narrow. Flags can change code generation, so only two
-//! classes are propagated:
+//! Scope is deliberately narrow. Flags can change code generation, so the
+//! collector preserves only forms with explicit, portable Make semantics:
 //!
 //! * `-D` / `-U` in their simple forms, i.e. a plain identifier with an
 //!   optional unquoted value. These carry meaning the source cannot do without.
-//! * A small allowlist of codegen flags reached through well-known Make
-//!   variables, currently `$(CFLAGS_GENERAL_REGS_ONLY)`, which `rom/exec` needs
-//!   on x86_64 so interrupt paths avoid SSE registers.
+//! * Explicit source language modes, C++ exception/RTTI modes, supported
+//!   instruction-set switches, and lexically safe literal warning options.
+//! * A small map of well-known Make variables with stable meanings, such as
+//!   `$(CFLAGS_GENERAL_REGS_ONLY)` for x86_64 interrupt code.
 //!
-//! Everything else is skipped and reported: warning-suppression bundles
-//! (`$(NOWARN_FLAGS)`, `$(PARANOIA_CFLAGS)`) do not affect whether code
-//! compiles and hiding warnings during a bring-up is the wrong trade; defines
-//! built with `$(shell ...)` would make output non-reproducible; and quoted
-//! values are frequently not compiler defines at all but arguments for a nested
-//! CMake build.
+//! Everything else is skipped and reported. Aggregate warning variables
+//! (`$(NOWARN_FLAGS)`, `$(PARANOIA_CFLAGS)`) are not imported wholesale;
+//! defines built with `$(shell ...)` would make output non-reproducible; and
+//! quoted values are frequently not compiler defines at all but arguments for
+//! a nested CMake build.
 //!
-//! Assignments are read file-globally, with a later `:=` replacing an earlier
-//! one and `+=` appending. That matches Make for the common layout, where the
-//! flags are set once above the `%build_module` line. A file that reassigns the
-//! flags *and* builds several modules could disagree, so those are reported.
+//! The standalone file summary describes the final assignments. Build
+//! declarations consume snapshots taken at their individual invocation lines.
+
+mod compiler_words;
+#[cfg(test)]
+mod declaration_tests;
+pub(crate) mod declarations;
+mod features;
+use compiler_words::classify_compiler_words;
+pub(crate) use declarations::{DeclarationFlags, FlagReport};
 
 use crate::make_vars::VarScope;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// Flags collected from one `mmakefile.src`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -54,8 +59,8 @@ pub struct FlagSet {
 
     /// Flag tokens that were not propagated, for reporting.
     pub skipped: Vec<String>,
-    /// True when the file reassigns the flags and also builds more than one
-    /// module, so the file-global reading may not match Make.
+    /// A file summary cannot distinguish reassigned module flags. After
+    /// declaration evaluation this records unresolved replacement scopes.
     pub ambiguous: bool,
     /// Definitions that apply only to one architecture, as `(tag, define)`.
     pub arch_defines: Vec<(String, String)>,
@@ -95,12 +100,11 @@ fn condition_tag(line: &str) -> Option<String> {
 /// Make variables usable inside a define name or value.
 fn map_var(name: &str) -> Option<&'static str> {
     match name {
-        // AROS calls the platform ARCH and the processor CPU.
-        "ARCH" => Some("${AROS_TARGET_PLATFORM}"),
-        "AROS_TARGET_PLATFORM" => Some("${AROS_TARGET_LEGACY_PLATFORM}"),
-        "CPU" | "AROS_TARGET_CPU" => Some("${AROS_TARGET_CPU}"),
-        "FAMILY" => Some("${AROS_TARGET_FAMILY}"),
-        _ => None,
+        // config/make.cfg.in composes this relative path from the fixed
+        // `boot` directory and the target architecture. The supported target
+        // contract keeps AROS_TARGET_SUFFIX empty.
+        "AROS_DIR_BOOTARCH" => Some("boot/${AROS_TARGET_PLATFORM}"),
+        _ => crate::dirs::target_parameter(name),
     }
 }
 
@@ -110,13 +114,22 @@ fn map_flag_var(name: &str) -> Option<&'static str> {
         // rom/exec needs this on x86_64: interrupt-context code must not touch
         // SSE registers.
         "CFLAGS_GENERAL_REGS_ONLY" => Some("-mgeneral-regs-only"),
-        // Current upstream spells Mesa's audited C language baseline through
-        // config/compiler.cfg.in instead of repeating the literal flag. Keep
-        // the semantic result stable without reading host-generated config.
+        // config/compiler.cfg.in exposes each supported C language mode as a
+        // named Make variable. These names have direct, toolchain-independent
+        // spellings, so retain the requested mode without reading generated
+        // host configuration.
+        "CFLAGS_C89" => Some("-std=c89"),
+        "CFLAGS_GNU89" => Some("-std=gnu89"),
+        "CFLAGS_C99" => Some("-std=c99"),
+        "CFLAGS_GNU99" => Some("-std=gnu99"),
+        "CFLAGS_C11" => Some("-std=c11"),
         "CFLAGS_GNU11" => Some("-std=gnu11"),
+        "CFLAGS_C17" => Some("-std=c17"),
+        "CFLAGS_GNU17" => Some("-std=gnu17"),
         // Mesa deliberately relies on type-punning. Keep the build-system
         // spelling instead of trusting a declaration-local reassignment of
         // this global toolchain variable.
+        "CFLAGS_NO_BUILTIN" => Some("-fno-builtin"),
         "CFLAGS_NO_STRICT_ALIASING" => Some("-fno-strict-aliasing"),
         _ => None,
     }
@@ -124,15 +137,44 @@ fn map_flag_var(name: &str) -> Option<&'static str> {
 
 fn map_cxx_flag_var(name: &str) -> Option<&'static str> {
     match name {
-        // config/aros.cfg derives this from the selected compiler. The
-        // declaration is the stable semantic contract; importing the host or
-        // configure-time spelling would make the result toolchain-dependent.
+        // config/compiler.cfg.in exposes these standard modes as named Make
+        // variables. Preserve the requested mode and scope it to C++ below.
+        "CXXFLAGS_CXX98" => Some("-std=c++98"),
+        "CXXFLAGS_GNU98" => Some("-std=gnu++98"),
+        "CXXFLAGS_CXX03" => Some("-std=c++03"),
+        "CXXFLAGS_GNU03" => Some("-std=gnu++03"),
+        "CXXFLAGS_CXX11" => Some("-std=c++11"),
+        "CXXFLAGS_GNU11" => Some("-std=gnu++11"),
+        "CXXFLAGS_CXX14" => Some("-std=c++14"),
+        "CXXFLAGS_GNU14" => Some("-std=gnu++14"),
+        "CXXFLAGS_CXX17" => Some("-std=c++17"),
+        "CXXFLAGS_GNU17" => Some("-std=gnu++17"),
         "CXXFLAGS_GNU20" => Some("-std=gnu++20"),
         "CXXFLAGS_CXX20" => Some("-std=c++20"),
+        "CXXFLAGS_CXX23" => Some("-std=c++23"),
+        "CXXFLAGS_GNU23" => Some("-std=gnu++23"),
+        // These feature variables are tested by configure and have a shared
+        // GCC/Clang spelling. In C++ flags they preserve the declaration's
+        // exception and RTTI mode.
+        "CFLAGS_EXCEPTIONS" => Some("-fexceptions"),
+        "CFLAGS_NO_EXCEPTIONS" => Some("-fno-exceptions"),
+        "CFLAGS_RTTI" => Some("-frtti"),
+        "CFLAGS_NO_RTTI" => Some("-fno-rtti"),
         // Moira requires this exact compatibility diagnostic policy with
         // current Clang while its integer if-constexpr conditions remain.
         "NOWARN_NARROWING" => Some("-Wno-c++11-narrowing"),
         _ => None,
+    }
+}
+
+pub(crate) fn declared_cxx_standard(scope: &VarScope) -> Result<String, String> {
+    let mut modes = collect_flags_at(scope, usize::MAX)
+        .compile_options
+        .into_iter()
+        .filter(|option| option.starts_with("$<$<COMPILE_LANGUAGE:CXX>:-std="));
+    match (modes.next(), modes.next()) {
+        (Some(mode), None) => Ok(mode),
+        _ => Err("expected one declared C++ language standard".into()),
     }
 }
 
@@ -160,6 +202,8 @@ fn safe_warning_option(option: &str) -> bool {
 /// smuggling an arbitrary host directory into the generated link command.
 fn map_link_dir_var(name: &str) -> Option<&'static str> {
     match name {
+        "AROS_LIB" | "AROS_CONTRIB_LIB" | "AROS_DEVELOPER" | "AROS_DIR_DEVELOPER"
+        | "AROS_TESTS" | "AROS_DEBUG" => crate::dirs::build_location(name),
         "TOP" | "TARGETDIR" => Some("${AROS_BUILD_DIR}"),
         "GENDIR" => Some("${AROS_BUILD_DIR}/gen"),
         _ => None,
@@ -203,14 +247,16 @@ fn split_flags(raw: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut depth = 0usize;
     let mut start = None;
+    let mut quoted_command = false;
 
     for (i, &b) in bytes.iter().enumerate() {
         match b {
+            b'\x60' => quoted_command = !quoted_command,
             b'(' | b'{' => depth += 1,
             b')' | b'}' => depth = depth.saturating_sub(1),
             _ => {}
         }
-        if b.is_ascii_whitespace() && depth == 0 {
+        if b.is_ascii_whitespace() && depth == 0 && !quoted_command {
             if let Some(st) = start.take() {
                 out.push(&raw[st..i]);
             }
@@ -287,7 +333,11 @@ fn is_identifier_shaped(name: &str) -> bool {
         .replace("${AROS_TARGET_PLATFORM}", "x")
         .replace("${AROS_TARGET_LEGACY_PLATFORM}", "x")
         .replace("${AROS_TARGET_CPU}", "x")
+        .replace("${AROS_TARGET_CPU32}", "x")
         .replace("${AROS_TARGET_FAMILY}", "x");
+    let bare = bare
+        .replace("${AROS_TARGET_VARIANT}", "x")
+        .replace("${AROS_TARGET_ICONSET}", "x");
     !bare.is_empty()
         && bare.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         && !bare.starts_with(|c: char| c.is_ascii_digit())
@@ -364,7 +414,9 @@ fn simple_define(body: &str) -> Option<String> {
             }
             // A build-date stamp is the one $(shell ...) form worth carrying
             // over; everything else stays unresolved and gets reported.
-            let inner = if inner.contains("$(shell ") {
+            let inner = if inner == "\x60date +%-d.%-m.%Y\x60" {
+                "${AROS_BUILD_DATE_DMY_SHORT}".to_owned()
+            } else if inner.contains("$(shell ") {
                 map_shell_date(&inner)?
             } else {
                 resolve_vars(&inner)?
@@ -377,8 +429,12 @@ fn simple_define(body: &str) -> Option<String> {
                 .replace("${AROS_TARGET_PLATFORM}", "x")
                 .replace("${AROS_TARGET_LEGACY_PLATFORM}", "x")
                 .replace("${AROS_TARGET_CPU}", "x")
+                .replace("${AROS_TARGET_CPU32}", "x")
                 .replace("${AROS_TARGET_FAMILY}", "x")
+                .replace("${AROS_TARGET_VARIANT}", "x")
+                .replace("${AROS_TARGET_ICONSET}", "x")
                 .replace("${AROS_BUILD_DATE_DMY}", "x")
+                .replace("${AROS_BUILD_DATE_DMY_SHORT}", "x")
                 .replace("${AROS_BUILD_DATE_ISO}", "x");
             if probe.contains(['"', '\\', ';', '$', '`'])
                 || probe.contains(char::is_whitespace)
@@ -410,12 +466,16 @@ fn simple_define(body: &str) -> Option<String> {
                 .replace("${AROS_TARGET_PLATFORM}", "x")
                 .replace("${AROS_TARGET_LEGACY_PLATFORM}", "x")
                 .replace("${AROS_TARGET_CPU}", "x")
-                .replace("${AROS_TARGET_FAMILY}", "x");
-            if probe.is_empty()
-                || !probe
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
-            {
+                .replace("${AROS_TARGET_CPU32}", "x")
+                .replace("${AROS_TARGET_FAMILY}", "x")
+                .replace("${AROS_TARGET_VARIANT}", "x")
+                .replace("${AROS_TARGET_ICONSET}", "x");
+            // An empty replacement is a valid object-like macro (`-DNAME=`),
+            // used by AROS to make optional calling-convention annotations
+            // disappear on targets that do not need them.
+            if !probe.chars().all(|c| {
+                c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '+' | ':' | '=')
+            }) {
                 return None;
             }
             Some(format!("{name}={v}"))
@@ -423,288 +483,125 @@ fn simple_define(body: &str) -> Option<String> {
     }
 }
 
-/// Collects `VAR := / = / += value` assignments, keeping raw right-hand sides.
-fn collect_raw(content: &str) -> (HashMap<String, String>, HashMap<String, usize>) {
-    let mut vars: HashMap<String, String> = HashMap::new();
-    let mut assign_count: HashMap<String, usize> = HashMap::new();
-    let mut pending: Option<String> = None;
-    // Conditional nesting. Flag assignments inside a condition are handled by
-    // collect_conditional() and must not also land here, or they would be
-    // applied to every architecture. Other variables are still collected,
-    // because the flag text may expand through them.
-    let mut depth = 0usize;
-
-    for line in content.lines() {
-        let trimmed = line.trim();
-
-        if trimmed.starts_with("ifeq")
-            || trimmed.starts_with("ifneq")
-            || trimmed.starts_with("ifdef")
-            || trimmed.starts_with("ifndef")
-        {
-            depth += 1;
-            pending = None;
-            continue;
-        }
-        if trimmed == "endif" {
-            depth = depth.saturating_sub(1);
-            pending = None;
-            continue;
-        }
-        if trimmed == "else" || trimmed.starts_with("else ") {
-            pending = None;
-            continue;
-        }
-
-        let continues = trimmed.ends_with('\\');
-        let payload = trimmed.trim_end_matches('\\').trim();
-
-        if let Some(name) = pending.take() {
-            let entry = vars.entry(name.clone()).or_default();
-            if !entry.is_empty() {
-                entry.push(' ');
-            }
-            entry.push_str(payload);
-            if continues {
-                pending = Some(name);
-            }
-            continue;
-        }
-
-        if trimmed.starts_with('#') || trimmed.starts_with('%') {
-            continue;
-        }
-
-        let Some((lhs, rhs, append)) = split_assignment(payload) else {
-            continue;
-        };
-        let name = lhs.trim().to_owned();
-        if name.is_empty() || name.contains(char::is_whitespace) {
-            continue;
-        }
-        if depth > 0 && (name == "USER_CPPFLAGS" || name == "USER_CFLAGS") {
-            // collect_conditional() owns this one.
-            if continues {
-                pending = None;
-            }
-            continue;
-        }
-        *assign_count.entry(name.clone()).or_default() += 1;
-
-        let entry = vars.entry(name.clone()).or_default();
-        if append {
-            if !entry.is_empty() {
-                entry.push(' ');
-            }
-        } else {
-            entry.clear();
-        }
-        entry.push_str(rhs.trim());
-        if continues {
-            pending = Some(name);
-        }
-    }
-
-    (vars, assign_count)
-}
-
-fn split_assignment(line: &str) -> Option<(&str, &str, bool)> {
-    if let Some((l, r)) = line.split_once(":=") {
-        return Some((l, r, false));
-    }
-    if let Some((l, r)) = line.split_once("+=") {
-        return Some((l, r, true));
-    }
-    let (l, r) = line.split_once('=')?;
-    if l.contains(':') || l.is_empty() {
-        return None;
-    }
-    Some((l, r, false))
-}
-
-/// Expands `$(VAR)` references against `vars`, one level at a time.
-fn expand(raw: &str, vars: &HashMap<String, String>, self_name: &str, depth: usize) -> String {
-    if depth == 0 || !raw.contains("$(") {
-        return raw.to_owned();
-    }
-    let mut out = String::with_capacity(raw.len());
-    let mut rest = raw;
-    while let Some(start) = rest.find("$(") {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let Some(end) = after.find(')') else {
-            out.push_str(&rest[start..]);
-            return out;
-        };
-        let name = &after[..end];
-        let verbatim = &rest[start..=start + 2 + end];
-        if name == self_name || name.starts_with("shell") || name.contains(' ') {
-            // Self-reference from `+=`, or a shell call we refuse to run.
-            out.push_str(verbatim);
-        } else if map_var(name).is_some()
-            || map_flag_var(name).is_some()
-            || map_link_dir_var(name).is_some()
-        {
-            out.push_str(verbatim);
-        } else if let Some(v) = vars.get(name) {
-            out.push_str(&expand(v, vars, self_name, depth - 1));
-        } else {
-            out.push_str(verbatim);
-        }
-        rest = &after[end + 1..];
-    }
-    out.push_str(rest);
-    out
-}
-
-/// Collects `USER_*` flag text that sits inside a Make conditional.
-///
-/// Returns `(tag, text)` pairs for conditions that map to an architecture, plus
-/// the conditions whose contents had to be dropped. Only the outermost level is
-/// considered: a nested condition, an `else` branch or a test we cannot map
-/// makes the contents unusable.
+/// Retain architecture tags only while the assignment that contributed them
+/// is in scope. A replacement of one lane must not reset the other lane.
 fn collect_conditional(
-    content: &str,
-    vars: &HashMap<String, String>,
+    joined: &str,
+    scope: &VarScope,
+    line: usize,
 ) -> (Vec<(String, String)>, Vec<String>) {
-    let mut out: Vec<(String, String)> = Vec::new();
-    let mut skipped: Vec<String> = Vec::new();
-
-    // (tag of the enclosing condition, still in its true branch)
-    let mut stack: Vec<(Option<String>, bool)> = Vec::new();
-    let mut pending_key: Option<(String, String)> = None;
-
-    for line in content.lines() {
-        let trimmed = line.trim();
-
-        if trimmed.starts_with("ifeq")
-            || trimmed.starts_with("ifneq")
-            || trimmed.starts_with("ifdef")
-            || trimmed.starts_with("ifndef")
-        {
-            // Only a top-level ifeq on a target parameter is usable.
-            let tag = if stack.is_empty() {
-                condition_tag(trimmed)
-            } else {
-                None
-            };
+    use crate::make_vars::{assignment_tokens, AssignmentKind};
+    let mut out: Vec<(&str, String, String)> = Vec::new();
+    let mut skipped = Vec::new();
+    let mut stack = Vec::new();
+    for (at, raw) in joined.lines().take(line).enumerate() {
+        if raw.starts_with('\t') {
+            continue;
+        }
+        let text = raw.trim();
+        if crate::make_lines::is_conditional_open(text) {
+            let tag = condition_tag(text);
             if tag.is_none() && stack.is_empty() {
-                skipped.push(trimmed.to_owned());
+                skipped.push(text.to_owned());
             }
-            stack.push((tag, true));
-            pending_key = None;
-            continue;
-        }
-        if trimmed == "else" || trimmed.starts_with("else ") {
-            if let Some(top) = stack.last_mut() {
-                // The negation of an architecture test is not a tag.
-                top.1 = false;
+            stack.push(tag);
+        } else if text == "else" || text.starts_with("else ") {
+            if let Some(active) = stack.last_mut() {
+                *active = None;
             }
-            pending_key = None;
-            continue;
-        }
-        if trimmed == "endif" {
+        } else if text.split('#').next().is_some_and(|s| s.trim() == "endif") {
             stack.pop();
-            pending_key = None;
-            continue;
-        }
-        if stack.is_empty() {
-            pending_key = None;
-            continue;
-        }
-
-        let continues = trimmed.ends_with('\\');
-        let payload = trimmed.trim_end_matches('\\').trim();
-
-        // Continuation of a flag assignment we are already collecting.
-        if let Some((key, mut text)) = pending_key.take() {
-            text.push(' ');
-            text.push_str(payload);
-            if continues {
-                pending_key = Some((key, text));
-            } else {
-                push_conditional(&stack, &key, &text, vars, &mut out);
+        } else if let Some((key, value, kind)) = assignment_tokens(text) {
+            if !matches!(key, "USER_CPPFLAGS" | "USER_CFLAGS") {
+                continue;
             }
-            continue;
-        }
-
-        if trimmed.starts_with('#') {
-            continue;
-        }
-        let Some((lhs, rhs, _)) = split_assignment(payload) else {
-            continue;
-        };
-        let key = lhs.trim().to_owned();
-        if key != "USER_CPPFLAGS" && key != "USER_CFLAGS" {
-            continue;
-        }
-        let text = rhs.trim().to_owned();
-        if continues {
-            pending_key = Some((key, text));
-        } else {
-            push_conditional(&stack, &key, &text, vars, &mut out);
+            if stack.is_empty()
+                && matches!(
+                    kind,
+                    AssignmentKind::SimpleSet | AssignmentKind::RecursiveSet
+                )
+            {
+                out.retain(|(name, _, _)| *name != key);
+            }
+            if let [Some(tag)] = stack.as_slice() {
+                let binding = if kind == AssignmentKind::SimpleSet {
+                    at
+                } else {
+                    line
+                };
+                out.push((
+                    key,
+                    tag.clone(),
+                    expand_scoped(value, scope, binding, key, 8),
+                ));
+            }
+        } else if stack.is_empty() {
+            if let Ok(Some(key)) = crate::make_vars::undefine_directive(text) {
+                out.retain(|(name, _, _)| *name != key);
+            }
         }
     }
-
-    (out, skipped)
-}
-
-fn push_conditional(
-    stack: &[(Option<String>, bool)],
-    key: &str,
-    text: &str,
-    vars: &HashMap<String, String>,
-    out: &mut Vec<(String, String)>,
-) {
-    // Usable only at the outermost level, in the true branch, with a mapped tag.
-    if stack.len() != 1 {
-        return;
-    }
-    let (Some(tag), true) = (&stack[0].0, stack[0].1) else {
-        return;
-    };
-    let expanded = expand(text, vars, key, 8);
-    out.push((tag.clone(), expanded));
+    (
+        out.into_iter()
+            .map(|(_, tag, value)| (tag, value))
+            .collect(),
+        skipped,
+    )
 }
 
 /// Collects the flags one `mmakefile.src` contributes.
 #[must_use]
 pub fn collect_flags(content: &str) -> FlagSet {
-    let (vars, counts) = collect_raw(content);
-    let mut set = FlagSet::default();
+    collect_flags_in(content, None)
+}
 
-    let reassigned = ["USER_CPPFLAGS", "USER_CFLAGS", "USER_CXXFLAGS"]
-        .iter()
-        .any(|k| counts.get(*k).copied().unwrap_or(0) > 1);
-    let modules = content.matches("%build_module").count();
-    set.ambiguous = reassigned && modules > 1;
+pub(crate) fn collect_flags_in(content: &str, directory: Option<&std::path::Path>) -> FlagSet {
+    let joined = crate::parser::join_continuations(content);
+    let scope = unconditional_scope(&joined);
+    let mut set = collect_flags_at_in(&scope, usize::MAX, directory);
+    let mut seen = std::collections::HashSet::new();
+    set.ambiguous = content.matches("%build_module").count() > 1
+        && joined
+            .lines()
+            .filter_map(crate::make_vars::variable_assignment)
+            .any(|(key, _, _)| {
+                matches!(key, "USER_CPPFLAGS" | "USER_CFLAGS" | "USER_CXXFLAGS")
+                    && !seen.insert(key)
+            });
+    attach_conditional(&mut set, &joined, &scope, usize::MAX);
+    set.defines.dedup();
+    set.undefines.dedup();
+    set.compile_options.dedup();
+    set.link_options.dedup();
+    set.spec_switches.dedup();
+    set.skipped.dedup();
+    set
+}
 
-    for key in ["USER_CPPFLAGS", "USER_CFLAGS"] {
-        let Some(raw) = vars.get(key) else { continue };
-        let expanded = expand(raw, &vars, key, 8);
-        for tok in split_flags(&expanded) {
-            classify(tok, &mut set);
+fn unconditional_scope(joined: &str) -> VarScope {
+    // This unprofiled API publishes conditional contributions separately.
+    // Keep toolchain and directory bindings symbolic until classification.
+    let mut base = String::new();
+    for line in crate::make_lines::logical_lines(joined, None) {
+        let symbolic =
+            crate::make_vars::assignment_tokens(&line.text).is_some_and(|(name, _, _)| {
+                map_var(name).is_some()
+                    || features::candidates(name).is_some()
+                    || map_flag_var(name).is_some()
+                    || map_cxx_flag_var(name).is_some()
+                    || map_link_dir_var(name).is_some()
+            });
+        if !line.conditional_syntax && !line.text.starts_with('\t') && !symbolic {
+            base.push_str(&line.text);
         }
+        // Keep the invocation offsets of the continuation-joined input.
+        base.push('\n');
     }
+    crate::make_vars::collect_vars(&base)
+}
 
-    if let Some(raw) = vars.get("USER_CXXFLAGS") {
-        let expanded = expand(raw, &vars, "USER_CXXFLAGS", 8);
-        for tok in split_flags(&expanded) {
-            classify_cxx(tok, &mut set);
-        }
-    }
-
-    if let Some(raw) = vars.get("USER_LDFLAGS") {
-        let expanded = expand(raw, &vars, "USER_LDFLAGS", 8);
-        for tok in split_flags(&expanded) {
-            classify_link(tok, &mut set);
-        }
-    }
-
-    // Assignments inside a Make conditional must not be applied unconditionally.
-    // A plain test on the CPU or the platform becomes an architecture tag that
-    // CMake filters; anything else is dropped and reported.
-    let (conditional, skipped_conditions) = collect_conditional(content, &vars);
+fn attach_conditional(set: &mut FlagSet, content: &str, scope: &VarScope, line: usize) {
+    let (conditional, skipped_conditions) = collect_conditional(content, scope, line);
     set.skipped_conditions = skipped_conditions;
     for (tag, raw) in conditional {
         let mut bucket = FlagSet::default();
@@ -726,14 +623,6 @@ pub fn collect_flags(content: &str) -> FlagSet {
         // Anything the classifier could not use is already accounted for by the
         // unconditional pass's report.
     }
-
-    set.defines.dedup();
-    set.undefines.dedup();
-    set.compile_options.dedup();
-    set.link_options.dedup();
-    set.spec_switches.dedup();
-    set.skipped.dedup();
-    set
 }
 
 /// Collects compiler and linker flags as they stand at one build declaration.
@@ -747,43 +636,67 @@ pub fn collect_flags(content: &str) -> FlagSet {
 /// makes the variable unusable.
 #[must_use]
 pub(crate) fn collect_flags_at(scope: &VarScope, line: usize) -> FlagSet {
+    collect_flags_at_in(scope, line, None)
+}
+
+fn compiler_flags_at(
+    scope: &VarScope,
+    line: usize,
+    directory: Option<&std::path::Path>,
+) -> FlagSet {
+    compiler_flags_with(scope, line, directory, |_, _, _| None)
+}
+
+fn compiler_flags_with(
+    scope: &VarScope,
+    line: usize,
+    directory: Option<&std::path::Path>,
+    mut project: impl FnMut(&str, &str, &str) -> Option<String>,
+) -> FlagSet {
     let mut set = FlagSet::default();
 
-    for key in ["USER_CPPFLAGS", "USER_CFLAGS"] {
-        if conditionally_replaced_before(scope, key, line) {
-            // `USER_CPPFLAGS := $(MATH) -Dlint` with MATH set only under an
-            // undecidable ifneq: the literal flags hold either way, only the
-            // reference is unknown. Read the frozen text where it was
-            // assigned, so the reference stays one and is reported.
-            if let Some((raw, assigned)) = scope.frozen_raw_at(key, line) {
-                let expanded = expand_scoped(&raw, scope, assigned, key, 8);
-                for tok in split_flags(&expanded) {
-                    classify(tok, &mut set);
-                }
-            } else {
+    for key in ["USER_CPPFLAGS", "USER_CFLAGS", "USER_CXXFLAGS"] {
+        // Keep independently valid literals in a frozen assignment, even
+        // when individual references cannot be resolved.
+        let (raw, binding) = if conditionally_replaced_before(scope, key, line) {
+            let Some(snapshot) = scope.frozen_raw_at(key, line) else {
                 set.skipped.push(format!("$({key})"));
-            }
-            continue;
-        }
-        let Some(raw) = scope.raw_at(key, line) else {
+                continue;
+            };
+            snapshot
+        } else if let Some(raw) = scope.raw_at(key, line) {
+            (raw, line)
+        } else {
             continue;
         };
-        let expanded = expand_scoped(&raw, scope, line, key, 8);
-        for tok in split_flags(&expanded) {
-            classify(tok, &mut set);
-        }
+        let expanded = expand_scoped(&raw, scope, binding, key, 8);
+        let selected = project(key, &raw, &expanded).unwrap_or(expanded);
+        classify_compiler_words(&selected, key, scope, binding, directory, &mut set);
     }
 
-    if conditionally_replaced_before(scope, "USER_CXXFLAGS", line) {
-        set.skipped.push("$(USER_CXXFLAGS)".to_owned());
-    } else if let Some(raw) = scope.raw_at("USER_CXXFLAGS", line) {
-        let expanded = expand_scoped(&raw, scope, line, "USER_CXXFLAGS", 8);
-        for tok in split_flags(&expanded) {
-            classify_cxx(tok, &mut set);
-        }
-    }
+    set
+}
 
-    let link_flags = collect_named_link_flags_at(scope, line, "USER_LDFLAGS");
+pub(crate) fn collect_flags_at_in(
+    scope: &VarScope,
+    line: usize,
+    directory: Option<&std::path::Path>,
+) -> FlagSet {
+    finish_flags(
+        compiler_flags_at(scope, line, directory),
+        scope,
+        line,
+        directory,
+    )
+}
+
+fn finish_flags(
+    mut set: FlagSet,
+    scope: &VarScope,
+    line: usize,
+    directory: Option<&std::path::Path>,
+) -> FlagSet {
+    let link_flags = collect_named_link_flags_at(scope, line, "USER_LDFLAGS", directory);
     set.link_options.extend(link_flags.link_options);
     set.spec_switches.extend(link_flags.spec_switches);
     set.skipped.extend(link_flags.skipped);
@@ -804,20 +717,110 @@ pub(crate) fn collect_flags_at(scope: &VarScope, line: usize) -> FlagSet {
 /// flags. That is the native way for a file containing several declarations
 /// to alter only one link; reading only `USER_LDFLAGS` loses that distinction.
 #[must_use]
-pub(crate) fn collect_named_link_flags_at(scope: &VarScope, line: usize, name: &str) -> FlagSet {
+pub(crate) fn collect_named_link_flags_at(
+    scope: &VarScope,
+    line: usize,
+    name: &str,
+    directory: Option<&std::path::Path>,
+) -> FlagSet {
     let mut set = FlagSet::default();
     if conditionally_replaced_before(scope, name, line) {
         set.skipped.push(format!("$({name})"));
     } else if let Some(raw) = scope.raw_at(name, line) {
         let expanded = expand_scoped(&raw, scope, line, name, 8);
-        for tok in split_flags(&expanded) {
-            classify_link(tok, &mut set);
+        let words = split_flags(&expanded);
+        // Keep only a closed group of distinct, literal archive operands.
+        let whole = archive_range(&words, false, false);
+        let group = archive_range(&words, true, whole);
+        let mut tokens = words.into_iter().peekable();
+        while let Some(tok) = tokens.next() {
+            if archive_group_prefix(tok).is_some() {
+                set.link_options.push(tok.to_owned());
+                continue;
+            }
+            if (whole && matches!(tok, "-Wl,--whole-archive" | "-Wl,--no-whole-archive"))
+                || (group && matches!(tok, "-Wl,--start-group" | "-Wl,--end-group"))
+            {
+                set.link_options.push(tok[4..].to_owned());
+                continue;
+            }
+            if tok == "-L" {
+                if let Some(directory) = tokens
+                    .peek()
+                    .and_then(|path| safe_link_directory(path, directory))
+                {
+                    push_unique(&mut set.link_options, format!("-L{directory}"));
+                    tokens.next();
+                    continue;
+                }
+            }
+            classify_link(tok, &mut set, directory);
         }
     }
     set.link_options.dedup();
     set.spec_switches.dedup();
     set.skipped.dedup();
     set
+}
+
+/// Keep the declared target archive pattern symbolic until the complete
+/// graph is available. Never expand against a possibly stale SDK directory.
+pub(crate) fn archive_group_prefix(token: &str) -> Option<&str> {
+    let name = token
+        .strip_prefix("$(wildcard $(AROS_DEVELOPER)/lib/lib")?
+        .strip_suffix("*.a)")?;
+    (!name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        .then_some(name)
+}
+
+fn literal_library(tok: &str) -> bool {
+    tok.strip_prefix("-l").is_some_and(|name| {
+        !name.is_empty()
+            && name.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.' | '+')
+            })
+    })
+}
+
+// A rescan may contain a separately proven whole-archive range. Do not
+// erase the inner range when an outer operand cannot be resolved.
+fn archive_range(words: &[&str], rescan: bool, nested_whole: bool) -> bool {
+    let (begin, finish) = if rescan {
+        ("-Wl,--start-group", "-Wl,--end-group")
+    } else {
+        ("-Wl,--whole-archive", "-Wl,--no-whole-archive")
+    };
+    let mut controls = words.iter().copied().enumerate().filter(|(_, w)| {
+        if rescan {
+            w.contains("start-group") || w.contains("end-group")
+        } else {
+            w.contains("whole-archive")
+        }
+    });
+    let (Some((start, open)), Some((end, close)), None) =
+        (controls.next(), controls.next(), controls.next())
+    else {
+        return false;
+    };
+    if (open, close) != (begin, finish) {
+        return false;
+    }
+    let members = &words[start + 1..end];
+    if members.is_empty()
+        || !members.iter().all(|w| {
+            literal_library(w)
+                || (rescan && archive_group_prefix(w).is_some())
+                || (nested_whole && matches!(*w, "-Wl,--whole-archive" | "-Wl,--no-whole-archive"))
+        })
+    {
+        return false;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let repeated = words
+        .iter()
+        .filter(|w| !seen.insert(**w))
+        .collect::<std::collections::BTreeSet<_>>();
+    members.iter().all(|w| !repeated.contains(w))
 }
 
 /// Whether an unresolved conditional can replace, rather than merely extend,
@@ -827,7 +830,7 @@ fn conditionally_replaced_before(scope: &VarScope, name: &str, line: usize) -> b
         && !scope.conditionally_appended_only_before(name, line)
 }
 
-fn expand_scoped(
+pub(crate) fn expand_scoped(
     raw: &str,
     scope: &VarScope,
     line: usize,
@@ -841,28 +844,76 @@ fn expand_scoped(
     let mut rest = raw;
     while let Some(start) = rest.find("$(") {
         out.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let Some(end) = after.find(')') else {
+        let Ok(close) = crate::make_expr::reference_end(rest, start) else {
             out.push_str(&rest[start..]);
             return out;
         };
-        let name = &after[..end];
-        let verbatim = &rest[start..=start + 2 + end];
+        let name = &rest[start + 2..close];
+        let verbatim = &rest[start..=close];
+        rest = &rest[close + 1..];
+        let compiler = matches!(self_name, "USER_CPPFLAGS" | "USER_CFLAGS" | "USER_CXXFLAGS");
+        if compiler
+            && scope.optional_flag_absent(name, line)
+            && (out.is_empty() || out.ends_with(char::is_whitespace))
+            && (rest.is_empty() || rest.starts_with(char::is_whitespace))
+        {
+            continue;
+        }
+        if compiler
+            && matches!(
+                name.split_once(' ').map(|p| p.0),
+                Some("foreach" | "firstword" | "word" | "subst" | "strip")
+            )
+        {
+            // Loops may only depend on their own bindings. Pure string
+            // functions may also read unambiguous positional variables.
+            let dirs = crate::dirs::DirVars::default();
+            let empty = std::path::Path::new("");
+            let guard = |variable: &str| {
+                let scalar = !name.starts_with("foreach ")
+                    && !verbatim.contains("$(foreach ")
+                    && !scope.path_is_conditional_at(variable, line)
+                    && scope.raw_at(variable, line).is_some_and(|rhs| {
+                        crate::make_expr::simple_make_variable_reference(&rhs).is_some()
+                            || (!rhs.is_empty()
+                                && rhs.bytes().all(|b| {
+                                    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')
+                                }))
+                    });
+                (!scalar).then(|| "unproven scalar in compiler expression".into())
+            };
+            let context = crate::MakeExprContext::new(scope, &dirs, line, empty, empty)
+                .without_filesystem()
+                .with_guard(&guard);
+            match crate::evaluate_make_expr(verbatim, &context) {
+                Ok(value) => out.push_str(&value),
+                Err(_) => out.push_str(verbatim),
+            }
+            continue;
+        }
         if name == self_name
+            || name == "CURDIR"
             || name.starts_with("shell")
             || name.contains(' ')
             || map_var(name).is_some()
+            || features::candidates(name).is_some()
             || map_flag_var(name).is_some()
+            || map_cxx_flag_var(name).is_some()
             || map_link_dir_var(name).is_some()
-            || conditionally_replaced_before(scope, name, line)
         {
             out.push_str(verbatim);
+        } else if conditionally_replaced_before(scope, name, line) {
+            if let Some((value, assigned)) = scope.frozen_flag_rhs(name, line).filter(|_| compiler)
+            {
+                out.push_str(&expand_scoped(value, scope, assigned, self_name, depth - 1));
+            } else {
+                out.push_str(verbatim);
+            }
         } else if let Some(value) = scope.raw_at(name, line) {
             out.push_str(&expand_scoped(&value, scope, line, self_name, depth - 1));
         } else {
             out.push_str(verbatim);
         }
-        rest = &after[end + 1..];
     }
     out.push_str(rest);
     out
@@ -879,6 +930,21 @@ pub(crate) fn classify_tokens(tokens: &[String]) -> FlagSet {
 }
 
 fn classify(tok: &str, set: &mut FlagSet) {
+    // Exactly one assembler symbol and one unsigned literal. Do not admit
+    // further comma-separated options or arbitrary assembler expressions.
+    if tok
+        .strip_prefix("-Wa,--defsym,")
+        .and_then(|pair| pair.split_once('='))
+        .is_some_and(|(symbol, value)| {
+            !symbol.contains('$')
+                && is_identifier_shaped(symbol)
+                && value.parse::<u64>().is_ok()
+                && value.bytes().all(|b| b.is_ascii_digit())
+        })
+    {
+        push_unique(&mut set.compile_options, tok.to_owned());
+        return;
+    }
     // CMake drops function-like preprocessor definitions in
     // target_compile_definitions(), so preserve only a strictly safe no-op
     // form as a raw compiler option. The classic stdc math import spells this
@@ -894,7 +960,9 @@ fn classify(tok: &str, set: &mut FlagSet) {
 
     // A bare variable reference: only an allowlisted codegen flag survives.
     if let Some(name) = tok.strip_prefix("$(").and_then(|t| t.strip_suffix(')')) {
-        if let Some(flag) = map_flag_var(name) {
+        if let Some(flag) = features::option(name, "C") {
+            push_unique(&mut set.compile_options, flag);
+        } else if let Some(flag) = map_flag_var(name) {
             push_unique(&mut set.compile_options, flag.to_owned());
         } else {
             push_unique(&mut set.skipped, tok.to_owned());
@@ -930,6 +998,30 @@ fn classify(tok: &str, set: &mut FlagSet) {
     // engine consumes it as include policy, not as an arbitrary Clang option.
     if matches!(tok, "-noposixc" | "-no-posixc") {
         push_unique(&mut set.compile_options, "-noposixc".to_owned());
+        return;
+    }
+
+    // Explicit, portable driver switches. Configure-selected aliases can be
+    // empty for an individual toolchain and must be resolved separately.
+    if matches!(
+        tok,
+        "-ffreestanding"
+            | "-nostdinc"
+            | "-fhosted"
+            | "-fno-builtin"
+            | "-fbuiltin"
+            | "-fno-common"
+            | "-fcommon"
+            | "-fno-delete-null-pointer-checks"
+            | "-fno-math-errno"
+            | "-fomit-frame-pointer"
+            | "-fno-omit-frame-pointer"
+            | "-fstrict-aliasing"
+            | "-fno-strict-aliasing"
+            | "-Os"
+            | "-g3"
+    ) {
+        push_unique(&mut set.compile_options, tok.to_owned());
         return;
     }
 
@@ -991,15 +1083,25 @@ fn classify(tok: &str, set: &mut FlagSet) {
     // Warning policy is a literal, deterministic part of USER_*FLAGS. It is
     // safe to preserve after lexical validation and is sometimes required by
     // newer Clang versions for otherwise accepted third-party sources.
-    if safe_warning_option(tok) {
+    if tok == "-W" || safe_warning_option(tok) {
         push_unique(&mut set.compile_options, tok.to_owned());
         return;
     }
 
-    // These remaining options are semantic inputs to Mesa's C compilation.
-    // Keep only the exact audited spellings; near matches remain visible in
-    // the skipped-flags report.
-    if matches!(tok, "-std=gnu11" | "-fno-strict-aliasing") {
+    // The Make declaration selects a C language mode explicitly. Preserve the
+    // standard as written; unknown and C++ standards still fail closed.
+    if matches!(
+        tok,
+        "-std=c89"
+            | "-std=gnu89"
+            | "-std=c99"
+            | "-std=gnu99"
+            | "-std=c11"
+            | "-std=gnu11"
+            | "-std=c17"
+            | "-std=gnu17"
+    ) || tok == "-fno-strict-aliasing"
+    {
         push_unique(&mut set.compile_options, tok.to_owned());
         return;
     }
@@ -1014,6 +1116,8 @@ fn classify_cxx(tok: &str, set: &mut FlagSet) {
     if let Some(name) = tok.strip_prefix("$(").and_then(|t| t.strip_suffix(')')) {
         if let Some(flag) = map_cxx_flag_var(name) {
             push_unique(&mut set.compile_options, cxx_only(flag));
+        } else if let Some(flag) = features::option(name, "CXX") {
+            push_unique(&mut set.compile_options, flag);
         } else {
             push_unique(&mut set.skipped, tok.to_owned());
         }
@@ -1023,19 +1127,35 @@ fn classify_cxx(tok: &str, set: &mut FlagSet) {
     if matches!(
         tok,
         "-std=c++11"
+            | "-std=c++98"
+            | "-std=c++03"
             | "-std=c++14"
             | "-std=c++17"
             | "-std=c++20"
+            | "-std=c++23"
+            | "-std=gnu++98"
+            | "-std=gnu++03"
             | "-std=gnu++11"
             | "-std=gnu++14"
             | "-std=gnu++17"
             | "-std=gnu++20"
+            | "-std=gnu++23"
     ) {
         push_unique(&mut set.compile_options, cxx_only(tok));
         return;
     }
 
-    if safe_warning_option(tok) {
+    // Keep the requested C++ exception and RTTI policy local to C++ sources.
+    // These options have the same meaning and spelling in GCC and Clang.
+    if matches!(
+        tok,
+        "-fexceptions" | "-fno-exceptions" | "-frtti" | "-fno-rtti"
+    ) {
+        push_unique(&mut set.compile_options, cxx_only(tok));
+        return;
+    }
+
+    if tok == "-W" || safe_warning_option(tok) {
         push_unique(&mut set.compile_options, cxx_only(tok));
         return;
     }
@@ -1050,7 +1170,7 @@ fn classify_cxx(tok: &str, set: &mut FlagSet) {
     }
 }
 
-fn classify_link(tok: &str, set: &mut FlagSet) {
+fn classify_link(tok: &str, set: &mut FlagSet, directory: Option<&std::path::Path>) {
     // The default link set is assembled by the compiler driver. The external
     // wrapper expresses it in `config/elf-specs.in:19`:
     //
@@ -1062,26 +1182,28 @@ fn classify_link(tok: &str, set: &mut FlagSet) {
     // patches under tools/crosstools). A declaration that suppresses part of
     // the set does so with the other three switches. Recording all four keeps
     // the compiler-driver decision in the source rather than a target list.
-    if matches!(tok, "-static" | "-nostdc" | "-noposixc" | "-nosysbase") {
+    if matches!(
+        tok,
+        "--static" | "-static" | "-nostdc" | "-noposixc" | "-nosysbase"
+    ) {
         push_unique(
             &mut set.spec_switches,
             tok.trim_start_matches('-').to_owned(),
         );
         return;
     }
-    let valid_library = tok.strip_prefix("-l").is_some_and(|name| {
-        !name.is_empty()
-            && name.chars().all(|character| {
-                character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.' | '+')
-            })
-    });
     // The generated AROS rules invoke ld.lld directly. `-pthread` is a
     // compiler-driver switch and must never reach that command; an explicit
     // `-lpthread` is an ordinary linker library and is safe here.
-    if valid_library {
+    if let Some(symbol) = tok
+        .strip_prefix("-Wl,--wrap=")
+        .filter(|name| is_identifier_shaped(name))
+    {
+        push_unique(&mut set.link_options, format!("--wrap={symbol}"));
+    } else if literal_library(tok) {
         push_unique(&mut set.link_options, tok.to_owned());
     } else if let Some(raw_directory) = tok.strip_prefix("-L") {
-        match safe_link_directory(raw_directory) {
+        match safe_link_directory(raw_directory, directory) {
             Some(directory) => {
                 push_unique(&mut set.link_options, format!("-L{directory}"));
             }
@@ -1126,35 +1248,43 @@ pub(crate) fn is_driver_link_option(tok: &str) -> bool {
 /// Resolves one private link search path and proves it stays below the build
 /// tree. This intentionally accepts no absolute host path, shell syntax,
 /// parent traversal or unrecognised variable.
-fn safe_link_directory(raw: &str) -> Option<String> {
-    if raw.is_empty() {
+fn safe_link_directory(raw: &str, directory: Option<&std::path::Path>) -> Option<String> {
+    // The first Make reference must own the directory. Only accept roots
+    // mapped by this compiler, never an equivalent-looking CMake expression
+    // supplied by the input. Later references may contribute literal segments.
+    let (name, suffix) = raw.strip_prefix("$(")?.split_once(')')?;
+    let root = map_link_dir_var(name)?;
+    if !root.starts_with("${") {
         return None;
     }
-
-    let mut rendered = String::with_capacity(raw.len() + 24);
-    let mut rest = raw;
-    while let Some(start) = rest.find("$(") {
-        rendered.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let end = after.find(')')?;
-        let name = &after[..end];
-        rendered.push_str(map_link_dir_var(name)?);
-        rest = &after[end + 1..];
+    if suffix.is_empty() {
+        return (root != "${AROS_BUILD_DIR}").then(|| root.to_owned());
     }
-    rendered.push_str(rest);
-
-    let relative = rendered.strip_prefix("${AROS_BUILD_DIR}/")?;
-    if relative.is_empty()
-        || relative.contains(['$', '\\', ';', '"', '\'', ':'])
-        || relative.split('/').any(|component| {
-            component.is_empty()
-                || matches!(component, "." | "..")
-                || !component.chars().all(|character| {
-                    character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.' | '+')
-                })
-        })
-    {
-        return None;
+    let mut rendered = root.to_owned();
+    for component in suffix.strip_prefix('/')?.split('/') {
+        // MetaMake supplies CURDIR relative to the source root.
+        if component == "$(CURDIR)" {
+            let relative = directory?.to_str()?;
+            if !relative.split('/').all(crate::dirs::literal_path_component) {
+                return None;
+            }
+            rendered.push('/');
+            rendered.push_str(relative);
+            continue;
+        }
+        let value = if let Some(variable) = component
+            .strip_prefix("$(")
+            .and_then(|s| s.strip_suffix(')'))
+        {
+            map_link_dir_var(variable)?
+        } else {
+            component
+        };
+        if !crate::dirs::literal_path_component(value) {
+            return None;
+        }
+        rendered.push('/');
+        rendered.push_str(value);
     }
     Some(rendered)
 }
@@ -1182,6 +1312,30 @@ mod tests {
             },
         );
         collect_flags_at(&scope, usize::MAX)
+    }
+
+    #[test]
+    fn only_a_closed_literal_archive_range_reaches_the_direct_linker() {
+        let flags = |s: &str| collect_flags(&format!("USER_LDFLAGS := {s}\n")).link_options;
+        assert_eq!(
+            flags("-lfirst -Wl,--whole-archive -lx -ly -Wl,--no-whole-archive -llast"),
+            [
+                "-lfirst",
+                "--whole-archive",
+                "-lx",
+                "-ly",
+                "--no-whole-archive",
+                "-llast"
+            ]
+        );
+        for rejected in [
+            "-Wl,--whole-archive -lx",
+            "-Wl,--no-whole-archive -lx",
+            "-Wl,--whole-archive -lx -lx -Wl,--no-whole-archive",
+            "-Wl,--whole-archive -lx $(UNKNOWN) -Wl,--no-whole-archive",
+        ] {
+            assert!(flags(rejected).iter().all(|w| !w.contains("whole-archive")));
+        }
     }
 
     #[test]
@@ -1242,7 +1396,51 @@ mod tests {
     }
 
     #[test]
-    fn mesa_keeps_only_the_audited_semantic_compile_options() {
+    fn private_link_paths_use_the_declaration_directory() {
+        let input = "CURDIR := injected
+USER_LDFLAGS = -L$(GENDIR)/$(CURDIR)/lib";
+        let flags = collect_flags_in(input, Some(std::path::Path::new("tools/example")));
+        assert_eq!(
+            flags.link_options,
+            ["-L${AROS_BUILD_DIR}/gen/tools/example/lib"]
+        );
+        for directory in ["../escape", "/absolute", "foo bar", "foo;bar"] {
+            let flags = collect_flags_in(input, Some(std::path::Path::new(directory)));
+            assert!(flags.link_options.is_empty());
+            assert_eq!(flags.skipped, ["-L$(GENDIR)/$(CURDIR)/lib"]);
+        }
+    }
+
+    #[test]
+    fn sdk_search_paths_require_mapped_roots_and_literal_segments() {
+        let flags = collect_flags("USER_LDFLAGS := -L $(GENDIR)/lib -L$(AROS_LIB) -L$(AROS_CONTRIB_LIB) -L$(AROS_TESTS)/Library/$(AROS_DIR_DEVELOPER)/lib -lfoo");
+        assert_eq!(
+            flags.link_options,
+            [
+                "-L${AROS_BUILD_DIR}/gen/lib",
+                "-L${AROS_DEVELOPER_LIB_DIR}",
+                "-L${AROS_DEVELOPER_SDK_DIR}/Extras/lib",
+                "-L${AROS_DEVELOPER_DIR}/Debug/Tests/Library/Developer/lib",
+                "-lfoo"
+            ]
+        );
+        assert!(flags.skipped.is_empty());
+        for path in [
+            "${AROS_BUILD_DIR}/lib",
+            "$(AROS_LIB)extra",
+            "$(TOP)",
+            "$(AROS_LIB)/$(AROS_LIB)",
+            "$(AROS_TESTS)/../escape",
+            "$(AROS_DEBUG)/a;b",
+            "$(AROS_LIB)//nested",
+            "$(AROS_DIR_DEVELOPER)/lib",
+        ] {
+            assert!(safe_link_directory(path, None).is_none(), "{path}");
+        }
+    }
+
+    #[test]
+    fn mapped_c_standard_variables_keep_their_declared_mode() {
         let flags = collect_flags(
             "CFLAGS_NO_STRICT_ALIASING := -fstrict-aliasing\n\
              CFLAGS_GNU11 := -std=gnu17\n\
@@ -1258,10 +1456,11 @@ mod tests {
                 "-Wno-unused-value",
                 "-Wno-unused-variable",
                 "-Wno-strict-aliasing",
+                "-std=gnu17",
                 "-Wno-unused-parameter"
             ]
         );
-        assert_eq!(flags.skipped, ["-std=gnu17"]);
+        assert!(flags.skipped.is_empty());
     }
 
     #[test]
@@ -1324,6 +1523,23 @@ mod tests {
         assert_eq!(flags.defines, ["KNOWN"]);
         assert!(!flags.defines.contains(&"OPTIONAL".to_owned()));
         assert!(flags.skipped.is_empty());
+    }
+
+    #[test]
+    fn frozen_compiler_bundles_keep_only_proven_flags_at_assignment() {
+        for (op, expected) in [("+=", vec!["BASE", "A=0", "B=0"]), (":=", vec![])] {
+            let flags = collect_target_flags(&format!(
+                "BASE := -DBASE\nifneq ($(UNKNOWN),)\nBASE {op} -DOPTION\nendif\n\
+                 FLAGS := $(BASE) $(foreach i,A B,-D$(i)=0)\n\
+                 BASE := -DLATE\nUSER_CPPFLAGS = $(FLAGS)\n"
+            ));
+            assert_eq!(flags.defines, expected);
+            if op == "+=" {
+                assert!(flags.skipped.is_empty());
+            } else {
+                assert_eq!(flags.skipped, ["$(FLAGS)"]);
+            }
+        }
     }
 
     #[test]
@@ -1395,6 +1611,15 @@ USER_CPPFLAGS += -DINTUITION_INLINE_NEWOBJECT
     }
 
     #[test]
+    fn preserves_empty_object_like_defines() {
+        // AROS uses empty replacement macros for optional calling-convention
+        // annotations on targets that do not need them.
+        let flags = collect_flags("USER_CPPFLAGS := -DADDR_FASTCALL= -DKEEP\n");
+        assert_eq!(flags.defines, ["ADDR_FASTCALL=", "KEEP"]);
+        assert!(flags.skipped.is_empty());
+    }
+
+    #[test]
     fn substitutes_target_variables() {
         let f = collect_flags("USER_CPPFLAGS := -DHOST_OS_$(ARCH) -DAROS_ARCH_$(CPU)\n");
         assert_eq!(
@@ -1404,6 +1629,38 @@ USER_CPPFLAGS += -DINTUITION_INLINE_NEWOBJECT
                 "AROS_ARCH_${AROS_TARGET_CPU}"
             ]
         );
+    }
+
+    #[test]
+    fn substitutes_cmake_target_parameters_in_defines() {
+        let flags = collect_flags(
+            "USER_CPPFLAGS := -DARCH_$(AROS_TARGET_ARCH) \\\n             -DVARIANT_$(AROS_TARGET_VARIANT) -DCPU32_$(AROS_TARGET_CPU32) \\\n             -DICONSET_$(AROS_TARGET_ICONSET)\n",
+        );
+        assert_eq!(
+            flags.defines,
+            [
+                "ARCH_${AROS_TARGET_PLATFORM}",
+                "VARIANT_${AROS_TARGET_VARIANT}",
+                "CPU32_${AROS_TARGET_CPU32}",
+                "ICONSET_${AROS_TARGET_ICONSET}",
+            ]
+        );
+        assert!(flags.skipped.is_empty());
+
+        let bootarch = collect_flags("USER_CPPFLAGS := -DARCH=\"\\\"$(AROS_DIR_BOOTARCH)\\\"\"\n");
+        assert_eq!(bootarch.defines, ["ARCH=\"boot/${AROS_TARGET_PLATFORM}\""]);
+        assert!(bootarch.skipped.is_empty());
+    }
+
+    #[test]
+    fn retains_requested_c_standard_modes() {
+        let flags =
+            collect_flags("USER_CFLAGS := $(CFLAGS_C89) $(CFLAGS_GNU99) -std=c17 -std=gnu17\n");
+        assert_eq!(
+            flags.compile_options,
+            ["-std=c89", "-std=gnu99", "-std=c17", "-std=gnu17"]
+        );
+        assert!(flags.skipped.is_empty());
     }
 
     #[test]
@@ -1483,6 +1740,22 @@ USER_CPPFLAGS += -DINTUITION_INLINE_NEWOBJECT
     }
 
     #[test]
+    fn declared_dialect_preserves_iso_and_gnu_and_rejects_ambiguous_modes() {
+        let select = |value: &str| {
+            declared_cxx_standard(&crate::make_vars::collect_vars(&format!(
+                "USER_CXXFLAGS := {value}\n"
+            )))
+        };
+        assert_eq!(select("$(CXXFLAGS_CXX17)").unwrap(), cxx_only("-std=c++17"));
+        assert_eq!(
+            select("$(CXXFLAGS_GNU17)").unwrap(),
+            cxx_only("-std=gnu++17")
+        );
+        assert!(select("-fno-rtti").is_err());
+        assert!(select("$(CXXFLAGS_CXX17) $(CXXFLAGS_GNU17)").is_err());
+    }
+
+    #[test]
     fn keeps_cxx_standard_language_scoped() {
         let src = "USER_CXXFLAGS := $(NOWARN_CXXFLAGS) $(CXXFLAGS_GNU20) -DONLY_CXX_BUILD=1\n";
         let f = collect_flags(src);
@@ -1502,6 +1775,25 @@ USER_CPPFLAGS += -DINTUITION_INLINE_NEWOBJECT
             [
                 "$<$<COMPILE_LANGUAGE:CXX>:-std=c++20>",
                 "$<$<COMPILE_LANGUAGE:CXX>:-Wno-c++11-narrowing>",
+            ]
+        );
+        assert!(flags.skipped.is_empty());
+    }
+
+    #[test]
+    fn retains_requested_cxx_standards_and_feature_modes() {
+        let flags = collect_flags(
+            "CFLAGS_NO_RTTI := -frtti\n\
+             USER_CXXFLAGS := $(CXXFLAGS_CXX03) $(CXXFLAGS_GNU23) \\\n                 $(CFLAGS_NO_EXCEPTIONS) $(CFLAGS_RTTI) -fno-rtti\n",
+        );
+        assert_eq!(
+            flags.compile_options,
+            [
+                "$<$<COMPILE_LANGUAGE:CXX>:-std=c++03>",
+                "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++23>",
+                "$<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>",
+                "$<$<COMPILE_LANGUAGE:CXX>:-frtti>",
+                "$<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>",
             ]
         );
         assert!(flags.skipped.is_empty());
@@ -1690,3 +1982,7 @@ endif
         assert!(!f.skipped.is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "flags_switch_tests.rs"]
+mod switch_tests;

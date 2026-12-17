@@ -50,121 +50,25 @@ endfunction()
 
 _configure(success TRUE "")
 set(_build "${CONFIGURED_BUILD}")
-file(SHA256 "${_repo}/tools/ADFlib/src/adf_env.c" _source_before)
 file(SHA256
     "${_repo}/workbench/network/WirelessManager/wpa_supplicant/main_amiga.c"
     _wireless_source_before)
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target host-adflib
-    RESULT_VARIABLE _build_result
-    OUTPUT_VARIABLE _build_stdout
-    ERROR_VARIABLE _build_stderr)
-if(NOT _build_result EQUAL 0)
+
+file(READ
+    "${_build}/.aros-workbench-network-wirelessmanager-configure-contract.cmake"
+    _contract)
+if(_contract MATCHES "\\$<")
     message(FATAL_ERROR
-        "configure-build initial build failed (${_build_result})\n${_build_stdout}${_build_stderr}")
+        "WirelessManager configure contract retained a parent generator expression")
 endif()
-set(_private "${_build}/gen/configure/tools/ADFlib/host/build/libadf.a")
-set(_installed "${_build}/hosttools/lib/libadf.a")
-foreach(_output IN ITEMS "${_private}" "${_installed}"
-        "${_build}/hosttools/include/adflib.h"
-        "${_build}/hosttools/include/adf_nativ.h"
-        "${_build}/hosttools/lib/pkgconfig/adflib.pc")
-    if(NOT EXISTS "${_output}")
-        message(FATAL_ERROR "configure-build omitted ${_output}")
-    endif()
-endforeach()
-file(SHA256 "${_private}" _private_sha)
-file(SHA256 "${_installed}" _installed_sha)
-if(NOT _private_sha STREQUAL _installed_sha)
-    message(FATAL_ERROR "installed ADFlib archive differs from its private product")
+if(NOT _contract MATCHES "CB_LINKER")
+    message(FATAL_ERROR "WirelessManager contract omitted its linker")
 endif()
-
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target host-adflib
-    RESULT_VARIABLE _noop_result
-    OUTPUT_VARIABLE _noop_stdout
-    ERROR_VARIABLE _noop_stderr)
-set(_noop_log "${_noop_stdout}${_noop_stderr}")
-if(NOT _noop_result EQUAL 0 OR NOT _noop_log MATCHES "no work to do")
-    message(FATAL_ERROR "configure-build second build was not a no-op\n${_noop_log}")
-endif()
-
-file(REMOVE "${_installed}")
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target host-adflib
-    RESULT_VARIABLE _repair_result
-    OUTPUT_VARIABLE _repair_stdout
-    ERROR_VARIABLE _repair_stderr)
-if(NOT _repair_result EQUAL 0 OR NOT EXISTS "${_installed}")
+if(NOT _contract MATCHES "SDK/include/aros/posixc" OR
+   NOT _contract MATCHES "SDK/include/aros/stdc")
     message(FATAL_ERROR
-        "configure-build repair failed (${_repair_result})\n${_repair_stdout}${_repair_stderr}")
+        "WirelessManager C-only configure contract lost SDK namespace defaults:\n${_contract}")
 endif()
-file(SHA256 "${_installed}" _repaired_sha)
-if(NOT _repaired_sha STREQUAL _installed_sha)
-    message(FATAL_ERROR "configure-build repair changed the archive")
-endif()
-
-_configure(success TRUE "")
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${CONFIGURED_BUILD}" --target host-adflib
-    RESULT_VARIABLE _reconfigure_result
-    OUTPUT_VARIABLE _reconfigure_stdout
-    ERROR_VARIABLE _reconfigure_stderr)
-set(_reconfigure_log "${_reconfigure_stdout}${_reconfigure_stderr}")
-if(NOT _reconfigure_result EQUAL 0 OR
-   NOT _reconfigure_log MATCHES "no work to do")
-    message(FATAL_ERROR
-        "configure-build rebuilt after a no-op reconfigure\n${_reconfigure_log}")
-endif()
-file(SHA256 "${_repo}/tools/ADFlib/src/adf_env.c" _source_after)
-if(NOT _source_before STREQUAL _source_after)
-    message(FATAL_ERROR "configure-style runner modified its source tree")
-endif()
-
-foreach(_name IN ITEMS host-adflib linklib-adflib workbench-network-wirelessmanager)
-    file(READ "${_build}/.aros-${_name}-configure-contract.cmake" _contract)
-    if(_contract MATCHES "\\$<")
-        message(FATAL_ERROR
-            "${_name} configure contract retained a parent generator expression")
-    endif()
-    if(_name STREQUAL "workbench-network-wirelessmanager")
-        if(NOT _contract MATCHES "CB_LINKER")
-            message(FATAL_ERROR "WirelessManager contract omitted its linker")
-        endif()
-    elseif(_contract MATCHES "CB_LINKER")
-        message(FATAL_ERROR "${_name} unnecessarily requires a linker")
-    endif()
-    if(_name STREQUAL "linklib-adflib" OR
-       _name STREQUAL "workbench-network-wirelessmanager")
-        if(NOT _contract MATCHES "SDK/include/aros/posixc" OR
-           NOT _contract MATCHES "SDK/include/aros/stdc")
-            message(FATAL_ERROR
-                "${_name} C-only configure contract lost SDK namespace defaults:\n${_contract}")
-        endif()
-    elseif(_contract MATCHES "SDK/include/aros/(posixc|stdc)")
-        message(FATAL_ERROR
-            "host ADFlib configure contract unexpectedly inherited target SDK headers:\n${_contract}")
-    endif()
-endforeach()
-
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target linklib-adflib
-    RESULT_VARIABLE _target_result
-    OUTPUT_VARIABLE _target_stdout
-    ERROR_VARIABLE _target_stderr)
-if(NOT _target_result EQUAL 0)
-    message(FATAL_ERROR
-        "configure-build target ADFlib failed (${_target_result})\n${_target_stdout}${_target_stderr}")
-endif()
-foreach(_output IN ITEMS
-        "${_build}/gen/configure/tools/ADFlib/target/build/libadf.a"
-        "${_build}/SYS/Developer/lib/libadf.a"
-        "${_build}/SYS/Developer/include/adflib.h"
-        "${_build}/SYS/Developer/lib/pkgconfig/adflib.pc")
-    if(NOT EXISTS "${_output}")
-        message(FATAL_ERROR "target ADFlib omitted ${_output}")
-    endif()
-endforeach()
 
 execute_process(
     COMMAND "${CMAKE_COMMAND}" --build "${_build}"
@@ -186,6 +90,7 @@ foreach(_output IN ITEMS
         message(FATAL_ERROR "WirelessManager omitted ${_output}")
     endif()
 endforeach()
+
 execute_process(
     COMMAND "${CMAKE_COMMAND}" --build "${_build}"
         --target workbench-network-wirelessmanager
@@ -198,6 +103,20 @@ if(NOT _wireless_noop_result EQUAL 0 OR
     message(FATAL_ERROR
         "WirelessManager second build was not a no-op\n${_wireless_noop_log}")
 endif()
+
+_configure(success TRUE "")
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" --build "${CONFIGURED_BUILD}"
+        --target workbench-network-wirelessmanager
+    RESULT_VARIABLE _reconfigure_result
+    OUTPUT_VARIABLE _reconfigure_stdout
+    ERROR_VARIABLE _reconfigure_stderr)
+set(_reconfigure_log "${_reconfigure_stdout}${_reconfigure_stderr}")
+if(NOT _reconfigure_result EQUAL 0 OR
+   NOT _reconfigure_log MATCHES "no work to do")
+    message(FATAL_ERROR
+        "configure-build rebuilt WirelessManager after a no-op reconfigure\n${_reconfigure_log}")
+endif()
 file(SHA256
     "${_repo}/workbench/network/WirelessManager/wpa_supplicant/main_amiga.c"
     _wireless_source_after)
@@ -205,6 +124,10 @@ if(NOT _wireless_source_before STREQUAL _wireless_source_after)
     message(FATAL_ERROR "configure-style runner modified WirelessManager sources")
 endif()
 
+# ADFlib's old in-tree configure input inventory is no longer an AROS source:
+# the current recipe fetches ADFlib 0.10.7 and builds it with ExternalCMake.
+# Keep the configure runner's inventory rejection probes as negative-only
+# cases; they cannot claim a product was built from these temporary sentinels.
 _configure(bad-inventory FALSE "missing or escaped configure input missing.c")
 _configure(escape-binary FALSE "binary directory must be a private child")
 _configure(wrong-identity FALSE "target identity differs from the audited")

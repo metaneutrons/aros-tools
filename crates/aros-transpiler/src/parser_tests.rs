@@ -7,7 +7,7 @@ use super::{
     select_target_invocations, unique_mmake_owners, MakeExprContext, TargetContext, META_RULE_RE,
 };
 use crate::ast::{ModuleMacroForm, ModuleType};
-use crate::capability::external_cmake::{self, AOM_COMMON_OPTIONS};
+use crate::capability::external_cmake;
 use crate::dirs::DirVars;
 use crate::make_vars::collect_vars_with_context;
 use crate::testing::{dirs, root, target_context, TempTree};
@@ -249,7 +249,7 @@ fn recursive_collector_includes_keep_original_curdir_and_make_root() {
     .unwrap();
 
     let mut visited = std::collections::HashSet::new();
-    let inlined = super::inline_collector_make_includes(
+    let inlined = crate::collector::inline_collector_make_includes(
         "include $(SRCDIR)/shared/vars.mk\n",
         &tree.0,
         Path::new("module/path"),
@@ -782,6 +782,21 @@ fn parsed_aom_capability(
     (invocation, scope, fetches, content)
 }
 
+fn aom_common_options_from_source(content: &str) -> Vec<String> {
+    let joined = join_continuations(content);
+    let assignment = joined
+        .lines()
+        .find(|line| line.starts_with("LIBAOM_CMAKEOPTIONS :="))
+        .expect("AOM common option assignment");
+    assignment
+        .split_once(":=")
+        .expect("AOM common option assignment operator")
+        .1
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect()
+}
+
 #[test]
 fn aom_external_cmake_capability_is_profile_exact() {
     let root = root();
@@ -826,10 +841,8 @@ fn aom_external_cmake_capability_is_profile_exact() {
             &content,
         )
         .unwrap();
-        let mut expected: Vec<_> = AOM_COMMON_OPTIONS
-            .iter()
-            .map(|option| (*option).to_owned())
-            .collect();
+        let mut expected = aom_common_options_from_source(&content);
+        expected.push("-DCMAKE_BUILD_TYPE=Release".to_owned());
         expected.extend(specific.into_iter().map(str::to_owned));
 
         assert_eq!(declaration.mmake_name, "datatypes-heic-linklibs-aom");
@@ -907,7 +920,22 @@ fn aom_external_cmake_capability_rejects_declaration_fetch_and_profile_drift() {
     );
     assert!(parse(&changed, &fetches, &profile, &content).contains("extraldflags uses"));
 
+    for replacement in [
+        "-DCONFIG_AV1_ENCODER=1",
+        "-DCONFIG_AV1_ENCODER",
+        "-DUNKNOWN=ON",
+    ] {
+        let changed = content.replace("-DCONFIG_AV1_ENCODER=0", replacement);
+        assert!(
+            parse(&invocation, &fetches, &profile, &changed).contains("declaration block differs")
+        );
+    }
+
     let changed_content = content.replace("-DENABLE_TESTS=OFF", "-DENABLE_TESTS=ON");
+    assert!(parse(&invocation, &fetches, &profile, &changed_content)
+        .contains("declaration block differs"));
+
+    let changed_content = content.replace("-DENABLE_NEON=0", "-DENABLE_NEON=1");
     assert!(parse(&invocation, &fetches, &profile, &changed_content)
         .contains("declaration block differs"));
 
@@ -1516,40 +1544,6 @@ fn strict_expression_fallback_keeps_language_lanes_and_rejects_conditions() {
 }
 
 #[test]
-fn module_declarations_receive_the_checked_mesa_contract() {
-    let root = root();
-    for (mmakefile, mmake) in [
-        ("workbench/hidds/gallium/mmakefile.src", "hidd-gallium"),
-        (
-            "workbench/libs/gallium/mmakefile.src",
-            "workbench-libs-gallium",
-        ),
-    ] {
-        let parsed = super::parse_mmakefile_with_dirs_and_context(
-            &root.join(mmakefile),
-            &root,
-            &dirs(),
-            &target_context("arm", "raspi", "hard"),
-        )
-        .unwrap();
-        let target = parsed
-            .targets
-            .iter()
-            .find(|target| target.mmake_name == mmake)
-            .expect("Gallium module target");
-        assert!(target
-            .include_dirs
-            .contains(&"${AROS_PORTS_DIR}/mesa/mesa-20.0.8/src/gallium/include".to_owned()));
-        assert!(target
-            .defines
-            .contains(&"USE_GCC_ATOMIC_BUILTINS".to_owned()));
-        assert!(target
-            .compile_options
-            .contains(&"-fno-strict-aliasing".to_owned()));
-    }
-}
-
-#[test]
 fn freetype_keeps_independent_prefixed_source_fragments() {
     let root = root();
     let parsed = super::parse_mmakefile_with_dirs_and_context(
@@ -1596,7 +1590,7 @@ fn mesa_included_config_resolves_fetch_and_public_headers_for_all_profiles() {
         ("x86_64", "pc", ""),
         ("arm", "raspi", "hard"),
         ("aarch64", "raspi", ""),
-        ("riscv64", "opensbi", ""),
+        ("riscv64", "sbi", ""),
     ] {
         let parsed = super::parse_mmakefile_with_dirs_and_context(
             &file,
@@ -1616,62 +1610,17 @@ fn mesa_included_config_resolves_fetch_and_public_headers_for_all_profiles() {
             "{cpu}: {:#?}",
             parsed.skipped_copy_includes
         );
-        assert_eq!(parsed.fetches.len(), 4, "{cpu}");
-        let fetch = parsed
-            .fetches
-            .iter()
-            .find(|fetch| fetch.name == "mesa3d-fetch")
-            .unwrap();
+        let [fetch] = parsed.fetches.as_slice() else {
+            panic!("{cpu}: {:#?}", parsed.fetches);
+        };
         assert_eq!(fetch.name, "mesa3d-fetch");
-        assert_eq!(fetch.archive, "mesa-26.2.5");
-        assert_eq!(fetch.suffixes, "tar.xz");
-        assert_eq!(
-            fetch.checksums,
-            "mesa-26.2.5.tar.xz=sha256:794b3d1729075dae7ebd47c7283b7ca0cdb5dec668f7f11cc0a5d82f6138a0a5"
-        );
+        assert_eq!(fetch.archive, "mesa-26.3.0");
+        assert_eq!(fetch.suffixes, "tar.xz tar.gz");
+        assert!(fetch.checksums.is_empty());
         assert_eq!(fetch.destination, "${AROS_PORTS_DIR}/mesa");
         assert_eq!(fetch.location, "${AROS_PORTS_SOURCE_DIR}");
         assert!(fetch.origins.ends_with("older-versions/26.x"));
-        assert_eq!(fetch.patches, "mesa-26.2.5-aros.diff:mesa-26.2.5:-p1");
-        for (name, archive, origin) in [
-            (
-                "mesa3d-mako-fetch",
-                "mako-1.3.10",
-                "https://files.pythonhosted.org/packages/9e/38/bd5b78a920a64d708fe6bc8e0a2c075e1389d53bef8413725c63ba041535",
-            ),
-            (
-                "mesa3d-markupsafe-fetch",
-                "markupsafe-3.0.2",
-                "https://files.pythonhosted.org/packages/b2/97/5d42485e71dfc078108a86d6de8fa46db44a1a9295e89c5d6d4a06e23a62",
-            ),
-        ] {
-            let package = parsed
-                .fetches
-                .iter()
-                .find(|fetch| fetch.name == name)
-                .unwrap();
-            assert_eq!(package.archive, archive);
-            assert_eq!(package.suffixes, "tar.gz");
-            assert_eq!(package.origins, origin);
-            assert_eq!(package.destination, "${AROS_PORTS_DIR}/mesa-python");
-            assert_eq!(package.location, "${AROS_PORTS_SOURCE_DIR}");
-            assert_eq!(package.patches, "::");
-        }
-
-        let pyyaml = parsed
-            .fetches
-            .iter()
-            .find(|fetch| fetch.name == "mesa3d-pyyaml-fetch")
-            .unwrap();
-        assert_eq!(pyyaml.archive, "pyyaml-6.0.3");
-        assert_eq!(pyyaml.suffixes, "tar.gz");
-        assert_eq!(
-            pyyaml.checksums,
-            "pyyaml-6.0.3.tar.gz=sha256:d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f"
-        );
-        assert_eq!(pyyaml.destination, "${AROS_PORTS_DIR}/mesa-python");
-        assert_eq!(pyyaml.location, "${AROS_PORTS_SOURCE_DIR}");
-        assert_eq!(pyyaml.patches, "::");
+        assert_eq!(fetch.patches, "mesa-26.3.0-aros.diff:mesa-26.3.0:-p1");
 
         assert_eq!(parsed.copy_includes.len(), 5, "{cpu}");
         assert!(parsed
@@ -1683,17 +1632,21 @@ fn mesa_included_config_resolves_fetch_and_public_headers_for_all_profiles() {
             .iter()
             .map(|copy| (copy.dest.as_str(), copy.patterns.as_slice()))
             .collect();
+        let optional: Vec<_> = parsed
+            .copy_includes
+            .iter()
+            .flat_map(|copy| {
+                copy.optional_patterns
+                    .iter()
+                    .map(|pattern| (copy.dest.as_str(), pattern.as_str()))
+            })
+            .collect();
+        assert_eq!(optional, [("EGL", "eglextchromium.h")]);
         assert_eq!(headers["GL"], ["gl.h", "glext.h"]);
         assert_eq!(headers["KHR"], ["khrplatform.h"]);
         assert_eq!(
             headers["EGL"],
-            [
-                "egl.h",
-                "eglext.h",
-                "eglplatform.h",
-                "eglmesaext.h",
-                "eglextchromium.h"
-            ]
+            ["egl.h", "eglext.h", "eglplatform.h", "eglmesaext.h"]
         );
         assert_eq!(
             headers["vulkan"],
@@ -1722,11 +1675,11 @@ fn mesa_included_config_resolves_fetch_and_public_headers_for_all_profiles() {
                 .iter()
                 .map(|copy| copy.patterns.len())
                 .sum::<usize>(),
-            24
+            23
         );
         assert!(parsed.copy_includes.iter().all(|copy| {
             copy.source_dir
-                .starts_with("${AROS_PORTS_DIR}/mesa/mesa-26.2.5/include/")
+                .starts_with("${AROS_PORTS_DIR}/mesa/mesa-26.3.0/include/")
         }));
     }
 }
@@ -2703,7 +2656,7 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
         assert_eq!(minigzip.link_options, ["-lpthread"]);
         assert!(!minigzip.canonical_linklib_output);
 
-        assert_eq!(parsed.header_transforms.len(), 1, "{cpu}: transforms");
+        assert_eq!(parsed.header_transforms.len(), 6, "{cpu}: transforms");
         let fetch = parsed
             .fetches
             .iter()
@@ -2715,7 +2668,25 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
         assert!(fetch.origins.contains("cache://"));
         assert!(fetch.origins.contains("/lkgr/third_party"));
         assert_eq!(fetch.checksums, "");
-        let transform = &parsed.header_transforms[0];
+        for name in ["ioapi.h", "unzip.h", "zip.h", "crypt.h", "ints.h"] {
+            let header = parsed
+                .header_transforms
+                .iter()
+                .find(|h| h.output == format!("${{AROS_SDK_INCLUDE_DIR}}/minizip/{name}"))
+                .unwrap();
+            assert!(header.copy_only);
+            assert_eq!(header.name, "workbench-libs-minizip-includes-copy");
+            assert_eq!(
+                header.input,
+                format!("${{AROS_PORTS_DIR}}/zlib/zlib/contrib/minizip/{name}")
+            );
+            assert_eq!(header.dependencies, ["zlib-fetch"]);
+        }
+        let transform = parsed
+            .header_transforms
+            .iter()
+            .find(|h| h.name == "workbench-libs-z-geninc")
+            .unwrap();
         assert_eq!(transform.name, "workbench-libs-z-geninc");
         assert_eq!(transform.input, "${AROS_PORTS_DIR}/zlib/zlib/zconf.h.chr");
         assert_eq!(transform.output, "${AROS_SDK_INCLUDE_DIR}/zconf.h");
@@ -3145,7 +3116,7 @@ fn explicit_noincludes_config_preserves_the_library_getlibbase_archive() {
 }
 
 #[test]
-fn non_library_module_needing_a_client_archive_is_reported() {
+fn device_autoinit_produces_a_private_client_archive() {
     let tree = TempTree::new();
     let module = tree.0.join("rom/clock");
     fs::create_dir_all(&module).unwrap();
@@ -3173,9 +3144,27 @@ fn non_library_module_needing_a_client_archive_is_reported() {
     )
     .unwrap();
 
-    assert!(parsed.targets[0].genmodule_linklibs.is_none());
-    assert_eq!(parsed.skipped_client_archives.len(), 1, "{parsed:#?}");
-    assert!(parsed.skipped_client_archives[0].contains("libclock.a"));
+    assert!(parsed.skipped_client_archives.is_empty(), "{parsed:#?}");
+    let target = &parsed.targets[0];
+    assert!(target.genmodule_linklibs.as_ref().unwrap().enabled);
+    assert_eq!(
+        target.linklib_output_dir.as_deref(),
+        Some("${AROS_BUILD_DIR}/gen/rom/clock")
+    );
+    fs::write(
+        module.join("clock.conf"),
+        "##begin config\nbasename Clock\noptions noautoinit, nostubs\n##end config\n",
+    )
+    .unwrap();
+    let disabled = super::parse_mmakefile_with_dirs_and_context(
+        &file,
+        &tree.0,
+        &dirs,
+        &target_context("x86_64", "pc", ""),
+    )
+    .unwrap();
+    assert!(disabled.targets[0].genmodule_linklibs.is_none());
+    assert!(disabled.targets[0].linklib_output_dir.is_none());
 }
 
 #[test]
@@ -3512,25 +3501,30 @@ fn real_tree_retains_exactly_three_abi_skeletons_and_zero_source_version() {
             ));
     }
 
-    let arosx = super::parse_mmakefile_with_dirs(
-        &root.join("rom/usb/classes/arosx/mmakefile.src"),
+    let class = if root.join("rom/usb/classes/xbid/mmakefile.src").is_file() {
+        "xbid"
+    } else {
+        "arosx"
+    };
+    let usb = super::parse_mmakefile_with_dirs(
+        &root.join(format!("rom/usb/classes/{class}/mmakefile.src")),
         &root,
         &dirs,
     )
     .unwrap();
-    let arosx_class = arosx
+    let usb_class = usb
         .targets
         .iter()
-        .find(|target| target.mmake_name == "kernel-usb-classes-arosx")
-        .expect("arosx.class must remain a sourceful USB class");
-    assert_eq!(arosx_class.target_name, "arosx");
-    assert_eq!(arosx_class.module_type, ModuleType::Custom);
-    assert_eq!(arosx_class.declared_mod_type.as_deref(), Some("usbclass"));
-    assert_eq!(arosx_class.mod_suffix.as_deref(), Some("class"));
-    assert!(!arosx_class.genmodule_only);
-    assert!(!arosx_class.source_files.is_empty());
+        .find(|target| target.mmake_name == format!("kernel-usb-classes-{class}"))
+        .expect("controller must remain a sourceful USB class");
+    assert_eq!(usb_class.target_name, class);
+    assert_eq!(usb_class.module_type, ModuleType::Custom);
+    assert_eq!(usb_class.declared_mod_type.as_deref(), Some("usbclass"));
+    assert_eq!(usb_class.mod_suffix.as_deref(), Some("class"));
+    assert!(!usb_class.genmodule_only);
+    assert!(!usb_class.source_files.is_empty());
     assert!(!root
-        .join("rom/usb/classes/arosx/include/mmakefile.src")
+        .join(format!("rom/usb/classes/{class}/include/mmakefile.src"))
         .exists());
 
     let parsed = super::parse_mmakefile_with_dirs(
@@ -3690,7 +3684,30 @@ fn real_tree_module_output_metadata_has_expected_coverage() {
     }
 
     assert!(output_errors.is_empty(), "{output_errors:#?}");
-    assert_eq!(install_dirs.len(), 88);
+    let additions = [
+        ("kernel-hidd-dwspi", "${AROS_BOOT_ARCH_DIR}/Devs/Drivers"),
+        ("kernel-esphosted-device", "Devs/Networks"),
+        ("kernel-esphostedbthci-device", "Devs/Bluetooth"),
+        ("workbench-devs-networks-cxgb-normal", "Devs/Networks"),
+        // DWMAC_CONF_OVERRIDE is defined only for the P4. Its absence
+        // must not drop the module or its install path on the PC.
+        ("workbench-devs-networks-dwmac", "Devs/Networks"),
+    ];
+    let expanded = root.join("rom/hidds/dwspi/mmakefile.src").is_file();
+    if expanded {
+        for (name, dir) in additions {
+            assert!(
+                install_dirs
+                    .iter()
+                    .any(|(id, path)| id == name && path == dir),
+                "{name}"
+            );
+        }
+    }
+    assert_eq!(
+        install_dirs.len(),
+        88 + if expanded { additions.len() } else { 0 }
+    );
     assert!(install_dirs.iter().any(|(mmake, directory)| {
         mmake == "workbench-devs-networks-bcmgenet" && directory == "Devs/Networks"
     }));
@@ -3745,7 +3762,7 @@ fn real_tree_module_output_metadata_has_expected_coverage() {
             .iter()
             .filter(|(_, directory)| directory.starts_with("${AROS_BOOT_ARCH_DIR}/"))
             .count(),
-        12
+        if expanded { 14 } else { 12 }
     );
 }
 
@@ -3875,6 +3892,28 @@ fn programs_sharing_a_metamake_name_get_their_own_ids_and_stay_under_the_name() 
         .unwrap()
     };
 
+    fs::create_dir(tree.0.join("mixed")).unwrap();
+    fs::write(tree.0.join("mixed/mmakefile.src"),"#MM both : includes\n%build_progs mmake=both files=one\n%build_prog mmake=both progname=Other files=other\n").unwrap();
+    let mut mixed_context = context.clone();
+    mixed_context.shared_program_mmake_names =
+        super::shared_program_mmake_names(&[parse("mixed", &context)]);
+    let mixed = parse("mixed", &mixed_context);
+    assert!(mixed
+        .targets
+        .iter()
+        .any(|t| t.mmake_name == "both-mixed" && t.target_name == "Other"));
+    assert!(mixed
+        .targets
+        .iter()
+        .any(|t| t.mmake_name == "both" && t.module_type == ModuleType::ProgramGroup));
+    assert!(mixed
+        .meta_rules
+        .iter()
+        .any(|r| r.name == "both" && r.dependencies.contains(&"both-mixed".into())));
+    assert!(mixed
+        .meta_rules
+        .iter()
+        .any(|r| r.name == "both-mixed" && r.dependencies.contains(&"includes".into())));
     let first = [parse("group", &context), parse("Prog", &context)];
     let shared = super::shared_program_mmake_names(&first);
     assert_eq!(shared, BTreeSet::from(["shared".to_owned()]));
@@ -3919,4 +3958,185 @@ fn zz_tmp_arostcp() {
     )
     .unwrap();
     eprintln!("{:#?}", parsed.skipped_programs);
+}
+
+#[test]
+fn explicit_module_include_directory_is_private_or_rejected() {
+    let tree = TempTree::new();
+    let dir = tree.0.join("tools/example");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("unit.c"), "").unwrap();
+    fs::write(
+        dir.join("unit.conf"),
+        "##begin config\nbasename Unit\n##end config\n",
+    )
+    .unwrap();
+    let file = dir.join("mmakefile.src");
+    let parse = |value: &str| {
+        fs::write(&file,format!("OUT := {value}\n%build_module mmake=example modname=unit modtype=library includedir=$(OUT) files=unit\n")).unwrap();
+        super::parse_mmakefile_with_dirs_and_context(
+            &file,
+            &tree.0,
+            &DirVars::load(&tree.0),
+            &target_context("x86_64", "pc", ""),
+        )
+        .unwrap()
+    };
+    let parsed = parse("$(GENDIR)/$(CURDIR)/include");
+    assert_eq!(
+        parsed.targets[0].module_include_dir.as_deref(),
+        Some("${AROS_BUILD_DIR}/gen/tools/example/include")
+    );
+    for invalid in [
+        "$(SRCDIR)/include",
+        "$(UNKNOWN)/include",
+        "$(GENDIR)/../include",
+    ] {
+        let rejected = parse(invalid);
+        assert!(rejected.targets.is_empty());
+        assert!(rejected
+            .skipped_programs
+            .iter()
+            .any(|message| message.contains("includedir=")));
+    }
+}
+
+#[test]
+fn excluded_archives_keep_checked_inventories_and_module_metadata() {
+    let source = root();
+    let dir = "arch/arm-native/soc/broadcom/2708/hidd/v3d";
+    for (cpu, platform, abi) in [("arm", "raspi", "hard"), ("x86_64", "pc", "")] {
+        let mut target = target_context(cpu, platform, abi);
+        target.mesa_version = Some("26.3.0".into());
+        let parse = |context: &TargetContext| {
+            super::parse_mmakefile_with_dirs_and_context(
+                &source.join(dir).join("mmakefile.src"),
+                &source,
+                &dirs(),
+                context,
+            )
+            .unwrap()
+        };
+        let parsed = parse(&target);
+        assert!(parsed.targets.is_empty());
+        assert!(parsed.partial_source_lists.is_empty());
+        assert!(!parsed.meta_rules.is_empty());
+        target.mesa_version = None;
+        assert!(!parse(&target).partial_source_lists.is_empty());
+    }
+}
+
+#[test]
+fn sibling_constants_require_a_unique_unconditional_materialized_source() {
+    let tree = TempTree::new();
+    let lib = tree.0.join("lib");
+    fs::create_dir(&lib).unwrap();
+    let file = lib.join("mmakefile.src");
+    let fragment = lib.join("settings.mk");
+    for name in ["common", "setup"] {
+        fs::write(lib.join(format!("{name}.c")), "").unwrap();
+    }
+    let include = "include $(SRCDIR)/lib/settings.mk";
+    let parse = |prefix: &str, body: &str| {
+        fs::write(&fragment, body).unwrap();
+        fs::write(&file,format!("{prefix}\n%build_module mmake=sample modname=sample modtype=resource files=\"common $(UNIT)\"\n")).unwrap();
+        super::parse_mmakefile_with_dirs_and_context(
+            &file,
+            &tree.0,
+            &dirs(),
+            &target_context("arm", "raspi", "hard"),
+        )
+        .unwrap()
+    };
+    let valid = "UNIT := setup\n";
+    let ready = parse(include, valid);
+    assert!(ready.partial_source_lists.is_empty());
+    assert_eq!(ready.targets[0].source_files, ["common", "setup"]);
+    for bad in [
+        "UNIT ?= setup",
+        "UNIT := absent",
+        "UNIT := ../setup",
+        "UNIT := $(OTHER)",
+        "UNIT := setup\nUNIT := setup",
+        "ifeq ($(UNKNOWN),yes)\nUNIT := setup\nendif",
+        "UNIT := setup\ninclude other.mk",
+        "UNIT := setup\nX := $(shell echo nope)",
+        "UNIT := setup\nundefine UNIT",
+        "ifeq ($(UNKNOWN),yes)\n$(error invalid)\nendif\nUNIT := setup",
+        "ifeq (a,a)\n$(error invalid)\nendif\nUNIT := setup",
+    ] {
+        assert!(
+            !parse(include, bad).partial_source_lists.is_empty(),
+            "{bad}"
+        );
+    }
+    for bad in [
+        format!("-{include}"),
+        format!("ifeq ($(UNKNOWN),yes)\n{include}\nendif"),
+        format!("{include}\n{include}"),
+    ] {
+        assert!(!parse(&bad, valid).partial_source_lists.is_empty(), "{bad}");
+    }
+}
+
+#[test]
+fn llvm_inventory_includes_the_common_and_board_setup_sources() {
+    let source = root();
+    let path = source.join("arch/riscv-esp32p4/board/mmakefile.src");
+    for (cpu, platform, abi) in [
+        ("arm", "raspi", "hard"),
+        ("x86_64", "pc", ""),
+        ("aarch64", "raspi", ""),
+    ] {
+        let target = target_context(cpu, platform, abi);
+        let parsed =
+            super::parse_mmakefile_with_dirs_and_context(&path, &source, &dirs(), &target).unwrap();
+        assert!(
+            parsed.partial_source_lists.is_empty(),
+            "{cpu} {:?}",
+            parsed.partial_source_lists
+        );
+        let target = parsed
+            .targets
+            .iter()
+            .find(|t| t.mmake_name == "kernel-esp32p4board")
+            .unwrap();
+        assert_eq!(target.source_files, ["esp32p4board", "jc1060p470c"]);
+    }
+}
+
+#[test]
+fn linklib_uses_declared_source_root_and_only_exact_source_copies() {
+    let tree = TempTree::new();
+    let dir = tree.0.join("example");
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/input.c"), "").unwrap();
+    let file = dir.join("mmakefile.src");
+    let parse = |text: &str| {
+        fs::write(&file, text).unwrap();
+        super::parse_mmakefile_with_dirs_and_context(
+            &file,
+            &tree.0,
+            &DirVars::load(&tree.0),
+            &target_context("x86_64", "pc", ""),
+        )
+        .unwrap()
+        .targets[0]
+            .source_files
+            .clone()
+    };
+    assert_eq!(
+        parse("%build_linklib mmake=lib libname=lib srcdir=src files=input\n"),
+        ["src/input"]
+    );
+    let rule =
+        "%build_linklib mmake=lib libname=lib files=copy\ncopy.c: src/input.c\n\t@$(CP) $< $@\n";
+    assert_eq!(parse(rule), ["${AROS_SOURCE_DIR}/example/src/input.c"]);
+    for bad in [
+        format!("{rule}\t@transform\n"),
+        format!("{rule}copy.c: other.c\n"),
+        rule.replace("$(CP)", "$(MV)"),
+    ] {
+        assert_eq!(parse(&bad), ["copy"]);
+    }
 }

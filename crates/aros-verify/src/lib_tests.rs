@@ -331,13 +331,24 @@ fn current_architecture_denominators_are_pinned() {
         .map(|declaration| declaration.mmake)
         .collect();
 
-    // The integration source restores Mesa 26 Gallivm and the October Vanilla
-    // sync adds PC VMD plus five AArch64 Raspberry Pi diagnostic tools. Build
-    // trees are excluded; these are source-owned IDs, not provisioning counts.
-    assert_eq!(global.len(), 1315);
-    assert_eq!(ids(&x86, true).len(), 1164);
-    assert_eq!(ids(&arm, true).len(), 1163);
-    assert_eq!(ids(&aarch64, true).len(), 1168);
+    // Build trees are excluded; these are source-owned IDs, not provisioning counts.
+    let arm_removed: BTreeSet<String> = ids(&arm, false)
+        .difference(&ids(&arm, true))
+        .cloned()
+        .collect();
+    let aarch64_removed: BTreeSet<String> = ids(&aarch64, false)
+        .difference(&ids(&aarch64, true))
+        .cloned()
+        .collect();
+    // next 4f1fb83ef7 includes ARemOteS on all three architectures.
+    assert!(global.contains("workbench-tools-aremotes"));
+    for scope in [&x86, &arm, &aarch64] {
+        assert!(ids(scope, true).contains("workbench-tools-aremotes"));
+    }
+    assert_eq!(global.len(), 1510);
+    assert_eq!(ids(&x86, true).len(), 1356);
+    assert_eq!(ids(&arm, true).len(), 1369);
+    assert_eq!(ids(&aarch64, true).len(), 1375);
     assert!(global.contains("test-library-dummytest_auto"));
     assert!(global.contains("mesa3d-linklib-galliumvm"));
     assert!(ids(&x86, true).contains("kernel-hidd-pci-pcivmd"));
@@ -347,27 +358,16 @@ fn current_architecture_denominators_are_pinned() {
         assert!(!ids(&arm, true).contains(&id));
     }
 
-    let arm_removed: BTreeSet<String> = ids(&arm, false)
-        .difference(&ids(&arm, true))
-        .cloned()
-        .collect();
     assert_eq!(
         arm_removed,
         BTreeSet::from([
             "crosstools-compiler-rt32".to_owned(),
-            // The release producer of the same runtime, declared beside it
-            // and gated the same way.
-            "crosstools-compiler-rt32-release".to_owned(),
             "linklibs-amiga32".to_owned(),
             "linklibs-arossupport32".to_owned(),
             "linklibs-autoinit32".to_owned(),
-            "workbench-tools-esp32board".to_owned(),
+            "tools-nvs-esp32p4-riscv".to_owned(),
         ])
     );
-    let aarch64_removed: BTreeSet<String> = ids(&aarch64, false)
-        .difference(&ids(&aarch64, true))
-        .cloned()
-        .collect();
     assert_eq!(aarch64_removed, arm_removed);
 }
 
@@ -384,12 +384,8 @@ fn toolchain_provisioning_splits_the_target_obligations() {
     assert!(
         context.llvm,
         "the LLVM provisioning boundary is no longer structurally valid; \
-             the nine host-tool declarations have been returned to the \
+             the five LLVM provisioning declarations have been returned to the \
              ordinary target coverage gate"
-    );
-    assert!(
-        context.gcc_libatomic,
-        "the GCC libatomic provisioning boundary is no longer structurally valid"
     );
     let target_ids = |scope: &ArchitectureScope| -> BTreeSet<String> {
         eligible_declarations(&root, &files, scope, true)
@@ -421,36 +417,36 @@ fn toolchain_provisioning_splits_the_target_obligations() {
         .map(|declaration| declaration.mmake.clone())
         .collect();
 
-    assert_eq!(global_target.len(), 1305);
-    assert_eq!(target_ids(&x86).len(), 1154);
-    assert_eq!(target_ids(&arm).len(), 1155);
-    assert_eq!(target_ids(&aarch64).len(), 1160);
+    for id in ["test-crt-posixc-randomhold", "workbench-classes-zune-ruler"] {
+        assert!(global_target.contains(id));
+    }
+    assert!(global_target.contains("workbench-tools-aremotes"));
+    assert_eq!(global_target.len(), 1505);
+    assert_eq!(target_ids(&x86).len(), 1351);
+    assert_eq!(target_ids(&arm).len(), 1365);
+    assert_eq!(target_ids(&aarch64).len(), 1371);
     assert!(global_target.contains("mesa3d-linklib-galliumvm"));
     let common_provisioning = BTreeSet::from([
         "crosstools-compiler-rt".to_owned(),
-        "crosstools-compiler-rt-release".to_owned(),
         "crosstools-libunwind".to_owned(),
-        "crosstools-libunwind-release".to_owned(),
         "crosstools-llvm-runtimes".to_owned(),
-        "crosstools-llvm-runtimes-release".to_owned(),
         "crosstools-llvm-toolchain".to_owned(),
-        "tools-crosstools-gcc-libatomic".to_owned(),
     ]);
     let mut x86_provisioning = common_provisioning.clone();
     x86_provisioning.insert("crosstools-compiler-rt32".to_owned());
-    x86_provisioning.insert("crosstools-compiler-rt32-release".to_owned());
     assert_eq!(global_provisioning, x86_provisioning);
     assert_eq!(provisioning_ids(&x86), x86_provisioning);
     assert_eq!(provisioning_ids(&arm), common_provisioning);
     assert_eq!(provisioning_ids(&aarch64), common_provisioning);
-    // GCC builds libatomic with the target compiler, but does so below the
-    // host-side compiler work tree and installs it into the compiler
-    // provisioning lane. It is not a target-tree product.
-    assert!(!global_target.contains("tools-crosstools-gcc-libatomic"));
+    // GCC libatomic is a target-side link library in next. Keep it in every
+    // target denominator; it is not part of LLVM host-tool provisioning.
+    assert!(global_target.contains("tools-crosstools-gcc-libatomic"));
+    assert!(!global_provisioning.contains("tools-crosstools-gcc-libatomic"));
     for inventory in [target_ids(&x86), target_ids(&arm), target_ids(&aarch64)] {
         assert!(inventory.contains("test-library-dummytest_auto"));
         assert!(inventory.contains("mesa3d-linklib-galliumvm"));
-        assert!(!inventory.contains("tools-crosstools-gcc-libatomic"));
+        assert!(inventory.contains("workbench-tools-aremotes"));
+        assert!(inventory.contains("tools-crosstools-gcc-libatomic"));
     }
 }
 
@@ -571,14 +567,25 @@ fn llvm_provisioning_contract_mutations_fail_closed() {
         &make_config,
         cmake_lists,
     );
+    assert!(mmake.contains(LLVM_DEFAULT_SYSROOT_OPTION));
     assert_context_rejected(
         &mmake.replace(
-            "AROS_TOOLCHAIN_DEFAULT_SYSROOT ?= $(AROS_DEVELOPER)",
-            "AROS_TOOLCHAIN_DEFAULT_SYSROOT := /fixed/non-relocatable/sysroot",
+            LLVM_DEFAULT_SYSROOT_OPTION,
+            "-DDEFAULT_SYSROOT=\"/unexpected/sysroot\"",
         ),
         &make_config,
         cmake_lists,
     );
+    for mutation in [
+        format!("{mmake}\nLLVM_CMAKEOPTIONS += {LLVM_DEFAULT_SYSROOT_OPTION}\n"),
+        format!("{mmake}\noverride LLVM_CMAKEOPTIONS := {LLVM_DEFAULT_SYSROOT_OPTION}\n"),
+        format!(
+            "{mmake}\noverride LLVM_CMAKEOPTIONS := -DDEFAULT_SYSROOT=\"/unexpected/sysroot\"\n"
+        ),
+        format!("{mmake}\nundefine LLVM_CMAKEOPTIONS\n"),
+    ] {
+        assert_context_rejected(&mutation, &make_config, cmake_lists);
+    }
     assert_context_rejected(
         &mmake,
         &make_config.replace("@AROS_CROSSTOOLSDIR@", "${AROS_BUILD_DIR}/toolchain"),
@@ -605,17 +612,16 @@ fn llvm_provisioning_contract_mutations_fail_closed() {
         std::slice::from_ref(&root.join(LLVM_PROVISIONING_FILE)),
     )
     .unwrap();
-    let context = ToolchainProvisioningContext {
-        llvm: true,
-        gcc_libatomic: true,
-    };
+    let context = ToolchainProvisioningContext { llvm: true };
     for (target, selector) in [
+        ("crosstools-libunwind", "$(LIBUNWIND_BUILDBASE)"),
         (
             "crosstools-llvm-runtimes",
             "$(LLVM_RUNTIMES_LINKLIB_SRCDIR)",
         ),
         ("crosstools-compiler-rt", "$(COMPILER_RT_LINKLIB_SRCDIR)"),
         ("crosstools-compiler-rt32", "$(COMPILER_RT_LINKLIB_SRCDIR)"),
+        ("crosstools-llvm-toolchain", "$(LLVM_BUILDBASE)"),
     ] {
         let declaration = declarations
             .iter()
@@ -631,23 +637,6 @@ fn llvm_provisioning_contract_mutations_fail_closed() {
             !is_toolchain_provisioning_declaration(&mutated, context),
             "{target}"
         );
-        let release_target = format!("{target}-release");
-        let release = declarations
-            .iter()
-            .find(|declaration| declaration.mmake == release_target)
-            .unwrap();
-        assert!(is_toolchain_provisioning_declaration(release, context));
-        let mut mutated_release = release.clone();
-        let (original, replacement) = if target == "crosstools-llvm-runtimes" {
-            ("$(MONOTREE_BUILDBASE)/runtimes", selector)
-        } else {
-            ("$(COMPILER_RT_LINKLIB_SRCDIR)", "$(COMPILER_RT_BUILDBASE)")
-        };
-        mutated_release.arguments = mutated_release.arguments.replace(original, replacement);
-        assert!(!is_toolchain_provisioning_declaration(
-            &mutated_release,
-            context
-        ));
     }
     for (needle, replacement) in [
         ("compiler=host", "compiler=target"),
@@ -677,17 +666,20 @@ fn llvm_provisioning_contract_mutations_fail_closed() {
 
     let gnu_declarations = collect_declarations(
         &root,
-        std::slice::from_ref(&root.join(GCC_PROVISIONING_FILE)),
+        std::slice::from_ref(&root.join("tools/crosstools/gnu/mmakefile.src")),
     )
     .unwrap();
     let libatomic = gnu_declarations
         .iter()
         .find(|declaration| declaration.mmake == "tools-crosstools-gcc-libatomic")
         .unwrap();
-    assert!(is_toolchain_provisioning_declaration(libatomic, context));
-    let mut drifted = libatomic.clone();
-    drifted.arguments = drifted.arguments.replace("basedir=", "basedir=$(GENDIR)");
-    assert!(!is_toolchain_provisioning_declaration(&drifted, context));
+    assert_eq!(libatomic.file, "tools/crosstools/gnu/mmakefile.src");
+    assert_eq!(libatomic.macro_name, "build_with_configure");
+    assert_eq!(
+        libatomic.arguments,
+        "mmake=tools-crosstools-gcc-libatomic srcdir=\"$(LIBATOMIC_SRCDIR)\" prefix=\"$(AROS_DEVELOPER)\" basedir= gendir=\"$(LIBATOMIC_OBJDIR)\" extraoptions=\"$(LIBATOMIC_OPTS)\" install_env=\"$(LIBATOMIC_ENV)\""
+    );
+    assert!(!is_toolchain_provisioning_declaration(libatomic, context));
 }
 
 #[test]

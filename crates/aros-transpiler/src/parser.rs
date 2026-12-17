@@ -4,32 +4,21 @@ use crate::ast::{
     TargetDefinition,
 };
 use crate::capability::literal_defines::safe_build_tree_output_directory;
-use crate::capability::mesa::{
-    compile_contract, current_profile, remaining_linklib_sources, PRIVATE_LIBDIR,
-};
-use crate::capability::mesa::{generators, sse41};
 use crate::capability::{external_cmake, literal_defines};
-use crate::collector::{
-    all_sources_are_fetch_owned, collector_forward_local_prelude, declaration_owned_port_scope,
-    inline_collector_make_includes,
-};
+use crate::collector::{all_sources_are_fetch_owned, declaration_owned_port_scope};
 use crate::copy_directories;
 use crate::copy_includes::collect_copy_includes_with_scope;
-use crate::fetch::{collect_fetches_with_scope_and_context, FetchDecl};
-use crate::flags::{collect_flags, collect_flags_at, collect_named_link_flags_at, FlagSet};
+use crate::fetch::{collect_source_fetches, FetchDecl};
+use crate::flags::{collect_named_link_flags_at, FlagSet};
 use crate::flexcat::collect_flexcat_source_rules;
 use crate::genmodule_linklibs::resolve_generated_linklib_sources;
 use crate::ilbm::collect_ilbm_sources;
-use crate::includes::{collect_arch_decls, collect_includes, collect_includes_at};
+use crate::includes::{collect_arch_decls, collect_includes};
 use crate::local_make_includes::{
     inline_local_make_includes, LocalMakeFragmentPolicy, LocalMakeIncludeLimits,
 };
 use crate::make_expr::{evaluate_make_expr, MakeExprContext};
-use crate::make_opts::collect_make_opts;
-use crate::make_vars::{
-    collect_vars, collect_vars_impl, collect_vars_impl_with_forward_locals, ConditionalTruth,
-    VarScope,
-};
+use crate::make_vars::{collect_vars, collect_vars_impl, ConditionalTruth, VarScope};
 use crate::module_paths::{
     implicit_module_meta_rules, is_explicit_genmodule_only, resolve_module_suffix,
     resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
@@ -41,7 +30,7 @@ use crate::sources::{
 use aros_common::{read_source, Result};
 use aros_common::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage, SourceLocation};
 use regex::Regex;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -69,7 +58,7 @@ pub(crate) fn shared_program_id(mmake_raw: &str, rel_dir: &std::path::Path) -> S
     format!("{}-{}", sanitize_ident(mmake_raw), sanitize_ident(&base))
 }
 
-/// Names that several directories declare, at least one as a program.
+/// Shared owners with a single-program declaration, including siblings in one file.
 ///
 /// Groups, libraries and modules keep their name; only programs are renamed,
 /// so the result does not depend on file order.
@@ -77,21 +66,17 @@ pub(crate) fn shared_program_id(mmake_raw: &str, rel_dir: &std::path::Path) -> S
 pub fn shared_program_mmake_names<'a>(
     parsed: impl IntoIterator<Item = &'a ParsedMmakefile>,
 ) -> std::collections::BTreeSet<String> {
-    let mut by_name = std::collections::BTreeMap::<
-        &str,
-        (std::collections::BTreeSet<&std::path::Path>, bool),
-    >::new();
-    let parsed: Vec<_> = parsed.into_iter().collect();
-    for file in &parsed {
+    let mut by_name = std::collections::BTreeMap::<&str, (usize, bool)>::new();
+    for file in parsed {
         for target in &file.targets {
-            let entry = by_name.entry(&target.mmake_name).or_default();
-            entry.0.insert(&target.dir_path);
-            entry.1 |= target.module_type == ModuleType::Program;
+            let (count, has_program) = by_name.entry(&target.mmake_name).or_default();
+            *count += 1;
+            *has_program |= target.module_type == ModuleType::Program;
         }
     }
     by_name
         .into_iter()
-        .filter(|(_, (dirs, has_program))| dirs.len() > 1 && *has_program)
+        .filter(|(_, (count, has_program))| *count > 1 && *has_program)
         .map(|(name, _)| name.to_owned())
         .collect()
 }
@@ -219,49 +204,14 @@ fn declaration_global_link_options(
         .collect()
 }
 
-fn declaration_flags_at(
+fn merge_named_link_flags(
+    rel_dir: &Path,
+    flags: &mut FlagSet,
     scope: &VarScope,
     line: usize,
-    target: Option<&TargetContext>,
-    file_flags: &FlagSet,
-    opts_link_options: &[String],
-    opts_spec_switches: &[String],
-) -> FlagSet {
-    let mut flags = target.map_or_else(|| file_flags.clone(), |_| collect_flags_at(scope, line));
-    for option in opts_link_options {
-        if !flags.link_options.contains(option) {
-            flags.link_options.push(option.clone());
-        }
-    }
-    for switch in opts_spec_switches {
-        if !flags.spec_switches.contains(switch) {
-            flags.spec_switches.push(switch.clone());
-        }
-    }
-    flags
-}
-
-fn apply_mesa_compile_contract(
-    rel_dir: &Path,
-    mmake: &str,
-    target: Option<&TargetContext>,
-    flags: &mut FlagSet,
-    includes: &mut crate::includes::IncludeSet,
-) -> std::result::Result<bool, String> {
-    let Some(contract) = compile_contract(rel_dir, mmake, target)? else {
-        return Ok(false);
-    };
-    flags.defines = contract.defines;
-    flags.undefines = contract.undefines;
-    flags.compile_options = contract.options;
-    flags.link_options.clear();
-    includes.dirs = contract.includes;
-    includes.arch_modules.clear();
-    Ok(true)
-}
-
-fn merge_named_link_flags(flags: &mut FlagSet, scope: &VarScope, line: usize, variable: &str) {
-    let local = collect_named_link_flags_at(scope, line, variable);
+    variable: &str,
+) {
+    let local = collect_named_link_flags_at(scope, line, variable, Some(rel_dir));
     for option in local.link_options {
         if !flags.link_options.contains(&option) {
             flags.link_options.push(option);
@@ -283,18 +233,32 @@ fn read_genmodule_linklib_config(
     directory: &Path,
     module: &str,
     override_config: Option<&Path>,
-) -> Option<GenmoduleConfigFacts> {
+) -> std::result::Result<Option<GenmoduleConfigFacts>, String> {
     read_genmodule_linklib_config_files(&directory.join(format!("{module}.conf")), override_config)
 }
 
 fn read_genmodule_linklib_config_files(
     config: &Path,
     override_config: Option<&Path>,
-) -> Option<GenmoduleConfigFacts> {
-    let mut content = fs::read_to_string(config).ok()?;
+) -> std::result::Result<Option<GenmoduleConfigFacts>, String> {
+    let mut content = match fs::read_to_string(config) {
+        Ok(value) => value,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(format!(
+                "cannot read module configuration {}: {e}",
+                config.display()
+            ))
+        }
+    };
     if let Some(override_config) = override_config {
         content.push('\n');
-        content.push_str(&fs::read_to_string(override_config).ok()?);
+        content.push_str(&fs::read_to_string(override_config).map_err(|e| {
+            format!(
+                "cannot read module override {}: {e}",
+                override_config.display()
+            )
+        })?);
     }
     let mut in_config = false;
     let mut has_relative = false;
@@ -346,11 +310,11 @@ fn read_genmodule_linklib_config_files(
         }
     }
     let forces_client_archive = (explicit_stubs && stubs) || (explicit_autoinit && autoinit);
-    Some(GenmoduleConfigFacts {
+    Ok(Some(GenmoduleConfigFacts {
         has_relative,
         relative_libraries,
         forces_client_archive,
-    })
+    }))
 }
 
 /// Resolves a single output name through the bounded Make evaluator.
@@ -558,6 +522,9 @@ pub struct TargetContext {
     /// Original object endpoints selected through opaque, source-verified
     /// handwritten lane routes. This never implies a companion compiler ABI.
     pub native_arch_lane_alias_endpoints: std::collections::BTreeSet<String>,
+    /// Original include endpoint to its selected tag, proved by a direct
+    /// virtual source edge. It never selects an object or linklib lane.
+    pub native_include_routes: std::collections::BTreeMap<String, String>,
     /// Source-derived architecture flag files for native header compilation.
     /// The native owner projection independently seals and replays these;
     /// neither generated flag files nor environment values are admitted.
@@ -586,9 +553,14 @@ pub struct TargetContext {
     /// include -> replacement source-relative Make fragment. The CLI fills
     /// this only from the validated source contract; no implicit discovery.
     pub make_include_bindings: std::collections::BTreeMap<String, String>,
+    /// Bound build policy for source-derived final links. Absent for SDK-only scans.
+    pub native_link_contract:
+        Option<std::sync::Arc<aros_common::native_build_contract::NativeBuildContract>>,
     /// Hashes of exact source configuration inputs from the loaded native
     /// contract. Source options never borrow a filesystem-discovered seal.
     pub native_configuration_inputs: std::collections::BTreeMap<String, String>,
+    /// Canonical external root for sealed producer inputs.
+    pub native_producer_dir: Option<std::path::PathBuf>,
     /// Profile-bound, sealed Make templates; generated build-tree files are
     /// never inputs to native source parsing.
     pub generated_make_templates: std::collections::BTreeMap<
@@ -616,6 +588,16 @@ pub struct TargetContext {
 }
 
 impl TargetContext {
+    /// Resolve ownership without falling back to checkout copies.
+    #[must_use]
+    pub fn input_root<'a>(&'a self, root: &'a Path, relative: &str) -> &'a Path {
+        aros_common::native_build_contract::input_owner(
+            root,
+            self.native_producer_dir.as_deref().unwrap_or(root),
+            relative,
+        )
+    }
+
     /// The value of one target parameter, for callers outside this module that
     /// have to decide a Make conditional on it.
     #[must_use]
@@ -623,16 +605,14 @@ impl TargetContext {
         self.value(name)
     }
 
-    /// MetaMake's compound `AROS_TARGET_PLATFORM`, derived as configure.in
-    /// derives it: `<machine>-<cpu>`, except that a variant replaces the
-    /// machine on every platform but `pc` (an esp32p4 `smp` build is
-    /// `smp-riscv`). An unknown variant leaves the value unknown.
+    /// MetaMake keeps the machine for SMP and PC. Other nonempty
+    /// variants replace it in the compound platform (see configure.in).
     #[must_use]
     pub fn legacy_platform(&self) -> Option<String> {
         let platform = self.platform.as_deref()?;
         let cpu = self.cpu.as_deref()?;
         let variant = self.variant.as_deref()?;
-        Some(if variant.is_empty() || platform == "pc" {
+        Some(if matches!(variant, "" | "smp") || platform == "pc" {
             format!("{platform}-{cpu}")
         } else {
             format!("{variant}-{cpu}")
@@ -949,17 +929,7 @@ pub fn collect_mmakefile_fetches_with_context(
         .strip_prefix(root)
         .unwrap_or(parent_dir)
         .to_path_buf();
-    let mut visited = HashSet::new();
-    let collector_content =
-        inline_collector_make_includes(&content, root, &rel_dir, &mut visited, 8);
-    let collector_joined = join_continuations(&collector_content);
-    let collector_input = format!(
-        "{}{}",
-        collector_forward_local_prelude(&collector_joined),
-        collector_joined
-    );
-    let scope = collect_vars_impl(&collector_input, Some(target)).0;
-    Ok(collect_fetches_with_scope_and_context(&content, &rel_dir, &scope, Some(target)).0)
+    Ok(collect_source_fetches(&content, &rel_dir, root, Some(target), None).0)
 }
 
 fn capability_diagnostic(
@@ -1027,7 +997,7 @@ fn capability_diagnostics_for_targets(
 
 /// Returns owners only when every required declaration appeared exactly once
 /// in the pre-admission invocation registry.
-fn unique_mmake_owners(
+pub(crate) fn unique_mmake_owners(
     registry: &BTreeMap<String, usize>,
     required: &[&str],
 ) -> Option<Vec<String>> {
@@ -1056,66 +1026,6 @@ fn exact_mmake_target(raw: &str) -> Option<String> {
         return None;
     }
     Some(raw.to_owned())
-}
-
-fn expected_grub_profile_exclusion(target: Option<&TargetContext>) -> bool {
-    target.is_some_and(|target| {
-        matches!(
-            (
-                target.cpu.as_deref(),
-                target.platform.as_deref(),
-                target.toolchain.as_deref(),
-                target.cpu32.as_deref(),
-                target.use_mmu.as_deref(),
-                target.float_abi.as_deref(),
-            ),
-            (
-                Some("arm"),
-                Some("raspi"),
-                Some("llvm"),
-                Some(""),
-                Some("1"),
-                Some("hard")
-            ) | (
-                Some("aarch64"),
-                Some("raspi"),
-                Some("llvm"),
-                Some(""),
-                Some("1"),
-                Some("")
-            ) | (
-                Some("riscv64"),
-                Some("opensbi"),
-                Some("llvm"),
-                Some(""),
-                Some("1"),
-                Some("")
-            )
-        )
-    })
-}
-
-fn expected_ahi_profile_exclusion(target: Option<&TargetContext>) -> bool {
-    target.is_some_and(|target| {
-        matches!(
-            (
-                target.cpu.as_deref(),
-                target.platform.as_deref(),
-                target.toolchain.as_deref(),
-                target.cpu32.as_deref(),
-                target.use_mmu.as_deref(),
-                target.float_abi.as_deref(),
-            ),
-            (
-                Some("riscv64"),
-                Some("opensbi"),
-                Some("llvm"),
-                Some(""),
-                Some("1"),
-                Some("")
-            )
-        )
-    })
 }
 
 #[path = "parser_pipeline.rs"]

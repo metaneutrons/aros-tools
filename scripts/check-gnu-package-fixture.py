@@ -343,6 +343,10 @@ def _source_root_is_checkout(source_root: Path) -> None:
         raise GateError("AROS_TEST_SOURCE_ROOT has no canonical Git root") from error
     if checkout_root != source_root:
         raise GateError("AROS_TEST_SOURCE_ROOT must name the Git checkout root")
+    # The CLI resolves built-in profiles for pristine checkouts. Preserve
+    # strict checks for an explicit source override, including broken links.
+    if not os.path.lexists(source_root / "aros-targets.toml"):
+        return
     targets = source_root / "aros-targets.toml"
     try:
         target_metadata = targets.lstat()

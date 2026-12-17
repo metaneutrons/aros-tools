@@ -1,5 +1,12 @@
-use super::{archive_sources, compile_contract, glapi_sources, GLAPI_DIR, GLAPI_MMAKE};
-use crate::parser::TargetContext;
+use super::{
+    archive_sources, compile_contract, glapi_sources, parse_glapi, parse_mesautil, GLAPI_DIR,
+    GLAPI_MMAKE,
+};
+use crate::parser::{
+    collect_mmakefile_fetches_with_context, parse_mmakefile_with_dirs_and_context_and_fetches,
+    TargetContext,
+};
+use crate::testing::{dirs, root, target_context};
 use std::fs;
 use std::path::Path;
 
@@ -15,6 +22,7 @@ fn util_consumer_contract_is_absent_outside_mesa26() {
         // into the Mesa 20 or unselected context.
         let output = super::parse_mesautil(
             Path::new("unused-source-root"),
+            &dirs(),
             Path::new("workbench/libs/mesa/libmesautil"),
             target,
             &[],
@@ -35,7 +43,7 @@ fn runtime_identity_rejects_changed_source_module_names() {
         cpu32: Some("i386".to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     assert_eq!(
@@ -48,7 +56,7 @@ fn runtime_identity_rejects_changed_source_module_names() {
         )
         .unwrap()
         .as_deref(),
-        Some("mesa3dgl26-0")
+        Some("mesa3dgl26-3")
     );
     for raw_name in ["different$(MESAGLBUILD)", "mesa3dgl$(MESAGLVERSION)"] {
         assert!(super::runtime_module_name(
@@ -78,7 +86,7 @@ fn opensbi_riscv64_mesa26_profile() -> TargetContext {
         cpu32: Some(String::new()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     }
 }
@@ -121,7 +129,7 @@ fn mesa26_profile_validation_is_scoped_to_exact_capability_targets() {
         .err()
         .expect("recognized Mesa compile contract rejects unsupported RISC-V");
     assert!(compile_error.contains(
-        "Mesa 26.2.5 capability does not support target profile cpu=riscv64 platform=opensbi"
+        "Mesa 26.3.0 capability does not support target profile cpu=riscv64 platform=opensbi"
     ));
 
     let archive_error = archive_sources(
@@ -132,7 +140,7 @@ fn mesa26_profile_validation_is_scoped_to_exact_capability_targets() {
     )
     .expect_err("recognized Mesa archive capability rejects unsupported RISC-V");
     assert!(archive_error.contains(
-        "Mesa 26.2.5 capability does not support target profile cpu=riscv64 platform=opensbi"
+        "Mesa 26.3.0 capability does not support target profile cpu=riscv64 platform=opensbi"
     ));
 }
 
@@ -145,7 +153,7 @@ fn public_gallium_library_uses_the_selected_mesa26_pipe_headers() {
         cpu32: Some(String::new()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some("hard".to_owned()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     let relative = Path::new("workbench/libs/gallium");
@@ -155,7 +163,7 @@ fn public_gallium_library_uses_the_selected_mesa26_pipe_headers() {
     assert!(contract
         .includes
         .iter()
-        .any(|path| { path == "${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/gallium/include" }));
+        .any(|path| { path == "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include" }));
     assert!(!contract
         .includes
         .iter()
@@ -182,7 +190,7 @@ fn egl_archive_is_versioned_and_rejects_recipe_drift() {
         cpu32: Some(String::new()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     let relative = Path::new("workbench/libs/egl");
@@ -201,7 +209,7 @@ fn egl_archive_is_versioned_and_rejects_recipe_drift() {
         .unwrap();
     assert!(compile
         .includes
-        .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.2.5/src/egl/main".to_owned()));
+        .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/egl/main".to_owned()));
     assert!(compile.defines.contains(&"HAVE_AROS_BACKEND".to_owned()));
 
     let temporary = tempfile::tempdir().unwrap();
@@ -239,7 +247,7 @@ fn v3d_archive_admits_only_the_reviewed_device_tree_recipe() {
         cpu32: Some(String::new()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     let relative = Path::new("arch/arm-native/soc/broadcom/2708/hidd/v3d");
@@ -258,9 +266,26 @@ fn v3d_archive_admits_only_the_reviewed_device_tree_recipe() {
         cpu32: Some("i386".to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
+    for inventory_target in [
+        &x86_64,
+        &crate::testing::target_context("arm", "raspi", "hard"),
+    ] {
+        let mut selected = inventory_target.clone();
+        selected.mesa_version = profile.mesa_version.clone();
+        let checked = archive_sources(&root, relative, "linklibs-gallium_v3d", Some(&selected))
+            .unwrap()
+            .unwrap();
+        assert_eq!(checked.c, baseline.c);
+        assert!(super::v3d_lane_is_absent(relative, Some(&selected)).unwrap());
+        assert!(
+            compile_contract(relative, "linklibs-gallium_v3d", Some(&selected))
+                .unwrap()
+                .is_none()
+        );
+    }
     assert!(
         compile_contract(relative, "linklibs-gallium_v3d", Some(&x86_64))
             .unwrap()
@@ -270,7 +295,6 @@ fn v3d_archive_admits_only_the_reviewed_device_tree_recipe() {
     let temporary = tempfile::tempdir().unwrap();
     for path in [
         "arch/arm-native/soc/broadcom/2708/hidd/v3d/mmakefile.src",
-        "arch/arm-native/soc/broadcom/2708/hidd/v3d/v3d-26.2.5.sources",
         "workbench/libs/mesa/mesa.cfg",
     ] {
         let destination = temporary.path().join(path);
@@ -318,6 +342,13 @@ fn v3d_archive_admits_only_the_reviewed_device_tree_recipe() {
         format!("{alternate}\n# unreviewed V3D recipe drift\n"),
     )
     .unwrap();
+    assert!(archive_sources(
+        temporary.path(),
+        relative,
+        "linklibs-gallium_v3d",
+        Some(&x86_64)
+    )
+    .is_err());
     let error = archive_sources(
         temporary.path(),
         relative,
@@ -350,7 +381,7 @@ fn changed_glapi_recipe_is_rejected_before_source_override() {
         cpu32: Some("i386".to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     let relative = Path::new(GLAPI_DIR);
@@ -383,14 +414,14 @@ fn mesa26_archives_use_only_reviewed_inventories() {
         cpu32: Some("i386".to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     for (relative, mmake, c_count, cxx_count) in [
         (
             "workbench/libs/mesa/libcompiler",
             "mesa3d-linklib-compiler",
-            276,
+            279,
             51,
         ),
         ("workbench/libs/mesa/libmesa", "mesa3d-linklib-mesa", 217, 4),
@@ -420,7 +451,6 @@ fn mesa26_archives_use_only_reviewed_inventories() {
     for relative in [
         "workbench/libs/mesa/mesa.cfg",
         "workbench/libs/mesa/libmesa/mmakefile.src",
-        "workbench/libs/mesa/libmesa/mesa-26.2.5.sources",
     ] {
         let output = temporary.path().join(relative);
         fs::create_dir_all(output.parent().unwrap()).unwrap();
@@ -428,8 +458,10 @@ fn mesa26_archives_use_only_reviewed_inventories() {
     }
     let manifest = temporary
         .path()
-        .join("workbench/libs/mesa/libmesa/mesa-26.2.5.sources");
-    let mut contents = fs::read_to_string(&manifest).unwrap();
+        .join("workbench/libs/mesa/libmesa/mesa-26.3.0.sources");
+    let mut contents = super::super::embedded("workbench/libs/mesa/libmesa/mesa-26.3.0.sources")
+        .unwrap()
+        .to_owned();
     contents.push_str("\n# unreviewed inventory drift\n");
     fs::write(&manifest, contents).unwrap();
     let error = archive_sources(
@@ -466,7 +498,7 @@ fn galliumaux_admits_only_the_reviewed_llvmpipe_only_recipe() {
         cpu32: Some(String::new()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(String::new()),
-        mesa_version: Some("26.2.5".to_owned()),
+        mesa_version: Some("26.3.0".to_owned()),
         ..TargetContext::default()
     };
     let relative = Path::new("workbench/libs/mesa/libgalliumaux");
@@ -485,7 +517,6 @@ fn galliumaux_admits_only_the_reviewed_llvmpipe_only_recipe() {
     let temporary = tempfile::tempdir().unwrap();
     for path in [
         "workbench/libs/mesa/libgalliumaux/mmakefile.src",
-        "workbench/libs/mesa/libgalliumaux/galliumaux-26.2.5.sources",
         "workbench/libs/mesa/mesa.cfg",
     ] {
         let destination = temporary.path().join(path);
@@ -537,4 +568,241 @@ fn galliumaux_admits_only_the_reviewed_llvmpipe_only_recipe() {
             "{mmake}: {error}"
         );
     }
+}
+
+#[test]
+fn glapi_python_capability_rejects_current_source_fetch_and_profile_drift() {
+    let root = root();
+    let relative_dir = Path::new("workbench/libs/mesa/libglapi");
+    let mut profile = target_context("x86_64", "pc", "");
+    profile.mesa_version = Some("26.3.0".to_owned());
+    let central_fetches = collect_mmakefile_fetches_with_context(
+        &root.join("workbench/libs/mesa/mmakefile.src"),
+        &root,
+        &profile,
+    )
+    .unwrap();
+    let parsed = parse_mmakefile_with_dirs_and_context_and_fetches(
+        &root.join(relative_dir).join("mmakefile.src"),
+        &root,
+        &dirs(),
+        &profile,
+        &central_fetches,
+    )
+    .unwrap();
+    assert_eq!(
+        parse_glapi(
+            &root,
+            &dirs(),
+            relative_dir,
+            Some(&profile),
+            &parsed.targets,
+            &central_fetches
+        )
+        .unwrap()
+        .unwrap()
+        .owner,
+        "mesa3d-linklib-glapi-generate"
+    );
+    let parse = |targets: &[crate::ast::TargetDefinition],
+                 fetches: &[crate::fetch::FetchDecl],
+                 profile: &TargetContext| {
+        parse_glapi(
+            &root,
+            &dirs(),
+            relative_dir,
+            Some(profile),
+            targets,
+            fetches,
+        )
+        .unwrap_err()
+    };
+
+    let mut changed_targets = parsed.targets.clone();
+    let glapi = changed_targets
+        .iter_mut()
+        .find(|target| target.mmake_name == "mesa3d-linklib-glapi")
+        .unwrap();
+    glapi.source_files.pop();
+    assert!(parse(&changed_targets, &central_fetches, &profile)
+        .contains("audited archive, flags or output"));
+
+    let mut changed_fetches = central_fetches.clone();
+    let mesa_fetch = changed_fetches
+        .iter_mut()
+        .find(|fetch| fetch.name == "mesa3d-fetch")
+        .unwrap();
+    mesa_fetch.patches = "mesa-26.3.0-unreviewed.diff:mesa-26.3.0:-p1".to_owned();
+    assert!(parse(&parsed.targets, &changed_fetches, &profile)
+        .contains("audited source/patch contract"));
+    assert!(parse(&parsed.targets, &[], &profile).contains("one central mesa3d-fetch"));
+
+    let mut changed_profile = profile;
+    changed_profile.toolchain = Some("gnu".to_owned());
+    assert!(parse(&parsed.targets, &central_fetches, &changed_profile)
+        .contains("does not support target profile"));
+}
+
+#[test]
+fn mesautil_python_capability_rejects_current_source_fetch_and_profile_drift() {
+    let root = root();
+    let relative_dir = Path::new("workbench/libs/mesa/libmesautil");
+    let mut profile = target_context("x86_64", "pc", "");
+    profile.mesa_version = Some("26.3.0".to_owned());
+    let mut central_fetches = collect_mmakefile_fetches_with_context(
+        &root.join("workbench/libs/mesa/mmakefile.src"),
+        &root,
+        &profile,
+    )
+    .unwrap();
+    central_fetches.extend(
+        collect_mmakefile_fetches_with_context(
+            &root.join("workbench/libs/z/mmakefile.src"),
+            &root,
+            &profile,
+        )
+        .unwrap(),
+    );
+    // Make selects the new source layout by the absence of the old
+    // inventory inside the already materialized utility directory.
+    let ports = tempfile::tempdir().unwrap();
+    let mut warm = dirs();
+    fs::create_dir_all(ports.path().join("mesa/mesa-26.3.0/src/util")).unwrap();
+    warm.set_materialized_path("AROS_PORTS_DIR", ports.path().to_owned());
+    let warm_graph = parse_mmakefile_with_dirs_and_context_and_fetches(
+        &root.join(relative_dir).join("mmakefile.src"),
+        &root,
+        &warm,
+        &profile,
+        &central_fetches,
+    )
+    .unwrap();
+    for owner in ["mesa3d-linklib-mesautil", "mesa3d-linklib-mesadevutil"] {
+        let declaration = warm_graph
+            .targets
+            .iter()
+            .find(|item| item.mmake_name == owner)
+            .unwrap();
+        assert!(declaration
+            .defines
+            .iter()
+            .any(|value| value == "HAVE_SC_PHYS_PAGES=1"));
+        assert!(declaration
+            .compile_options
+            .iter()
+            .any(|value| value
+                == "$<$<COMPILE_LANGUAGE:C>:-Wno-error=implicit-function-declaration>"));
+    }
+    for token in [
+        "$(MESA_COMPILEFLAGS)",
+        "$(MESA_DEBUG)",
+        "$(MESA_NOWARNFLAGS)",
+    ] {
+        assert!(
+            !warm_graph.flags.skipped.iter().any(|v| v == token),
+            "{token}"
+        );
+    }
+    let mut missing_probe = warm_graph.targets.clone();
+    let item = missing_probe
+        .iter_mut()
+        .find(|item| item.mmake_name == "mesa3d-linklib-mesadevutil")
+        .unwrap();
+    let probe = "AROS_PROBE:CXX:-Wno-format-truncation";
+    assert!(item.compile_options.iter().any(|v| v == probe));
+    item.compile_options.retain(|v| v != probe);
+    assert!(parse_mesautil(
+        &root,
+        &warm,
+        relative_dir,
+        Some(&profile),
+        &missing_probe,
+        &central_fetches
+    )
+    .unwrap_err()
+    .contains("differs from its audited"));
+    let mut altered = warm_graph.targets;
+    let item = altered
+        .iter_mut()
+        .find(|item| item.mmake_name == "mesa3d-linklib-mesadevutil")
+        .unwrap();
+    item.defines.retain(|value| value != "HAVE_SC_PHYS_PAGES=1");
+    assert!(parse_mesautil(
+        &root,
+        &warm,
+        relative_dir,
+        Some(&profile),
+        &altered,
+        &central_fetches
+    )
+    .unwrap_err()
+    .contains("differs from its audited"));
+    let parsed = parse_mmakefile_with_dirs_and_context_and_fetches(
+        &root.join(relative_dir).join("mmakefile.src"),
+        &root,
+        &dirs(),
+        &profile,
+        &central_fetches,
+    )
+    .unwrap();
+    assert_eq!(
+        parse_mesautil(
+            &root,
+            &dirs(),
+            relative_dir,
+            Some(&profile),
+            &parsed.targets,
+            &central_fetches
+        )
+        .unwrap()
+        .unwrap()
+        .owner,
+        "mesa3d-linklib-mesautil-generated"
+    );
+    let parse = |targets: &[crate::ast::TargetDefinition],
+                 fetches: &[crate::fetch::FetchDecl],
+                 profile: &TargetContext| {
+        parse_mesautil(
+            &root,
+            &dirs(),
+            relative_dir,
+            Some(profile),
+            targets,
+            fetches,
+        )
+        .unwrap_err()
+    };
+
+    let mut changed_targets = parsed.targets.clone();
+    let mesautil = changed_targets
+        .iter_mut()
+        .find(|target| target.mmake_name == "mesa3d-linklib-mesautil")
+        .unwrap();
+    mesautil.source_files.pop();
+    assert!(parse(&changed_targets, &central_fetches, &profile)
+        .contains("audited source, flags or output"));
+
+    let mut changed_targets = parsed.targets.clone();
+    let mesadevutil = changed_targets
+        .iter_mut()
+        .find(|target| target.mmake_name == "mesa3d-linklib-mesadevutil")
+        .unwrap();
+    mesadevutil.defines.pop().expect("reviewed defines");
+    assert!(parse(&changed_targets, &central_fetches, &profile)
+        .contains("audited source, flags or output"));
+
+    let mut changed_fetches = central_fetches.clone();
+    let mesa_fetch = changed_fetches
+        .iter_mut()
+        .find(|fetch| fetch.name == "mesa3d-fetch")
+        .unwrap();
+    mesa_fetch.patches = "mesa-26.3.0-unreviewed.diff:mesa-26.3.0:-p1".to_owned();
+    assert!(parse(&parsed.targets, &changed_fetches, &profile)
+        .contains("audited source/patch contract"));
+    assert!(parse(&parsed.targets, &[], &profile).contains("one central mesa3d-fetch"));
+
+    let mut changed_profile = profile;
+    changed_profile.toolchain = Some("gnu".to_owned());
+    assert!(parse(&parsed.targets, &central_fetches, &changed_profile)
+        .contains("does not support target profile"));
 }

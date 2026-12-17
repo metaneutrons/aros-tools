@@ -175,7 +175,11 @@ fn main() -> ExitCode {
     reason = "the transpiler command coordinates one diagnostic transaction; parsing and generation remain isolated library stages"
 )]
 fn run(args: &Args, logger: &Logger) -> Result<()> {
-    if args.validate_native_consumer_only {
+    if args.print_sdk_control {
+        aros_common::outputln!("{}", aros_common::target::sdk_control_bundle());
+        return Ok(());
+    }
+    if args.validation.validate_native_consumer_only || args.validation.validate_native_build_only {
         return consumer_validation::execute(args);
     }
     if resolved_publication_path(&args.output)?
@@ -229,14 +233,19 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     .then(|| TargetContext {
         shared_program_mmake_names: std::collections::BTreeSet::new(),
         native_arch_lane_alias_endpoints: std::collections::BTreeSet::new(),
+        native_include_routes: std::collections::BTreeMap::new(),
         native_arch_include_effects: Vec::new(),
         native_arch_include_errors: Vec::new(),
         native_arch_include_catalog_closed: false,
         native_kernel_sources_in_target_role: false,
         native_metamake_globals: std::collections::BTreeMap::new(),
         host_file_generators: Vec::new(),
-        make_variables: std::collections::BTreeMap::new(),
+        // The standalone CMake host uses configure.in's AROS_PROG(ECHO,[echo]).
+        // A selected native contract replaces the whole host map below.
+        make_variables: std::collections::BTreeMap::from([("ECHO".into(), "echo".into())]),
         make_include_bindings: std::collections::BTreeMap::new(),
+        native_producer_dir: None,
+        native_link_contract: None,
         native_configuration_inputs: std::collections::BTreeMap::new(),
         generated_make_templates: std::collections::BTreeMap::new(),
         cpu: args.cpu.clone(),
@@ -257,12 +266,18 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         load_native_selection(args, target.as_ref()).map_err(native_selection_input_error)?;
     if let (Some(contract), Some(target)) = (&native_contract, &mut target) {
         dirs.bind_native_target_tool_roles();
+        target.native_link_contract = contract.build_contract().cloned().map(std::sync::Arc::new);
         if let native_selection::LoadedNativeSelection::SdkConsumer(loaded) = contract {
             dirs.bind_sdk_companion_roles(&loaded.contract.companion_roles);
         }
         target
             .host_file_generators
             .clone_from(contract.invocation().host_file_generators);
+        target.native_producer_dir = args
+            .native_producer
+            .as_ref()
+            .map(|p| p.canonicalize())
+            .transpose()?;
         target.make_variables = contract
             .make_variables_for_host(aros_common::target::native_host_key().unwrap_or(""))
             .map_err(native_selection_input_error)?;
@@ -765,6 +780,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
                     .map(|error| format!("native graph coverage: {}", error.message)),
             );
         }
+        graph.embedded_links.extend(parsed.embedded_link);
         graph.directory_setups.extend(parsed.directory_setups);
         graph
             .genmodule_header_rules
@@ -781,8 +797,10 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
                 .host_header_aggregates
                 .extend(parsed.host_header_aggregates);
         }
+        graph.archive_guards.extend(parsed.archive_guards);
         graph.sdk_text_rules.extend(parsed.sdk_text_rules);
         graph.sfd_header_rules.extend(parsed.sfd_header_rules);
+        graph.host_batches.extend(parsed.host_batches);
         graph.source_text_rules.extend(parsed.source_text_rules);
         graph.source_value_rules.extend(parsed.source_value_rules);
         graph
@@ -855,6 +873,10 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         for declaration in parsed.ahi_builds {
             graph.add_ahi_build(declaration);
         }
+        if let Some(mut plan) = parsed.rust_plan {
+            graph.add_fetches(std::mem::take(&mut plan.fetches));
+            graph.rust_plans.push(plan);
+        }
         for declaration in parsed.python_outputs {
             graph.add_python_outputs(declaration);
         }
@@ -879,6 +901,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         graph.add_hidd_stubs(parsed.hidd_stubs);
         skipped_hidd_stubs.extend(parsed.skipped_hidd_stubs);
         graph.add_bison_outputs(parsed.bison_outputs);
+        graph.generated_cleanups.extend(parsed.generated_cleanups);
         graph.add_script_outputs(parsed.script_outputs);
         graph
             .script_output_aggregates
@@ -923,6 +946,13 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         }
     }
 
+    if !args.source_inventory_only && native_contract.is_none() {
+        if let Some(context) = target.as_ref() {
+            for excluded in graph.partition_profile_failures(context, &mut capability_errors) {
+                skipped_programs.push(format!("excluded by architecture: {}", excluded.message));
+            }
+        }
+    }
     if !args.source_inventory_only && native_contract.is_none() && !capability_errors.is_empty() {
         return Err(diagnostics_error(capability_errors));
     }
@@ -1158,7 +1188,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     // not dependencies rewritten by SCC flattening. Flatten native routes
     // together after source aliases and explicit hooks have been verified.
     let mut flattened_meta_cycles = if native_contract.is_none() {
-        graph.flatten_meta_cycles()?
+        graph.flatten_meta_cycles_for(target.as_ref())?
     } else {
         Vec::new()
     };
@@ -1261,7 +1291,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
             })?;
         // Imported source aliases can add metadata-only cycles. Flatten only
         // after exact optional hook edges have been independently evidenced.
-        let imported_meta_cycles = graph.flatten_meta_cycles()?;
+        let imported_meta_cycles = graph.flatten_meta_cycles_for(target.as_ref())?;
         flattened_meta_cycles.extend(imported_meta_cycles.iter().cloned());
         // Keep full parsing, provider resolution and global failure checks.
         // Only a reverified source invocation can establish that an unowned
@@ -1593,7 +1623,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         &args.output,
         "skipped-client-archives.txt",
         skipped_client_archives,
-        "module(s) need a genmodule client archive that only modtype=library builds",
+        "module(s) need a genmodule client archive without a supported builder",
     );
     write_report(
         &mut publication,
@@ -1771,7 +1801,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     );
     if ambiguous_flags > 0 {
         publication.notice(format!(
-            "⚠️  [AT1032] {ambiguous_flags} mmakefile(s) reassign USER_CPPFLAGS/USER_CFLAGS and build several modules; flags are read file-globally there and may differ from Make"
+            "⚠️  [AT1032] {ambiguous_flags} mmakefile(s) have multiple declarations with unresolved compiler flag replacements"
         ));
     }
     publication.record_coverage(
@@ -1779,7 +1809,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         DiagnosticSeverity::Warning,
         None,
         ambiguous_flags,
-        "mmakefiles reassign flags while declaring several modules",
+        "multiple declarations with unresolved compiler flag replacements",
     );
     // The full list is long and dominated by third-party ports, so it goes next
     // to the generated CMake file rather than into the build log.
@@ -1836,8 +1866,16 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         )
         .expect("writing into a String cannot fail");
     }
+    let release_options = target
+        .as_ref()
+        .map(|selected| {
+            aros_transpiler::generator::native_release_options(&args.source_dir, selected, &dirs)
+        })
+        .transpose()
+        .map_err(native_selection_input_error)?
+        .unwrap_or_default();
     let cmake_content = format!(
-        "{}{}{}",
+        "{}{release_options}{}{}",
         generated_header(target.as_ref()),
         optional_meta_comments,
         generate_cmake(&graph)
@@ -1868,7 +1906,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
             format!("{}\n", spec_switch_lines.join("\n")),
         );
         publication.notice(format!(
-            "🔒 {} declaration(s) suppress part of the default link set -> {}",
+            "🔒 {} declaration(s) specify runtime link requirements -> {}",
             spec_switch_lines.len(),
             spec_switch_path.display()
         ));

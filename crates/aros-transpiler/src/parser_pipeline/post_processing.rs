@@ -1,19 +1,19 @@
 //! Closed source-generator admission and final target adjustments.
 
 use super::{
-    capability_diagnostics_for_targets, current_profile, generators, render_meta_token,
-    unique_mmake_owners, Diagnostic, FetchDecl, MetaTargetRule, Path, TargetContext,
-    TargetDefinition,
+    capability_diagnostics_for_targets, render_meta_token, Diagnostic, FetchDecl, MetaTargetRule,
+    Path, TargetContext, TargetDefinition,
 };
-use crate::capability::mesa::{mesa20, mesa26};
+use crate::capability::graphics::{self, admission};
 use crate::parser::{join_mm_continuations, META_RULE_RE};
 
 pub(super) struct PythonOutputContext<'a> {
+    pub(super) port_scope: Option<(&'a crate::make_vars::VarScope, &'a str)>,
     pub(super) root: &'a Path,
+    pub(super) dirs: &'a crate::dirs::DirVars,
     pub(super) rel_dir: &'a Path,
     pub(super) relative_path: &'a Path,
     pub(super) target: Option<&'a TargetContext>,
-    pub(super) content: &'a str,
     pub(super) invocation_owners: &'a std::collections::BTreeMap<String, usize>,
     pub(super) targets: &'a mut Vec<TargetDefinition>,
     pub(super) ownership_fetches: &'a [FetchDecl],
@@ -25,140 +25,97 @@ pub(super) fn collect_python_outputs(
     context: PythonOutputContext<'_>,
 ) -> Vec<crate::ast::PythonOutputsDecl> {
     let PythonOutputContext {
+        port_scope,
         root,
+        dirs,
         rel_dir,
         relative_path,
         target,
-        content,
         invocation_owners,
         targets,
         ownership_fetches,
         capability_errors,
         skipped_programs,
     } = context;
-    let mut python_outputs = Vec::new();
-    match generators::parse_glapi(rel_dir, target, content, targets, ownership_fetches) {
-        Ok(Some(declaration)) => python_outputs.push(declaration),
-        Ok(None) => {}
-        Err(reason) => {
-            let owners = unique_mmake_owners(invocation_owners, &["mesa3d-linklib-glapi"])
-                .unwrap_or_default();
-            capability_errors.extend(capability_diagnostics_for_targets(
-                relative_path,
-                None,
-                owners,
-                format!("Mesa glapi generator no longer matches its closed capability: {reason}"),
-            ));
-            skipped_programs.push(format!(
-                "{}: Mesa glapi Python generator skipped: {reason}",
-                rel_dir.display()
-            ));
-        }
-    }
-    match generators::parse_mesautil(root, rel_dir, target, content, targets, ownership_fetches) {
-        Ok(Some(declaration)) => python_outputs.push(declaration),
-        Ok(None) => {}
-        Err(reason) => {
-            let owners = unique_mmake_owners(
-                invocation_owners,
-                &["mesa3d-linklib-mesautil", "mesa3d-linklib-mesadevutil"],
-            )
-            .unwrap_or_default();
-            capability_errors.extend(capability_diagnostics_for_targets(
-                relative_path,
-                None,
-                owners,
-                format!("Mesa utility generator no longer matches its closed capability: {reason}"),
-            ));
-            skipped_programs.push(format!(
-                "{}: Mesa utility Python generator skipped: {reason}",
-                rel_dir.display()
-            ));
-        }
-    }
-    let mesa20_required_target = match rel_dir.to_str() {
-        Some("workbench/libs/mesa/libcompiler") => Some("mesa3d-linklib-compiler"),
-        Some("workbench/libs/mesa/libgalliumaux") => Some("mesa3d-linklib-galliumauxiliary"),
-        Some("workbench/libs/mesa/libmesa") => Some("mesa3d-linklib-mesa"),
-        Some("arch/arm-native/soc/broadcom/2708/hidd/vc4gallium")
-            if current_profile(target).ok() != Some("x86_64") =>
-        {
-            Some("linklibs-gallium_vc4")
-        }
-        _ => None,
-    };
-    let mesa26 = target.and_then(|profile| profile.mesa_version.as_deref()) == Some("26.2.5");
-    let remaining = if mesa26 {
-        match rel_dir.to_str() {
-            Some("workbench/libs/mesa/libcompiler") => {
-                mesa26::parse_compiler(root, rel_dir, target, targets, ownership_fetches)
-            }
-            Some("workbench/libs/mesa/libgalliumaux") => {
-                mesa26::parse_galliumaux(root, rel_dir, target, targets, ownership_fetches)
-            }
-            Some("workbench/libs/mesa/libmesa") => {
-                mesa26::parse_core(root, rel_dir, target, targets, ownership_fetches)
-            }
-            _ => Ok(None),
-        }
-    } else {
-        mesa20::parse_remaining(root, rel_dir, target, content, targets, ownership_fetches)
-    };
-    match remaining {
-        Ok(Some(declaration)) => python_outputs.push(declaration),
-        Ok(None) => {}
-        Err(reason) => {
-            let owners = mesa20_required_target
-                .and_then(|mmake| unique_mmake_owners(invocation_owners, &[mmake]))
-                .unwrap_or_default();
-            if let Some(mmake) = mesa20_required_target {
-                // Source admission and every generator product form one
-                // capability. A partial archive with missing generated
-                // translation units is never an executable fallback.
+    let admission = admission::admit_generators(admission::GeneratorContext {
+        port_scope,
+        root,
+        dirs,
+        rel_dir,
+        invocation_owners,
+        targets,
+        ownership_fetches,
+        target,
+    });
+    apply_admission(
+        admission,
+        relative_path,
+        targets,
+        capability_errors,
+        skipped_programs,
+    )
+}
+
+pub(super) fn apply_admission(
+    admission: admission::StageResult,
+    relative_path: &Path,
+    targets: &mut Vec<TargetDefinition>,
+    capability_errors: &mut Vec<Diagnostic>,
+    skipped_programs: &mut Vec<String>,
+) -> Vec<crate::ast::PythonOutputsDecl> {
+    for removal in admission.removals {
+        match removal {
+            admission::TargetRemoval::Mmake(mmake) => {
                 targets.retain(|candidate| candidate.mmake_name != mmake);
             }
-            capability_errors.extend(capability_diagnostics_for_targets(
-                relative_path,
-                None,
-                owners,
-                format!("Mesa archive/generator no longer matches its closed capability: {reason}"),
-            ));
-            skipped_programs.push(format!(
-                "{}: Mesa archive/generator capability skipped: {reason}",
-                rel_dir.display()
-            ));
+            admission::TargetRemoval::Directory(directory) => {
+                targets.retain(|candidate| candidate.dir_path != directory);
+            }
         }
     }
-    if mesa26 && mesa26::v3d_lane_is_absent(rel_dir, target).unwrap_or(false) {
-        targets.retain(|candidate| candidate.dir_path != rel_dir);
-    }
-    let v3d = if mesa26 {
-        mesa26::parse_v3d(root, rel_dir, target, targets, ownership_fetches)
-            .map(|declaration| declaration.into_iter().collect())
-    } else {
-        mesa20::parse_v3d(root, rel_dir, target, content, targets, ownership_fetches)
-    };
-    match v3d {
-        Ok(declarations) => python_outputs.extend(declarations),
-        Err(reason) => {
-            let owners = unique_mmake_owners(invocation_owners, &["linklibs-gallium_v3d"])
-                .unwrap_or_default();
-            targets.retain(|candidate| candidate.mmake_name != "linklibs-gallium_v3d");
-            capability_errors.extend(capability_diagnostics_for_targets(
-                relative_path,
-                None,
-                owners,
-                format!(
-                    "Mesa 20.0.8 V3D archive/generators no longer match their closed capability: {reason}"
-                ),
-            ));
-            skipped_programs.push(format!(
-                "{}: Mesa 20.0.8 V3D archive/generator capability skipped: {reason}",
-                rel_dir.display()
-            ));
+    for failure in admission.failures {
+        capability_errors.extend(capability_diagnostics_for_targets(
+            relative_path,
+            None,
+            failure.owners,
+            failure.message,
+        ));
+        if let Some(skipped) = failure.skipped_program {
+            skipped_programs.push(skipped);
         }
     }
-    python_outputs
+    admission.outputs
+}
+
+/// A sealed MetaMake project owns its entire namespace. For standalone
+/// builds project only typed selectors and SDK toolchain gates, never
+/// arbitrary recipe variables or host environment strings.
+fn meta_globals(
+    target: &TargetContext,
+) -> std::borrow::Cow<'_, std::collections::BTreeMap<String, String>> {
+    if !target.native_metamake_globals.is_empty() || !target.native_configuration_inputs.is_empty()
+    {
+        return std::borrow::Cow::Borrowed(&target.native_metamake_globals);
+    }
+    let mut globals = crate::make_vars::initial_make_configuration(Some(target));
+    globals.retain(|name, value| {
+        if name.ends_with("_TOOLCHAINSUPPORT") {
+            return true;
+        }
+        // AROS_TOOLCHAIN retains its CMake placeholder in standalone builds.
+        name != "AROS_TOOLCHAIN"
+            && aros_common::native_build_contract::NATIVE_RESERVED_MAKE_VARIABLES
+                .contains(&name.as_str())
+            && !value.is_empty()
+    });
+    if crate::capability::profile::LlvmAbi::selected(target).is_some() {
+        for (name, value) in aros_common::target::sdk_toolchain_prefixes() {
+            globals.entry(name.clone()).or_insert_with(|| value.clone());
+        }
+    }
+    // Never sanitize a configured value into a different dependency.
+    globals.retain(|_, value| crate::parser::sanitize_ident(value) == *value);
+    std::borrow::Cow::Owned(globals)
 }
 
 pub(super) fn collect_meta_rules_and_apply_llvm(
@@ -171,8 +128,8 @@ pub(super) fn collect_meta_rules_and_apply_llvm(
     make_meta_providers: &mut Vec<String>,
 ) -> Vec<Diagnostic> {
     let mut unresolved_rules = Vec::new();
-    let no_globals = std::collections::BTreeMap::new();
-    let globals = target.map_or(&no_globals, |target| &target.native_metamake_globals);
+    let selected = target.map_or_else(std::borrow::Cow::default, meta_globals);
+    let globals = selected.as_ref();
     // A dependency word that is exactly one policy global with an empty value
     // expands to nothing, as in MetaMake's word list.
     let empty_global = |raw: &str| {
@@ -286,52 +243,7 @@ pub(super) fn collect_meta_rules_and_apply_llvm(
         marker = line.trim() == "#MM";
     }
 
-    // LLVM is a structured multi-archive provider, not a configure-time SDK
-    // wildcard. Its consumers acquire both the real build edge and includes.
-    if target.is_some_and(|context| context.mesa_version.as_deref() == Some("26.2.5")) {
-        for declaration in targets {
-            if matches!(
-                declaration.mmake_name.as_str(),
-                "mesa3d-linklib-galliumvm"
-                    | "mesa3d-linklib-llvmpipe"
-                    | "mesa3d-linklib-galliumdrawllvm"
-                    | "hidd-llvmpipe"
-            ) {
-                declaration.use_libs.push("LLVM".to_owned());
-            }
-            if declaration.mmake_name == "hidd-llvmpipe"
-                && rel_dir == Path::new("workbench/hidds/llvmpipe")
-            {
-                declaration.use_libs = [
-                    "llvmpipe",
-                    "galliumvm",
-                    "compiler",
-                    "galliumdrawllvm",
-                    "galliumtess",
-                    "galliumauxiliary",
-                    "mesautil",
-                    "LLVM",
-                    "z",
-                    "pthread",
-                    "posixc_rel",
-                    "stdc_rel",
-                ]
-                .map(str::to_owned)
-                .to_vec();
-                // The source recipe deliberately retains the complete MCJIT
-                // helper archive. Preserve that semantics without importing
-                // its unresolved SDK LLVM wildcard or Make shell expansion.
-                declaration.link_options = [
-                    "-L${AROS_BUILD_DIR}/gen/lib/mesa26.2.5",
-                    "--whole-archive",
-                    "-lgalliumvm",
-                    "--no-whole-archive",
-                ]
-                .map(str::to_owned)
-                .to_vec();
-            }
-        }
-    }
+    graphics::apply_llvm_links(rel_dir, target, targets);
 
     unresolved_rules
 }
@@ -401,6 +313,55 @@ mod tests {
         );
         assert!(failures[0].message.contains("unresolved prerequisites"));
         assert!(!skipped.is_empty());
+    }
+
+    #[test]
+    fn standalone_meta_selectors_distinguish_empty_missing_and_disabled() {
+        let project = |ctx: &TargetContext| {
+            let mut rules = Vec::new();
+            let errors = collect_meta_rules_and_apply_llvm(
+                "#MM- root : api-$(OPT_MESAGL) driver-$(EXAMPLE_TOOLCHAINSUPPORT)$(CPU) optional-$(TARGET_RUST)\n",
+                Path::new("fixture"), Some(ctx), &mut [], &mut rules, &mut Vec::new(), &mut Vec::new(),
+            );
+            if errors.is_empty() {
+                assert_eq!(rules.len(), 1);
+                Some(rules.remove(0).dependencies)
+            } else {
+                assert!(rules.is_empty());
+                None
+            }
+        };
+        let mut ctx = TargetContext {
+            mesa_version: Some("26.3.0".into()),
+            target_rust: Some("yes".into()),
+            ..TargetContext::default()
+        };
+        assert_eq!(project(&ctx), None);
+        let key = "EXAMPLE_TOOLCHAINSUPPORT".to_owned();
+        ctx.make_variables.insert(key.clone(), String::new());
+        assert_eq!(
+            project(&ctx).unwrap(),
+            ["api-26.3.0", "driver-${AROS_TARGET_CPU}", "optional-yes"]
+        );
+        ctx.make_variables.insert(key.clone(), "no".into());
+        ctx.target_rust = Some("no".into());
+        assert_eq!(
+            project(&ctx).unwrap(),
+            ["api-26.3.0", "driver-no${AROS_TARGET_CPU}", "optional-no"]
+        );
+        ctx.make_variables.insert(key.clone(), "bad;name".into());
+        assert_eq!(project(&ctx), None);
+        ctx.make_variables.insert(key, String::new());
+        ctx.native_metamake_globals
+            .insert("OTHER".into(), "x".into());
+        assert_eq!(project(&ctx), None);
+        ctx.native_metamake_globals.clear();
+        ctx.make_variables
+            .insert("TARGET_RUST".into(), "yes".into());
+        for v in [None, Some(String::new()), Some("yes other".into())] {
+            ctx.target_rust = v;
+            assert_eq!(project(&ctx), None);
+        }
     }
 
     #[test]

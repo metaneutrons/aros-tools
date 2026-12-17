@@ -19,6 +19,7 @@ fn literal_object_generation_preserves_order_and_shared_ownership() {
         output: "${AROS_BUILD_DIR}/gen/compiler/local/entry.o".into(),
         language: "C".into(),
         arguments: vec!["-DX=1".into(), "-UX".into(), "-DX=2".into(), "-DX=2".into()],
+        aggregate_isa: None,
         dependency: None,
         line: 1,
     };
@@ -58,6 +59,7 @@ fn source_dependency_generation_precedes_compile_and_keeps_independent_arguments
         output: "${AROS_BUILD_DIR}/gen/example/unit.o".into(),
         language: "C".into(),
         arguments: vec!["-DCOMPILE_CONTEXT=1".into(), "-O2".into()],
+        aggregate_isa: None,
         dependency: Some(LiteralDependencyDecl {
             output: "${AROS_BUILD_DIR}/gen/example/unit.d".into(),
             arguments: vec!["-DDEPENDENCY_CONTEXT=1".into()],
@@ -237,14 +239,23 @@ fn module_macro_metadata_precedes_each_concrete_builder_without_inference() {
     let file = module.join("mmakefile.src");
     fs::write(
         &file,
-        "%build_module mmake=full modname=full modtype=library files=full cxxfiles=extra_cpp objcfiles=extra_objc asmfiles=extra_asm\n\
+        "ifeq ($(ARCH),amiga)\nVERSION := amiga\nendif\n\
+         %build_module mmake=full modname=full modtype=library version=$(VERSION) files=full cxxfiles=extra_cpp objcfiles=extra_objc asmfiles=extra_asm\n\
          %build_module_library mmake=runtime modname=runtime modtype=library files=runtime\n\
          %build_module_abi mmake=abi modname=abi modtype=library\n\
+         %build_module mmake=handler modname=handler modtype=handler files=full\n\
+         %build_module mmake=custom modname=custom modtype=resource files=full nostartup=no version=$(AROS_TARGET_PLATFORM)\n\
          %build_module_simple mmake=simple modname=simple modtype=library files=simple\n\
          %build_prog mmake=program progname=program files=program\n",
     )
     .unwrap();
-    let parsed = parse_mmakefile_with_dirs(&file, &tree.0, &DirVars::load(&tree.0)).unwrap();
+    let parsed = crate::parse_mmakefile_with_dirs_and_context(
+        &file,
+        &tree.0,
+        &DirVars::load(&tree.0),
+        &crate::testing::target_context("riscv", "esp32p4", "smp"),
+    )
+    .unwrap();
     assert!(
         parsed.skipped_programs.is_empty(),
         "{:?}",
@@ -256,7 +267,11 @@ fn module_macro_metadata_precedes_each_concrete_builder_without_inference() {
     }
 
     let cmake = generate_cmake(&graph);
+    assert_eq!(cmake.matches("aros_attach_resident_entry(").count(), 2);
     for expected in [
+        "aros_record_module_macro(OWNER custom FORM full VERSION_EXTRA \"esp32p4-riscv\")",
+        "aros_attach_resident_entry(\"full\")",
+        "aros_attach_resident_entry(\"runtime\")",
         "aros_record_module_macro(OWNER full FORM full)\naros_add_library(\n    TARGET full\n    MMAKE_ID full\n",
         "aros_record_module_macro(OWNER runtime FORM runtime-only)\naros_add_library(\n    TARGET runtime\n    MMAKE_ID runtime\n",
         "aros_record_module_macro(OWNER abi FORM abi-only)\naros_add_module_abi(\n    TARGET abi\n    MMAKE_ID abi\n",
@@ -557,6 +572,7 @@ fn unixio_public_header_is_the_exact_foreign_arch_exception() {
         dest: "hidd".to_owned(),
         source_dir: "arch/all-unix/hidd/unixio/include".to_owned(),
         patterns: vec!["*.h".to_owned()],
+        optional_patterns: Vec::new(),
         excludes: Vec::new(),
         flatten: true,
         proven_empty: false,

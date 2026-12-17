@@ -1157,15 +1157,7 @@ fn line_state(states: Option<&[Option<bool>]>, index: usize) -> ConditionalTruth
     })
 }
 
-const fn combine_state(left: ConditionalTruth, right: ConditionalTruth) -> ConditionalTruth {
-    match (left, right) {
-        (ConditionalTruth::False, _) | (_, ConditionalTruth::False) => ConditionalTruth::False,
-        (ConditionalTruth::Unknown, _) | (_, ConditionalTruth::Unknown) => {
-            ConditionalTruth::Unknown
-        }
-        _ => ConditionalTruth::True,
-    }
-}
+use crate::make_lines::combine_state;
 
 fn conditional_open(statement: &str) -> Option<&str> {
     ["ifeq", "ifneq", "ifdef", "ifndef"]

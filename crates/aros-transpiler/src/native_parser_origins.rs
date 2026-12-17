@@ -100,6 +100,7 @@ pub fn endpoints(parsed: &ParsedMmakefile, context: &TargetContext) -> BTreeSet<
             .iter()
             .map(|decl| decl.owner.clone()),
     );
+    endpoints.extend(parsed.archive_guards.iter().map(|g| g.owner.clone()));
     endpoints.extend(parsed.sdk_text_rules.iter().map(|decl| decl.owner.clone()));
     endpoints.extend(
         parsed

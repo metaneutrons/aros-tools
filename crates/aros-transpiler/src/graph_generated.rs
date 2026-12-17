@@ -79,6 +79,27 @@ impl DependencyGraph {
         for decl in pending {
             let mut declared_outputs = vec![decl.output.clone()];
             declared_outputs.extend(decl.additional_outputs.iter().cloned());
+            // Directory-output generators can emit a sibling header consumed
+            // by an explicit %copy_includes declaration. Require the exact
+            // directory argument, stem and literal input, never a glob.
+            if let Some((dir, name)) = decl
+                .output
+                .strip_suffix(".c")
+                .and_then(|stem| stem.rsplit_once('/'))
+                .filter(|(dir, _)| !decl.stdout && decl.arguments.iter().any(|arg| arg == dir))
+            {
+                let header = format!("{name}.h");
+                let path = format!("{dir}/{header}");
+                if !declared_outputs.contains(&path)
+                    && self.copy_includes.iter().any(|copy| {
+                        copy.source_dir == dir
+                            && copy.patterns.contains(&header)
+                            && !copy.excludes.contains(&header)
+                    })
+                {
+                    declared_outputs.push(path);
+                }
+            }
             let aggregate_indices: Vec<_> = self
                 .script_output_aggregates
                 .iter()
@@ -347,6 +368,15 @@ impl DependencyGraph {
             return reports;
         }
 
+        // WILDCARD expands the flat $(GENDIR)/lib/hidd/*.o directory.
+        // Source checkout traversal order is unrelated to archive order.
+        sources.sort_by_key(|source| {
+            std::path::Path::new(source)
+                .with_extension("o")
+                .file_name()
+                .map(std::ffi::OsStr::to_owned)
+        });
+
         self.targets.insert(
             MMAKE.to_owned(),
             TargetDefinition {
@@ -362,6 +392,8 @@ impl DependencyGraph {
                 cxx_source_files: Vec::new(),
                 always_cxx_link: false,
                 no_startup: false,
+                resident_entry: false,
+                version_extra: None,
                 detach: false,
                 objc_source_files: Vec::new(),
                 asm_source_files: Vec::new(),
@@ -379,6 +411,7 @@ impl DependencyGraph {
                 linklib_name: None,
                 config_file: None,
                 config_override_file: None,
+                module_include_dir: None,
                 genmodule_linklibs: None,
                 config_relative_libraries: Vec::new(),
                 linklib_output_dir: None,
@@ -390,6 +423,7 @@ impl DependencyGraph {
                 // root, so a declaration that spells `-lhiddstubs` as a raw
                 // link option cannot see it.
                 canonical_linklib_output: true,
+                has_archive_compile_contract: false,
                 canonical_linklib_eligible: true,
                 compiler_flags: Vec::new(),
                 include_dirs: Vec::new(),

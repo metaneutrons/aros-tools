@@ -424,8 +424,9 @@ list(SORT _genmodule_srcs)
 list(SORT _genmodule_headers)
 
 aros_host_tool(NAME genmodule
+    RAW_CFLAGS ${AROS_GENMODULE_CLOCK_FLAGS}
     SOURCES ${_genmodule_srcs}
-    DEPENDS ${_genmodule_headers}
+    DEPENDS ${_genmodule_headers} ${AROS_GENMODULE_CLOCK_HEADER}
     INCLUDES "${AROS_SOURCE_DIR}/tools/genmodule")
 
 # -----------------------------------------------------------------------------

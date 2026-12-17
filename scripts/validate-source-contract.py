@@ -65,6 +65,8 @@ def main() -> None:
         default=Path("contracts/aros-source-v1.toml"),
     )
     parser.add_argument("--producer-workflow", type=Path)
+    parser.add_argument("--print-producer-outputs", action="store_true",
+                        help="Emit only validated producer fields for GitHub Actions")
     args = parser.parse_args()
 
     with args.contract.open("rb") as source_file:
@@ -88,7 +90,9 @@ def main() -> None:
     exact_keys(integration, {"repository", "commit"}, "[integration]")
     integration_repository = required_string(integration, "repository")
     integration_commit = required_string(integration, "commit")
-    if integration_repository != source_repository:
+    if integration_repository != source_repository and (
+        source_repository, integration_repository
+    ) != ("aros-development-team/AROS", "metaneutrons/AROS"):
         fail("integration and producer source repositories must agree")
     producer_repository = required_string(producer, "repository")
     producer_commit = required_string(producer, "commit")
@@ -131,6 +135,12 @@ def main() -> None:
                 "producer commit mismatch: "
                 f"contract={source_commit}, workflow={selected_commit}"
             )
+
+    if args.print_producer_outputs:
+        print(f"producer_repository={producer_repository}")
+        print(f"producer_commit={producer_commit}")
+        print(f"producer_workflow={producer_workflow}")
+        return
 
     print(
         "source-contract: valid "

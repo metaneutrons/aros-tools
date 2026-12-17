@@ -13,6 +13,9 @@ use std::path::Path;
 
 mod macro_edges;
 mod native_macros;
+pub use native_macros::{
+    verified_arch_dependency_helper, ARCH_WITH_DEP_INCLUDE, BUILD_ARCHSPECIFIC_SHA256,
+};
 mod ownership_trace;
 
 use macro_edges::add_verified_macro_edges;

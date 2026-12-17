@@ -1,0 +1,23 @@
+# The prepared projects declare usage requirements before adding their targets.
+# Lists inherit into subdirectories. Resolve relative paths at the declaration.
+function(audio_include_directories)
+    foreach(dir IN LISTS ARGN)
+        if(NOT IS_ABSOLUTE "${dir}")
+            set(dir "${CMAKE_CURRENT_SOURCE_DIR}/${dir}")
+        endif()
+        list(APPEND _audio_includes "${dir}")
+    endforeach()
+    set(_audio_includes "${_audio_includes}" PARENT_SCOPE)
+endfunction()
+
+function(audio_apply_options)
+    get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(t IN LISTS targets)
+        get_target_property(kind "${t}" TYPE)
+        if(kind MATCHES "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$")
+            target_include_directories("${t}" BEFORE PRIVATE ${_audio_includes})
+            target_compile_definitions("${t}" PRIVATE ${_audio_definitions})
+            target_compile_options("${t}" BEFORE PRIVATE ${_audio_options})
+        endif()
+    endforeach()
+endfunction()

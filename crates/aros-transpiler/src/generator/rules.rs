@@ -138,10 +138,32 @@ pub(super) fn emit_genmodule_and_text_rules(out: &mut String, graph: &Dependency
     }
 
     for declaration in &graph.sdk_text_rules {
+        use crate::sdk_text_rules::SdkTextRecipe;
+        let (input, operations) = match &declaration.recipe {
+            SdkTextRecipe::Transform { input, operations }
+            | SdkTextRecipe::FetchedHeader { input, operations } => (input, operations),
+            SdkTextRecipe::Literal(text) => {
+                writeln!(out, "aros_write_sdk_literal_text(").unwrap();
+                for (key, value) in [
+                    ("NAME", &declaration.owner),
+                    ("OUTPUT", &declaration.output),
+                    ("FILE", &declaration.file),
+                    ("FILE_SHA256", &declaration.file_sha256),
+                    ("FETCH", &declaration.fetch_owner),
+                ] {
+                    writeln!(out, "    {key} {}", cmake_arg(value)).unwrap();
+                }
+                writeln!(out, "    TEXT {}\n)\n", cmake_literal_arg(text)).unwrap();
+                continue;
+            }
+        };
         writeln!(out, "aros_transform_sdk_text(").unwrap();
+        if matches!(declaration.recipe, SdkTextRecipe::FetchedHeader { .. }) {
+            writeln!(out, "    FETCHED_HEADER").unwrap();
+        }
         for (key, value) in [
             ("NAME", declaration.owner.as_str()),
-            ("INPUT", declaration.input.as_str()),
+            ("INPUT", input.as_str()),
             ("OUTPUT", declaration.output.as_str()),
             ("FETCH", declaration.fetch_owner.as_str()),
             ("FILE", declaration.file.as_str()),
@@ -150,7 +172,7 @@ pub(super) fn emit_genmodule_and_text_rules(out: &mut String, graph: &Dependency
             writeln!(out, "    {key} {}", cmake_arg(value)).unwrap();
         }
         writeln!(out, "    OPERATIONS").unwrap();
-        for operation in &declaration.operations {
+        for operation in operations {
             writeln!(
                 out,
                 "        {}",
@@ -164,6 +186,20 @@ pub(super) fn emit_genmodule_and_text_rules(out: &mut String, graph: &Dependency
 
 /// Emits source text/value rules and SDK file copies.
 pub(super) fn emit_source_text_and_copy_rules(out: &mut String, graph: &DependencyGraph) {
+    for guard in &graph.archive_guards {
+        writeln!(out, "aros_guard_client_archives(").unwrap();
+        for (key, value) in [
+            ("NAME", &guard.owner),
+            ("MODULE", &guard.module),
+            ("LIBRARY", &guard.library),
+            ("MEMBER", &guard.member),
+            ("FILE", &guard.file),
+            ("FILE_SHA256", &guard.digest),
+        ] {
+            writeln!(out, "    {key} {}", cmake_arg(value)).unwrap();
+        }
+        writeln!(out, ")").unwrap();
+    }
     for declaration in &graph.source_literal_text_rules {
         let text = cmake_literal_arg(&declaration.text)
             .replace("\\${AROS_SOURCE_DIR}", "${AROS_SOURCE_DIR}")
@@ -547,8 +583,11 @@ pub(super) fn emit_icon_targets(out: &mut String, graph: &DependencyGraph) {
 
         let mut icons: Vec<_> = graph.icons.iter().collect();
         icons.sort_by(|a, b| {
-            a.srcdir
-                .cmp(&b.srcdir)
+            // Register selected icon-set implementations before fallback images.
+            b.iconset
+                .is_some()
+                .cmp(&a.iconset.is_some())
+                .then_with(|| a.srcdir.cmp(&b.srcdir))
                 .then_with(|| a.line.cmp(&b.line))
                 .then_with(|| a.dir.cmp(&b.dir))
                 .then_with(|| a.mmake.cmp(&b.mmake))

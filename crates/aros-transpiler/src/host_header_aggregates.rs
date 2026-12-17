@@ -50,13 +50,7 @@ pub struct Rejection {
     pub reason: String,
 }
 
-#[derive(Debug, Clone)]
-struct LogicalLine {
-    text: String,
-    source_line: usize,
-    state: ConditionalTruth,
-    conditional_syntax: bool,
-}
+use crate::make_lines::{logical_lines, LogicalLine};
 
 #[derive(Debug, Clone)]
 struct Recipe {
@@ -1184,44 +1178,6 @@ fn rejected_candidates(
     )
 }
 
-fn logical_lines(content: &str, states: Option<&[ConditionalTruth]>) -> Vec<LogicalLine> {
-    let physical = content.lines().collect::<Vec<_>>();
-    let mut output = Vec::new();
-    let mut conditional_depth = 0usize;
-    let mut at = 0usize;
-    while at < physical.len() {
-        let first = physical[at];
-        let first_trimmed = first.trim();
-        if is_conditional_open(first_trimmed) {
-            conditional_depth += 1;
-        }
-        let mut text = first.to_owned();
-        let source_line = at;
-        let mut state = line_state(states, at);
-        let mut conditional_syntax = states.is_none() && conditional_depth > 0;
-        while has_unescaped_trailing_backslash(&text) && at + 1 < physical.len() {
-            let trimmed = text.trim_end();
-            text.truncate(trimmed.len() - 1);
-            at += 1;
-            state = combine_state(state, line_state(states, at));
-            conditional_syntax |= states.is_none() && conditional_depth > 0;
-            text.push(' ');
-            text.push_str(physical[at].trim());
-        }
-        output.push(LogicalLine {
-            text,
-            source_line,
-            state,
-            conditional_syntax,
-        });
-        if is_conditional_close(first_trimmed) {
-            conditional_depth = conditional_depth.saturating_sub(1);
-        }
-        at += 1;
-    }
-    output
-}
-
 fn parse_markers(lines: &[LogicalLine]) -> Vec<Marker> {
     lines
         .iter()
@@ -1304,47 +1260,8 @@ fn parse_rules(lines: &[LogicalLine]) -> Vec<Rule> {
     rules
 }
 
-fn line_state(states: Option<&[ConditionalTruth]>, index: usize) -> ConditionalTruth {
-    states.map_or(ConditionalTruth::True, |states| {
-        states
-            .get(index)
-            .copied()
-            .unwrap_or(ConditionalTruth::Unknown)
-    })
-}
-
-const fn combine_state(left: ConditionalTruth, right: ConditionalTruth) -> ConditionalTruth {
-    match (left, right) {
-        (ConditionalTruth::False, _) | (_, ConditionalTruth::False) => ConditionalTruth::False,
-        (ConditionalTruth::Unknown, _) | (_, ConditionalTruth::Unknown) => {
-            ConditionalTruth::Unknown
-        }
-        _ => ConditionalTruth::True,
-    }
-}
-
-fn has_unescaped_trailing_backslash(value: &str) -> bool {
-    let tail = value.trim_end();
-    tail.chars()
-        .rev()
-        .take_while(|character| *character == '\\')
-        .count()
-        % 2
-        == 1
-}
-
 fn is_conditional_directive(line: &str) -> bool {
-    is_conditional_open(line) || line == "else" || line == "endif"
-}
-
-fn is_conditional_open(line: &str) -> bool {
-    ["ifeq", "ifneq", "ifdef", "ifndef"]
-        .iter()
-        .any(|directive| line == *directive || line.starts_with(&format!("{directive} ")))
-}
-
-fn is_conditional_close(line: &str) -> bool {
-    line == "endif"
+    crate::make_lines::is_conditional_open(line) || line == "else" || line == "endif"
 }
 
 #[cfg(test)]

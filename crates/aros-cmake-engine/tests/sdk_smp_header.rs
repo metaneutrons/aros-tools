@@ -2,7 +2,12 @@
 
 #![cfg(unix)]
 
-use aros_common::{native_consumer_contract::load_bound_native_consumer_contract, TargetProfile};
+#[path = "../../aros-common/tests/support/board.rs"]
+mod board;
+#[path = "../../aros-common/tests/support/guition_sdk.rs"]
+mod guition_sdk;
+#[path = "../../aros-common/tests/support/producer.rs"]
+mod producer;
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -17,12 +22,29 @@ struct Probe {
 }
 
 fn run_bootstrap(flavour: &str, platform_smp: &str, exec_smp: &str) -> Probe {
+    bootstrap_target("riscv", "esp32p4", flavour, platform_smp, exec_smp, None)
+}
+
+fn bootstrap_target(
+    cpu: &str,
+    platform: &str,
+    flavour: &str,
+    platform_smp: &str,
+    exec_smp: &str,
+    config_source: Option<&Path>,
+) -> Probe {
     let temporary = tempfile::tempdir().expect("create SDK bootstrap fixture");
     let root = fs::canonicalize(temporary.path()).expect("canonicalize fixture root");
     let source = root.join("source");
     let build = root.join("build");
     fs::create_dir_all(source.join("compiler/include/asm")).unwrap();
     fs::create_dir_all(source.join("compiler/arossupport/include")).unwrap();
+    if let Some(tree) = config_source {
+        fs::create_dir_all(source.join("config")).unwrap();
+        for input in ["configure.in", "config/config.h.in"] {
+            fs::copy(tree.join(input), source.join(input)).unwrap();
+        }
+    }
     fs::create_dir_all(&build).unwrap();
     fs::write(
         source.join("compiler/include/asm/cpu.h"),
@@ -51,8 +73,6 @@ fn run_bootstrap(flavour: &str, platform_smp: &str, exec_smp: &str) -> Probe {
          set(AROS_SOURCE_DIR \"${ROOT}/source\")\n\
          set(AROS_SDK_INCLUDE_DIR \"${CMAKE_BINARY_DIR}/SDK/include\")\n\
          set(AROS_GENINC_DIR \"${CMAKE_BINARY_DIR}/GENINCDIR\")\n\
-         set(AROS_TARGET_CPU riscv)\n\
-         set(AROS_TARGET_PLATFORM esp32p4)\n\
          set(AROS_ABI_FLAVOUR \"${FLAVOUR}\")\n\
          set(AROS_ABI_PLATFORM_SMP \"${PLATFORM_SMP}\")\n\
          set(AROS_NATIVE_BUILD_EXEC_SMP OFF)\n\
@@ -68,6 +88,8 @@ fn run_bootstrap(flavour: &str, platform_smp: &str, exec_smp: &str) -> Probe {
         .current_dir(&build)
         .arg(format!("-DROOT={}", root.display()))
         .arg(format!("-DENGINE={}", engine.display()))
+        .arg(format!("-DAROS_TARGET_CPU={cpu}"))
+        .arg(format!("-DAROS_TARGET_PLATFORM={platform}"))
         .arg(format!("-DFLAVOUR={flavour}"))
         .arg(format!("-DPLATFORM_SMP={platform_smp}"))
         .arg(format!("-DEXEC_SMP={exec_smp}"))
@@ -144,7 +166,50 @@ fn bootstrap_materializes_platform_and_exec_smp_independently() {
                 if exec_smp { "ON" } else { "OFF" },
             );
             assert_header_flags(&probe, platform_smp, exec_smp);
+            assert_define(
+                probe.config_header.as_deref().unwrap(),
+                "__AROSPLATFORM_RISCV_MMODE__",
+                true,
+            );
         }
+    }
+}
+
+#[test]
+fn privilege_mode_follows_platform_and_cpu() {
+    for (cpu, platform, machine) in [
+        ("riscv", "virt", true),
+        ("riscv32", "esp32p4", true),
+        ("riscv32", "virt", true),
+        ("riscv", "sbi", false),
+        ("riscv64", "opensbi", false),
+        ("aarch64", "raspi", false),
+        ("x86_64", "pc", false),
+    ] {
+        let probe = bootstrap_target(cpu, platform, "standalone", "ON", "OFF", None);
+        assert_header_flags(&probe, true, false);
+        let header = probe.config_header.unwrap();
+        assert_define(&header, "__AROSPLATFORM_RISCV_MMODE__", machine);
+        if !machine {
+            assert!(
+                !header.contains("__AROSPLATFORM_RISCV_MMODE__"),
+                "{platform}-{cpu}"
+            );
+        }
+    }
+}
+
+#[test]
+fn undeclared_privilege_modes_fail_before_header_publication() {
+    for (cpu, platform) in [
+        ("riscv", "unknown"),
+        ("riscv64", "virt"),
+        ("riscv64", "esp32p4"),
+    ] {
+        let probe = bootstrap_target(cpu, platform, "standalone", "ON", "OFF", None);
+        assert!(!probe.output.status.success());
+        assert!(!probe.successful_marker && probe.config_header.is_none());
+        assert!(cmake_output(&probe.output).contains("No RISC-V privilege contract"));
     }
 }
 
@@ -190,23 +255,24 @@ fn bootstrap_rejects_unknown_abi_selectors_before_success_publication() {
 }
 
 #[test]
+#[ignore = "requires the AROS_TEST_SOURCE_ROOT configure inputs"]
+fn standalone_exec_uses_the_source_debug_contract() {
+    let source = PathBuf::from(std::env::var_os("AROS_TEST_SOURCE_ROOT").unwrap());
+    let probe = bootstrap_target("x86_64", "pc", "standalone", "ON", "OFF", Some(&source));
+    assert_header_flags(&probe, true, false);
+    let header = probe.config_header.unwrap();
+    assert_define(&header, "DEBUG_TIMESTAMP", true);
+    assert!(header.contains("#if defined(__AROSEXEC_SMP__)\n#define DEBUG_USEATOMIC\n#endif"));
+    assert!(!header.contains("@aros_"));
+}
+
+#[test]
 #[ignore = "requires AROS_TEST_P4_SOURCE with the current native SDK declaration"]
 fn source_owned_p4_contract_flags_materialize_and_project_independently() {
     let source = PathBuf::from(
         std::env::var_os("AROS_TEST_P4_SOURCE").expect("AROS_TEST_P4_SOURCE selects source"),
     );
-    let target_file = source.join("aros-targets.toml");
-    let target_text = fs::read_to_string(&target_file).unwrap();
-    let config = TargetProfile::parse_config(&target_text, "aros-targets.toml").unwrap();
-    let selected = config
-        .targets
-        .iter()
-        .filter(|profile| profile.name == "esp32p4-riscv-gnu")
-        .collect::<Vec<_>>();
-    assert_eq!(selected.len(), 1, "P4 SDK profile must be unique");
-    let profile = selected[0];
-    let relative = Path::new(profile.native_consumer_contract.as_deref().unwrap());
-    let binding = load_bound_native_consumer_contract(&source, relative, profile).unwrap();
+    let (_, _, binding) = guition_sdk::load(&source);
     let contract = &binding.contract;
     let abi = &contract.abi;
     assert_eq!(abi.source_cpu, "riscv");
@@ -240,6 +306,35 @@ fn source_owned_p4_contract_flags_materialize_and_project_independently() {
         if exec_smp { "ON" } else { "OFF" },
     );
     assert_header_flags(&declared, platform_smp, exec_smp);
+
+    // Check the physical header against the selected configure arm and the
+    // substitution site in the pinned source tree, independently of SMP.
+    let configure = fs::read_to_string(source.join(&generated.configure_source)).unwrap();
+    let arm = configure
+        .split_once("\n    esp32p4)\n")
+        .unwrap()
+        .1
+        .split_once("\n        ;;\n")
+        .unwrap()
+        .0;
+    let definition = arm
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("PLATFORM_RISCVMMODE=\"")?
+                .strip_suffix('"')
+        })
+        .unwrap();
+    assert_eq!(definition, "#define __AROSPLATFORM_RISCV_MMODE__");
+    assert!(fs::read_to_string(source.join("config/config.h.in"))
+        .unwrap()
+        .lines()
+        .any(|line| line.trim() == "@PLATFORM_RISCVMMODE@"));
+    assert!(declared
+        .config_header
+        .unwrap()
+        .lines()
+        .any(|line| line == definition));
 
     // These are fixture projections of one dimension at a time. They do not
     // mutate or re-admit the source-owned contract.

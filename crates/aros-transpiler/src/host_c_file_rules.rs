@@ -1086,106 +1086,12 @@ fn validate_tool_chain(
     declaration: &NativeHostFileGenerator,
     input_route: InputRoute,
 ) -> Result<(), String> {
-    let tool_makefile = read_source_file(source_root, &declaration.tool_recipe)?;
-    let protected = [
-        declaration.tool_variable.as_str(),
-        "USER_CFLAGS",
-        "HOST_CFLAGS",
-        "GENCTBL_UCD_VERSION",
-        "GENCTBL_UCD_SHA256",
-        "GENCTBL_UCD_READY",
-        "FETCH",
-        "MAKE",
-        "MKARGS",
-        "SRCDIR",
-        "TOP",
-        "PORTSSOURCEDIR",
-        "GENINCDIR",
-        "ECHO",
-    ];
-    let mut canonical_assignments = vec![
-        declaration.tool_variable.as_str(),
-        "USER_CFLAGS",
-        "HOST_CFLAGS",
-    ];
-    if input_route == InputRoute::DelegatedToolMake {
-        canonical_assignments.extend([
-            "GENCTBL_UCD_VERSION",
-            "GENCTBL_UCD_SHA256",
-            "GENCTBL_UCD_READY",
-            "FETCH",
-        ]);
-    }
-    reject_dynamic_make_rebindings(
-        &tool_makefile,
-        &protected,
-        &canonical_assignments,
-        "host tool Makefile",
-    )?;
-    let tool_source = read_source_file(source_root, &declaration.tool_source)?;
-    let standard_headers = standard_headers_in_c_source(&tool_source)?;
-    reject_source_local_header_shadows(source_root, &declaration.tool_source, &standard_headers)?;
-
-    let source_leaf = Path::new(&declaration.tool_source)
-        .file_name()
-        .and_then(|value| value.to_str())
-        .ok_or("tool source filename is not UTF-8")?;
-    let source_stem = Path::new(source_leaf)
-        .file_stem()
-        .and_then(|value| value.to_str())
-        .ok_or("tool source stem is not UTF-8")?;
-    let tool_default = unique_make_assignment(&tool_makefile, &declaration.tool_variable, "?=")?;
-    require_unconditional_assignment(
-        &tool_makefile,
-        &declaration.tool_variable,
-        "?=",
-        &tool_default,
-    )?;
-    if tool_default != source_stem {
-        return Err("host tool variable default must be its declared C-source basename".into());
-    }
-    let expected_target = format!("$({})", declaration.tool_variable);
-    let tool_rules = parse_rules(logical_lines(&tool_makefile, None));
-    let compile_rule = unique_rule(&tool_rules, &expected_target)?;
-    check_rule_state(compile_rule)?;
-    if compile_rule.target.trim() != expected_target || compile_rule.continued {
-        return Err("host tool target must be one uncontinued tool-variable target".into());
-    }
-    let (normal, order_only) = prerequisites(&compile_rule.prerequisites)?;
-    let tool_makefile_dependency = format!("$(SRCDIR)/{}", declaration.tool_recipe);
-    let expected_compile_prerequisites = [
-        source_leaf,
-        tool_makefile_dependency.as_str(),
-        "$(GENMODULE_DEPS)",
-    ];
-    let legacy_compile_prerequisites = [source_leaf, "$(GENMODULE_DEPS)"];
-    let compile_prerequisites_match = match input_route {
-        InputRoute::CopyPattern => {
-            normal == expected_compile_prerequisites || normal == legacy_compile_prerequisites
-        }
-        InputRoute::DelegatedToolMake => normal == expected_compile_prerequisites,
+    let tool = HostCompilerRule {
+        variable: declaration.tool_variable.clone(),
+        recipe: declaration.tool_recipe.clone(),
+        source: declaration.tool_source.clone(),
     };
-    if !compile_prerequisites_match || !order_only.is_empty() {
-        return Err(
-            "host tool prerequisites differ from its C source, declared Makefile, and Make dependencies"
-                .into(),
-        );
-    }
-    let compile_echo = "@$(ECHO) \"Compiling $(notdir $@)...\"";
-    let compile_command = format!(
-        "@$(HOST_CC) -g $(HOST_CFLAGS) -I$(GENINCDIR) -I$(TOP)/$(CURDIR) {source_stem}.c -o $@"
-    );
-    require_recipe_lines(compile_rule, &[compile_echo, &compile_command])?;
-
-    let user_flags = unique_make_assignment(&tool_makefile, "USER_CFLAGS", ":=")?;
-    let host_flags = unique_make_assignment(&tool_makefile, "HOST_CFLAGS", "?=")?;
-    require_unconditional_assignment(&tool_makefile, "USER_CFLAGS", ":=", &user_flags)?;
-    require_unconditional_assignment(&tool_makefile, "HOST_CFLAGS", "?=", &host_flags)?;
-    if host_flags != "$(USER_CFLAGS)" {
-        return Err("HOST_CFLAGS must default to USER_CFLAGS".into());
-    }
-    let mut expected_flags = vec!["-g".to_owned()];
-    expected_flags.extend(user_flags.split_whitespace().map(str::to_owned));
+    let (tool_makefile, expected_flags) = tool.resolve(source_root, input_route)?;
     if declaration.compile_flags != expected_flags {
         return Err(format!(
             "declared compiler flags {:?} do not match the source recipe {:?}",
@@ -1196,9 +1102,117 @@ fn validate_tool_chain(
     if input_route == InputRoute::DelegatedToolMake {
         validate_delegated_tool_data_chain(&tool_makefile, declaration)?;
     }
-    validate_top_level_tool_rule(source_root, declaration, input_route)?;
-    validate_configure_tool_variable(source_root, declaration, source_stem)?;
     Ok(())
+}
+
+pub mod batch;
+struct HostCompilerRule {
+    variable: String,
+    recipe: String,
+    source: String,
+}
+
+impl HostCompilerRule {
+    fn resolve(
+        &self,
+        source_root: &Path,
+        input_route: InputRoute,
+    ) -> Result<(String, Vec<String>), String> {
+        let tool_makefile = read_source_file(source_root, &self.recipe)?;
+        let protected = [
+            self.variable.as_str(),
+            "USER_CFLAGS",
+            "HOST_CFLAGS",
+            "GENCTBL_UCD_VERSION",
+            "GENCTBL_UCD_SHA256",
+            "GENCTBL_UCD_READY",
+            "FETCH",
+            "MAKE",
+            "MKARGS",
+            "SRCDIR",
+            "TOP",
+            "PORTSSOURCEDIR",
+            "GENINCDIR",
+            "ECHO",
+        ];
+        let mut canonical_assignments = vec![self.variable.as_str(), "USER_CFLAGS", "HOST_CFLAGS"];
+        if input_route == InputRoute::DelegatedToolMake {
+            canonical_assignments.extend([
+                "GENCTBL_UCD_VERSION",
+                "GENCTBL_UCD_SHA256",
+                "GENCTBL_UCD_READY",
+                "FETCH",
+            ]);
+        }
+        reject_dynamic_make_rebindings(
+            &tool_makefile,
+            &protected,
+            &canonical_assignments,
+            "host tool Makefile",
+        )?;
+        let source = read_source_file(source_root, &self.source)?;
+        let standard_headers = standard_headers_in_c_source(&source)?;
+        reject_source_local_header_shadows(source_root, &self.source, &standard_headers)?;
+
+        let source_leaf = Path::new(&self.source)
+            .file_name()
+            .and_then(|value| value.to_str())
+            .ok_or("tool source filename is not UTF-8")?;
+        let source_stem = Path::new(source_leaf)
+            .file_stem()
+            .and_then(|value| value.to_str())
+            .ok_or("tool source stem is not UTF-8")?;
+        let tool_default = unique_make_assignment(&tool_makefile, &self.variable, "?=")?;
+        require_unconditional_assignment(&tool_makefile, &self.variable, "?=", &tool_default)?;
+        if tool_default != source_stem {
+            return Err("host tool variable default must be its declared C-source basename".into());
+        }
+        let expected_target = format!("$({})", self.variable);
+        let tool_rules = parse_rules(logical_lines(&tool_makefile, None));
+        let compile_rule = unique_rule(&tool_rules, &expected_target)?;
+        check_rule_state(compile_rule)?;
+        if compile_rule.target.trim() != expected_target || compile_rule.continued {
+            return Err("host tool target must be one uncontinued tool-variable target".into());
+        }
+        let (normal, order_only) = prerequisites(&compile_rule.prerequisites)?;
+        let tool_makefile_dependency = format!("$(SRCDIR)/{}", self.recipe);
+        let expected_compile_prerequisites = [
+            source_leaf,
+            tool_makefile_dependency.as_str(),
+            "$(GENMODULE_DEPS)",
+        ];
+        let legacy_compile_prerequisites = [source_leaf, "$(GENMODULE_DEPS)"];
+        let compile_prerequisites_match = match input_route {
+            InputRoute::CopyPattern => {
+                normal == expected_compile_prerequisites || normal == legacy_compile_prerequisites
+            }
+            InputRoute::DelegatedToolMake => normal == expected_compile_prerequisites,
+        };
+        if !compile_prerequisites_match || !order_only.is_empty() {
+            return Err(
+            "host tool prerequisites differ from its C source, declared Makefile, and Make dependencies"
+                .into(),
+        );
+        }
+        let compile_echo = "@$(ECHO) \"Compiling $(notdir $@)...\"";
+        let compile_command = format!(
+            "@$(HOST_CC) -g $(HOST_CFLAGS) -I$(GENINCDIR) -I$(TOP)/$(CURDIR) {source_stem}.c -o $@"
+        );
+        require_recipe_lines(compile_rule, &[compile_echo, &compile_command])?;
+
+        let user_flags = unique_make_assignment(&tool_makefile, "USER_CFLAGS", ":=")?;
+        let host_flags = unique_make_assignment(&tool_makefile, "HOST_CFLAGS", "?=")?;
+        require_unconditional_assignment(&tool_makefile, "USER_CFLAGS", ":=", &user_flags)?;
+        require_unconditional_assignment(&tool_makefile, "HOST_CFLAGS", "?=", &host_flags)?;
+        if host_flags != "$(USER_CFLAGS)" {
+            return Err("HOST_CFLAGS must default to USER_CFLAGS".into());
+        }
+        let mut expected_flags = vec!["-g".to_owned()];
+        expected_flags.extend(user_flags.split_whitespace().map(str::to_owned));
+        validate_top_level_tool_rule(source_root, self, input_route)?;
+        validate_configure_tool_variable(source_root, self, source_stem)?;
+        Ok((tool_makefile, expected_flags))
+    }
 }
 
 fn unique_make_assignment(
@@ -1462,12 +1476,12 @@ fn validate_tool_mkdir_rule(rules: &[Rule], target: &str) -> Result<(), String> 
 
 fn validate_top_level_tool_rule(
     source_root: &Path,
-    declaration: &NativeHostFileGenerator,
+    declaration: &HostCompilerRule,
     input_route: InputRoute,
 ) -> Result<(), String> {
     let makefile = read_source_file(source_root, "Makefile.in")?;
     let protected = [
-        declaration.tool_variable.as_str(),
+        declaration.variable.as_str(),
         "MAKE",
         "MKARGS",
         "SRCDIR",
@@ -1491,10 +1505,10 @@ fn validate_top_level_tool_rule(
         }
         require_unconditional_assignment(&makefile, name, ":=", expected_value)?;
     }
-    let expected_target = format!("$({})", declaration.tool_variable);
-    let expected_prerequisite = format!("$(SRCDIR)/{}", declaration.tool_source);
-    let tool_makefile_prerequisite = format!("$(SRCDIR)/{}", declaration.tool_recipe);
-    let source_directory = Path::new(&declaration.tool_source)
+    let expected_target = format!("$({})", declaration.variable);
+    let expected_prerequisite = format!("$(SRCDIR)/{}", declaration.source);
+    let tool_makefile_prerequisite = format!("$(SRCDIR)/{}", declaration.recipe);
+    let source_directory = Path::new(&declaration.source)
         .parent()
         .ok_or("tool source has no parent directory")?
         .to_string_lossy()
@@ -1535,16 +1549,16 @@ fn validate_top_level_tool_rule(
 
 fn validate_configure_tool_variable(
     source_root: &Path,
-    declaration: &NativeHostFileGenerator,
+    declaration: &HostCompilerRule,
     source_stem: &str,
 ) -> Result<(), String> {
     let configure = read_source_file(source_root, "configure.in")?;
-    let marker = format!("\"\"{}", declaration.tool_variable);
+    let marker = format!("\"\"{}", declaration.variable);
     let occurrences: Vec<_> = configure.match_indices(&marker).collect();
     if occurrences.len() != 1 {
         return Err(format!(
             "configure.in must define {} exactly once through TOOLDIR",
-            declaration.tool_variable
+            declaration.variable
         ));
     }
     let start = occurrences[0].0;
@@ -1554,7 +1568,7 @@ fn validate_configure_tool_variable(
     if !tail.starts_with(&expected) {
         return Err(format!(
             "configure.in does not map {} to its TOOLDIR executable path",
-            declaration.tool_variable
+            declaration.variable
         ));
     }
     Ok(())

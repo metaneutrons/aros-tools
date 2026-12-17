@@ -56,7 +56,9 @@ pub enum Home {
     /// `SHN_UNDEF`.
     Undefined,
     /// Defined in the section of the given index.
-    Section(u16),
+    Section(u32),
+    /// Reserved direct encodings such as SHN_COMMON are not section numbers.
+    Reserved(u16),
 }
 
 /// A symbol's binding.
@@ -71,7 +73,7 @@ pub enum Binding {
 /// One section header.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Section {
-    pub index: u16,
+    pub index: u32,
     pub name: String,
     pub kind: u32,
     pub flags: u64,
@@ -147,6 +149,8 @@ pub const SHF_ALLOC: u64 = 0x2;
 pub const SHT_SYMTAB: u32 = 2;
 pub const SHT_STRTAB: u32 = 3;
 pub const SHT_NOBITS: u32 = 8;
+const SHT_DYNSYM: u32 = 11;
+const SHT_SYMTAB_SHNDX: u32 = 18;
 const SHN_UNDEF: u16 = 0;
 const SHN_ABS: u16 = 0xfff1;
 const SHN_XINDEX: u16 = 0xffff;
@@ -303,11 +307,9 @@ pub fn read(bytes: &[u8]) -> Result<Object> {
     } else {
         shnum_field
     };
-    // Public section indices are u16. Refuse unsupported extended counts
-    // rather than silently saturating indices, and validate the complete span
-    // before using an untrusted count for allocation or iteration.
+    // Extended symbol indices are ELF words in both ELF32 and ELF64.
     ensure!(
-        shnum <= usize::from(u16::MAX) + 1,
+        u32::try_from(shnum).is_ok(),
         "unsupported ELF section count"
     );
     let table_end = shnum
@@ -338,17 +340,43 @@ pub fn read(bytes: &[u8]) -> Result<Object> {
     let mut sections = Vec::with_capacity(shnum);
     let mut name_budget = NameBudget::new(bytes.len());
     let mut symtab: Option<RawSection> = None;
+    let mut extended = None;
     for index in 0..shnum {
         let mut section = raw_section(bytes, shoff, index, class)?;
         section.name = name_budget.read(names, section.name_offset as usize)?;
         if section.kind == SHT_SYMTAB {
+            ensure!(symtab.is_none(), "multiple ELF symbol tables");
             symtab = Some(section.clone());
+        } else if section.kind == SHT_SYMTAB_SHNDX {
+            ensure!(
+                (section.link as usize) < shnum,
+                "invalid extended index link"
+            );
+            let owner = raw_section(bytes, shoff, section.link as usize, class)?;
+            if owner.kind == SHT_SYMTAB {
+                ensure!(extended.is_none(), "duplicate extended index table");
+                ensure!(section.entsize == 4, "invalid extended index stride");
+                extended = Some(table_bytes(bytes, &section)?);
+            } else {
+                ensure!(
+                    owner.kind == SHT_DYNSYM,
+                    "extended index table without symbol table"
+                );
+            }
         }
         sections.push(section.into());
     }
 
     let symbols = if let Some(header) = symtab {
-        read_symbols(bytes, shoff, shnum, class, &header, &mut name_budget)?
+        read_symbols(
+            bytes,
+            shoff,
+            shnum,
+            class,
+            &header,
+            extended,
+            &mut name_budget,
+        )?
     } else {
         Vec::new()
     };
@@ -368,7 +396,7 @@ pub fn read(bytes: &[u8]) -> Result<Object> {
 /// A section header before its name is resolved.
 #[derive(Debug, Clone)]
 struct RawSection {
-    index: u16,
+    index: u32,
     name_offset: u32,
     name: String,
     kind: u32,
@@ -440,7 +468,7 @@ fn raw_section(bytes: &[u8], shoff: usize, index: usize, class: Class) -> Result
         ),
     };
     Ok(RawSection {
-        index: u16::try_from(index).context("section index out of range")?,
+        index: u32::try_from(index).context("section index out of range")?,
         name_offset,
         name: String::new(),
         kind,
@@ -468,6 +496,7 @@ fn read_symbols(
     shnum: usize,
     class: Class,
     symtab: &RawSection,
+    extended: Option<&[u8]>,
     name_budget: &mut NameBudget,
 ) -> Result<Vec<Symbol>> {
     ensure!(
@@ -491,6 +520,12 @@ fn read_symbols(
     ensure!(bytes.len() % entsize == 0, "partial ELF symbol entry");
     let count = bytes.len() / entsize;
 
+    if let Some(table) = extended {
+        ensure!(
+            count.checked_mul(4) == Some(table.len()),
+            "extended index count mismatch"
+        );
+    }
     let mut out = Vec::with_capacity(count);
     for index in 0..count {
         let at = index * entsize;
@@ -510,6 +545,14 @@ fn read_symbols(
                 u64::from(u32_at(bytes, at + 8)?),
             ),
         };
+        let extra = extended
+            .map(|table| u32_at(table, index * 4))
+            .transpose()?
+            .unwrap_or_default();
+        ensure!(
+            shndx == SHN_XINDEX || extra == 0,
+            "unexpected extended symbol index"
+        );
         out.push(Symbol {
             name: name_budget.read(names, name as usize)?,
             value,
@@ -517,7 +560,21 @@ fn read_symbols(
             home: match shndx {
                 SHN_ABS => Home::Absolute,
                 SHN_UNDEF => Home::Undefined,
-                other => Home::Section(other),
+                SHN_XINDEX => {
+                    ensure!(
+                        extra >= u32::from(SHN_LORESERVE) && (extra as usize) < shnum,
+                        "missing or invalid extended symbol index"
+                    );
+                    Home::Section(extra)
+                }
+                reserved if reserved >= SHN_LORESERVE => Home::Reserved(reserved),
+                other => {
+                    ensure!(
+                        usize::from(other) < shnum,
+                        "symbol section index out of range"
+                    );
+                    Home::Section(u32::from(other))
+                }
             },
             binding: match info >> 4 {
                 STB_LOCAL => Binding::Local,

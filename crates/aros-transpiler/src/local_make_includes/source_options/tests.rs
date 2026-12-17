@@ -751,3 +751,67 @@ fn sealed_directory_snapshot_consumes_the_shared_read_budget() {
     assert!(!result.issues.is_empty());
     assert!(result.fragments.is_empty());
 }
+
+#[test]
+fn native_compiler_bundle_is_positional_and_scoped_to_its_consumer() {
+    let (tree, mut context) = fixture();
+    seal(
+        tree.path(),
+        &mut context,
+        "arch/flags.mk",
+        "BUNDLE := -DBOUND=1 -Wno-unused-function\nUNUSED := -DLEAK\n",
+    );
+    let text = concat!(
+        "include $(SRCDIR)/arch/flags.mk\n",
+        "ALIAS = $(BUNDLE)\n",
+        "USER_CPPFLAGS := $(ALIAS) -DLOCAL\n",
+        "%build_prog mmake=first progname=first files=first\n",
+        "USER_CPPFLAGS := -DSECOND\n",
+        "%build_prog mmake=second progname=second files=second\n"
+    );
+    fs::write(tree.path().join(RECIPE), text).unwrap();
+    let parsed = crate::parse_mmakefile_with_dirs_and_context(
+        &tree.path().join(RECIPE),
+        tree.path(),
+        &crate::dirs::DirVars::from_config_text(concat!(
+            "GENDIR := $(TOP)/gen\n",
+            "AROS_LIB := $(TOP)/SYS/Developer/lib\n",
+            "AROS_LIB32 := $(TOP)/SYS/Developer/lib/32\n"
+        )),
+        &context,
+    )
+    .unwrap();
+    assert!(
+        parsed.native_graph_errors.is_empty(),
+        "{:?}",
+        parsed.native_graph_errors
+    );
+    assert_eq!(parsed.targets.len(), 2);
+    assert_eq!(parsed.targets[0].defines, ["BOUND=1", "LOCAL"]);
+    assert_eq!(parsed.targets[0].compile_options, ["-Wno-unused-function"]);
+    assert_eq!(parsed.targets[1].defines, ["SECOND"]);
+    assert!(parsed.targets[1].compile_options.is_empty());
+}
+
+#[test]
+fn unrelated_imports_and_recursive_aliases_do_not_select_a_native_scope() {
+    let (tree, mut context) = fixture();
+    seal(
+        tree.path(),
+        &mut context,
+        "arch/flags.mk",
+        "FEATURE := -DFEATURE\n",
+    );
+    let recipe = concat!(
+        "include $(SRCDIR)/arch/flags.mk\n",
+        "DATA = $(FEATURE)\n",
+        "FIRST = $(SECOND)\n",
+        "SECOND = $(FIRST)\n",
+        "USER_CFLAGS := $(FIRST)\n"
+    );
+    let result = scan(tree.path(), &context, recipe);
+    assert_eq!(result.fragments.len(), 1);
+    assert!(!super::imports_compiler_bundle(&result, recipe));
+    let consumer = format!("{recipe}USER_CXXFLAGS += $(DATA)\n");
+    assert!(super::imports_compiler_bundle(&result, &consumer));
+}

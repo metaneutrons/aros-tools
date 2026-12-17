@@ -309,3 +309,133 @@ fn shell_words(command: &str) -> Option<Vec<String>> {
     }
     Some(words)
 }
+
+// Double-quoted Make echo data goes through two interpreters. Accept only
+// inert ASCII and escaped pkg-config references. Never expand shell syntax.
+fn decode_pc_line(mut raw: &str) -> Option<String> {
+    if raw.starts_with('-') || raw.len() > 65536 {
+        return None;
+    }
+    let mut result = String::new();
+    while !raw.is_empty() {
+        if let Some(rest) = raw.strip_prefix(r"\$${") {
+            let (name, tail) = rest.split_once('}')?;
+            if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+                return None;
+            }
+            result.push_str("${");
+            result.push_str(name);
+            result.push('}');
+            raw = tail;
+        } else {
+            let ch = raw.chars().next()?;
+            if !ch.is_ascii_alphanumeric() && !" _./:+=,'-".contains(ch) {
+                return None;
+            }
+            result.push(ch);
+            raw = &raw[1..];
+        }
+    }
+    Some(result)
+}
+
+pub(super) fn literal_payload(
+    rule: &Rule,
+    output: &str,
+    root: &Path,
+    rel: &Path,
+    scope: &VarScope,
+    dirs: &DirVars,
+) -> Option<String> {
+    let context = MakeExprContext::new(scope, dirs, usize::MAX, root, rel);
+    let (guard, writes) = rule.recipes.split_first()?;
+    if writes.is_empty()
+        || writes.len() > 256
+        || scope.conditionally_assigned_before("ECHO", usize::MAX)
+        || evaluate_make_expr("$(ECHO)", &context).ok()? != "echo"
+        || !parse_exact_directory_guard(guard, output.rsplit_once('/')?.0, &context)
+        || rule
+            .recipes
+            .iter()
+            .any(|r| r.state != ConditionalTruth::True || r.conditional_syntax)
+    {
+        return None;
+    }
+    let mut text = String::new();
+    for (index, line) in writes.iter().enumerate() {
+        let suffix = if index == 0 { "\" > $@" } else { "\" >> $@" };
+        let raw = line
+            .text
+            .strip_prefix("\t@$(ECHO) \"")?
+            .strip_suffix(suffix)?;
+        text.push_str(&decode_pc_line(raw)?);
+        text.push('\n');
+        if text.len() > 65536 {
+            return None;
+        }
+    }
+    Some(text)
+}
+
+pub(super) fn parse_header(
+    rule: &Rule,
+    output: &str,
+    source_root: &Path,
+    rel_dir: &Path,
+    scope: &VarScope,
+    dirs: &DirVars,
+) -> Option<Vec<SdkTextOperation>> {
+    let [log, sed] = rule.recipes.as_slice() else {
+        return None;
+    };
+    // Make expands the recipe after reading all assignments.
+    let context = MakeExprContext::new(scope, dirs, usize::MAX, source_root, rel_dir);
+    let name = output.rsplit_once('/')?.1;
+    if rule
+        .recipes
+        .iter()
+        .any(|r| r.state != ConditionalTruth::True || r.conditional_syntax)
+        || log.text != format!("\t@$(ECHO) \"Generating {name}...\"")
+        || scope.conditionally_assigned_before("ECHO", usize::MAX)
+        || evaluate_make_expr("$(ECHO)", &context).ok()? != "echo"
+    {
+        return None;
+    }
+    let words = sed.text.split_ascii_whitespace().collect::<Vec<_>>();
+    let ["@sed", expressions @ .., "<", template, ">", "$@"] = words.as_slice() else {
+        return None;
+    };
+    if *template != format!("{}.cmake", rule.target.trim())
+        || evaluate_make_expr(template, &context).ok()? != format!("{output}.cmake")
+        || expressions.is_empty()
+        || expressions.len() > 128
+    {
+        return None;
+    }
+    let identifier =
+        |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    expressions
+        .chunks(2)
+        .map(|pair| {
+            let ["-e", expr] = pair else { return None };
+            let (key, var) = expr
+                .strip_prefix("'s/@")?
+                .strip_suffix(")/'")?
+                .split_once("@/$(")?;
+            if !identifier(key)
+                || !identifier(var)
+                || scope.conditionally_assigned_before(var, usize::MAX)
+            {
+                return None;
+            }
+            let replacement = evaluate_make_expr(&format!("$({var})"), &context).ok()?;
+            if replacement.is_empty() || !replacement.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            Some(SdkTextOperation::ReplaceFirstPerLine {
+                token: format!("@{key}@"),
+                replacement,
+            })
+        })
+        .collect()
+}

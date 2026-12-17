@@ -584,3 +584,47 @@ fn rejects_output_lists_over_the_fixed_capacity() {
         "target list exceeds 4096 files",
     );
 }
+
+#[test]
+fn fetched_list_needs_unique_fetch_and_exact_copy_pattern() {
+    let fixture = Fixture::new();
+    let content="%fetch mmake=fetch-x archive=x destination=$(PORTSDIR)/bundle\nHEADERS := a.h b.h\n#MM\nstage : $(addprefix $(AROS_INCLUDES)/api/,$(HEADERS))\n$(AROS_INCLUDES)/api:\n\t%mkdir_q dir=$@\n$(AROS_INCLUDES)/api/%.h : $(PORTSDIR)/bundle/include/%.h | $(AROS_INCLUDES)/api\n\t@$(CP) $< $@\n";
+    let scan = |body: &str| {
+        let (fetches, _) = crate::fetch::collect_fetches(body, &fixture.relative_dir);
+        collect_with_fetches(
+            body,
+            &collect_vars(body),
+            &DirVars::load(&fixture.tree.0),
+            &fixture.tree.0,
+            &fixture.relative_dir,
+            None,
+            &fetches,
+        )
+    };
+    let (headers, issues) = scan(content);
+    assert!(issues.is_empty(), "{issues:?}");
+    assert_eq!(headers.len(), 2);
+    assert_eq!(headers[0].input, "${AROS_PORTS_DIR}/bundle/include/a.h");
+    assert_eq!(headers[1].output, "${AROS_SDK_INCLUDE_DIR}/api/b.h");
+    assert_eq!(headers[1].dependencies, ["fetch-x"]);
+    for bad in [
+        content.replace("a.h b.h", "a.h A.h"),
+        content.replace("a.h b.h", "a.h ../escape.h"),
+        content.replace("a.h b.h", "a.h sub/b.h"),
+        content.replace("bundle/include", "bundle/../include"),
+        content.replace("bundle/include", "other/include"),
+        content.replace("#MM\n", ""),
+        content.replace("$< $@", "$< $@ ; echo nope"),
+        content.replace("%mkdir_q dir=$@", "%mkdir_q dir=elsewhere"),
+        format!("CP := alternate\n{content}"),
+        format!("$(eval other: )\n{content}"),
+        format!("{content}stage: other\n"),
+        format!("{content}%fetch mmake=other archive=x destination=$(PORTSDIR)/bundle\n"),
+    ] {
+        let (headers, issues) = scan(&bad);
+        assert!(
+            headers.is_empty() && !issues.is_empty(),
+            "{bad}\n{headers:?} {issues:?}"
+        );
+    }
+}

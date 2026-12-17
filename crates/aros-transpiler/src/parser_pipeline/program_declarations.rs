@@ -2,10 +2,9 @@
 
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
-    collect_includes_at, declaration_flags_at, declaration_global_link_options,
-    evaluate_macro_sources, evaluate_name, evaluate_output_directory, expand_file_list, macro_arg,
-    record_partial_source_lists, resolve_no_argument, resolve_yes_argument, sanitize_ident,
-    MakeExprContext, ModuleType, TargetDefinition,
+    declaration_global_link_options, evaluate_name, evaluate_output_directory, expand_file_list,
+    macro_arg, record_partial_source_lists, resolve_no_argument, resolve_yes_argument,
+    sanitize_ident, MakeExprContext, ModuleType, TargetDefinition,
 };
 
 pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: DeclarationOutputs<'_>) {
@@ -15,20 +14,15 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
         target,
         rel_dir,
         relative_path,
-        joined,
         scope,
-        flag_set,
-        include_set,
+        flags,
         invocations,
         opts_arch_includes,
         opts_include_dirs,
-        opts_link_options,
-        opts_spec_switches,
-        arch_defines,
-        arch_compile_options,
         ..
     } = inputs;
     let DeclarationOutputs {
+        flag_report,
         targets,
         skipped_programs,
         unresolved_output_paths,
@@ -64,18 +58,8 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
         );
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
-        let declaration_flags = declaration_flags_at(
-            scope,
-            inv.line,
-            target,
-            flag_set,
-            opts_link_options,
-            opts_spec_switches,
-        );
-        let declaration_includes = target.map_or_else(
-            || include_set.clone(),
-            |_| collect_includes_at(joined, scope, inv.line, rel_dir),
-        );
+        let declaration_flags = flags.at(inv, rel_dir, flag_report, inputs.imported_paths, None);
+        let declaration_includes = inputs.includes_at(inv.line);
         let mmake_name = if target.is_some_and(|context| {
             context
                 .shared_program_mmake_names
@@ -107,17 +91,18 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             }
         };
 
-        let mut sources = match evaluate_macro_sources(&inv.args, &vars, &expression_context) {
-            Ok(sources) => sources,
-            Err(reason) => {
-                skipped_programs.push(format!(
-                    "{}:{}: %build_prog mmake={mmake_raw} progname={prog_raw} {reason}",
-                    rel_dir.display(),
-                    inv.line + 1
-                ));
-                continue;
-            }
-        };
+        let mut sources =
+            match inputs.evaluate_sources(&inv.args, inv.line, &vars, &expression_context, None) {
+                Ok(sources) => sources,
+                Err(reason) => {
+                    skipped_programs.push(format!(
+                        "{}:{}: %build_prog mmake={mmake_raw} progname={prog_raw} {reason}",
+                        rel_dir.display(),
+                        inv.line + 1
+                    ));
+                    continue;
+                }
+            };
         record_partial_source_lists(
             partial_source_lists,
             source_inventory_patterns,
@@ -190,7 +175,7 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             }
         };
 
-        let parsed_target = TargetDefinition {
+        let mut parsed_target = TargetDefinition {
             mmake_name,
             target_name: prog_name,
             module_type: ModuleType::Program,
@@ -203,6 +188,8 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             cxx_source_files: sources.cxx,
             always_cxx_link,
             no_startup,
+            resident_entry: false,
+            version_extra: None,
             detach,
             objc_source_files: sources.objc,
             asm_source_files: sources.asm,
@@ -217,9 +204,11 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             linklib_name: None,
             config_file: None,
             config_override_file: None,
+            module_include_dir: None,
             genmodule_linklibs: None,
             config_relative_libraries: Vec::new(),
             canonical_linklib_output: false,
+            has_archive_compile_contract: false,
             canonical_linklib_eligible: false,
             linklib_output_dir: None,
             compiler_flags: Vec::new(),
@@ -238,11 +227,12 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             driver_link_options,
             isa_link_options,
             arch_sources: Vec::new(),
-            arch_defines: arch_defines.clone(),
-            arch_compile_options: arch_compile_options.clone(),
+            arch_defines: declaration_flags.arch_defines,
+            arch_compile_options: declaration_flags.arch_compile_options,
             arch_source_options: Vec::new(),
             selection_headers_only: false,
         };
+        flag_report.bind_cxx_runtime(&mut parsed_target, flags.scope(), dirs);
         if source_inventory_only {
             source_inventory_targets.push((&parsed_target).into());
         } else {

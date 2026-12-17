@@ -13,6 +13,9 @@ use std::path::PathBuf;
 )]
 #[command(group(clap::ArgGroup::new("native_selection").args(["native_profile", "native_consumer_profile"]).multiple(false)))]
 pub struct Args {
+    /// Export the embedded SDK control bundle as JSON.
+    #[arg(long, exclusive = true)]
+    pub print_sdk_control: bool,
     /// Root directory of AROS source tree
     #[arg(short, long, default_value = ".")]
     pub source_dir: PathBuf,
@@ -32,6 +35,10 @@ pub struct Args {
     /// Write a diagnostic-only selected graph audit; publish no graph or inventory
     #[arg(long, requires = "source_inventory_only")]
     pub native_graph_audit: Option<PathBuf>,
+
+    /// Separate producer export containing the profile and pinned contract
+    #[arg(long, requires = "native_selection")]
+    pub native_producer: Option<PathBuf>,
 
     /// Source-owned native profile whose complete dependency graph is selected
     #[arg(long)]
@@ -57,13 +64,8 @@ pub struct Args {
     )]
     pub native_consumer_contract_sha256: Option<String>,
 
-    /// Validate only the consumer binding and emit JSON; no graph or build proof
-    #[arg(
-        long,
-        requires = "native_consumer_profile",
-        conflicts_with_all = ["native_profile", "source_inventory_only", "native_graph_audit"]
-    )]
-    pub validate_native_consumer_only: bool,
+    #[command(flatten)]
+    pub validation: ValidationArgs,
 
     /// Target instruction set (for example x86_64, arm, or aarch64)
     #[arg(long)]
@@ -195,4 +197,19 @@ mod target_context_cli_tests {
         assert_eq!(omitted.target_rust, None);
         assert_eq!(omitted.target_rust_ver, None);
     }
+}
+
+#[derive(clap::Args, Debug)]
+pub struct ValidationArgs {
+    /// Validate only the consumer binding and emit JSON; no graph or build proof
+    #[arg(
+        long,
+        requires = "native_consumer_profile",
+        conflicts_with_all = ["native_profile", "source_inventory_only", "native_graph_audit"]
+    )]
+    pub validate_native_consumer_only: bool,
+
+    /// Verify a pinned native build binding without publishing or building a graph.
+    #[arg(long, requires_all=["native_profile","native_contract_sha256"],conflicts_with_all=["native_consumer_profile","source_inventory_only","native_graph_audit"])]
+    pub validate_native_build_only: bool,
 }
