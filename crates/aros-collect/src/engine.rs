@@ -1082,7 +1082,13 @@ where
         return Ok(());
     }
 
-    let script_body = sets::script(&found, object.class, &libreq::script(&requirements), layout);
+    let script_body = sets::script(
+        &found,
+        object.class,
+        object.machine,
+        &libreq::script(&requirements),
+        layout,
+    );
     fs::write(&script, script_body).map_err(|error| {
         failure(
             DiagnosticCode::CollectorSetCollection,

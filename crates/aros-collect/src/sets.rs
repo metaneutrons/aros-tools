@@ -33,6 +33,8 @@ use std::fmt::Write as _;
 
 use aros_common::elf::Class;
 
+const EM_ARM: u16 = 40;
+
 /// A section-name prefix that denotes a set, and where the set's name starts
 /// inside it.
 ///
@@ -213,7 +215,13 @@ impl Layout {
 /// the first loaded hunk, so the startup code must precede the set arrays in
 /// section-header order. Kernel links use the native aligned read-only data
 /// layout. Ordinary module links keep their separate set section.
-pub fn script(sets: &[SymbolSet], class: Class, libreq: &str, layout: Layout) -> String {
+pub fn script(
+    sets: &[SymbolSet],
+    class: Class,
+    machine: u16,
+    libreq: &str,
+    layout: Layout,
+) -> String {
     let word = class.pointer_directive();
     let width = class.pointer_bytes();
     let mut out = String::new();
@@ -259,12 +267,21 @@ pub fn script(sets: &[SymbolSet], class: Class, libreq: &str, layout: Layout) ->
     // The version markers follow the sets inside the same output section, which
     // is the order collect-aros.c:390 emits them in.
     out.push_str(libreq);
+    out.push_str("  }\n");
+
+    // The final relocatable link uses this script instead of BFD's default
+    // ARM script. Keep the EHABI bounds relative to the unwind index.
+    if machine == EM_ARM {
+        out.push_str(
+            "  .ARM.exidx : {\n    PROVIDE_HIDDEN(__exidx_start = .);\n    *(.ARM.exidx* .gnu.linkonce.armexidx.*)\n    PROVIDE_HIDDEN(__exidx_end = .);\n  }\n",
+        );
+    }
     // compiler/autoinit/initexitsets.c registers each program's unwind table
     // through __eh_frame_start. The reference collect-aros linker script
     // provides both boundaries around .eh_frame; without them the AROS ELF
     // loader reports an undefined symbol for every ordinary program.
     out.push_str(
-        "  }\n  .eh_frame : {\n    PROVIDE(__eh_frame_start = .);\n    KEEP(*(.eh_frame))\n    PROVIDE(__eh_frame_end = .);\n  }\n}\n",
+        "  .eh_frame : {\n    PROVIDE(__eh_frame_start = .);\n    KEEP(*(.eh_frame))\n    PROVIDE(__eh_frame_end = .);\n  }\n}\n",
     );
     out
 }
@@ -279,7 +296,7 @@ mod tests {
 
     #[test]
     fn library_words_without_input_sets_require_section_alignment() {
-        let text = script(&[], Class::Elf64, "    LONG(36)\n", Layout::Module);
+        let text = script(&[], Class::Elf64, 62, "    LONG(36)\n", Layout::Module);
         assert!(text.contains(".aros.sets : ALIGN(4) {\n    LONG(36)"));
     }
 
@@ -358,7 +375,7 @@ mod tests {
     #[test]
     fn the_script_states_the_count_and_the_terminator() {
         let (sets, _) = discover(&names(&[".aros.set.INITLIB.10", ".aros.set.INITLIB.-1"]));
-        let text = script(&sets, Class::Elf64, "", Layout::Module);
+        let text = script(&sets, Class::Elf64, 62, "", Layout::Module);
         assert!(text.contains("EXTERN(__INITLIB__symbol_set_handler_missing)"));
         assert!(text.contains("__INITLIB_LIST__ = .;"));
         assert!(text.contains("QUAD((__INITLIB_END__ - __INITLIB_LIST__) / 8 - 2)"));
@@ -378,7 +395,7 @@ mod tests {
     #[test]
     fn kernel_sets_follow_aligned_constants() {
         let (sets, _) = discover(&names(&[".aros.set.INITLIB.0"]));
-        let text = script(&sets, Class::Elf32, "", Layout::Kernel);
+        let text = script(&sets, Class::Elf32, 3, "", Layout::Kernel);
         assert!(!text.contains(".aros.sets"));
         assert!(text.contains(".rodata 0 :"));
         assert!(text.find("*(.rodata.*)").unwrap() < text.find("ALIGN(0x10)").unwrap());
@@ -388,7 +405,23 @@ mod tests {
     #[test]
     fn a_32_bit_object_gets_32_bit_entries() {
         let (sets, _) = discover(&names(&[".aros.set.INITLIB.0"]));
-        let text = script(&sets, Class::Elf32, "", Layout::Module);
+        let text = script(&sets, Class::Elf32, 3, "", Layout::Module);
         assert!(text.contains("LONG((__INITLIB_END__ - __INITLIB_LIST__) / 4 - 2)"));
+        assert!(!text.contains(".ARM.exidx"));
+    }
+
+    #[test]
+    fn arm_index_bounds_follow_the_entries_in_both_layouts() {
+        let expected = concat!(
+            "PROVIDE_HIDDEN(__exidx_start = .);\n",
+            "    *(.ARM.exidx* .gnu.linkonce.armexidx.*)\n",
+            "    PROVIDE_HIDDEN(__exidx_end = .);"
+        );
+        for layout in [Layout::Module, Layout::Kernel] {
+            let text = script(&[], Class::Elf32, EM_ARM, "", layout);
+            assert!(text.contains(expected));
+            assert_eq!(text.matches(".ARM.exidx :").count(), 1);
+            assert!(text.find(".ARM.exidx :").unwrap() < text.find(".eh_frame :").unwrap());
+        }
     }
 }
