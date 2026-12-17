@@ -363,10 +363,16 @@ foreach(_object IN ITEMS
         OUTPUT_VARIABLE _description
         ERROR_VARIABLE _file_error
         TIMEOUT 30)
-    if(NOT _file_result STREQUAL "0" OR
+    # file(1) spells EM_386 as either i386 or 80386. Verify the actual ELF
+    # identification, little-endian ET_REL and machine fields as well.
+    file(READ "${_object}" _ident LIMIT 7 HEX)
+    file(READ "${_object}" _type_machine OFFSET 16 LIMIT 4 HEX)
+    if(NOT _ident STREQUAL "7f454c46010101" OR
+       NOT _type_machine STREQUAL "01000300" OR
+       NOT _file_result STREQUAL "0" OR
        NOT _description MATCHES "ELF" OR
        NOT _description MATCHES "32-bit" OR
-       NOT _description MATCHES "80386" OR
+       NOT _description MATCHES "(80386|i386)" OR
        _description MATCHES "Mach-O")
         message(FATAL_ERROR
             "Clang compiler-role object has the wrong format, width, or architecture: ${_description}${_file_error}")

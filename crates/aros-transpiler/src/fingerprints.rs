@@ -106,6 +106,7 @@ pub const NAMES: &[&str] = &[
     "llvm-target-patch",
     "adflib-recipe",
     "adflib-patch",
+    "adflib-iso-patch",
     "wireless-recipe",
     "wireless-makefile",
     "wireless-configure",
