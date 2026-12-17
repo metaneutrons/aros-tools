@@ -3070,6 +3070,7 @@ function(aros_fetch_archive)
         VERBATIM
     )
     add_custom_target(${FA_NAME} DEPENDS "${_stamp}")
+    set_property(TARGET ${FA_NAME} PROPERTY AROS_FETCH_ARCHIVE "${FA_ARCHIVE}")
     set_property(TARGET ${FA_NAME} PROPERTY
         AROS_FETCH_DESTINATION "${FA_DESTINATION}")
     set_property(TARGET ${FA_NAME} PROPERTY

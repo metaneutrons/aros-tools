@@ -30,23 +30,40 @@ function(_aros_replace_heic_version_token input token replacement out)
     set(${out} "${_result}" PARENT_SCOPE)
 endfunction()
 
+if(NOT AROS_HEIC_VERSION MATCHES "^([0-9]+)[.]([0-9]+)[.]([0-9]+)$")
+    message(FATAL_ERROR "Invalid HEIC library version: ${AROS_HEIC_VERSION}")
+endif()
+set(_major "${CMAKE_MATCH_1}")
+set(_minor "${CMAKE_MATCH_2}")
+set(_patch "${CMAKE_MATCH_3}")
 file(READ "${AROS_HEIC_VERSION_INPUT}" _header)
 if(AROS_HEIC_VERSION_KIND STREQUAL "DE265")
-    # LIBDE265VERSION=1.1.1 and DE265_NUMERIC_VERSION=0x01010100 in the
-    # MetaMake recipe. The template supplies the surrounding quotes.
+    # The numeric ABI is 0xMMmmpp00 with one byte per component.
+    set(_numeric "0x")
+    foreach(_component IN ITEMS "${_major}" "${_minor}" "${_patch}")
+        if(NOT _component MATCHES "^(0|[1-9][0-9]?[0-9]?)$" OR _component GREATER 255)
+            message(FATAL_ERROR "Invalid DE265 version byte: ${_component}")
+        endif()
+        math(EXPR _hex "${_component}" OUTPUT_FORMAT HEXADECIMAL)
+        string(SUBSTRING "${_hex}" 2 -1 _hex)
+        if(_component LESS 16)
+            string(APPEND _numeric "0")
+        endif()
+        string(APPEND _numeric "${_hex}")
+    endforeach()
     _aros_replace_heic_version_token(
-        "${_header}" "@NUMERIC_VERSION@" "0x01010100" _header)
+        "${_header}" "@NUMERIC_VERSION@" "${_numeric}00" _header)
     _aros_replace_heic_version_token(
-        "${_header}" "@PACKAGE_VERSION@" "1.1.1" _header)
+        "${_header}" "@PACKAGE_VERSION@" "${AROS_HEIC_VERSION}" _header)
 elseif(AROS_HEIC_VERSION_KIND STREQUAL "HEIF")
-    # LIBHEIFVERSION=1.23.1. The historic recipe deliberately leaves the
+    # The historic recipe deliberately leaves the
     # plugin directory empty for the statically linked AROS datatype.
     _aros_replace_heic_version_token(
-        "${_header}" "@PROJECT_VERSION_MAJOR@" "1" _header)
+        "${_header}" "@PROJECT_VERSION_MAJOR@" "${_major}" _header)
     _aros_replace_heic_version_token(
-        "${_header}" "@PROJECT_VERSION_MINOR@" "23" _header)
+        "${_header}" "@PROJECT_VERSION_MINOR@" "${_minor}" _header)
     _aros_replace_heic_version_token(
-        "${_header}" "@PROJECT_VERSION_PATCH@" "1" _header)
+        "${_header}" "@PROJECT_VERSION_PATCH@" "${_patch}" _header)
     _aros_replace_heic_version_token(
         "${_header}" "@PLUGIN_DIRECTORY@" "" _header)
 else()
