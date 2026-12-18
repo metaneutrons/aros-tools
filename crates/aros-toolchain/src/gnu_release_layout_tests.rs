@@ -474,3 +474,27 @@ fn gcc_checksum_options_are_seeded_neutral_and_must_survive_the_build() {
     fixture.write("build/bin/darwin-aarch64/gen/host/config/host.cfg", "");
     assert!(seed_checksum_options(&build).is_err());
 }
+
+#[test]
+fn runner_cpu_is_ignored_only_for_linux_x86_64_host_dependencies() {
+    let layout =
+        GnuReleaseLayout::describe(Path::new("/work/root"), Path::new("/output/stage")).unwrap();
+    let options = linux_x86_host_library_options();
+    assert_eq!(
+        argument(&options, "crosstools-gmp--config_opts"),
+        "--prefix=$(crosstools-gmp--aros_prefix) --build=x86_64-pc-linux-gnu --host=x86_64-pc-linux-gnu CFLAGS='-std=gnu17 -O2 -march=x86-64 -mtune=generic'"
+    );
+    assert_eq!(
+        argument(&options, "crosstools-isl--config_opts"),
+        "--prefix=$(crosstools-isl--aros_prefix) --without-gcc-arch CFLAGS='-std=gnu17 -O2 -march=x86-64 -mtune=generic'"
+    );
+    let arguments = layout.make_arguments("");
+    for option in options {
+        assert_eq!(
+            arguments.contains(&option),
+            cfg!(all(target_os = "linux", target_arch = "x86_64"))
+        );
+    }
+    assert!(arguments.iter().all(|arg| !arg.starts_with("CFLAGS=")));
+    assert!(!argument(&arguments, "GCC_ENV").contains("-march="));
+}
