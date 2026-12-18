@@ -32,7 +32,7 @@ rustix.workspace = true
 # service must fail closed on that network boundary, so the floor is a
 # requirement and not a preference. Wildcard listeners are refused by
 # tftp::serve_read_only through server::validate_bind_addr, not by the library.
-tftp-rs = { version = "0.4", default-features = false }
+tftp-rs = { version = "0.5", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 aros-macos-disk-claim.workspace = true
