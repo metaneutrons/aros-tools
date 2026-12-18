@@ -315,7 +315,7 @@ impl GnuReleaseLayout {
             "'TOPLEVEL_CONFIGURE_ARGUMENTS={NEUTRAL_GCC_CONFIGURE} \
              $(strip $(crosstools-gcc--config_opts) $(GCC_EXTRA_OPTS))'"
         );
-        vec![
+        let mut arguments = vec![
             format!("crosstools-binutils-prefix={NEUTRAL_PREFIX}"),
             format!("crosstools-gcc-prefix={NEUTRAL_PREFIX}"),
             // libiberty compares directory components including their
@@ -360,8 +360,24 @@ impl GnuReleaseLayout {
                 target_flags("GCC_TARGET_CFLAGS"),
                 target_flags("GCC_TARGET_CXXFLAGS"),
             ),
-        ]
+        ];
+        if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            arguments.extend(linux_x86_host_library_options());
+        }
+        arguments
     }
+}
+
+// GMP guesses a CPU-specific assembly directory, and ISL probes the
+// runner for optimization flags. Pin only these private host libraries.
+// GMP's compiler probes require pre-C23 function declaration semantics.
+fn linux_x86_host_library_options() -> [String; 2] {
+    const FLAGS: &str = "CFLAGS='-std=gnu17 -O2 -march=x86-64 -mtune=generic'";
+    const TRIPLE: &str = "x86_64-pc-linux-gnu";
+    [
+        format!("crosstools-gmp--config_opts=--prefix=$(crosstools-gmp--aros_prefix) --build={TRIPLE} --host={TRIPLE} {FLAGS}"),
+        format!("crosstools-isl--config_opts=--prefix=$(crosstools-isl--aros_prefix) --without-gcc-arch {FLAGS}"),
+    ]
 }
 
 /// The build's `AROS/Developer/include`, which fixincludes reads.
