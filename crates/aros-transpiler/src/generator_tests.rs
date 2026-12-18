@@ -308,11 +308,12 @@ fn host_program_compiler_role_and_dependencies_survive_cmake_generation() {
     }
     graph.meta_targets.insert(
         "fixture-host-tool".into(),
-        ["fixture-host-prerequisite".into()].into_iter().collect(),
+        ["fixture-host-prerequisite".into()].into(),
     );
-    graph
-        .meta_targets
-        .insert("fixture-host-prerequisite".into(), Default::default());
+    graph.meta_targets.insert(
+        "fixture-host-prerequisite".into(),
+        std::collections::HashSet::new(),
+    );
     let cmake = generate_cmake(&graph);
     let host_call = cmake
         .split("aros_add_program(\n    TARGET HostTool\n    MMAKE_ID fixture-host-tool")

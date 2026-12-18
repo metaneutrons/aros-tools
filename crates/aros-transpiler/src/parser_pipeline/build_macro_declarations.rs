@@ -452,26 +452,14 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             None
         } else {
             plan.private_dir.map(str::to_owned).or_else(|| {
-            if !matches!(module_type, ModuleType::LinkLib) {
-                return None;
-            }
-            macro_arg(&inv.args, "libdir").and_then(|raw| {
-                match evaluate_make_expr(&raw, &expression_context) {
-                    Ok(directory) if safe_build_tree_output_directory(&directory) => {
-                        Some(directory)
-                    }
-                    Ok(directory) => {
-                        unresolved_output_paths.push(format!(
-                            "{}:{}: %{} mmake={mmake_raw} libdir={raw} resolves outside the build tree ({directory})",
-                            rel_dir.display(),
-                            inv.line + 1,
-                            inv.name
-                        ));
-                        None
-                    }
+                if !matches!(module_type, ModuleType::LinkLib) {
+                    return None;
+                }
+                match linklib_directory(&inv.args, &expression_context) {
+                    Ok(directory) => directory,
                     Err(reason) => {
                         unresolved_output_paths.push(format!(
-                            "{}:{}: %{} mmake={mmake_raw} libdir={raw} is unresolved: {reason}",
+                            "{}:{}: %{} mmake={mmake_raw} {reason}",
                             rel_dir.display(),
                             inv.line + 1,
                             inv.name
@@ -480,7 +468,6 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                     }
                 }
             })
-        })
         };
 
         let kobj_scoped_inputs = is_simple_module
@@ -553,4 +540,18 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             targets.push(parsed_target);
         }
     }
+}
+
+fn linklib_directory(args: &str, context: &MakeExprContext<'_>) -> Result<Option<String>, String> {
+    let Some(raw) = macro_arg(args, "libdir") else {
+        return Ok(None);
+    };
+    let directory = evaluate_make_expr(&raw, context)
+        .map_err(|reason| format!("libdir={raw} is unresolved: {reason}"))?;
+    if !safe_build_tree_output_directory(&directory) {
+        return Err(format!(
+            "libdir={raw} resolves outside the build tree ({directory})"
+        ));
+    }
+    Ok(Some(directory))
 }

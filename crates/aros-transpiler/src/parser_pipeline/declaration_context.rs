@@ -258,7 +258,7 @@ pub(super) fn host_link_options(
             && !token.starts_with("${")
             && !token.starts_with("./")
             && !token.contains('/')
-            && !token.ends_with(".a")
+            && Path::new(token).extension().is_none_or(|ext| ext != "a")
         {
             return Err(format!(
                 "HOST_LDFLAGS contains an unexpected argument `{token}`"
