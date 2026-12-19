@@ -485,6 +485,9 @@ include("${AROS_CMAKE_ENGINE_DIR}/RuntimeProbes.cmake")
 # ordinary source consumers to the %copy_includes owners they reference.
 _aros_attach_source_header_dependencies()
 
+# Warnings as errors apply to AROS-owned code, not to fetched Port sources.
+_aros_relax_port_warning_policy()
+
 # The target compiler's spec appends a default set of archives to every link,
 # and our rule invokes ld.lld directly, so nothing else would. This runs here
 # because generated_targets.cmake creates both the archives and the artefacts

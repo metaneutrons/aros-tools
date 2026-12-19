@@ -1524,6 +1524,70 @@ function(_aros_attach_source_header_dependencies)
     endforeach()
 endfunction()
 
+# CMAKE_COMPILE_WARNING_AS_ERROR is a contract for AROS-owned code. Fetched
+# third-party Port sources keep their upstream warning behaviour: each one,
+# whether compiled from the Ports tree or through an aros-port-sources proxy,
+# gets -Wno-error after the target's -Werror. Warnings are still reported, and
+# AROS sources in the same target stay strict.
+function(_aros_relax_port_warning_policy)
+    if(NOT CMAKE_COMPILE_WARNING_AS_ERROR OR NOT AROS_PORTS_DIR)
+        return()
+    endif()
+    set(_roots "${AROS_PORTS_DIR}" "${CMAKE_BINARY_DIR}/CMakeFiles/aros-port-sources")
+    set(_prefixes "")
+    foreach(_root IN LISTS _roots)
+        cmake_path(ABSOLUTE_PATH _root BASE_DIRECTORY "${CMAKE_BINARY_DIR}" NORMALIZE)
+        string(REGEX REPLACE "/+$" "" _root "${_root}")
+        list(APPEND _prefixes "${_root}/")
+    endforeach()
+    get_property(_generated GLOBAL PROPERTY AROS_PORT_GENERATED_SOURCES)
+    get_property(_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    set(_relaxed 0)
+    foreach(_target IN LISTS _targets)
+        get_target_property(_type "${_target}" TYPE)
+        if(NOT _type MATCHES
+           "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$")
+            continue()
+        endif()
+        get_target_property(_sources "${_target}" SOURCES)
+        get_target_property(_source_dir "${_target}" SOURCE_DIR)
+        foreach(_source IN LISTS _sources)
+            if(_source MATCHES "^\\$<")
+                continue()
+            endif()
+            if(IS_ABSOLUTE "${_source}")
+                set(_source_path "${_source}")
+            else()
+                set(_source_path "${_source_dir}/${_source}")
+            endif()
+            cmake_path(NORMAL_PATH _source_path)
+            set(_is_port FALSE)
+            if(_source_path IN_LIST _generated)
+                set(_is_port TRUE)
+            endif()
+            foreach(_prefix IN LISTS _prefixes)
+                string(FIND "${_source_path}" "${_prefix}" _position)
+                if(_position EQUAL 0)
+                    set(_is_port TRUE)
+                    break()
+                endif()
+            endforeach()
+            if(NOT _is_port)
+                continue()
+            endif()
+            get_property(_options SOURCE "${_source}"
+                TARGET_DIRECTORY "${_target}" PROPERTY COMPILE_OPTIONS)
+            if(NOT "-Wno-error" IN_LIST _options)
+                set_property(SOURCE "${_source}" TARGET_DIRECTORY "${_target}"
+                    APPEND PROPERTY COMPILE_OPTIONS "-Wno-error")
+                math(EXPR _relaxed "${_relaxed} + 1")
+            endif()
+        endforeach()
+    endforeach()
+    message(STATUS
+        "AROS: ${_relaxed} Port source(s) report warnings without treating them as errors")
+endfunction()
+
 function(_aros_write_deferred_header_report)
     get_property(_entries GLOBAL PROPERTY AROS_DEFERRED_HEADER_UNSUPPORTED)
     get_property(_hashes GLOBAL PROPERTY AROS_DEFERRED_HEADER_HASHES)
@@ -3421,14 +3485,27 @@ function(aros_build_external_cmake)
         endif()
     endforeach()
     string(JOIN " " _target_flags_string ${_target_flags})
+    # Nested C++ projects are hosted programs and libraries built against
+    # libc++, as aros_attach_program_startup() treats program C++ sources.
+    # -ffreestanding would make Clang report standard C++ features such as
+    # _Complex as freestanding extensions and set __STDC_HOSTED__ to 0.
+    # -fno-builtin stays, so builtin selection is unchanged.
+    set(_cxx_target_flags ${_target_flags})
+    list(REMOVE_ITEM _cxx_target_flags "-ffreestanding")
+    string(JOIN " " _cxx_target_flags_string ${_cxx_target_flags})
     foreach(_language IN ITEMS C CXX ASM)
         set(_parent_language_flags "${CMAKE_${_language}_FLAGS}")
         if(_parent_language_flags MATCHES "[;\r\n]")
             message(FATAL_ERROR
                 "${EC_MMAKE_ID}: unsafe parent ${_language} flags")
         endif()
+        if(_language STREQUAL "CXX")
+            set(_language_target_flags "${_cxx_target_flags_string}")
+        else()
+            set(_language_target_flags "${_target_flags_string}")
+        endif()
         string(STRIP
-            "${_parent_language_flags} ${_target_flags_string}"
+            "${_parent_language_flags} ${_language_target_flags}"
             _${_language}_flags)
     endforeach()
     if(AROS_CROSS_TOOLCHAIN_ROOT)
@@ -3536,9 +3613,9 @@ function(aros_build_external_cmake)
         endif()
     endif()
 
-    if(CMAKE_COMPILE_WARNING_AS_ERROR)
-        list(APPEND _forced_options "-DCMAKE_COMPILE_WARNING_AS_ERROR=ON")
-    endif()
+    # External CMake projects are fetched third-party code (FETCH_TARGET is
+    # required). Like Port-only targets, they keep their own warning policy
+    # and do not inherit CMAKE_COMPILE_WARNING_AS_ERROR.
     # Load after the policy arguments so external projects get the same
     # launcher policy even if they never include the AROS toolchain file.
     set(_defaults "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ExternalCompilerDefaults.cmake")
