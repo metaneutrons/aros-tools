@@ -345,7 +345,17 @@ pub fn compile_contract(
             );
         }
         Mesa26Target::GalliumLibrary => {
-            includes.push(mesa_path!(source, "/src/gallium/include").to_owned());
+            // workbench/libs/gallium/mmakefile.src: the library's own public
+            // headers and the gallium auxiliary tree (util/u_inlines.h,
+            // util/u_debug_describe.h) besides the Gallium API headers.
+            includes.extend(
+                [
+                    "${AROS_SDK_INCLUDE_DIR}/gallium",
+                    mesa_path!(source, "/src/gallium/include"),
+                    mesa_path!(source, "/src/gallium/auxiliary"),
+                ]
+                .map(str::to_owned),
+            );
         }
         Mesa26Target::EglLibrary => {
             defines.extend(
