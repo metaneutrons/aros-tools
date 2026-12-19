@@ -70,6 +70,24 @@ foreach(_product IN ITEMS "${_archive}" "${_header}" "${_metadata}")
     endif()
 endforeach()
 
+# Nested C++ is hosted. The parent's -ffreestanding reaches the nested C
+# flags but not the nested C++ flags; -fno-builtin reaches both.
+set(_nested_cache
+    "${_success_build}/gen/external-cmake/fixture-external/CMakeCache.txt")
+file(STRINGS "${_nested_cache}" _nested_c_flags REGEX "^CMAKE_C_FLAGS:")
+file(STRINGS "${_nested_cache}" _nested_cxx_flags
+    REGEX "^AROS_EXTERNAL_CXX_FLAGS:")
+if(NOT _nested_c_flags MATCHES "[ =]-ffreestanding( |$)" OR
+   NOT _nested_c_flags MATCHES "[ =]-fno-builtin( |$)")
+    message(FATAL_ERROR
+        "nested C flags lost the parent target options: ${_nested_c_flags}")
+endif()
+if(_nested_cxx_flags MATCHES "-ffreestanding" OR
+   NOT _nested_cxx_flags MATCHES "[ =]-fno-builtin( |$)")
+    message(FATAL_ERROR
+        "nested C++ flags are not hosted: ${_nested_cxx_flags}")
+endif()
+
 execute_process(
     COMMAND "${CMAKE_COMMAND}" --build "${_success_build}"
         --target external-consumer
