@@ -726,6 +726,9 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             mmake_name,
             target_name: mod_name,
             module_type,
+            host_compiler: false,
+            host_link_libs: Vec::new(),
+            host_link_options: Vec::new(),
             module_macro: Some(match inv.name.as_str() {
                 "build_module" => ModuleMacroForm::Full,
                 "build_module_library" => ModuleMacroForm::RuntimeOnly,

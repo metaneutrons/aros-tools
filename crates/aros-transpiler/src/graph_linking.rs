@@ -168,7 +168,16 @@ impl DependencyGraph {
         // archive is the `<mmake>-linklib` product target.
         let mut by_name: std::collections::HashMap<String, Vec<(String, String)>> =
             std::collections::HashMap::new();
+        let mut host_by_name: std::collections::HashMap<String, Vec<(String, String)>> =
+            std::collections::HashMap::new();
         for (mmake, target) in &self.targets {
+            if target.module_type == ModuleType::LinkLib && target.host_compiler {
+                host_by_name
+                    .entry(target.target_name.clone())
+                    .or_default()
+                    .push((mmake.clone(), mmake.clone()));
+                continue;
+            }
             let mut providers: Vec<(String, Vec<String>)> = match &target.module_type {
                 ModuleType::Abi => vec![(
                     format!("{mmake}-linklib"),
@@ -223,8 +232,13 @@ impl DependencyGraph {
                 }
             }
         }
-        for declaration in self.external_cmake.iter().filter(|build| !build.host_build) {
-            by_name
+        for declaration in &self.external_cmake {
+            let providers = if declaration.host_build {
+                &mut host_by_name
+            } else {
+                &mut by_name
+            };
+            providers
                 .entry(declaration.provided_library.clone())
                 .or_default()
                 .push((
@@ -302,25 +316,56 @@ impl DependencyGraph {
             }
             let explicitly_linked: std::collections::HashSet<String> =
                 requested.iter().cloned().collect();
-            let mut link_flag_libraries: Vec<String> =
-                if matches!(target.module_type, ModuleType::LinkLib | ModuleType::Abi) {
-                    Vec::new()
-                } else {
-                    target
-                        .link_options
-                        .iter()
-                        .filter_map(|option| option.strip_prefix("-l"))
+            let mut link_flag_libraries: Vec<String> = if target.host_compiler
+                && target.module_type == ModuleType::Program
+            {
+                let mut libraries = Vec::new();
+                for option in target.link_options.iter().chain(&target.host_link_options) {
+                    if let Some(name) = option
+                        .strip_prefix("-l")
                         .filter(|name| !name.is_empty() && !name.starts_with(':'))
-                        .map(str::to_owned)
-                        .collect()
-                };
+                    {
+                        libraries.push(name.to_owned());
+                    }
+                }
+                let mut options = target
+                    .host_link_options
+                    .iter()
+                    .chain(&target.link_options)
+                    .peekable();
+                while let Some(option) = options.next() {
+                    if option == "-l" {
+                        if let Some(name) = options.peek().filter(|name| !name.starts_with('-')) {
+                            libraries.push((**name).clone());
+                            options.next();
+                        }
+                    }
+                }
+                libraries.extend(target.host_link_libs.iter().cloned());
+                libraries
+            } else if matches!(target.module_type, ModuleType::LinkLib | ModuleType::Abi) {
+                Vec::new()
+            } else {
+                target
+                    .link_options
+                    .iter()
+                    .filter_map(|option| option.strip_prefix("-l"))
+                    .filter(|name| !name.is_empty() && !name.starts_with(':'))
+                    .map(str::to_owned)
+                    .collect()
+            };
             link_flag_libraries.sort();
             link_flag_libraries.dedup();
             requested.extend(link_flag_libraries.iter().cloned());
             let mut seen_requested = std::collections::HashSet::new();
             requested.retain(|name| seen_requested.insert(name.clone()));
+            let provider_map = if target.host_compiler {
+                &host_by_name
+            } else {
+                &by_name
+            };
             for name in &requested {
-                match by_name.get(name.as_str()) {
+                match provider_map.get(name.as_str()) {
                     Some(c) => {
                         let raw_link = link_flag_libraries.contains(name);
                         // A raw linker name may have several declarations in
@@ -333,7 +378,8 @@ impl DependencyGraph {
                             .iter()
                             .filter(|(declaration, _)| {
                                 declaration != mmake
-                                    && (!raw_link
+                                    && (target.host_compiler
+                                        || !raw_link
                                         || self.targets.get(declaration).is_some_and(|provider| {
                                             raw_link_archive_visible(provider, target)
                                         })
@@ -446,6 +492,13 @@ impl DependencyGraph {
                     // and preserving it would turn an otherwise unrelated
                     // target into a link failure. Keep the gap in the report,
                     // not in the generated command line.
+                    None if target.host_compiler => {
+                        // HOST_LDFLAGS and usehostlibs are explicit native
+                        // linker operands. System libraries such as `-lm` may
+                        // have no in-tree producer. Keep them for the host
+                        // linker, while host_by_name ensures a target archive
+                        // can never satisfy the request.
+                    }
                     None => {
                         rejected_link_options.push((mmake.clone(), name.clone()));
                         unresolved.push(format!(
@@ -500,6 +553,10 @@ impl DependencyGraph {
             if let Some(target) = self.targets.get_mut(&mmake) {
                 let option = format!("-l{name}");
                 target.link_options.retain(|candidate| candidate != &option);
+                target
+                    .host_link_options
+                    .retain(|candidate| candidate != &option);
+                target.host_link_libs.retain(|candidate| candidate != &name);
             }
         }
         for mmake in promote_canonical {

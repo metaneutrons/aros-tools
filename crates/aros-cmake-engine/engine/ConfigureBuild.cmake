@@ -423,7 +423,8 @@ function(aros_build_configure)
     get_directory_property(_parent_includes INCLUDE_DIRECTORIES)
     set(_target_flags -O2)
     foreach(_option IN LISTS _parent_options)
-        if(_option STREQUAL "$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>")
+        if(_option STREQUAL "$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>" OR
+           (DEFINED AROS_POSIX_CXX_OPTION AND _option STREQUAL AROS_POSIX_CXX_OPTION))
             # ConfigureBuild's audited capabilities compile C only.
             continue()
         endif()

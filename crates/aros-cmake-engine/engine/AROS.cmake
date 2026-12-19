@@ -910,7 +910,20 @@ function(aros_copy_includes)
     endif()
     # Generated input files must retain the same producer on cold and warm runs.
     set(_generated_inputs "")
-    if(NOT _fetch_owner AND CI_NAME AND CI_PATTERNS AND NOT CI_OPTIONAL_PATTERNS)
+    if(_fetch_owner AND CI_NAME)
+        # A fetch stamp only covers archive members. Literal generated headers
+        # also need their file rule, including when a previous run left a copy.
+        foreach(_pattern IN LISTS CI_PATTERNS)
+            if(_pattern MATCHES "[*?\\[]")
+                continue()
+            endif()
+            set(_input "${SRC_ABS}/${_pattern}")
+            get_source_file_property(_generated "${_input}" GENERATED)
+            if(_generated)
+                list(APPEND _generated_inputs "${_input}")
+            endif()
+        endforeach()
+    elseif(CI_NAME AND CI_PATTERNS AND NOT CI_OPTIONAL_PATTERNS)
         foreach(_pattern IN LISTS CI_PATTERNS)
             string(SHA256 _key "${SRC_ABS}/${_pattern}")
             get_property(_producer GLOBAL PROPERTY "AROS_PYTHON_OUTPUT_OWNER_${_key}")
@@ -989,7 +1002,7 @@ function(aros_copy_includes)
             set_property(GLOBAL PROPERTY
                 "AROS_DEFERRED_HEADER_${_copy_hash}_GEN" "${_gen_output}")
             set(_dependency "${_fetch_owner}")
-            if(_generated_inputs)
+            if(_source IN_LIST _generated_inputs)
                 set(_dependency "${_source}")
             endif()
             set_property(GLOBAL PROPERTY
@@ -1470,12 +1483,20 @@ function(_aros_attach_source_header_dependencies)
     get_property(_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
     foreach(_target IN LISTS _targets)
         get_target_property(_type "${_target}" TYPE)
+        get_target_property(_host_program_sources "${_target}"
+            AROS_HOST_TARGET_SOURCES)
         if(NOT _type MATCHES
-           "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$")
+           "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$"
+           AND NOT _host_program_sources)
             continue()
         endif()
-        get_target_property(_sources "${_target}" SOURCES)
-        get_target_property(_source_dir "${_target}" SOURCE_DIR)
+        if(_host_program_sources)
+            set(_sources ${_host_program_sources})
+            set(_source_dir "")
+        else()
+            get_target_property(_sources "${_target}" SOURCES)
+            get_target_property(_source_dir "${_target}" SOURCE_DIR)
+        endif()
         set(_scan_sources "")
         foreach(_source IN LISTS _sources)
             if(_source MATCHES "^\\$<")
@@ -1939,7 +1960,20 @@ function(aros_apply_includes target_name)
 
     if(DIRS)
         list(REMOVE_DUPLICATES DIRS)
-        target_include_directories(${target_name} PRIVATE ${DIRS})
+        # A leading, explicit private include tree supplies the module's
+        # platform headers. Do not let inherited SDK directories shadow it.
+        # Keep architecture overrides first and implicit paths quote-only.
+        if(INC_MODULE_DIR AND GENERIC_DIRS)
+            list(GET GENERIC_DIRS 0 _first_include)
+            if(_first_include STREQUAL "${INC_MODULE_DIR}/include")
+                target_include_directories(${target_name} BEFORE PRIVATE
+                    ${ARCH_DIRS} "${_first_include}")
+                list(REMOVE_ITEM DIRS ${ARCH_DIRS} "${_first_include}")
+            endif()
+        endif()
+        if(DIRS)
+            target_include_directories(${target_name} PRIVATE ${DIRS})
+        endif()
     endif()
 
     # A generated header can share its name with a system header: rom/dos
@@ -3057,6 +3091,7 @@ function(aros_fetch_archive)
         VERBATIM
     )
     add_custom_target(${FA_NAME} DEPENDS "${_stamp}")
+    set_property(TARGET ${FA_NAME} PROPERTY AROS_FETCH_ARCHIVE "${FA_ARCHIVE}")
     set_property(TARGET ${FA_NAME} PROPERTY
         AROS_FETCH_DESTINATION "${FA_DESTINATION}")
     set_property(TARGET ${FA_NAME} PROPERTY
@@ -3334,7 +3369,8 @@ function(aros_build_external_cmake)
         list(APPEND _target_flags "-D${_define}")
     endforeach()
     foreach(_option IN LISTS _parent_options)
-        if(_option STREQUAL "$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>")
+        if(_option STREQUAL "$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>" OR
+           (DEFINED AROS_POSIX_CXX_OPTION AND _option STREQUAL AROS_POSIX_CXX_OPTION))
             # Reapplied to the nested C++ flags below together with the
             # explicit libc++ include root.
             continue()
@@ -3402,6 +3438,12 @@ function(aros_build_external_cmake)
             "-nostdinc++ -I\"${AROS_CROSS_TOOLCHAIN_ROOT}/include/c++/v1\" ")
     endif()
 
+    # Nested CMake builds always receive the POSIX namespace. Keep the
+    # parent's feature defaults scoped to C++ in the child as well.
+    if(DEFINED AROS_POSIX_CXX_OPTION AND AROS_POSIX_CXX_OPTION IN_LIST _parent_options)
+        string(PREPEND _CXX_flags "-imacros \"${AROS_LIBCXX_FEATURES_HEADER}\" ")
+    endif()
+
     cmake_path(GET CMAKE_CURRENT_FUNCTION_LIST_DIR PARENT_PATH
         _aros_source_root)
     set(_output_verifier
@@ -3430,13 +3472,13 @@ function(aros_build_external_cmake)
         "-DBUILD_SHARED_LIBS=OFF"
         "-DCMAKE_INSTALL_PREFIX=${_prefix}"
         "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
-        "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
-        "-DCMAKE_ASM_COMPILER=${CMAKE_ASM_COMPILER}"
+        "-DAROS_EXTERNAL_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
+        "-DAROS_EXTERNAL_ASM_COMPILER=${CMAKE_ASM_COMPILER}"
         "-DCMAKE_AR=${CMAKE_AR}"
         "-DCMAKE_RANLIB=${CMAKE_RANLIB}"
         "-DCMAKE_C_FLAGS=${_C_flags}"
-        "-DCMAKE_CXX_FLAGS=${_CXX_flags}"
-        "-DCMAKE_ASM_FLAGS=${_ASM_flags}")
+        "-DAROS_EXTERNAL_CXX_FLAGS=${_CXX_flags}"
+        "-DAROS_EXTERNAL_ASM_FLAGS=${_ASM_flags}")
     if(EC_HOST_BUILD)
         if(EC_HOST_TOOLS OR EC_COMPILE_DEFINES OR EC_LIBRARY_GROUP)
             message(FATAL_ERROR "${EC_MMAKE_ID}: host library cannot consume target options")
@@ -3493,6 +3535,15 @@ function(aros_build_external_cmake)
                 "-DAROS_COMPILER_CACHE_EXECUTABLE=${AROS_COMPILER_CACHE_EXECUTABLE}")
         endif()
     endif()
+
+    if(CMAKE_COMPILE_WARNING_AS_ERROR)
+        list(APPEND _forced_options "-DCMAKE_COMPILE_WARNING_AS_ERROR=ON")
+    endif()
+    # Load after the policy arguments so external projects get the same
+    # launcher policy even if they never include the AROS toolchain file.
+    set(_defaults "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ExternalCompilerDefaults.cmake")
+    list(APPEND _forced_options -C "${_defaults}")
+    list(APPEND _host_inputs "${_defaults}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CompilerCache.cmake")
 
     # Nested CMake depfiles are not visible to the parent Ninja graph. Check
     # the complete staged public SDK at build time (after generated headers),
@@ -3580,9 +3631,6 @@ function(aros_build_external_cmake)
     add_custom_target("${EC_MMAKE_ID}"
         DEPENDS "${_stamp}" ${_products})
 
-    if(EC_HOST_BUILD)
-        return()
-    endif()
     add_library("${_interface_target}" INTERFACE)
     add_dependencies("${_interface_target}" "${EC_MMAKE_ID}")
     if(EC_LIBRARY_GROUP)
@@ -3616,6 +3664,14 @@ function(aros_build_external_cmake)
     endif()
     target_include_directories("${_interface_target}" INTERFACE
         ${_public_include_dirs})
+    if(EC_HOST_BUILD)
+        _aros_register_host_library("${_interface_target}" "${EC_MMAKE_ID}"
+            "${EC_PROVIDED_LIBRARY}" "${_library_products}" "${_header_products}"
+            "${_public_include_dirs}" "${EC_LIBRARY_GROUP}")
+        set_property(TARGET "${EC_MMAKE_ID}" PROPERTY
+            AROS_EXTERNAL_INTERFACE_TARGET "${_interface_target}")
+        return()
+    endif()
     set_property(TARGET "${EC_MMAKE_ID}" PROPERTY
         AROS_EXTERNAL_INTERFACE_TARGET "${_interface_target}")
     if(EC_HEADER_PRODUCTS)
@@ -6541,7 +6597,7 @@ endfunction()
 
 # Macro: aros_add_linklib
 function(aros_add_linklib)
-    set(options CANONICAL_OUTPUT EMPTY_ARCHIVE VARIANT_32BIT)
+    set(options CANONICAL_OUTPUT EMPTY_ARCHIVE VARIANT_32BIT HOST_COMPILER)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY OUTPUT_DIR)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
         LIBS USELIBS INCLUDES ARCH_INCLUDES
@@ -6560,6 +6616,14 @@ function(aros_add_linklib)
     if(ARG_KEYWORDS_MISSING_VALUES)
         message(FATAL_ERROR
             "${ARG_MMAKE_ID}: aros_add_linklib has missing values: ${ARG_KEYWORDS_MISSING_VALUES}")
+    endif()
+
+    if(ARG_HOST_COMPILER)
+        if(ARG_OUTPUT_DIR OR ARG_CANONICAL_OUTPUT OR ARG_EMPTY_ARCHIVE OR ARG_VARIANT_32BIT)
+            message(FATAL_ERROR "${ARG_MMAKE_ID}: target archive options on a native library")
+        endif()
+        _aros_add_host_target(HOST_ARCHIVE ${ARGN})
+        return()
     endif()
 
     if(ARG_CANONICAL_OUTPUT AND ARG_OUTPUT_DIR)
@@ -6755,16 +6819,442 @@ function(aros_add_linklib)
     endif()
 endfunction()
 
-# Macro: aros_add_program
-function(aros_add_program)
-    set(options ALWAYS_CXX_LINK NO_STARTUP DETACH)
+# Host libraries are separate from target library providers, even when both
+# publish the same basename. Consumers use the declared archive path directly.
+function(_aros_register_host_library provider owner name products headers includes group)
+    set_target_properties("${provider}" PROPERTIES
+        AROS_HOST_LIBRARY_PROVIDER TRUE
+        AROS_HOST_LIBRARY_BUILD_TARGET "${owner}"
+        AROS_HOST_LIBRARY_NAME "${name}"
+        AROS_HOST_LIBRARY_PRODUCTS "${products}"
+        AROS_HOST_LIBRARY_HEADERS "${headers}"
+        AROS_HOST_LIBRARY_INCLUDE_DIRS "${includes}"
+        AROS_HOST_LIBRARY_GROUP "${group}")
+endfunction()
+
+function(_aros_archive_host_objects target name)
+    if(NOT name MATCHES "^[A-Za-z0-9_][A-Za-z0-9_.+-]*$")
+        message(FATAL_ERROR "${target}: invalid native library basename '${name}'")
+    endif()
+    find_program(AROS_HOST_AR NAMES ar llvm-ar REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+    set(_dir "${AROS_HOST_TOOL_DIR}/lib")
+    set(_archive "${_dir}/lib${name}.a")
+    # Start from an empty archive so a source removed between runs cannot
+    # leave a stale member. Publish only after the archiver has succeeded.
+    add_custom_command(
+        OUTPUT "${_archive}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${_dir}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${_archive}.tmp"
+        COMMAND "${AROS_HOST_AR}" rcs "${_archive}.tmp" ${ARGN}
+        COMMAND "${CMAKE_COMMAND}" -E rename "${_archive}.tmp" "${_archive}"
+        DEPENDS ${ARGN} "${AROS_HOST_AR}"
+        COMMENT "Archiving native host library ${target}"
+        VERBATIM)
+    add_custom_target("${target}" DEPENDS "${_archive}")
+    _aros_register_host_library("${target}" "${target}" "${name}" "${_archive}" "" "" "")
+endfunction()
+
+# Both native products share host-only compiler, flag and dependency handling.
+# CMake's built-in executable and archive rules inherit the cross toolchain.
+function(_aros_add_host_target)
+    set(options ALWAYS_CXX_LINK NO_STARTUP DETACH HOST_COMPILER HOST_ARCHIVE)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
-        LIBS USELIBS EXTERNAL_USELIBS INCLUDES ARCH_INCLUDES
+        LIBS USELIBS EXTERNAL_USELIBS HOST_LIBS INCLUDES ARCH_INCLUDES
         DEFINES UNDEFINES COMPILE_OPTIONS ARCH_SOURCES
         ARCH_DEFINES ARCH_COMPILE_OPTIONS LINK_OPTIONS
-        DRIVER_LINK_OPTIONS ISA_LINK_OPTIONS)
+        DRIVER_LINK_OPTIONS ISA_LINK_OPTIONS HOST_LINK_OPTIONS)
+    cmake_parse_arguments(HP "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+    if(HP_UNPARSED_ARGUMENTS OR HP_KEYWORDS_MISSING_VALUES)
+        message(FATAL_ERROR
+            "_aros_add_host_target: malformed arguments: "
+            "${HP_UNPARSED_ARGUMENTS}${HP_KEYWORDS_MISSING_VALUES}")
+    endif()
+    if(NOT HP_MMAKE_ID OR NOT HP_TARGET)
+        message(FATAL_ERROR "_aros_add_host_target: TARGET and MMAKE_ID are required")
+    endif()
+    if(TARGET "${HP_MMAKE_ID}")
+        message(FATAL_ERROR "_aros_add_host_target: duplicate target ${HP_MMAKE_ID}")
+    endif()
+    if(HP_DETACH)
+        message(FATAL_ERROR
+            "${HP_MMAKE_ID}: detach=yes is not supported for native host programs")
+    endif()
+    if(HP_EXTERNAL_USELIBS)
+        message(FATAL_ERROR
+            "${HP_MMAKE_ID}: unresolved use libraries cannot be linked by a native host program")
+    endif()
+    if(NOT AROS_HOST_CC OR NOT EXISTS "${AROS_HOST_CC}")
+        message(FATAL_ERROR "${HP_MMAKE_ID}: native host C compiler is unavailable")
+    endif()
+
+    set(_host_library_products "")
+    set(_host_library_headers "")
+    set(_host_library_include_dirs "")
+    set(_host_library_build_targets "")
+    set(_host_library_names "")
+    foreach(_provider IN LISTS HP_LIBS)
+        if(NOT TARGET "${_provider}")
+            message(FATAL_ERROR
+                "${HP_MMAKE_ID}: host library provider target is missing: ${_provider}")
+        endif()
+        get_target_property(_is_host_provider "${_provider}"
+            AROS_HOST_LIBRARY_PROVIDER)
+        if(NOT _is_host_provider)
+            message(FATAL_ERROR
+                "${HP_MMAKE_ID}: ${_provider} is not a native host-library provider")
+        endif()
+        get_target_property(_provider_group "${_provider}" AROS_HOST_LIBRARY_GROUP)
+        if(_provider_group)
+            message(FATAL_ERROR
+                "${HP_MMAKE_ID}: native host library groups are unsupported: ${_provider}")
+        endif()
+        get_target_property(_provider_products "${_provider}"
+            AROS_HOST_LIBRARY_PRODUCTS)
+        get_target_property(_provider_headers "${_provider}"
+            AROS_HOST_LIBRARY_HEADERS)
+        get_target_property(_provider_includes "${_provider}"
+            AROS_HOST_LIBRARY_INCLUDE_DIRS)
+        get_target_property(_provider_name "${_provider}"
+            AROS_HOST_LIBRARY_NAME)
+        get_target_property(_provider_build_target "${_provider}"
+            AROS_HOST_LIBRARY_BUILD_TARGET)
+        if(NOT _provider_products OR NOT _provider_name OR
+           NOT _provider_build_target OR NOT TARGET "${_provider_build_target}")
+            message(FATAL_ERROR
+                "${HP_MMAKE_ID}: ${_provider} has an incomplete native host-library contract")
+        endif()
+        list(APPEND _host_library_products ${_provider_products})
+        list(APPEND _host_library_headers ${_provider_headers})
+        list(APPEND _host_library_include_dirs ${_provider_includes})
+        list(APPEND _host_library_names "${_provider_name}")
+        list(APPEND _host_library_build_targets "${_provider_build_target}")
+    endforeach()
+    foreach(_name IN LISTS HP_USELIBS)
+        if(NOT _name IN_LIST _host_library_names)
+            message(FATAL_ERROR
+                "${HP_MMAKE_ID}: use library ${_name} has no native host-library provider")
+        endif()
+    endforeach()
+    list(REMOVE_DUPLICATES _host_library_products)
+    list(REMOVE_DUPLICATES _host_library_headers)
+    list(REMOVE_DUPLICATES _host_library_include_dirs)
+    list(REMOVE_DUPLICATES _host_library_build_targets)
+
+    aros_resolve_source_lanes(_resolved_sources "${HP_DIRECTORY}"
+        MMAKE_ID "${HP_MMAKE_ID}"
+        OUT_C _host_c_sources
+        OUT_CXX _host_cxx_sources
+        OUT_OBJC _host_objc_sources
+        OUT_ASM _host_asm_sources
+        SOURCES ${HP_SOURCES}
+        CXX_SOURCES ${HP_CXX_SOURCES}
+        OBJC_SOURCES ${HP_OBJC_SOURCES}
+        ASM_SOURCES ${HP_ASM_SOURCES})
+    if(HP_ARCH_SOURCES)
+        aros_resolve_arch_sources(_resolved_sources _dropped_sources
+            "${HP_DIRECTORY}"
+            SOURCES ${_resolved_sources}
+            ARCH_SOURCES ${HP_ARCH_SOURCES})
+    endif()
+    aros_report_empty_concrete_target(
+        MMAKE_ID "${HP_MMAKE_ID}"
+        DIRECTORY "${HP_DIRECTORY}"
+        RESOLVED_SOURCES ${_resolved_sources}
+        SOURCES ${HP_SOURCES}
+        CXX_SOURCES ${HP_CXX_SOURCES}
+        OBJC_SOURCES ${HP_OBJC_SOURCES}
+        ASM_SOURCES ${HP_ASM_SOURCES}
+        ARCH_SOURCES ${HP_ARCH_SOURCES})
+    if(NOT _resolved_sources)
+        return()
+    endif()
+
+    # Architecture replacements use the same object basename as the generic
+    # source they replace. Retain that source's language lane even when the
+    # architecture file has a different extension.
+    foreach(_lane IN ITEMS C CXX OBJC ASM)
+        string(TOLOWER "${_lane}" _lower_lane)
+        set(_lane_sources_var "_host_${_lower_lane}_sources")
+        foreach(_source IN LISTS ${_lane_sources_var})
+            get_filename_component(_source_stem "${_source}" NAME_WE)
+            if(NOT _source_stem IN_LIST _dropped_sources)
+                continue()
+            endif()
+            string(SHA256 _lane_key "${_source_stem}")
+            set(_lane_var "_aros_host_arch_override_lane_${_lane_key}")
+            if(DEFINED ${_lane_var})
+                set(_existing_lane "${${_lane_var}}")
+                if(NOT "${_existing_lane}" STREQUAL "${_lane}")
+                    message(FATAL_ERROR
+                        "${HP_MMAKE_ID}: architecture source ${_source_stem} "
+                        "replaces sources from multiple language lanes")
+                endif()
+            else()
+                set(${_lane_var} "${_lane}")
+            endif()
+        endforeach()
+    endforeach()
+
+    # Rebuild the language lanes from the final source list, retaining explicit
+    # source properties and the generic lane for architecture replacements.
+    set(_host_cxx_extensions ".cpp" ".cxx" ".cc" ".c++" ".C")
+    set(_host_objc_extensions ".m" ".mm" ".M")
+    set(_host_asm_extensions ".s" ".S" ".asm")
+    set(_host_c_sources "")
+    set(_host_cxx_sources "")
+    set(_host_objc_sources "")
+    set(_host_asm_sources "")
+    foreach(_source IN LISTS _resolved_sources)
+        get_filename_component(_source_stem "${_source}" NAME_WE)
+        string(SHA256 _lane_key "${_source_stem}")
+        set(_lane_var "_aros_host_arch_override_lane_${_lane_key}")
+        if(DEFINED ${_lane_var})
+            set(_language "${${_lane_var}}")
+        else()
+            get_source_file_property(_language "${_source}" LANGUAGE)
+            if(NOT _language OR _language STREQUAL "NOTFOUND")
+                get_filename_component(_extension "${_source}" EXT)
+                if(_extension IN_LIST _host_cxx_extensions)
+                    set(_language CXX)
+                elseif(_extension IN_LIST _host_objc_extensions)
+                    set(_language OBJC)
+                elseif(_extension IN_LIST _host_asm_extensions)
+                    set(_language ASM)
+                else()
+                    set(_language C)
+                endif()
+            endif()
+        endif()
+        if(_language STREQUAL "CXX")
+            list(APPEND _host_cxx_sources "${_source}")
+        elseif(_language STREQUAL "OBJC")
+            list(APPEND _host_objc_sources "${_source}")
+        elseif(_language STREQUAL "ASM")
+            list(APPEND _host_asm_sources "${_source}")
+        else()
+            list(APPEND _host_c_sources "${_source}")
+        endif()
+    endforeach()
+
+    set(_host_cxx_compiler "")
+    if(HP_ALWAYS_CXX_LINK OR _host_cxx_sources)
+        aros_resolve_host_cxx(_host_cxx_compiler)
+        if(NOT _host_cxx_compiler OR NOT EXISTS "${_host_cxx_compiler}")
+            message(FATAL_ERROR
+                "${HP_MMAKE_ID}: native host C++ compiler is unavailable")
+        endif()
+    endif()
+
+    set(_host_include_flags "")
+    set(_host_quote_flags "")
+    set(_host_includes "")
+    foreach(_pair IN LISTS HP_ARCH_INCLUDES)
+        string(FIND "${_pair}" "|" _separator)
+        if(_separator LESS 0)
+            continue()
+        endif()
+        string(SUBSTRING "${_pair}" 0 ${_separator} _tag)
+        math(EXPR _path_start "${_separator} + 1")
+        string(SUBSTRING "${_pair}" ${_path_start} -1 _path)
+        if(_tag IN_LIST AROS_ARCH_INCLUDE_TAGS)
+            list(APPEND _host_includes "${_path}")
+        endif()
+    endforeach()
+    foreach(_include IN LISTS _host_includes HP_INCLUDES _host_library_include_dirs)
+        # AROS headers supplement the host libc. The generated namespace also
+        # relies on architecture headers that only exist in the SDK root.
+        if(_include STREQUAL AROS_GENINC_DIR OR _include STREQUAL AROS_SDK_INCLUDE_DIR)
+            list(APPEND _host_include_flags "-idirafter${AROS_SDK_INCLUDE_DIR}")
+            if(_include STREQUAL AROS_GENINC_DIR)
+                list(APPEND _host_include_flags "-idirafter${AROS_GENINC_DIR}")
+            endif()
+        else()
+            list(APPEND _host_include_flags "-I${_include}")
+            list(APPEND _host_quote_flags "-iquote${_include}")
+        endif()
+    endforeach()
+    if(IS_DIRECTORY "${HP_DIRECTORY}")
+        list(APPEND _host_quote_flags "-iquote${HP_DIRECTORY}")
+    endif()
+    file(RELATIVE_PATH _module_rel "${AROS_SOURCE_DIR}" "${HP_DIRECTORY}")
+    if(_module_rel AND NOT _module_rel MATCHES "^[.][.]")
+        list(APPEND _host_quote_flags "-iquote${CMAKE_BINARY_DIR}/gen/${_module_rel}")
+    endif()
+    list(REMOVE_DUPLICATES _host_include_flags)
+    list(REMOVE_DUPLICATES _host_quote_flags)
+
+    set(_host_common_flags ${AROS_HOST_CPPFLAGS})
+    foreach(_define IN LISTS HP_DEFINES)
+        list(APPEND _host_common_flags "-D${_define}")
+    endforeach()
+    foreach(_undefine IN LISTS HP_UNDEFINES)
+        list(APPEND _host_common_flags "-U${_undefine}")
+    endforeach()
+    list(APPEND _host_common_flags ${_host_include_flags} ${_host_quote_flags}
+        ${HP_COMPILE_OPTIONS})
+    foreach(_pair IN LISTS HP_ARCH_DEFINES)
+        string(REPLACE "|" ";" _fields "${_pair}")
+        list(LENGTH _fields _field_count)
+        if(_field_count EQUAL 2)
+            list(GET _fields 0 _tag)
+            list(GET _fields 1 _define)
+            if(_tag IN_LIST AROS_ARCH_INCLUDE_TAGS)
+                list(APPEND _host_common_flags "-D${_define}")
+            endif()
+        endif()
+    endforeach()
+    foreach(_pair IN LISTS HP_ARCH_COMPILE_OPTIONS)
+        string(REPLACE "|" ";" _fields "${_pair}")
+        list(LENGTH _fields _field_count)
+        if(_field_count EQUAL 2)
+            list(GET _fields 0 _tag)
+            list(GET _fields 1 _option)
+            if(_tag IN_LIST AROS_ARCH_INCLUDE_TAGS)
+                list(APPEND _host_common_flags "${_option}")
+            endif()
+        endif()
+    endforeach()
+
+    set(_host_warning_flags "")
+    if(CMAKE_COMPILE_WARNING_AS_ERROR)
+        # AROS_HOST_*FLAGS may be customized. Remove a blanket warning
+        # suppressor when the standard CMake setting requests warnings as
+        # errors, then apply the host compiler equivalent explicitly.
+        list(REMOVE_ITEM _host_common_flags "-w")
+        set(_host_warning_flags -Werror)
+    endif()
+
+    set(_object_dir "${CMAKE_BINARY_DIR}/CMakeFiles/aros-host-programs/${HP_MMAKE_ID}")
+    set(_objects "")
+    set(_source_index 0)
+    foreach(_lane IN ITEMS C CXX OBJC ASM)
+        if(_lane STREQUAL "C")
+            set(_lane_sources ${_host_c_sources})
+            set(_compiler "${AROS_HOST_CC}")
+            set(_host_lane_flags ${AROS_HOST_CFLAGS})
+            set(_host_language_flags -x c)
+        elseif(_lane STREQUAL "CXX")
+            set(_lane_sources ${_host_cxx_sources})
+            set(_compiler "${_host_cxx_compiler}")
+            set(_host_lane_flags ${AROS_HOST_CXXFLAGS})
+            set(_host_language_flags -x c++)
+        elseif(_lane STREQUAL "OBJC")
+            set(_lane_sources ${_host_objc_sources})
+            if(AROS_HOST_OBJC)
+                set(_compiler "${AROS_HOST_OBJC}")
+            else()
+                set(_compiler "${AROS_HOST_CC}")
+            endif()
+            set(_host_lane_flags ${AROS_HOST_CFLAGS})
+            set(_host_language_flags "")
+        else()
+            set(_lane_sources ${_host_asm_sources})
+            set(_compiler "${AROS_HOST_CC}")
+            set(_host_lane_flags ${AROS_HOST_ASMFLAGS})
+            set(_host_language_flags "")
+        endif()
+        foreach(_source IN LISTS _lane_sources)
+            math(EXPR _source_index "${_source_index} + 1")
+            set(_object "${_object_dir}/${_source_index}.o")
+            get_source_file_property(_source_options "${_source}" COMPILE_OPTIONS)
+            if(NOT _source_options OR _source_options STREQUAL "NOTFOUND")
+                set(_source_options "")
+            endif()
+            if(CMAKE_COMPILE_WARNING_AS_ERROR)
+                list(REMOVE_ITEM _host_lane_flags "-w")
+                list(REMOVE_ITEM _source_options "-w")
+            endif()
+            _aros_host_compile_options(_resolved_options "${_lane}" "${_compiler}"
+                ${_host_common_flags} ${_source_options})
+            get_source_file_property(_source_quote "${_source}" AROS_ARCH_QUOTE_INCLUDE)
+            set(_source_quote_flags "")
+            if(_source_quote AND NOT _source_quote STREQUAL "NOTFOUND")
+                list(APPEND _source_quote_flags "-iquote${_source_quote}")
+            endif()
+            # -idirafter makes SDK inputs system headers. -MD keeps them in
+            # the depfile so a changed SDK header rebuilds its host consumers.
+            add_custom_command(
+                OUTPUT "${_object}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${_object_dir}"
+                COMMAND "${_compiler}" ${_host_lane_flags} ${_source_quote_flags}
+                    ${_resolved_options}
+                    -MD -MF "${_object}.d" -MQ "${_object}"
+                    ${_host_language_flags} ${_host_warning_flags}
+                    -c "${_source}" -o "${_object}"
+                DEPENDS "${_source}" "${_compiler}" ${_host_library_headers}
+                DEPFILE "${_object}.d"
+                COMMENT "Compiling native host source for ${HP_MMAKE_ID}"
+                VERBATIM)
+            list(APPEND _objects "${_object}")
+        endforeach()
+    endforeach()
+
+    if(NOT _objects)
+        return()
+    endif()
+    if(HP_HOST_ARCHIVE)
+        _aros_archive_host_objects("${HP_MMAKE_ID}" "${HP_TARGET}" ${_objects})
+    else()
+        aros_program_output_dir(_program_output_dir "${HP_DIRECTORY}"
+            "${HP_INSTALL_DIR}")
+        if(CMAKE_HOST_WIN32)
+            set(_program_output "${_program_output_dir}/${HP_TARGET}.exe")
+        else()
+            set(_program_output "${_program_output_dir}/${HP_TARGET}")
+        endif()
+        if(HP_ALWAYS_CXX_LINK OR _host_cxx_sources)
+            set(_linker "${_host_cxx_compiler}")
+        else()
+            set(_linker "${AROS_HOST_CC}")
+        endif()
+        set(_host_link_flags ${AROS_HOST_LDFLAGS} ${HP_HOST_LINK_OPTIONS})
+        list(APPEND _host_link_flags ${HP_ISA_LINK_OPTIONS} ${HP_LINK_OPTIONS}
+            ${HP_DRIVER_LINK_OPTIONS})
+        foreach(_library IN LISTS HP_HOST_LIBS)
+            list(APPEND _host_link_flags "-l${_library}")
+        endforeach()
+        add_custom_command(
+            OUTPUT "${_program_output}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${_program_output_dir}"
+            COMMAND "${_linker}" ${_objects} ${_host_library_products}
+                ${_host_link_flags} -o "${_program_output}"
+            DEPENDS ${_objects} ${_host_library_products} ${_host_library_build_targets}
+                "${_linker}"
+            COMMENT "Linking native host program ${HP_MMAKE_ID}"
+            VERBATIM)
+        add_custom_target("${HP_MMAKE_ID}" DEPENDS "${_program_output}")
+    endif()
+    if(_host_library_build_targets)
+        add_dependencies("${HP_MMAKE_ID}" ${_host_library_build_targets})
+    endif()
+    set_property(TARGET "${HP_MMAKE_ID}" PROPERTY
+        AROS_HOST_TARGET_SOURCES "${_resolved_sources}")
+
+    # Source-owned staged headers must finish before the independent compiler
+    # commands. The later graph-wide pass adds owners declared after this target.
+    _aros_collect_transitive_header_bindings(
+        _header_owners _deferred_headers ${_resolved_sources})
+    _aros_attach_bound_header_dependencies(
+        "${HP_MMAKE_ID}" "${_header_owners}" "${_deferred_headers}")
+endfunction()
+
+# Macro: aros_add_program
+function(aros_add_program)
+    set(options ALWAYS_CXX_LINK NO_STARTUP DETACH HOST_COMPILER)
+    set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR)
+    set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
+        LIBS USELIBS EXTERNAL_USELIBS HOST_LIBS INCLUDES ARCH_INCLUDES
+        DEFINES UNDEFINES COMPILE_OPTIONS ARCH_SOURCES
+        ARCH_DEFINES ARCH_COMPILE_OPTIONS LINK_OPTIONS
+        DRIVER_LINK_OPTIONS ISA_LINK_OPTIONS HOST_LINK_OPTIONS)
     cmake_parse_arguments(ARG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+    if(ARG_HOST_COMPILER)
+        _aros_add_host_target(${ARGN})
+        return()
+    endif()
 
     if((NOT ARG_SOURCES AND NOT ARG_CXX_SOURCES AND
         NOT ARG_OBJC_SOURCES AND NOT ARG_ASM_SOURCES AND

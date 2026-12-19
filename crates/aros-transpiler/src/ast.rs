@@ -98,6 +98,17 @@ pub struct TargetDefinition {
     pub mmake_name: String,
     pub target_name: String,
     pub module_type: ModuleType,
+    /// `%build_prog compiler=host` selects the native build-machine compiler
+    /// and linker. It is independent of the AROS target profile.
+    #[serde(default)]
+    pub host_compiler: bool,
+    /// Native libraries requested with `%build_prog usehostlibs=`.
+    #[serde(default)]
+    pub host_link_libs: Vec<String>,
+    /// Ordered native linker arguments captured from `HOST_LDFLAGS` for a
+    /// `%build_prog compiler=host` declaration.
+    #[serde(default)]
+    pub host_link_options: Vec<String>,
     /// Exact `%build_module*` spelling, when this declaration came from one.
     /// `None` for every other concrete target macro. This metadata is source
     /// provenance; config-derived genmodule ABI facts remain separate.
@@ -310,6 +321,10 @@ pub struct InventoryTargetIdentity {
     pub mmake_name: String,
     pub target_name: String,
     pub module_type: ModuleType,
+    pub host_compiler: bool,
+    pub host_link_libs: Vec<String>,
+    #[serde(default)]
+    pub host_link_options: Vec<String>,
     pub dir_path: PathBuf,
     pub variant_32bit: bool,
     pub declared_mod_type: Option<String>,
@@ -338,6 +353,9 @@ impl From<&TargetDefinition> for InventoryTargetIdentity {
             mmake_name: target.mmake_name.clone(),
             target_name: target.target_name.clone(),
             module_type: target.module_type.clone(),
+            host_compiler: target.host_compiler,
+            host_link_libs: target.host_link_libs.clone(),
+            host_link_options: target.host_link_options.clone(),
             dir_path: target.dir_path.clone(),
             variant_32bit: target.variant_32bit,
             declared_mod_type: target.declared_mod_type.clone(),
