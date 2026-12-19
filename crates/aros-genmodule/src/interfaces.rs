@@ -386,11 +386,14 @@ pub fn render(iface: &Interface) -> String {
     );
 
     if !iface.attributes.is_empty() {
+        // An interface consumer can supply a per-class attribute base expression.
+        let _ = writeln!(out, "#if !defined({ab})");
         let _ = write!(out, "#define {ab:<32} __I{name}\n\n");
         let _ = write!(
             out,
             "#if !defined(__OOP_NOATTRBASES__) && !defined(__{name}_NOATTRBASE__)\n\
              extern OOP_AttrBase {ab};\n\
+             #endif\n\
              #endif\n\
              \n\
              enum\n\
@@ -717,7 +720,8 @@ New
         assert!(h.contains("#ifndef INTERFACE_HW_H"));
         assert!(h.contains("#define IID_HW                               \"I_Hw\""));
         assert!(h.contains("static inline OOP_MethodID HW_GetMethodBase(OOP_Object *obj)"));
-        assert!(h.contains("extern OOP_AttrBase HWAttrBase;"));
+        assert!(h.contains("#if !defined(HWAttrBase)\n#define HWAttrBase"));
+        assert!(h.contains("extern OOP_AttrBase HWAttrBase;\n#endif\n#endif\n\nenum"));
         assert!(h.contains("    aoHW_InUse = 0,"));
         assert!(h.contains("    num_HW_Attrs = 3,"));
         assert!(h.contains("(HWAttrBase + aoHW_InUse)"));
@@ -807,5 +811,6 @@ ULONG XferModes
             "empty macro name would be invalid preprocessor input"
         );
         assert!(h.contains("#if !defined(Hidd_ATAUnitBase)"));
+        assert!(h.contains("#if !defined(HiddATAUnitAB)"));
     }
 }
