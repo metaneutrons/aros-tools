@@ -548,6 +548,11 @@ function(aros_generate_python_outputs)
             message(FATAL_ERROR
                 "${PG_OWNER}: ${_output} is already owned by ${_previous_owner}")
         endif()
+        # SOURCE_ROOT is a private child of the fetch destination, so every
+        # output is generated from fetched Port code and follows the Port
+        # warning policy (_aros_relax_port_warning_policy). In-tree generators
+        # use aros_generate_intree_script_outputs and stay strict.
+        set_property(GLOBAL APPEND PROPERTY AROS_PORT_GENERATED_SOURCES "${_output}")
 
         foreach(_argument IN LISTS PJ_ARGUMENTS)
             if("${_argument}" MATCHES "[;$\\\r\n]")
