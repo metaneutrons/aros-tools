@@ -19,6 +19,7 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 | `aros board build` | require_fetch_checksums | `--require-fetch-checksums` | — | optional | 0 | false |  | AROS_FETCH_REQUIRE_CHECKSUMS |  |
 | `aros board build` | toolchain_dir | `--toolchain-dir` | — | optional | 1 |  |  | — |  |
 | `aros board build` | debug | `--debug` | — | optional | 0 | false |  | — |  |
+| `aros board build` | build_profile | `--build-profile` | — | optional | 1 | relaxed | strict, relaxed | AROS_BUILD_PROFILE |  |
 | `aros board build` | engine_dir | `--engine-dir` | — | optional | 1 |  |  | — |  |
 | `aros board build` | dtb_path | `--dtb-path` | — | optional | 1 |  |  | — |  |
 | `aros board build` | core_kobj_dir | `--core-kobj-dir` | — | optional | 1 |  |  | — |  |

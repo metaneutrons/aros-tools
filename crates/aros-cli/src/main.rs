@@ -233,6 +233,15 @@ enum Commands {
         #[arg(long)]
         debug: bool,
 
+        /// Warning policy: strict fails on warnings in AROS-owned code
+        #[arg(
+            long,
+            value_enum,
+            default_value = "relaxed",
+            env = "AROS_BUILD_PROFILE"
+        )]
+        build_profile: build::BuildProfile,
+
         /// Use the CMake engine in this directory instead of the embedded one
         ///
         /// Only ever honoured when given here. An engine that happens to sit in
@@ -554,6 +563,15 @@ enum BoardCommand {
         /// Build unoptimised with debug information
         #[arg(long)]
         debug: bool,
+
+        /// Warning policy: strict fails on warnings in AROS-owned code
+        #[arg(
+            long,
+            value_enum,
+            default_value = "relaxed",
+            env = "AROS_BUILD_PROFILE"
+        )]
+        build_profile: build::BuildProfile,
 
         /// Use the CMake engine in this directory instead of the embedded one
         ///
