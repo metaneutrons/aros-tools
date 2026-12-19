@@ -4,6 +4,18 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.24](https://github.com/metaneutrons/aros-tools/compare/v0.6.23...v0.6.24) (2026-12-19)
+
+
+### Bug Fixes
+
+* **cmake:** build native host programs and propagate nested compiler contracts ([#617](https://github.com/metaneutrons/aros-tools/issues/617)) ([001ab5e](https://github.com/metaneutrons/aros-tools/commit/001ab5e6133670eee778aa4d054ad56bbda8494b))
+* **cmake:** build nested C++ projects as hosted code ([#623](https://github.com/metaneutrons/aros-tools/issues/623)) ([c626297](https://github.com/metaneutrons/aros-tools/commit/c626297c67b23ab1063e133c28f6c7da7d828849))
+* **cmake:** keep warnings as errors to AROS-owned sources ([#621](https://github.com/metaneutrons/aros-tools/issues/621)) ([c894788](https://github.com/metaneutrons/aros-tools/commit/c894788448aef6b9ca23c81a7833b633d7798d3a))
+* **genmodule:** preserve caller-defined interface attribute bases ([#618](https://github.com/metaneutrons/aros-tools/issues/618)) ([237d2b0](https://github.com/metaneutrons/aros-tools/commit/237d2b043b6043c98a02b716089d1558ece1a7dd))
+* **mesa:** accept the reviewed AROS patch revisions on next ([#619](https://github.com/metaneutrons/aros-tools/issues/619)) ([4175049](https://github.com/metaneutrons/aros-tools/commit/417504998e7b40de0790ea5b1bc3e8dc494c9b1d))
+* **toolchain:** pin GNU host library CPU selection on Linux x86-64 ([#616](https://github.com/metaneutrons/aros-tools/issues/616)) ([20a85a7](https://github.com/metaneutrons/aros-tools/commit/20a85a7729a725037b7be31ac7c35b2af0fd851f))
+
 ## [0.6.23](https://github.com/metaneutrons/aros-tools/compare/v0.6.22...v0.6.23) (2026-12-17)
 
 
