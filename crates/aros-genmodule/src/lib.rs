@@ -497,7 +497,7 @@ fn public_include_name(module: &ConfModule) -> &str {
 ///
 /// `config.c` uppercases the name and maps every non-alphanumeric byte to an
 /// underscore.  Header paths themselves retain the original spelling.
-fn header_guard_name(name: &str) -> String {
+pub(crate) fn header_guard_name(name: &str) -> String {
     name.chars()
         .map(|ch| {
             if ch.is_ascii_alphanumeric() {
