@@ -150,6 +150,11 @@ if(TEST_NATIVE_SDK_OBJECTS)
     aros_bind_c_startup_target(linklibs-startup)
 endif()
 
+add_library(mixed-dialect OBJECT module.c module.cpp)
+aros_apply_flags(mixed-dialect COMPILE_OPTIONS -std=gnu99 -fwrapv)
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/mixed-$<COMPILE_LANGUAGE>.options"
+    CONTENT "$<TARGET_PROPERTY:mixed-dialect,COMPILE_OPTIONS>" TARGET mixed-dialect)
+
 # Header selection comes from compile flags, not a declaration's link policy.
 foreach(_header_target IN ITEMS default-headers standard-headers explicit-headers)
     add_library("${_header_target}" OBJECT module.c)

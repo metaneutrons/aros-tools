@@ -61,6 +61,9 @@ pub fn common_defines(profile: &str) -> Vec<String> {
         defines.extend(["USE_X86_64_ASM", "USE_SSE41"].map(str::to_owned));
     }
     defines.extend(["MAPI_MODE_GLAPI", "MAPI_MODE_UTIL"].map(str::to_owned));
+    // mesa.cfg applies MESA_DEBUG to all Mesa users. NIR debug entry points
+    // must be selected consistently in the compiler and its consumers.
+    defines.push("NDEBUG".to_owned());
     defines
 }
 
@@ -113,7 +116,6 @@ fn llvm_compile_contract(
     if identity == Mesa26Target::LlvmPipeLibrary {
         defines.push("GALLIUM_LLVMPIPE".to_owned());
     }
-    defines.push("NDEBUG".to_owned());
 
     let mut includes = common_includes();
     includes.extend(
@@ -188,7 +190,7 @@ pub fn glapi_compile_contract(
         return Ok(None);
     };
     let mut defines = common_defines(profile);
-    defines.extend(["NDEBUG", "MAPI_MODE_SHARED_GLAPI"].map(str::to_owned));
+    defines.push("MAPI_MODE_SHARED_GLAPI".to_owned());
     let mut includes = common_includes();
     includes.extend(
         [
@@ -316,8 +318,7 @@ pub fn compile_contract(
         return Ok(None);
     }
     if identity == Mesa26Target::MesaSse41 {
-        let mut defines = common_defines(profile);
-        defines.push("NDEBUG".to_owned());
+        let defines = common_defines(profile);
         return Ok(Some(CompileContract {
             defines,
             undefines: Vec::new(),
@@ -593,7 +594,6 @@ pub fn compile_contract(
         | Mesa26Target::LlvmPipeLibrary
         | Mesa26Target::LlvmPipeHidd => return Ok(None),
     }
-    defines.push("NDEBUG".to_owned());
     Ok(Some(CompileContract {
         defines,
         undefines: Vec::new(),

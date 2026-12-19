@@ -158,6 +158,8 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
     generated::emit_script_outputs(&mut out, graph);
     generated::emit_python_outputs(&mut out, graph);
     rust::emit(&mut out, graph);
+    // A fetched tree may contain generated headers alongside archive members.
+    rules::emit_sdk_text_rules(&mut out, graph);
     generated::emit_include_copies(&mut out, graph);
     generated::emit_flexcat_headers_and_ilbm(&mut out, graph);
     generated::emit_flexcat_sources(&mut out, graph);
@@ -172,7 +174,7 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
     targets::emit_post_target_bindings(&mut out, graph);
     targets::emit_late_helper_bindings(&mut out, graph);
     rules::emit_define_and_setup_rules(&mut out, graph);
-    rules::emit_genmodule_and_text_rules(&mut out, graph);
+    rules::emit_genmodule_and_sfd_rules(&mut out, graph);
     rules::emit_source_text_and_copy_rules(&mut out, graph);
     rules::emit_sdk_asset_rules(&mut out, graph);
     rules::emit_host_header_rules(&mut out, graph);

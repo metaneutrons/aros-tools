@@ -85,8 +85,8 @@ pub(super) fn emit_define_and_setup_rules(out: &mut String, graph: &DependencyGr
     }
 }
 
-/// Emits genmodule, SFD and SDK text rules.
-pub(super) fn emit_genmodule_and_text_rules(out: &mut String, graph: &DependencyGraph) {
+/// Emits genmodule and SFD rules.
+pub(super) fn emit_genmodule_and_sfd_rules(out: &mut String, graph: &DependencyGraph) {
     for declaration in &graph.genmodule_header_rules {
         writeln!(out, "aros_genmodule_header_stamp(").unwrap();
         for (key, value) in [
@@ -136,7 +136,9 @@ pub(super) fn emit_genmodule_and_text_rules(out: &mut String, graph: &Dependency
         }
         writeln!(out, ")\n").unwrap();
     }
+}
 
+pub(super) fn emit_sdk_text_rules(out: &mut String, graph: &DependencyGraph) {
     for declaration in &graph.sdk_text_rules {
         use crate::sdk_text_rules::SdkTextRecipe;
         let (input, operations) = match &declaration.recipe {

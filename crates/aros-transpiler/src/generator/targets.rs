@@ -120,6 +120,14 @@ pub(super) fn emit_concrete_targets(
         if target.always_cxx_link {
             writeln!(out, "    ALWAYS_CXX_LINK").unwrap();
         }
+        if target.host_compiler
+            && matches!(
+                target.module_type,
+                ModuleType::Program | ModuleType::LinkLib
+            )
+        {
+            writeln!(out, "    HOST_COMPILER").unwrap();
+        }
         if target.no_startup {
             writeln!(out, "    NO_STARTUP").unwrap();
         }
@@ -261,6 +269,14 @@ pub(super) fn emit_concrete_targets(
         if !target.use_libs.is_empty() {
             writeln!(out, "    USELIBS {}", target.use_libs.join(" ")).unwrap();
         }
+        if target.module_type == ModuleType::Program && !target.host_link_libs.is_empty() {
+            let libs: Vec<String> = target
+                .host_link_libs
+                .iter()
+                .map(|lib| cmake_arg(lib))
+                .collect();
+            writeln!(out, "    HOST_LIBS {}", libs.join(" ")).unwrap();
+        }
 
         if !target.include_dirs.is_empty() {
             let quoted: Vec<String> = target.include_dirs.iter().map(|d| cmake_arg(d)).collect();
@@ -351,6 +367,14 @@ pub(super) fn emit_concrete_targets(
                 .map(|option| cmake_arg(option))
                 .collect();
             writeln!(out, "    ISA_LINK_OPTIONS {}", options.join(" ")).unwrap();
+        }
+        if target.host_compiler && !target.host_link_options.is_empty() {
+            let options: Vec<String> = target
+                .host_link_options
+                .iter()
+                .map(|option| cmake_arg(option))
+                .collect();
+            writeln!(out, "    HOST_LINK_OPTIONS {}", options.join(" ")).unwrap();
         }
         if !target.link_options.is_empty() {
             let quoted: Vec<String> = target

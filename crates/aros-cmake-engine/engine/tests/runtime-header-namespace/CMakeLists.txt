@@ -61,8 +61,19 @@ file(WRITE "${AROS_SOURCE_DIR}/module/private_angle_order.h"
     "#define AROS_PRIVATE_ANGLE_ID 6\n")
 file(WRITE "${AROS_SOURCE_DIR}/module/module_order.h"
     "#define AROS_MODULE_PRIVATE_ID 6\n")
+file(MAKE_DIRECTORY "${AROS_SOURCE_DIR}/module/include/sys" "${CMAKE_BINARY_DIR}/GENINCDIR/sys")
+file(WRITE "${AROS_SOURCE_DIR}/module/include/sys/encoding.h"
+    "#define PRIVATE_ENCODING 1\n")
+file(WRITE "${CMAKE_BINARY_DIR}/GENINCDIR/sys/encoding.h"
+    "#error inherited header shadowed explicit module include\n")
 file(WRITE "${AROS_SOURCE_DIR}/explicit-module-angle.c" [=[
 #include <module_order.h>
+#ifdef CHECK_PRIVATE_ENCODING
+#include <sys/encoding.h>
+#if PRIVATE_ENCODING != 1
+#error missing explicit module header
+#endif
+#endif
 #if AROS_MODULE_PRIVATE_ID != 6
 #error explicit source include did not enable module angle lookup
 #endif
@@ -70,6 +81,12 @@ int aros_explicit_module_angle_probe;
 ]=])
 file(WRITE "${AROS_SOURCE_DIR}/explicit-module-angle.cpp" [=[
 #include <module_order.h>
+#ifdef CHECK_PRIVATE_ENCODING
+#include <sys/encoding.h>
+#if PRIVATE_ENCODING != 1
+#error missing explicit module header
+#endif
+#endif
 static_assert(AROS_MODULE_PRIVATE_ID == 6,
               "explicit source include did not enable module angle lookup");
 int aros_explicit_module_angle_probe;
@@ -133,8 +150,9 @@ foreach(_language IN ITEMS c cpp)
     set(_target "explicit-module-angle-${_language}")
     add_library("${_target}" OBJECT
         "${AROS_SOURCE_DIR}/explicit-module-angle.${_language}")
+    target_compile_definitions("${_target}" PRIVATE CHECK_PRIVATE_ENCODING=1)
     aros_apply_includes("${_target}"
-        MODULE_DIR "${_module_dir}" INCLUDES "${_module_dir}")
+        MODULE_DIR "${_module_dir}" INCLUDES "${_module_dir}/include" "${_module_dir}")
 
     set(_target "implicit-module-angle-${_language}")
     add_library("${_target}" OBJECT

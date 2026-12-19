@@ -1,6 +1,6 @@
 //! The AROS recipe builds the host library. The tools additionally
 //! publish the same patched public API for the selected target.
-use super::{profile::LlvmAbi, require_file_fingerprint};
+use super::{profile::LlvmAbi, require_file_fingerprint, require_file_fingerprint_one_of};
 use crate::{
     ast::ExternalCMakeDecl, fetch::FetchDecl, fingerprints::fingerprint, parser::TargetContext,
 };
@@ -9,14 +9,21 @@ use std::path::Path;
 pub const DIR: &str = "tools/ADFlib";
 const PATCH: &str = "adflib-0.10.7-aros.diff";
 pub fn fetch(root: &Path) -> Result<FetchDecl, String> {
-    for (name, key) in [("mmakefile.src", "adflib-recipe"), (PATCH, "adflib-patch")] {
-        require_file_fingerprint(
-            root,
-            &format!("{DIR}/{name}"),
-            fingerprint(key)?,
-            "ADFlib 0.10.7",
-        )?;
-    }
+    require_file_fingerprint(
+        root,
+        &format!("{DIR}/mmakefile.src"),
+        fingerprint("adflib-recipe")?,
+        "ADFlib 0.10.7",
+    )?;
+    require_file_fingerprint_one_of(
+        root,
+        &format!("{DIR}/{PATCH}"),
+        &[
+            fingerprint("adflib-patch")?,
+            fingerprint("adflib-iso-patch")?,
+        ],
+        "ADFlib 0.10.7",
+    )?;
     Ok(FetchDecl {
         name: "host-adflib-fetch".into(),
         archive: "v0.10.7".into(),

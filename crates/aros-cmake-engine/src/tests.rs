@@ -747,6 +747,90 @@ add_library(cache_asm STATIC asm.S)
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn external_compiler_defaults_work_with_and_without_asm() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let engine = directory.path().join("engine");
+    materialize(&engine).expect("materialize engine");
+    let source = directory.path().join("source");
+    fs::create_dir(&source).unwrap();
+    fs::write(
+        source.join("CMakeLists.txt"),
+        r#"
+cmake_minimum_required(VERSION 3.22)
+project(external LANGUAGES C)
+if(WITH_CXX)
+    enable_language(CXX)
+endif()
+if(WITH_ASM)
+    enable_language(ASM)
+endif()
+if(NOT CMAKE_ASM_COMPILER STREQUAL CMAKE_C_COMPILER)
+    message(FATAL_ERROR "External assembler did not retain the selected compiler")
+endif()
+if(CMAKE_C_COMPILER_LAUNCHER)
+    message(FATAL_ERROR "Disabled frontend launcher survived")
+endif()
+"#,
+    )
+    .unwrap();
+    let compiler = Command::new("sh")
+        .args(["-c", "command -v cc"])
+        .output()
+        .unwrap();
+    assert!(compiler.status.success());
+    let compiler = String::from_utf8(compiler.stdout).unwrap();
+    let cxx = Command::new("sh")
+        .args(["-c", "command -v c++"])
+        .output()
+        .unwrap();
+    assert!(cxx.status.success());
+    let cxx = String::from_utf8(cxx.stdout).unwrap();
+    for (asm, cpp) in [("ON", "OFF"), ("OFF", "ON"), ("OFF", "OFF"), ("ON", "ON")] {
+        let build = directory.path().join(format!("{asm}-{cpp}"));
+        let out = Command::new("cmake")
+            .arg("-S")
+            .arg(&source)
+            .arg("-B")
+            .arg(&build)
+            .arg(format!("-DWITH_CXX={cpp}"))
+            .arg(format!("-DAROS_EXTERNAL_CXX_COMPILER={}", cxx.trim()))
+            .arg("-DAROS_EXTERNAL_CXX_FLAGS=-DHOST_TEST_CXX=1 -O1")
+            .arg("-DAROS_EXTERNAL_ASM_FLAGS=-DHOST_TEST_ASM=1")
+            .arg(format!("-DWITH_ASM={asm}"))
+            .arg(format!("-DCMAKE_C_COMPILER={}", compiler.trim()))
+            .arg(format!("-DAROS_EXTERNAL_ASM_COMPILER={}", compiler.trim()))
+            .arg("-DAROS_COMPILER_CACHE_MODE=off")
+            .arg("-C")
+            .arg(engine.join("ExternalCompilerDefaults.cmake"))
+            .env("CMAKE_C_COMPILER_LAUNCHER", "/invalid-launcher")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            out.status.success()
+                && !stderr.contains("unused-cli")
+                && !stderr.contains("Manually-specified variables were not used"),
+            "{stderr}"
+        );
+        let cache = fs::read_to_string(build.join("CMakeCache.txt")).unwrap();
+        // enable_language may change the compiler cache type from FILEPATH to STRING.
+        let selected = cache
+            .lines()
+            .find(|line| line.starts_with("CMAKE_CXX_COMPILER:"))
+            .and_then(|line| line.split_once('='))
+            .map(|(_, value)| value);
+        assert_eq!(selected, Some(cxx.trim()));
+        for entry in [
+            "CMAKE_CXX_FLAGS:STRING=-DHOST_TEST_CXX=1 -O1",
+            "CMAKE_ASM_FLAGS:STRING=-DHOST_TEST_ASM=1",
+        ] {
+            assert!(cache.lines().any(|line| line == entry), "missing {entry}");
+        }
+    }
+}
+
 fn cmake_path(path: &std::path::Path) -> String {
     path.to_string_lossy()
         .replace('\\', "\\\\")
