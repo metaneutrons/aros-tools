@@ -63,8 +63,10 @@ pub struct ModuleFacts<'a> {
 }
 
 impl ModuleFacts<'_> {
+    /// `cfg->includenameupper`: upper case, with every character that is not
+    /// alphanumeric mapped to `_` (tools/genmodule/config.c).
     fn include_upper(&self) -> String {
-        self.include_name.to_uppercase()
+        crate::header_guard_name(self.include_name)
     }
 }
 
@@ -470,6 +472,25 @@ mod tests {
         );
         assert!(s.contains("char *__aros_getoffsettable(void);"), "{s}");
         assert!(s.contains("#define __EXEC_NOLIBBASE__"), "{s}");
+    }
+
+    #[test]
+    fn the_nolibbase_guard_maps_non_identifier_characters() {
+        // writestubs.c uses cfg->includenameupper, which maps every character
+        // that is not alphanumeric to '_'; a '-' would end the macro name.
+        let m = ModuleFacts {
+            include_name: "mesa3dgl26-3",
+            ..facts()
+        };
+        let f = func("glBegin", 30);
+        let rel = stack_stub(&m, std::slice::from_ref(&f), &f, true);
+        assert!(rel.contains("#define __MESA3DGL26_3_NOLIBBASE__"), "{rel}");
+        let normal = stack_stub(&m, std::slice::from_ref(&f), &f, false);
+        assert!(
+            normal.contains("#undef  __MESA3DGL26_3_NOLIBBASE__"),
+            "{normal}"
+        );
+        assert!(!normal.contains("MESA3DGL26-3"), "{normal}");
     }
 
     #[test]
