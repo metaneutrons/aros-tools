@@ -28,8 +28,8 @@ function(_port_warning_build name probe out_result out_log)
         message(FATAL_ERROR "port-warning ${name} configure failed\n"
             "${_configure_stdout}\n${_configure_stderr}")
     endif()
-    if(NOT _configure_stdout MATCHES "AROS: 2 Port source\\(s\\) report warnings")
-        message(FATAL_ERROR "port-warning ${name}: expected two relaxed Port sources\n"
+    if(NOT _configure_stdout MATCHES "AROS: 3 Port source\\(s\\) report warnings")
+        message(FATAL_ERROR "port-warning ${name}: expected three relaxed Port sources\n"
             "${_configure_stdout}")
     endif()
     execute_process(
@@ -41,21 +41,28 @@ function(_port_warning_build name probe out_result out_log)
     set(${out_log} "${_build_stdout}\n${_build_stderr}" PARENT_SCOPE)
 endfunction()
 
-# Positive probe: both Port sources warn, nothing fails.
+# Positive probe: all three Port sources warn, nothing fails.
 _port_warning_build(relaxed OFF _result _log)
 if(NOT _result EQUAL 0)
     message(FATAL_ERROR "Port warnings failed the build\n${_log}")
 endif()
-foreach(_name IN ITEMS present fetched)
+foreach(_name IN ITEMS present fetched port_generated)
     if(NOT _log MATCHES "${_name}[^\n]*warning: explicitly assigning")
         message(FATAL_ERROR "Port source ${_name} did not report its warning\n${_log}")
     endif()
 endforeach()
 
 # Counter-probe: an AROS source in the same target stays strict.
-_port_warning_build(strict ON _result _log)
+_port_warning_build(strict SOURCE _result _log)
 if(_result EQUAL 0 OR NOT _log MATCHES "aros_warning\\.c[^\n]*error: explicitly assigning")
     message(FATAL_ERROR "AROS source warning was not an error\n${_log}")
+endif()
+
+# Counter-probe: an AROS source generated without a Port generator stays
+# strict, even in the build directory of a Port generator.
+_port_warning_build(generated GENERATED _result _log)
+if(_result EQUAL 0 OR NOT _log MATCHES "aros_generated\\.c[^\n]*error: explicitly assigning")
+    message(FATAL_ERROR "generated AROS source warning was not an error\n${_log}")
 endif()
 
 file(REMOVE_RECURSE "${_build_root}")
