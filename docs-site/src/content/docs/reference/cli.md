@@ -835,10 +835,21 @@ invocation.
 | `--compiler-cache MODE` | `auto` (default), `off`, `sccache`, or `ccache`; only prepared AROS-owned local namespaces are eligible |
 | `--compiler-cache-dir DIR` | Prepared local namespace for an explicit `sccache` or `ccache` selection |
 | `--debug` | Unoptimized build with debug information; default is Release |
+| `--build-profile PROFILE` | `relaxed` (default) or `strict`; also `AROS_BUILD_PROFILE` |
 | `--offline` | Require local toolchain/source inputs |
 | `--require-fetch-checksums` | Require source-authored SHA-256 coverage for fetched inputs |
 | `--toolchain-dir DIR` | Explicit local AROS cross-toolchain |
 | `--engine-dir DIR` | Explicit development override for the embedded CMake engine |
+
+The build profile is the warning policy of the build tree. `relaxed` reports
+warnings and never fails on them. `strict` turns warnings in AROS-owned code
+into errors (`CMAKE_COMPILE_WARNING_AS_ERROR`). Fetched Port code, including
+sources that Port generators write into the build tree, keeps reporting its
+warnings without failing. Warnings from Port headers that AROS sources include
+count as AROS warnings, so a strict build fails on them. `aros board build`
+accepts the same option. A tree configured directly with CMake may set
+`CMAKE_COMPILE_WARNING_AS_ERROR` instead; giving both with contradicting values
+is an error.
 
 `test` defaults to `--preset pc-x86_64 --timeout 20 --memory 512`.
 `--packages` adds built packages; repeat `--module FILE` for explicit modules;

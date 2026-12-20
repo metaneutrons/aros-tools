@@ -116,6 +116,7 @@ the command does not continue searching a lower-priority location.
 
 | Variable | Effect |
 | --- | --- |
+| `AROS_BUILD_PROFILE` | `strict` or `relaxed` warning policy for `aros build` and `aros board build`; an explicit `--build-profile` wins |
 | `AROS_OFFLINE` | Set to `true` to forbid network access and require verified local content; `false` leaves it disabled |
 | `AROS_FETCH_OFFLINE` | Standalone `aros-fetch` equivalent of offline mode |
 | `AROS_FETCH_REQUIRE_CHECKSUMS` | Set to `1` to reject third-party AROS sources without SHA-256 |

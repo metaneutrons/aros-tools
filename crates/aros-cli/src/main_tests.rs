@@ -587,6 +587,25 @@ fn build_job_limits_reject_zero_at_the_cli_boundary() {
 }
 
 #[test]
+fn build_profiles_are_closed_at_the_cli_boundary() {
+    for command in [&["aros", "build"][..], &["aros", "board", "build"][..]] {
+        let mut arguments = command.to_vec();
+        arguments.extend(["--build-profile", "pedantic"]);
+        assert_eq!(parse_error(&arguments), ErrorKind::InvalidValue);
+    }
+    for (value, expected) in [
+        ("strict", super::build::BuildProfile::Strict),
+        ("relaxed", super::build::BuildProfile::Relaxed),
+    ] {
+        let cli = Cli::try_parse_from(["aros", "build", "--build-profile", value]).unwrap();
+        let Commands::Build { build_profile, .. } = cli.command else {
+            panic!("expected the build command");
+        };
+        assert_eq!(build_profile, expected);
+    }
+}
+
+#[test]
 fn resource_and_board_mutation_contracts_are_enforced_by_the_parser() {
     for arguments in [
         &["aros", "test", "--timeout", "0"][..],

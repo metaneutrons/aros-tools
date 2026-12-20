@@ -97,6 +97,10 @@ elseif(AROS_NATIVE_CONSUMER_CONTRACT)
     aros_validate_native_consumer_compiler_target()
 endif()
 
+# Warning policy, before any target exists.
+include("${AROS_CMAKE_ENGINE_DIR}/BuildProfile.cmake")
+aros_apply_build_profile()
+
 
 # libc++ deliberately ships C-compatible wrapper headers such as math.h.
 # They must precede the target SDK's C headers for C++ compilations so the
