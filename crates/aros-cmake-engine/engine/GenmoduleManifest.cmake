@@ -452,7 +452,10 @@ function(aros_genmodule_writefiles_manifest prefix)
         list(APPEND _linklib_defines "__${_rellib_upper}_RELLIBBASE__")
     endforeach()
     if(_rellinklib)
+        # tools/genmodule/config.c: modulenameupper maps every character that
+        # is not alphanumeric to '_' (mesa3dgl26-3 -> MESA3DGL26_3).
         string(TOUPPER "${GM_MODULE}" _module_upper)
+        string(REGEX REPLACE "[^A-Z0-9]" "_" _module_upper "${_module_upper}")
         list(APPEND _runtime_defines "__${_module_upper}_NOLIBBASE__")
     endif()
 
