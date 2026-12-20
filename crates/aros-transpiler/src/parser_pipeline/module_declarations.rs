@@ -561,7 +561,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             }
         }
         // A runtime-only declaration cannot request generated client code.
-        // Devices, resources and HIDDs do not inherit library defaults.
+        // Only libraries inherit genmodule's stub and autoinit defaults.
         let client_builder = supports_genmodule_client_archives(&module_type)
             && (!explicit_client_builder(&module_type)
                 || (genmodule_abi
