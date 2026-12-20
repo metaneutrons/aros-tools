@@ -77,3 +77,4 @@ mesa26-vulkan-runtime-generator = 6113cc8167b22f6a0759a49f7a5c11b3f387320aaa0b9b
 mesa26-vulkan-wsi-generator = af19463bb7f893c9ad8982a78ee7479d6433598acf02cc817f99ab02d4e85bd8
 mesa26-nv-push-generator = 62167d4b6a77bb18179ab942b9c2aaec1dd12feb37249be964a3a3cdb3536ea2
 mesa26-amd-common-generator = 51fbffa56b9269228e57fecf9cdd7a2d9a29a16cd13f929ca6b0ecc04267df2d
+mesa26-aco-generator = ce87b85dc1fd9aeff7b2e7f1c9f796bc6e588dfef0a3ed11d7037c3c15dc4c23

@@ -52,6 +52,12 @@ pub fn recipe(dir: &Path) -> Option<Recipe> {
             "mesa26-amd-common-generator",
             "libamd_common",
         ),
+        "workbench/libs/mesa/libaco" => (
+            "mesa3d-linklib-aco",
+            "mesa3d-generate-aco-headers",
+            "mesa26-aco-generator",
+            "libaco",
+        ),
         _ => return None,
     };
     Some(Recipe {
