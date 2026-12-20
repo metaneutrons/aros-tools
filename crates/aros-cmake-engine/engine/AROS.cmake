@@ -3485,14 +3485,27 @@ function(aros_build_external_cmake)
         endif()
     endforeach()
     string(JOIN " " _target_flags_string ${_target_flags})
+    # Nested C++ projects are hosted programs and libraries built against
+    # libc++, as aros_attach_program_startup() treats program C++ sources.
+    # -ffreestanding would make Clang report standard C++ features such as
+    # _Complex as freestanding extensions and set __STDC_HOSTED__ to 0.
+    # -fno-builtin stays, so builtin selection is unchanged.
+    set(_cxx_target_flags ${_target_flags})
+    list(REMOVE_ITEM _cxx_target_flags "-ffreestanding")
+    string(JOIN " " _cxx_target_flags_string ${_cxx_target_flags})
     foreach(_language IN ITEMS C CXX ASM)
         set(_parent_language_flags "${CMAKE_${_language}_FLAGS}")
         if(_parent_language_flags MATCHES "[;\r\n]")
             message(FATAL_ERROR
                 "${EC_MMAKE_ID}: unsafe parent ${_language} flags")
         endif()
+        if(_language STREQUAL "CXX")
+            set(_language_target_flags "${_cxx_target_flags_string}")
+        else()
+            set(_language_target_flags "${_target_flags_string}")
+        endif()
         string(STRIP
-            "${_parent_language_flags} ${_target_flags_string}"
+            "${_parent_language_flags} ${_language_target_flags}"
             _${_language}_flags)
     endforeach()
     if(AROS_CROSS_TOOLCHAIN_ROOT)

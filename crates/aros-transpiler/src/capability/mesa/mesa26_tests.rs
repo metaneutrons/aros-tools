@@ -160,10 +160,16 @@ fn public_gallium_library_uses_the_selected_mesa26_pipe_headers() {
     let contract = compile_contract(relative, "workbench-libs-gallium", Some(&profile))
         .unwrap()
         .unwrap();
-    assert!(contract
-        .includes
-        .iter()
-        .any(|path| { path == "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include" }));
+    for expected in [
+        "${AROS_SDK_INCLUDE_DIR}/gallium",
+        "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include",
+        "${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/auxiliary",
+    ] {
+        assert!(
+            contract.includes.iter().any(|path| path == expected),
+            "missing {expected}"
+        );
+    }
     assert!(!contract
         .includes
         .iter()
