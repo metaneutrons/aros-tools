@@ -126,15 +126,22 @@ impl Recipe {
             local_inputs.push(format!("${{AROS_SOURCE_DIR}}/{config}"));
             class_jobs(&consumer.source_files, &mut jobs, &mut inputs, version)?;
         }
-        let expected = consumer
-            .source_files
-            .iter()
-            .filter_map(|s| s.strip_prefix(BUILD_ROOT))
-            .map(|s| format!("{}.c", s.trim_start_matches('/')))
+        let generated = |files: &[String], extension: &str| {
+            files
+                .iter()
+                .filter_map(|s| s.strip_prefix(BUILD_ROOT))
+                .map(|s| format!("{}.{extension}", s.trim_start_matches('/')))
+                .collect::<Vec<_>>()
+        };
+        let expected = generated(&consumer.source_files, "c")
+            .into_iter()
+            .chain(generated(&consumer.cxx_source_files, "cpp"))
             .collect::<BTreeSet<_>>();
         let actual = jobs
             .iter()
-            .filter(|j| j.output.strip_suffix(".c").is_some())
+            .filter(|j| {
+                j.output.strip_suffix(".c").is_some() || j.output.strip_suffix(".cpp").is_some()
+            })
             .map(|j| j.output.clone())
             .collect::<BTreeSet<_>>();
         if expected.is_empty()
