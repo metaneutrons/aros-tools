@@ -209,7 +209,7 @@ if(TEST_LOCKED_TOOLCHAIN)
     # compiler front end needs -Ur to request that same pass. Plain -r
     # leaves set functions and library version references unresolved.
     set(_expected_link_prefix
-        "^\"[^\"]*/aros-collect\" --ld \"${AROS_CROSS_TOOLCHAIN_ROOT}/bin/ld[.]lld\" -- -r")
+        "^\"[^\"]*/aros-collect\" --ld \"${AROS_CROSS_TOOLCHAIN_ROOT}/bin/ld[.]lld\" --undefined-symbols warn -- -r")
     if(TEST_GNU_TOOLCHAIN)
         # The inventory-bound collector is the toolchain's own front end: it
         # reads the linker from its descriptor and adds the sysroot-owned
@@ -293,7 +293,7 @@ elseif(TEST_DEVELOPMENT_LLD)
             "development LLD path unexpectedly retained the C++ driver")
     endif()
     set(_expected_development_link_prefix
-        "\"${AROS_COLLECT_BIN}\" --ld \"${CMAKE_COMMAND}\" -- -r")
+        "\"${AROS_COLLECT_BIN}\" --ld \"${CMAKE_COMMAND}\" --undefined-symbols warn -- -r")
     string(FIND "${CMAKE_CXX_LINK_EXECUTABLE}"
         "${_expected_development_link_prefix}"
         _development_link_prefix_index)
