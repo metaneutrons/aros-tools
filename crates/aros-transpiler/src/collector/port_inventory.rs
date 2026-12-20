@@ -402,7 +402,7 @@ impl Inventory<'_> {
         owner: &str,
         outputs: &mut std::collections::BTreeMap<String, String>,
     ) -> Option<()> {
-        for command in cmd.split("&&") {
+        for command in crate::recipe_commands::split(cmd).ok()? {
             let mut words = command.split_whitespace();
             if !matches!(words.next(), Some("python3" | "$(PYTHON)")) {
                 continue;
@@ -415,7 +415,24 @@ impl Inventory<'_> {
             {
                 return None;
             }
-            let args = words.collect::<Vec<_>>();
+            let mut args = words.collect::<Vec<_>>();
+            // `> FILE` publishes the script's standard output as one product.
+            if let Some(position) = args.iter().position(|word| *word == ">") {
+                let [target] = &args[position + 1..] else {
+                    return None;
+                };
+                let file = crate::evaluate_make_expr(target.trim_matches('"'), &ctx).ok()?;
+                args.truncate(position);
+                if args.iter().any(|word| word.contains(['>', '<', '|'])) {
+                    return None;
+                }
+                if file.strip_suffix(".c").is_some()
+                    && outputs.insert(file, owner.to_owned()).is_some()
+                {
+                    return None;
+                }
+                continue;
+            }
             for (index, pair) in args.windows(2).enumerate() {
                 let [c_opt, c] = pair else { continue };
                 let header_option = if *c_opt == "--out-c" {

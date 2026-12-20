@@ -51,6 +51,7 @@ pub mod native_owner_projection;
 pub mod native_parser_origins;
 pub mod packages;
 pub mod parser;
+mod recipe_commands;
 pub mod rust_rules;
 pub mod script_output_aggregates;
 pub mod sdk_asset_rules;
