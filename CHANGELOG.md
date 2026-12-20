@@ -4,6 +4,29 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.24](https://github.com/metaneutrons/aros-tools/compare/v0.6.23...v0.6.24) (2026-12-20)
+
+
+### Features
+
+* **build:** select a strict or relaxed build profile ([#626](https://github.com/metaneutrons/aros-tools/issues/626)) ([2dea3d6](https://github.com/metaneutrons/aros-tools/commit/2dea3d60c7b5ed6ac50961bfc0cc09be96746dcc))
+
+
+### Bug Fixes
+
+* **cmake:** build native host programs and propagate nested compiler contracts ([#617](https://github.com/metaneutrons/aros-tools/issues/617)) ([001ab5e](https://github.com/metaneutrons/aros-tools/commit/001ab5e6133670eee778aa4d054ad56bbda8494b))
+* **cmake:** build nested C++ projects as hosted code ([#623](https://github.com/metaneutrons/aros-tools/issues/623)) ([c626297](https://github.com/metaneutrons/aros-tools/commit/c626297c67b23ab1063e133c28f6c7da7d828849))
+* **cmake:** keep warnings as errors to AROS-owned sources ([#621](https://github.com/metaneutrons/aros-tools/issues/621)) ([c894788](https://github.com/metaneutrons/aros-tools/commit/c894788448aef6b9ca23c81a7833b633d7798d3a))
+* **collect:** audit undefined symbols of direct program and module links ([#629](https://github.com/metaneutrons/aros-tools/issues/629)) ([b7447c0](https://github.com/metaneutrons/aros-tools/commit/b7447c070cdba944f329623a02af0a97de07b3d4))
+* **collect:** let an explicit ADD2LIBS version win over PROVIDE ([#627](https://github.com/metaneutrons/aros-tools/issues/627)) ([c548d31](https://github.com/metaneutrons/aros-tools/commit/c548d31e10ad58596da549c86be8ee5b3a3f9f6c))
+* **genmodule:** map non-identifier characters in upper-case module names ([#625](https://github.com/metaneutrons/aros-tools/issues/625)) ([63b331f](https://github.com/metaneutrons/aros-tools/commit/63b331f7d065cba6ae71995205e1fdfc70bbfe54))
+* **genmodule:** preserve caller-defined interface attribute bases ([#618](https://github.com/metaneutrons/aros-tools/issues/618)) ([237d2b0](https://github.com/metaneutrons/aros-tools/commit/237d2b043b6043c98a02b716089d1558ece1a7dd))
+* **mesa:** accept the reviewed AROS patch revisions on next ([#619](https://github.com/metaneutrons/aros-tools/issues/619)) ([4175049](https://github.com/metaneutrons/aros-tools/commit/417504998e7b40de0790ea5b1bc3e8dc494c9b1d))
+* **toolchain:** pin GNU host library CPU selection on Linux x86-64 ([#616](https://github.com/metaneutrons/aros-tools/issues/616)) ([20a85a7](https://github.com/metaneutrons/aros-tools/commit/20a85a7729a725037b7be31ac7c35b2af0fd851f))
+* **transpiler:** build libssh's AROS glue on the PC lane ([#630](https://github.com/metaneutrons/aros-tools/issues/630)) ([1cf2172](https://github.com/metaneutrons/aros-tools/commit/1cf21728b0220424482605018316230a927be372))
+* **transpiler:** build the Mesa 26 AMD lane ([#628](https://github.com/metaneutrons/aros-tools/issues/628)) ([df1e720](https://github.com/metaneutrons/aros-tools/commit/df1e720c94dcee0266781f5ea54c311a7c76f8db))
+* **transpiler:** give the Mesa 26 gallium library its auxiliary includes ([#624](https://github.com/metaneutrons/aros-tools/issues/624)) ([ebdd264](https://github.com/metaneutrons/aros-tools/commit/ebdd264336ddf246d59238a4140cfcde7fd89065))
+
 ## [0.6.23](https://github.com/metaneutrons/aros-tools/compare/v0.6.22...v0.6.23) (2026-12-17)
 
 
