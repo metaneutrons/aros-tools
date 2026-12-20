@@ -875,15 +875,9 @@ fn expand_one_fragment(
         )]);
     }
     state.bytes_read = total_bytes;
-    let Ok(body) = String::from_utf8(bytes) else {
-        return Err(vec![issue(
-            included_from,
-            include_line,
-            LocalMakeIncludeIssueKind::Read,
-            include.path,
-            "the local fragment is not valid UTF-8 text",
-        )]);
-    };
+    // Make reads bytes; AROS fragments such as config/aros.cfg carry a
+    // Latin-1 copyright sign in their comments.
+    let body = aros_common::text::decode_source_bytes(bytes);
     let relative = state.relative_file(&path).unwrap_or(&path).to_path_buf();
     let body = match &state.port_context {
         Some(target) if body.contains("$(shell") => {

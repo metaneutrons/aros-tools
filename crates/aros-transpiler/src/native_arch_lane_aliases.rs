@@ -461,8 +461,7 @@ impl NativeOwnerProjection {
         if aros_common::sha256_bytes(&bytes).as_str() != digest {
             return Err(format!("architecture lane alias source changed: {recipe}"));
         }
-        let source = String::from_utf8(bytes)
-            .map_err(|_| format!("architecture lane alias source is not UTF-8: {recipe}"))?;
+        let source = aros_common::text::decode_source_bytes(bytes);
         let line = crate::metamake_owner_graph::source_declaration_at(
             &source,
             origin

@@ -1483,17 +1483,7 @@ impl<'a> ScopedSourceBuilder<'a> {
             return;
         }
         self.bytes_read += bytes.len();
-        let text = match String::from_utf8(bytes) {
-            Ok(text) => text,
-            Err(error) => {
-                self.issue(
-                    include_line,
-                    include_source,
-                    format!("included file is not UTF-8: {error}"),
-                );
-                return;
-            }
-        };
+        let text = aros_common::text::decode_source_bytes(bytes);
         let Ok(relative) = canonical.strip_prefix(owner) else {
             self.issue(
                 include_line,

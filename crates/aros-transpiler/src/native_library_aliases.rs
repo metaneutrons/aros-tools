@@ -682,9 +682,7 @@ fn source_supplemental_provider_rule(
     else {
         return false;
     };
-    let Ok(source) = String::from_utf8(bytes) else {
-        return false;
-    };
+    let source = aros_common::text::decode_source_bytes(bytes);
     let Ok(logical) =
         crate::metamake_owner_graph::source_declaration_at(&source, source_line, recipe)
     else {

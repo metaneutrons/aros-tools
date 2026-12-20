@@ -26,6 +26,8 @@ use crate::capability::graphics::{self, admission};
 mod build_macro_declarations;
 #[path = "parser_pipeline/declaration_context.rs"]
 mod declaration_context;
+#[path = "parser_pipeline/linklib_compiled_objects.rs"]
+mod linklib_compiled_objects;
 #[path = "parser_pipeline/module_declarations.rs"]
 mod module_declarations;
 #[path = "parser_pipeline/post_processing.rs"]

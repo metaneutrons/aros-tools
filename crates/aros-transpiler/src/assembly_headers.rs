@@ -1113,7 +1113,7 @@ fn read_bounded_snapshot(path: &Path) -> Result<String, String> {
     let Some((_, bytes)) = measured else {
         return Err("physical mmakefile is missing".into());
     };
-    String::from_utf8(bytes).map_err(|_| "physical mmakefile is not valid UTF-8".into())
+    Ok(aros_common::text::decode_source_bytes(bytes))
 }
 
 fn role_mutation_issue(

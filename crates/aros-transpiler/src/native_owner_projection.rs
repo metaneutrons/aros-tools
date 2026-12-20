@@ -535,7 +535,7 @@ fn load_project(
 ) -> Result<ConfiguredProject, String> {
     let bytes = read_snapshot(root, &policy.configuration_source, 64 * 1024, snapshots)?;
     require_seal(&policy.configuration_source, &bytes, sealed)?;
-    let source = String::from_utf8(bytes).map_err(|error| error.to_string())?;
+    let source = aros_common::text::decode_source_bytes(bytes);
     let config = substitute_configuration(&source, &policy.substitutions)?;
     let project = ConfiguredProject::parse(&config, &policy.project)?;
     if project.default_makefile != "mmakefile" || !project.added_makefiles.is_empty() {
