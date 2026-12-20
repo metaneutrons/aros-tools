@@ -89,6 +89,7 @@ pub async fn run(command: Commands, repo_root: Option<&Path>) -> Result<()> {
             require_fetch_checksums,
             toolchain_dir,
             debug,
+            build_profile,
             engine_dir,
         } => {
             build::run(
@@ -113,6 +114,7 @@ pub async fn run(command: Commands, repo_root: Option<&Path>) -> Result<()> {
                     } else {
                         build::BuildType::Release
                     },
+                    build_profile,
                     engine_dir: engine_dir.clone(),
                 },
             )
@@ -583,6 +585,7 @@ async fn board_command(command: BoardCommand, repo_root: Option<&Path>) -> Resul
             dtb_path,
             core_kobj_dir,
             debug,
+            build_profile,
             engine_dir,
         } => {
             let board = load_board(&selection)?;
@@ -609,6 +612,7 @@ async fn board_command(command: BoardCommand, repo_root: Option<&Path>) -> Resul
                     } else {
                         build::BuildType::Release
                     },
+                    build_profile,
                     engine_dir: engine_dir.clone(),
                 },
                 dtb_path.as_deref(),
