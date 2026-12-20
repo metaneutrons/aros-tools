@@ -290,6 +290,9 @@ pub struct DirectLink {
     pub report: Option<PathBuf>,
     pub keep_script: Option<PathBuf>,
     pub kobj: bool,
+    /// A finished program or module: fail on undefined symbols, as the
+    /// reference collect-aros does after every final link.
+    pub audit_undefined: bool,
 }
 
 pub fn run_direct(
@@ -304,6 +307,7 @@ pub fn run_direct(
         report,
         keep_script,
         kobj,
+        audit_undefined,
     } = link;
     let request = EngineRequest {
         name: "aros-collect".into(),
@@ -316,7 +320,7 @@ pub fn run_direct(
         sysroot: None,
         mode: LinkMode::CollectRelocatable,
         strip_output: false,
-        ignore_undefined: true,
+        ignore_undefined: kobj || !audit_undefined,
         report,
         keep_script,
         frontend: if kobj {
@@ -1071,6 +1075,11 @@ where
     })?;
 
     if request.frontend.skips_empty_second_pass() && found.is_empty() && requirements.is_empty() {
+        // No linker script follows, so the symbols it would define stay
+        // undefined here; they are not the audit's concern.
+        if audits_undefined(request) {
+            audit_undefined_symbols(request, &object, true)?;
+        }
         publish(&relocatable, &request.output).map_err(|error| {
             failure(
                 DiagnosticCode::CollectorPublication,
@@ -1144,9 +1153,7 @@ where
         ));
     }
 
-    let audit_undefined = request.frontend.is_driver()
-        && request.mode == LinkMode::Final
-        && !request.ignore_undefined;
+    let audit_undefined = audits_undefined(request);
     if audit_undefined || !merged.is_empty() {
         let (output, bytes) = read_object_bytes(&final_staged).map_err(|error| {
             failure(
@@ -1176,18 +1183,7 @@ where
             }
         }
         if audit_undefined {
-            let undefined = undefined_names(&output);
-            if !undefined.is_empty() {
-                return Err(failure(
-                    DiagnosticCode::CollectorUndefinedSymbols,
-                    DiagnosticStage::UndefinedAudit,
-                    format!(
-                        "undefined symbols remain after the final link: {}",
-                        undefined.into_iter().collect::<Vec<_>>().join(", ")
-                    ),
-                    request_context(request),
-                ));
-            }
+            audit_undefined_symbols(request, &output, false)?;
         }
     }
     if request.strip_output {
@@ -1400,13 +1396,50 @@ fn has_undefined(object: &Object) -> bool {
         .any(|symbol| symbol.home == Home::Undefined && !symbol.name.is_empty())
 }
 
+/// Whether this link publishes a finished program or module. The driver
+/// follows the reference: every final link without `-ius`. A direct link
+/// asks for it with `--audit-undefined`; a KOBJ is linked again later.
+fn audits_undefined(request: &EngineRequest) -> bool {
+    !request.ignore_undefined
+        && match request.frontend {
+            Frontend::Driver => request.mode == LinkMode::Final,
+            Frontend::Direct => true,
+            Frontend::KernelObject => false,
+        }
+}
+
+fn audit_undefined_symbols(
+    request: &EngineRequest,
+    object: &Object,
+    skip_linker_defined: bool,
+) -> CollectorResult<()> {
+    let undefined = undefined_names(object)
+        .into_iter()
+        .filter(|name| !(skip_linker_defined && LINKER_DEFINED.contains(&name.as_str())))
+        .collect::<Vec<_>>();
+    if undefined.is_empty() {
+        return Ok(());
+    }
+    Err(failure(
+        DiagnosticCode::CollectorUndefinedSymbols,
+        DiagnosticStage::UndefinedAudit,
+        format!(
+            "undefined symbols remain after the final link: {}",
+            undefined.join(", ")
+        ),
+        request_context(request),
+    ))
+}
+
+/// Strong undefined references. A weak one may stay unresolved, as the
+/// reference's `is_weak_undefined` lets it (backend-generic.c).
 fn undefined_names(object: &Object) -> BTreeSet<String> {
     object
         .symbols
         .iter()
         .filter(|symbol| {
             symbol.home == Home::Undefined
-                && symbol.binding != Binding::Local
+                && !matches!(symbol.binding, Binding::Local | Binding::Weak)
                 && !symbol.name.is_empty()
         })
         .map(|symbol| symbol.name.clone())

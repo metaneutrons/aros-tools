@@ -424,7 +424,10 @@ if(_aros_module_linker)
         # functions and library version symbols unresolved in the module.
         set(_aros_link "\"${AROS_COLLECT_BIN}\" -Ur")
     else()
-        set(_aros_link "\"${AROS_COLLECT_BIN}\" --ld \"${_aros_module_linker}\" -- -r")
+        # These rules publish finished programs and modules. Like the
+        # reference's final link (collect-aros.c:928), fail on a strong
+        # undefined symbol rather than publish a module that cannot load.
+        set(_aros_link "\"${AROS_COLLECT_BIN}\" --ld \"${_aros_module_linker}\" --audit-undefined -- -r")
     endif()
 
     set(_aros_c_builtins_link_arg "")

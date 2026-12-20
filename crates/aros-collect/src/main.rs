@@ -46,6 +46,11 @@ struct Cli {
     #[arg(long, requires = "ld", conflicts_with = "localize_kobj")]
     kobj: bool,
 
+    /// The output is a finished program or module: fail when a strong
+    /// undefined symbol remains, as the reference collect-aros does.
+    #[arg(long, requires = "ld", conflicts_with_all = ["kobj", "localize_kobj"])]
+    audit_undefined: bool,
+
     /// Localize a completed KOBJ using the source macro's plain-nm rules.
     #[arg(long, requires_all = ["nm", "objcopy"], conflicts_with_all = ["ld", "keep_script", "report", "args"])]
     localize_kobj: Option<PathBuf>,
@@ -273,6 +278,7 @@ fn run_direct(
             report: cli.report,
             keep_script: cli.keep_script,
             kobj: cli.kobj,
+            audit_undefined: cli.audit_undefined,
         },
         logger,
         diagnostics,
