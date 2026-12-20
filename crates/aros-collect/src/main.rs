@@ -46,10 +46,11 @@ struct Cli {
     #[arg(long, requires = "ld", conflicts_with = "localize_kobj")]
     kobj: bool,
 
-    /// The output is a finished program or module: fail when a strong
-    /// undefined symbol remains, as the reference collect-aros does.
-    #[arg(long, requires = "ld", conflicts_with_all = ["kobj", "localize_kobj"])]
-    audit_undefined: bool,
+    /// The output is a finished program or module: audit the strong
+    /// undefined symbols that remain, as the reference collect-aros does.
+    /// `error` fails the link, `warn` reports them and publishes.
+    #[arg(long, value_enum, requires = "ld", conflicts_with_all = ["kobj", "localize_kobj"])]
+    undefined_symbols: Option<UndefinedSymbolsArg>,
 
     /// Localize a completed KOBJ using the source macro's plain-nm rules.
     #[arg(long, requires_all = ["nm", "objcopy"], conflicts_with_all = ["ld", "keep_script", "report", "args"])]
@@ -75,6 +76,12 @@ struct Cli {
     /// The linker command line, including its `-o <output>`.
     #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
     args: Vec<OsString>,
+}
+
+#[derive(clap::ValueEnum, Clone, Copy, Debug)]
+enum UndefinedSymbolsArg {
+    Error,
+    Warn,
 }
 
 /// Where `-o` names the output, and what it names.
@@ -278,7 +285,10 @@ fn run_direct(
             report: cli.report,
             keep_script: cli.keep_script,
             kobj: cli.kobj,
-            audit_undefined: cli.audit_undefined,
+            undefined_symbols: cli.undefined_symbols.map(|value| match value {
+                UndefinedSymbolsArg::Error => engine::UndefinedSymbols::Error,
+                UndefinedSymbolsArg::Warn => engine::UndefinedSymbols::Warn,
+            }),
         },
         logger,
         diagnostics,

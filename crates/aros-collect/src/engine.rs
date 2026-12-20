@@ -64,6 +64,8 @@ struct EngineRequest {
     mode: LinkMode,
     strip_output: bool,
     ignore_undefined: bool,
+    /// Report remaining undefined symbols as a warning instead of failing.
+    undefined_warn_only: bool,
     report: Option<PathBuf>,
     keep_script: Option<PathBuf>,
     frontend: Frontend,
@@ -290,9 +292,18 @@ pub struct DirectLink {
     pub report: Option<PathBuf>,
     pub keep_script: Option<PathBuf>,
     pub kobj: bool,
-    /// A finished program or module: fail on undefined symbols, as the
+    /// A finished program or module: audit its undefined symbols, as the
     /// reference collect-aros does after every final link.
-    pub audit_undefined: bool,
+    pub undefined_symbols: Option<UndefinedSymbols>,
+}
+
+/// What a direct link does with a strong undefined symbol in its output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UndefinedSymbols {
+    /// Fail and publish nothing (the strict build profile).
+    Error,
+    /// Report a warning and publish (the relaxed build profile).
+    Warn,
 }
 
 pub fn run_direct(
@@ -307,7 +318,7 @@ pub fn run_direct(
         report,
         keep_script,
         kobj,
-        audit_undefined,
+        undefined_symbols,
     } = link;
     let request = EngineRequest {
         name: "aros-collect".into(),
@@ -320,7 +331,8 @@ pub fn run_direct(
         sysroot: None,
         mode: LinkMode::CollectRelocatable,
         strip_output: false,
-        ignore_undefined: kobj || !audit_undefined,
+        ignore_undefined: kobj || undefined_symbols.is_none(),
+        undefined_warn_only: undefined_symbols == Some(UndefinedSymbols::Warn),
         report,
         keep_script,
         frontend: if kobj {
@@ -492,6 +504,7 @@ fn parse_configured(
         mode,
         strip_output,
         ignore_undefined,
+        undefined_warn_only: false,
         report: None,
         keep_script: None,
         frontend: Frontend::Driver,
@@ -1078,7 +1091,7 @@ where
         // No linker script follows, so the symbols it would define stay
         // undefined here; they are not the audit's concern.
         if audits_undefined(request) {
-            audit_undefined_symbols(request, &object, true)?;
+            audit_undefined_symbols(request, &object, true, logger, diagnostics)?;
         }
         publish(&relocatable, &request.output).map_err(|error| {
             failure(
@@ -1183,7 +1196,7 @@ where
             }
         }
         if audit_undefined {
-            audit_undefined_symbols(request, &output, false)?;
+            audit_undefined_symbols(request, &output, false, logger, diagnostics)?;
         }
     }
     if request.strip_output {
@@ -1398,7 +1411,7 @@ fn has_undefined(object: &Object) -> bool {
 
 /// Whether this link publishes a finished program or module. The driver
 /// follows the reference: every final link without `-ius`. A direct link
-/// asks for it with `--audit-undefined`; a KOBJ is linked again later.
+/// asks for it with `--undefined-symbols`; a KOBJ is linked again later.
 fn audits_undefined(request: &EngineRequest) -> bool {
     !request.ignore_undefined
         && match request.frontend {
@@ -1412,6 +1425,8 @@ fn audit_undefined_symbols(
     request: &EngineRequest,
     object: &Object,
     skip_linker_defined: bool,
+    logger: &Logger,
+    diagnostics: &mut Vec<Diagnostic>,
 ) -> CollectorResult<()> {
     let undefined = undefined_names(object)
         .into_iter()
@@ -1420,13 +1435,25 @@ fn audit_undefined_symbols(
     if undefined.is_empty() {
         return Ok(());
     }
+    let message = format!(
+        "undefined symbols remain after the final link: {}",
+        undefined.join(", ")
+    );
+    if request.undefined_warn_only {
+        let diagnostic = Diagnostic::warning(
+            DiagnosticCode::CollectorUndefinedSymbols,
+            DiagnosticStage::UndefinedAudit,
+            message,
+        )
+        .with_context(request_context(request));
+        logger.diagnostic(&diagnostic)?;
+        diagnostics.push(diagnostic);
+        return Ok(());
+    }
     Err(failure(
         DiagnosticCode::CollectorUndefinedSymbols,
         DiagnosticStage::UndefinedAudit,
-        format!(
-            "undefined symbols remain after the final link: {}",
-            undefined.join(", ")
-        ),
+        message,
         request_context(request),
     ))
 }

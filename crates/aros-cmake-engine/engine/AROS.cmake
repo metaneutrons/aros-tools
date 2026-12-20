@@ -425,9 +425,15 @@ if(_aros_module_linker)
         set(_aros_link "\"${AROS_COLLECT_BIN}\" -Ur")
     else()
         # These rules publish finished programs and modules. Like the
-        # reference's final link (collect-aros.c:928), fail on a strong
-        # undefined symbol rather than publish a module that cannot load.
-        set(_aros_link "\"${AROS_COLLECT_BIN}\" --ld \"${_aros_module_linker}\" --audit-undefined -- -r")
+        # reference's final link (collect-aros.c:928), audit the strong
+        # undefined symbols: the strict profile fails on them, the relaxed
+        # profile reports them and publishes.
+        if(AROS_EFFECTIVE_BUILD_PROFILE STREQUAL "strict")
+            set(_aros_undefined_symbols error)
+        else()
+            set(_aros_undefined_symbols warn)
+        endif()
+        set(_aros_link "\"${AROS_COLLECT_BIN}\" --ld \"${_aros_module_linker}\" --undefined-symbols ${_aros_undefined_symbols} -- -r")
     endif()
 
     set(_aros_c_builtins_link_arg "")

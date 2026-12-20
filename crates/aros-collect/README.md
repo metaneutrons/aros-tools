@@ -17,14 +17,16 @@ differences:
 | first-link arguments | preserve the explicit CMake contract | add `-r` when absent |
 | empty collection | publish the first pass immediately | retain the reference two-pass flow |
 | collector-owned extras and library resupply | disabled | enabled from the explicit sysroot |
-| undefined-symbol audit | with `--audit-undefined` | every final link without `-ius` |
+| undefined-symbol audit | with `--undefined-symbols error\|warn` | every final link without `-ius` |
 | AROS ABI byte, executable permissions | disabled | enabled |
 | report and retained linker-script paths | accepted | not exposed |
 
 The audit fails on a strong undefined symbol and lets a weak one stay
-unresolved, as the reference `collect-aros` does. The CMake engine passes
-`--audit-undefined` to every program and module link; KOBJ and kickstart
-links are linked again later and keep their undefined references. A direct
+unresolved, as the reference `collect-aros` does. `warn` reports the
+symbols and still publishes the output. The CMake engine passes
+`--undefined-symbols error` to every program and module link of a strict
+build and `warn` to those of a relaxed build; KOBJ and kickstart links are
+linked again later and keep their undefined references. A direct
 link that publishes its first pass, because there are no sets to collect,
 does not count the symbols the skipped linker script would define.
 

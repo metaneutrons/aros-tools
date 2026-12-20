@@ -1001,8 +1001,12 @@ fn run_direct_audit(name: &str, symbol: &str, info: u8, flags: &[&str]) -> (Outp
 
 #[test]
 fn direct_audit_rejects_a_strong_undefined_symbol_and_keeps_no_output() {
-    let (result, output) =
-        run_direct_audit("strong", "aco_compile_shader", 0x10, &["--audit-undefined"]);
+    let (result, output) = run_direct_audit(
+        "strong",
+        "aco_compile_shader",
+        0x10,
+        &["--undefined-symbols", "error"],
+    );
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert!(!result.status.success(), "{stderr}");
     assert!(stderr.contains("aco_compile_shader"), "{stderr}");
@@ -1015,7 +1019,8 @@ fn direct_audit_allows_weak_and_linker_defined_references() {
         ("weak", "vk_optional_entrypoint", 0x20),
         ("script", "__eh_frame_start", 0x10),
     ] {
-        let (result, output) = run_direct_audit(name, symbol, info, &["--audit-undefined"]);
+        let (result, output) =
+            run_direct_audit(name, symbol, info, &["--undefined-symbols", "error"]);
         assert!(
             result.status.success(),
             "{name}: {}",
@@ -1038,7 +1043,21 @@ fn direct_link_without_audit_keeps_its_relocatable_contract() {
         "kobj",
         "aco_compile_shader",
         0x10,
-        &["--kobj", "--audit-undefined"],
+        &["--kobj", "--undefined-symbols", "error"],
     );
     assert!(!result.status.success());
+}
+
+#[test]
+fn direct_audit_in_warn_mode_reports_and_publishes() {
+    let (result, output) = run_direct_audit(
+        "warn",
+        "aco_compile_shader",
+        0x10,
+        &["--undefined-symbols", "warn"],
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(result.status.success(), "{stderr}");
+    assert!(stderr.contains("aco_compile_shader"), "{stderr}");
+    assert!(output.exists());
 }
