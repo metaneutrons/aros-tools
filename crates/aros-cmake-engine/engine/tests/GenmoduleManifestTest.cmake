@@ -344,10 +344,11 @@ if(NOT _mesa_override_RELLIBS STREQUAL "z1;posixc;stdc")
     message(FATAL_ERROR
         "Mesa override rellib facts mismatch: ${_mesa_override_RELLIBS}")
 endif()
-list(SUBLIST _mesa_override_RUNTIME_DEFINES 0 3 _mesa_runtime_rellib_defines)
+# The module name is not an identifier; like genmodule's modulenameupper the
+# runtime definition maps '-' to '_'.
 if(NOT _mesa_override_HAS_REL_LINKLIB OR
-   NOT _mesa_runtime_rellib_defines STREQUAL
-       "__Z1_RELLIBBASE__;__POSIXC_RELLIBBASE__;__STDC_RELLIBBASE__" OR
+   NOT _mesa_override_RUNTIME_DEFINES STREQUAL
+       "__Z1_RELLIBBASE__;__POSIXC_RELLIBBASE__;__STDC_RELLIBBASE__;__MESA3DGL26_3_NOLIBBASE__" OR
    NOT _mesa_override_LINKLIB_DEFINES STREQUAL
        "__Z1_RELLIBBASE__;__POSIXC_RELLIBBASE__;__STDC_RELLIBBASE__")
     message(FATAL_ERROR
