@@ -1,5 +1,7 @@
-//! Admission for the reviewed Mesa Vulkan generators. The native recipes
-//! supply the argument order and names. No recipe text is passed to a shell.
+//! Admission for the reviewed Mesa generator recipes. The native recipes
+//! supply the argument order and names. No recipe text is passed to a shell:
+//! the parser below understands `&&` chains, a stdout redirection into the
+//! build tree and literal `for` loops, and rejects any other Python call.
 use super::{
     fingerprint, job, profile, require_file_fingerprint, verified_python_packages,
     verify_mesa_fetch, FetchDecl, PythonGeneratorJob, PythonOutputsDecl, TargetContext,
@@ -44,6 +46,12 @@ pub fn recipe(dir: &Path) -> Option<Recipe> {
             "mesa26-nvk-generator",
             "libnvk",
         ),
+        "workbench/libs/mesa/libamd_common" => (
+            "mesa3d-linklib-amd-common",
+            "mesa3d-generate-amd-headers",
+            "mesa26-amd-common-generator",
+            "libamd_common",
+        ),
         _ => return None,
     };
     Some(Recipe {
@@ -80,10 +88,15 @@ impl Recipe {
         let mut inputs = BTreeSet::new();
         let mut local_inputs = vec![format!("${{AROS_SOURCE_DIR}}/{recipe}")];
         for line in joined.lines().filter(|l| l.starts_with('\t')) {
-            for command in line.split("&&") {
+            for command in recipe_commands(line)? {
                 let mut words = command.split_whitespace();
                 if matches!(words.next(), Some("python3" | "$(PYTHON)")) {
                     named_jobs(words, ctx, &mut jobs, &mut inputs)?;
+                } else if command
+                    .split_whitespace()
+                    .any(|word| matches!(word, "python3" | "$(PYTHON)"))
+                {
+                    return Err(format!("unsupported generator command {command}"));
                 }
             }
         }
@@ -178,6 +191,94 @@ fn relative<'a>(path: &'a str, root: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("invalid generator path {path}"))
 }
 
+/// Splits one recipe line into its commands. A line is either an `&&` chain
+/// or one literal loop `for NAME in WORD... ; do COMMAND ; ... done`, whose
+/// body is expanded once per word with `$$NAME` replaced. A trailing
+/// `|| exit 1` only restates Make's failure rule and is dropped.
+fn recipe_commands(line: &str) -> Result<Vec<String>, String> {
+    let line = line.trim().trim_start_matches('@').trim_start();
+    let Some(rest) = line.strip_prefix("for ") else {
+        return Ok(line
+            .split("&&")
+            .map(|command| command.trim().trim_start_matches('@').trim().to_owned())
+            .collect());
+    };
+    let malformed = || format!("unsupported recipe loop {line}");
+    let (name, rest) = rest.trim_start().split_once(' ').ok_or_else(malformed)?;
+    let rest = rest
+        .trim_start()
+        .strip_prefix("in ")
+        .ok_or_else(malformed)?;
+    let (words, body) = rest.split_once(';').ok_or_else(malformed)?;
+    let body = body
+        .trim()
+        .strip_prefix("do ")
+        .and_then(|body| body.trim_end().strip_suffix("done"))
+        .ok_or_else(malformed)?;
+    let literal = |word: &str| {
+        !word.is_empty()
+            && word
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    };
+    let words = words.split_whitespace().collect::<Vec<_>>();
+    if !literal(name)
+        || name.contains(['-', '.'])
+        || words.is_empty()
+        || !words.iter().all(|word| literal(word))
+        || body.contains(['`', '<'])
+    {
+        return Err(malformed());
+    }
+    let mut commands = Vec::new();
+    for word in words {
+        for command in body.split(';') {
+            let command = command.trim();
+            let command = command
+                .strip_suffix("|| exit 1")
+                .map_or(command, str::trim_end);
+            if command.is_empty() {
+                continue;
+            }
+            if command.contains("||") || command.contains("&&") {
+                return Err(malformed());
+            }
+            commands.push(substitute(command, name, word));
+        }
+    }
+    Ok(commands)
+}
+
+/// Replaces the loop variable `$$NAME` or `$${NAME}` where it is a whole
+/// shell word part, so `$$gen` does not match inside `$$generator`.
+fn substitute(command: &str, name: &str, word: &str) -> String {
+    let braced = format!("$${{{name}}}");
+    let plain = format!("$${name}");
+    let mut out = String::with_capacity(command.len());
+    let mut rest = command;
+    while let Some(position) = rest.find("$$") {
+        out.push_str(&rest[..position]);
+        let tail = &rest[position..];
+        if let Some(after) = tail.strip_prefix(braced.as_str()) {
+            out.push_str(word);
+            rest = after;
+        } else if let Some(after) = tail.strip_prefix(plain.as_str()).filter(|after| {
+            !after
+                .bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_')
+        }) {
+            out.push_str(word);
+            rest = after;
+        } else {
+            out.push_str("$$");
+            rest = &tail[2..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn named_jobs<'a>(
     mut words: impl Iterator<Item = &'a str>,
     ctx: &MakeExprContext<'_>,
@@ -190,7 +291,30 @@ fn named_jobs<'a>(
     if script.strip_suffix(".py").is_none() {
         return Err("invalid generator".into());
     }
-    let mut args = vec!["python-products".to_owned()];
+    let mut words = words.collect::<Vec<_>>();
+    // `> FILE` publishes the generator's standard output as one product.
+    let stdout = match words.iter().position(|word| *word == ">") {
+        Some(position) => {
+            let [target] = &words[position + 1..] else {
+                return Err(format!("{script}: unsupported stdout redirection"));
+            };
+            let value = crate::evaluate_make_expr(target.trim_matches('"'), ctx)
+                .map_err(|e| e.to_string())?;
+            let output = relative(&value, BUILD_ROOT)?.to_owned();
+            words.truncate(position);
+            Some(output)
+        }
+        None => None,
+    };
+    if words.iter().any(|word| word.contains(['>', '<', '|'])) {
+        return Err(format!("{script}: unsupported shell redirection"));
+    }
+    let mode = if stdout.is_some() {
+        "python-stdout"
+    } else {
+        "python-products"
+    };
+    let mut args = vec![mode.to_owned()];
     let mut outputs = Vec::new();
     for token in words {
         let raw = token.trim_matches('"');
@@ -218,6 +342,15 @@ fn named_jobs<'a>(
         } else {
             return Err(format!("unsupported generator argument {token}"));
         }
+    }
+    if let Some(output) = stdout {
+        if !outputs.is_empty() {
+            return Err(format!("{script}: stdout and named products mixed"));
+        }
+        let mut product = job(script, &output, &[]);
+        product.arguments = args;
+        jobs.push(product);
+        return Ok(());
     }
     if outputs.is_empty() {
         return Err(format!("{script}: missing generator output"));
@@ -449,6 +582,69 @@ mod tests {
         ] {
             assert!(
                 named_jobs(bad.split_whitespace(), &ctx, &mut Vec::new(), &mut inputs).is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn recipe_commands_expand_literal_loops_and_reject_other_shell() {
+        let line = "\t@for gen in gfx11 gfx12 ; do python3 a.py $$gen x > o_$$gen.h || exit 1 ; python3 b.py $${gen} $$generator > p_$$gen.c || exit 1 ; done";
+        assert_eq!(
+            recipe_commands(line).unwrap(),
+            [
+                "python3 a.py gfx11 x > o_gfx11.h",
+                "python3 b.py gfx11 $$generator > p_gfx11.c",
+                "python3 a.py gfx12 x > o_gfx12.h",
+                "python3 b.py gfx12 $$generator > p_gfx12.c",
+            ]
+        );
+        assert_eq!(
+            recipe_commands("\t@A=1 && @python3 a.py").unwrap(),
+            ["A=1", "python3 a.py"]
+        );
+        for bad in [
+            "\tfor gen in ; do python3 a.py ; done",
+            "\tfor gen in $(LIST) ; do python3 a.py ; done",
+            "\tfor gen in a ; do python3 a.py < in ; done",
+            "\tfor gen in a ; do python3 a.py && python3 b.py ; done",
+            "\tfor gen in a ; do python3 a.py || true ; done",
+            "\tfor gen in a ; python3 a.py",
+        ] {
+            assert!(recipe_commands(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn named_jobs_publish_a_stdout_redirection_as_one_product() {
+        let vars = dirs();
+        let root = root();
+        let (scope, _) = crate::make_vars::collect_port_scope(
+            "src := $(PORTSDIR)/mesa/mesa-26.3.0\nout := $(GENDIR)/workbench/libs/mesa/26.3.0\n",
+            &target_context("x86_64", "pc", ""),
+            &vars,
+        );
+        let ctx = MakeExprContext::new(&scope, &vars, usize::MAX, &root, Path::new(""))
+            .without_filesystem();
+        let mut jobs = Vec::new();
+        let mut inputs = BTreeSet::new();
+        let line = "$(src)/gen.py $(src)/a.json --guard A_H > $(out)/src/a.h";
+        named_jobs(line.split_whitespace(), &ctx, &mut jobs, &mut inputs).unwrap();
+        let [job] = jobs.as_slice() else {
+            panic!("expected one job, got {jobs:?}");
+        };
+        assert_eq!(job.output, "src/a.h");
+        assert_eq!(job.arguments[0], "python-stdout");
+        assert_eq!(job.arguments.len(), 4);
+        assert!(inputs.contains("a.json"));
+        for bad in [
+            line.replace("> $(out)/src/a.h", "> /tmp/a.h"),
+            line.replace("> $(out)/src/a.h", "> $(out)/a.h $(out)/b.h"),
+            line.replace("--guard A_H", "--out-c $(out)/a.c"),
+            line.replace("--guard A_H", "2>err"),
+        ] {
+            assert!(
+                named_jobs(bad.split_whitespace(), &ctx, &mut Vec::new(), &mut inputs).is_err(),
+                "{bad}"
             );
         }
     }
