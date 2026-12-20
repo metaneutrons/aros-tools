@@ -1311,6 +1311,79 @@ fn genmodule_only_library_mmake_id_is_still_a_compile_target() {
 }
 
 #[test]
+fn non_library_module_with_same_name_does_not_publish_a_client_archive() {
+    // Example: workbench/classes/datatypes/png (modname=png modtype=datatype,
+    // a functionlist but no `options stubs`) and workbench/libs/png. genmodule
+    // builds no libpng.a for the datatype, so `uselibs=png` names the library.
+    let tree = TempTree::new();
+    let datatype_dir = tree.0.join("workbench/classes/datatypes/png");
+    let library_dir = tree.0.join("workbench/libs/png");
+    let program_dir = tree.0.join("developer/debug/test/png");
+    for directory in [&datatype_dir, &library_dir, &program_dir] {
+        fs::create_dir_all(directory).unwrap();
+    }
+    fs::write(datatype_dir.join("pngclass.c"), "").unwrap();
+    fs::write(
+        datatype_dir.join("png.conf"),
+        "##begin config\nbasename PNG\nrellib png\n##end config\n\
+         ##begin functionlist\nLONG PNG_CheckSig(CONST_STRPTR name) (A0)\n\
+         ##end functionlist\n",
+    )
+    .unwrap();
+    fs::write(
+        datatype_dir.join("mmakefile.src"),
+        "%build_module mmake=workbench-datatypes-png modname=png modtype=datatype \
+         files=pngclass\n",
+    )
+    .unwrap();
+    fs::write(library_dir.join("png.c"), "").unwrap();
+    fs::write(
+        library_dir.join("png.conf"),
+        "##begin config\nbasename Png\noptions rellinklib\n##end config\n",
+    )
+    .unwrap();
+    fs::write(
+        library_dir.join("mmakefile.src"),
+        "%build_module mmake=workbench-libs-png modname=png modtype=library \
+         files=png linklibname=png\n",
+    )
+    .unwrap();
+    fs::write(program_dir.join("pngtest.c"), "").unwrap();
+    fs::write(
+        program_dir.join("mmakefile.src"),
+        "%build_prog mmake=test-png progname=pngtest files=pngtest uselibs=\"png\"\n",
+    )
+    .unwrap();
+
+    let dirs = DirVars::load(&tree.0);
+    let mut graph = DependencyGraph::new();
+    for relative in [
+        "workbench/classes/datatypes/png/mmakefile.src",
+        "workbench/libs/png/mmakefile.src",
+        "developer/debug/test/png/mmakefile.src",
+    ] {
+        let parsed = parse_mmakefile_with_dirs(&tree.0.join(relative), &tree.0, &dirs).unwrap();
+        for target in parsed.targets {
+            graph.add_target(target);
+        }
+    }
+
+    let unresolved = graph.resolve_use_libs();
+    assert!(unresolved.is_empty(), "{unresolved:#?}");
+    assert!(graph.targets["workbench-datatypes-png"]
+        .genmodule_linklibs
+        .is_none());
+    assert_eq!(
+        graph.targets["test-png"].link_libs,
+        ["workbench-libs-png-linklib"]
+    );
+    assert_eq!(
+        graph.targets["workbench-datatypes-png"].link_libs,
+        ["workbench-libs-png-linklib-rel"]
+    );
+}
+
+#[test]
 fn consumer_rellib_links_only_the_relative_provider() {
     let tree = TempTree::new();
     let datatype_dir = tree.0.join("workbench/classes/datatypes");
@@ -1393,22 +1466,12 @@ fn consumer_rellib_links_only_the_relative_provider() {
         graph.targets["png-consumer"].config_relative_libraries,
         ["png"]
     );
-    let client = graph.targets["png-consumer"]
-        .genmodule_linklibs
-        .as_ref()
-        .unwrap();
-    assert!(client.enabled && client.inputs_exact);
-    assert!(!client.has_relative);
+    assert!(graph.targets["png-consumer"].genmodule_linklibs.is_none());
     assert_eq!(
         graph.targets["png-consumer"].link_libs,
         ["workbench-libs-png-linklib-rel"]
     );
-    let client = graph.targets["plain-consumer"]
-        .genmodule_linklibs
-        .as_ref()
-        .unwrap();
-    assert!(client.enabled && client.inputs_exact);
-    assert!(!client.has_relative);
+    assert!(graph.targets["plain-consumer"].genmodule_linklibs.is_none());
     assert!(graph.targets["plain-consumer"].link_libs.is_empty());
 
     let cmake = crate::generate_cmake(&graph);

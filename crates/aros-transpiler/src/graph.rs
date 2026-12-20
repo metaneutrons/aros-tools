@@ -33,20 +33,27 @@ pub(crate) use source_archives::private_source_object_owner;
 pub(crate) use source_headers::private_source_directory_owner;
 
 /// Runtime builders which opt into client generation through module inputs.
+///
+/// genmodule (`tools/genmodule/config.c`) defaults to stubs, autoinit and
+/// `getlibbase` only for `modtype=library`. Every other module type gets
+/// `nostubs` and `noautoinit`, so its `<mod>_LINKLIBFILES` stays empty and
+/// make.tmpl builds no `lib<modname>.a` unless the config states
+/// `options stubs`/`autoinit` or the declaration names client sources.
 pub(crate) const fn explicit_client_builder(module_type: &ModuleType) -> bool {
     matches!(
         module_type,
-        ModuleType::Device | ModuleType::Resource | ModuleType::Hidd
+        ModuleType::Device
+            | ModuleType::Resource
+            | ModuleType::Hidd
+            | ModuleType::Datatype
+            | ModuleType::Gadget
+            | ModuleType::Mcc
     )
 }
 
 /// All builders with the normal, relative and client-only archive projections.
 pub(crate) const fn supports_genmodule_client_archives(module_type: &ModuleType) -> bool {
-    explicit_client_builder(module_type)
-        || matches!(
-            module_type,
-            ModuleType::Library | ModuleType::Datatype | ModuleType::Gadget | ModuleType::Mcc
-        )
+    explicit_client_builder(module_type) || matches!(module_type, ModuleType::Library)
 }
 
 /// A script-generated file bound to the targets that consume it.
