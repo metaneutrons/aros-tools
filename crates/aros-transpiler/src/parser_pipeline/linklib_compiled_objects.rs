@@ -169,3 +169,7 @@ fn library_source(basename: &str, root: &Path, rel_dir: &Path) -> Result<String,
     }
     Ok(relative.to_owned())
 }
+
+#[cfg(test)]
+#[path = "linklib_compiled_objects_tests.rs"]
+mod tests;
