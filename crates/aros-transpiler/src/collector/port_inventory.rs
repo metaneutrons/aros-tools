@@ -208,6 +208,7 @@ impl Inventory<'_> {
         let mut fetched = sources
             .c
             .iter()
+            .chain(&sources.cxx)
             .any(|s| owns_fetched_source(s, self.fetches));
         if sources
             .objc
