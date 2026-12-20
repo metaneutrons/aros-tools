@@ -336,7 +336,7 @@ secret_patterns = {
     'r2-publication': re.compile(r"\$\{\{\s*secrets\.R2_"),
     'aur-publication': re.compile(r"\$\{\{\s*secrets\.AUR_"),
     'homebrew-publication': re.compile(r"\$\{\{\s*secrets\.HOMEBREW_APP_PRIVATE_KEY"),
-    'docs-publication': re.compile(r"\$\{\{\s*secrets\.CLOUDFLARE_API_TOKEN"),
+    'docs-publication': re.compile(r"\$\{\{\s*secrets\.VERCEL_TOKEN"),
 }
 
 def workflow_jobs(path: Path) -> dict[str, str]:
@@ -713,12 +713,13 @@ docs_deploy = docs_jobs.get('deploy', '')
 if docs_jobs:
     if 'secrets.' in docs_build or re.search(r'^    environment:', docs_build, re.MULTILINE):
         errors.append(f'{root / "docs.yml"}: documentation build must remain credential-free')
-    if docs_deploy.count('secrets.CLOUDFLARE_API_TOKEN') != 1 or docs_deploy.count('secrets.') != 1:
+    if docs_deploy.count('secrets.VERCEL_TOKEN') != 1 or docs_deploy.count('secrets.') != 1:
         errors.append(
-            f'{root / "docs.yml"}: deploy must receive only one Cloudflare documentation secret'
+            f'{root / "docs.yml"}: deploy must receive only one Vercel documentation secret'
         )
     for required in (
-        'npm run worker:deploy',
+        'vercel deploy --prebuilt --prod',
+        'unset VERCEL_TOKEN',
         'trap cleanup EXIT',
         "trap 'exit 130' HUP INT TERM",
         'https://aros.metaneutrons.cc/aros-tools/',

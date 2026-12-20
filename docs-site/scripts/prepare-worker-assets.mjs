@@ -75,10 +75,16 @@ try {
     dereference: false,
   });
 
-  const stagedFiles = await inspectTree(stagingRoot, 'Worker asset staging');
-  if (stagedFiles !== sourceFiles) {
+  // Vercel answers a miss anywhere in the deployment with the root 404.html.
+  await cp(path.join(sourceRoot, '404.html'), path.join(stagingRoot, '404.html'), {
+    force: false,
+    errorOnExist: true,
+  });
+
+  const stagedFiles = await inspectTree(stagingRoot, 'publication asset staging');
+  if (stagedFiles !== sourceFiles + 1) {
     throw new Error(
-      `Worker staging changed the file count: ${sourceFiles} -> ${stagedFiles}`,
+      `publication staging changed the file count: ${sourceFiles} + 1 -> ${stagedFiles}`,
     );
   }
   console.log(`Prepared ${stagedFiles} regular documentation assets below /aros-tools/.`);

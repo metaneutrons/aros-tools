@@ -7,8 +7,8 @@ coverage/
 node_modules/
 dist/
 worker-dist/
-.wrangler/
-.wrangler-output/
+.vercel/
+.env*.local
 .astro/
 **/__pycache__/
 
