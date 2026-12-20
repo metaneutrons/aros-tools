@@ -933,16 +933,8 @@ pub(super) fn parse_mmakefile_impl(
             root,
             &rel_dir,
         );
-    let (object_arrays, skipped_object_arrays) = crate::object_arrays::collect_object_arrays(
-        &joined,
-        &scope,
-        conditional_line_states.as_deref(),
-        dirs,
-        root,
-        &rel_dir,
-    );
-    let module_object_dirs =
-        crate::object_arrays::collect_module_object_dirs(&joined, &scope, dirs, root, &rel_dir);
+    let states = conditional_line_states.as_deref();
+    let object_arrays = crate::object_arrays::scan(&joined, &scope, states, dirs, root, &rel_dir);
     // Literal recipes execute after all source assignments have been read.
     // Their native configuration is a separate, explicitly bound scope; it
     // must not silently expand the global configuration of unrelated macros.
@@ -1264,12 +1256,7 @@ pub(super) fn parse_mmakefile_impl(
         ));
     }
     for rejection in literal_object_rejections {
-        // An aggregate whose objects are embedded byte arrays is modelled by
-        // object_arrays, which reports its own refusals.
-        if object_arrays
-            .iter()
-            .any(|declaration| declaration.owner == rejection.owner)
-        {
+        if object_arrays.claims(&rejection.owner) {
             continue;
         }
         // Diagnostic ownership is not producer admission. Preserve unknown
@@ -1761,49 +1748,15 @@ pub(super) fn parse_mmakefile_impl(
         &mut copy_scan.generated_files,
         &python_outputs,
     );
-    // The rules object_arrays models are no longer unrepresented.
-    let (physical_joined, physical_origins) =
-        crate::parser::join_continuations_with_origins(&content);
-    if physical_joined == joined {
-        let claimed: Vec<String> = object_arrays
-            .iter()
-            .flat_map(|declaration| &declaration.rule_lines)
-            .filter_map(|line| physical_origins.get(*line))
-            .map(|physical| format!("({}:{})", relative_path.display(), physical + 1))
-            .collect();
-        copy_scan.generated_files.retain(|report| {
-            !claimed
-                .iter()
-                .any(|anchor| report.ends_with(anchor.as_str()))
-        });
-    }
+    object_arrays.drop_claimed_rules(
+        &content,
+        &joined,
+        &relative_path,
+        &mut copy_scan.generated_files,
+    );
 
-    let sdk_program_outputs = dirs.expand("$(AROS_DEVELOPER)/bin").map_or_default(|bin| {
-        let mut outputs = Vec::new();
-        for target in &targets {
-            if target.module_type == ModuleType::Program && target.target_dir.as_ref() == Some(&bin)
-            {
-                outputs.push(crate::graph::SdkProgramOutput {
-                    owner: target.mmake_name.clone(),
-                    output: format!("${{AROS_DEVELOPER_BIN_DIR}}/{}", target.target_name),
-                    directory: target.dir_path.clone(),
-                });
-            }
-        }
-        for target in &source_inventory_targets {
-            if target.module_type == ModuleType::Program && target.target_dir.as_ref() == Some(&bin)
-            {
-                outputs.push(crate::graph::SdkProgramOutput {
-                    owner: target.mmake_name.clone(),
-                    output: format!("${{AROS_DEVELOPER_BIN_DIR}}/{}", target.target_name),
-                    directory: target.dir_path.clone(),
-                });
-            }
-        }
-        outputs.sort_by(|a, b| (&a.owner, &a.output).cmp(&(&b.owner, &b.output)));
-        outputs.dedup();
-        outputs
-    });
+    let sdk_program_outputs =
+        post_processing::sdk_program_outputs(dirs, &targets, &source_inventory_targets);
     // The scope joins logical values but retains physical source line ids.
     // Neither inlined input positions nor ambient values qualify an effect.
     let effect_scan = crate::arch_endpoint_effects::collect_source_arch_endpoint_effects(
@@ -1930,9 +1883,9 @@ pub(super) fn parse_mmakefile_impl(
         skipped_arch_sources,
         binary_objects,
         skipped_binary_objects,
-        object_arrays,
-        skipped_object_arrays,
-        module_object_dirs,
+        object_arrays: object_arrays.declarations,
+        skipped_object_arrays: object_arrays.skipped,
+        module_object_dirs: object_arrays.module_dirs,
         hidd_stubs,
         skipped_hidd_stubs,
         host_generated_headers,

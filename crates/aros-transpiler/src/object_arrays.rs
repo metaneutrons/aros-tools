@@ -724,6 +724,69 @@ pub fn bind_consumers(
     gaps
 }
 
+/// One mmakefile's object arrays and module object directories.
+pub(crate) struct Scan {
+    pub(crate) declarations: Vec<ObjectArrayDecl>,
+    pub(crate) skipped: Vec<String>,
+    pub(crate) module_dirs: Vec<ModuleObjectDir>,
+}
+
+/// Collects both halves of the model from one continuation-joined mmakefile.
+pub(crate) fn scan(
+    joined: &str,
+    scope: &VarScope,
+    states: Option<&[ConditionalTruth]>,
+    dirs: &DirVars,
+    root: &Path,
+    rel_dir: &Path,
+) -> Scan {
+    let (declarations, skipped) = collect_object_arrays(joined, scope, states, dirs, root, rel_dir);
+    let module_dirs = collect_module_object_dirs(joined, scope, dirs, root, rel_dir);
+    Scan {
+        declarations,
+        skipped,
+        module_dirs,
+    }
+}
+
+impl Scan {
+    /// Whether an aggregate is modelled here; this model reports its own
+    /// refusals, so the literal-object collector's refusal does not apply.
+    pub(crate) fn claims(&self, owner: &str) -> bool {
+        self.declarations
+            .iter()
+            .any(|declaration| declaration.owner == owner)
+    }
+
+    /// Removes the modelled rules from the unrepresented generated-file report,
+    /// which anchors each rule at its physical line.
+    pub(crate) fn drop_claimed_rules(
+        &self,
+        content: &str,
+        joined: &str,
+        relative_path: &Path,
+        generated_files: &mut Vec<String>,
+    ) {
+        let (physical_joined, physical_origins) =
+            crate::parser::join_continuations_with_origins(content);
+        if physical_joined != joined {
+            return;
+        }
+        let claimed: Vec<String> = self
+            .declarations
+            .iter()
+            .flat_map(|declaration| &declaration.rule_lines)
+            .filter_map(|line| physical_origins.get(*line))
+            .map(|physical| format!("({}:{})", relative_path.display(), physical + 1))
+            .collect();
+        generated_files.retain(|report| {
+            !claimed
+                .iter()
+                .any(|anchor| report.ends_with(anchor.as_str()))
+        });
+    }
+}
+
 /// Make matches file names case-sensitively; `.C` is C++ to the compiler.
 fn has_extension(path: &str, extension: &str) -> bool {
     Path::new(path)
