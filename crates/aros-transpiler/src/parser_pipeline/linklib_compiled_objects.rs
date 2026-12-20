@@ -15,7 +15,8 @@ use std::path::Path;
 
 /// Complete a `%build_linklib`'s member list: root the listed files at
 /// `srcdir=`, then add the compile-multi sources behind `objs=` on a target
-/// without a native Make configuration.
+/// without a native Make configuration. Returns the members it added: they
+/// are compiled by the recipe, not declared by `files=`.
 pub(super) fn complete_members(
     sources: &mut crate::sources::EvaluatedSources,
     linklib: &Invocation,
@@ -24,9 +25,9 @@ pub(super) fn complete_members(
     target: Option<&TargetContext>,
     context: &MakeExprContext<'_>,
     (root, rel_dir): (&Path, &Path),
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     if linklib.name != "build_linklib" {
-        return Ok(());
+        return Ok(Vec::new());
     }
     // rule_compile_multi, rule_compile_cxx_multi and rule_compile_objc_multi
     // use srcdir as their source pattern. Assembly has a separate rule.
@@ -52,14 +53,13 @@ pub(super) fn complete_members(
     let native_configuration = target.is_some_and(|context| {
         !context.make_include_bindings.is_empty() || !context.generated_make_templates.is_empty()
     });
-    if !native_configuration {
-        if let Some(members) =
-            compiled_object_sources(linklib, invocations, context, root, rel_dir)?
-        {
-            sources.c.extend(members);
-        }
+    if native_configuration {
+        return Ok(Vec::new());
     }
-    Ok(())
+    let members =
+        compiled_object_sources(linklib, invocations, context, root, rel_dir)?.unwrap_or_default();
+    sources.c.extend(members.iter().cloned());
+    Ok(members)
 }
 
 /// The C sources, in link-library source form, behind every object of a
