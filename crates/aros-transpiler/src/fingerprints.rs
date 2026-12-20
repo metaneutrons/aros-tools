@@ -80,6 +80,8 @@ pub const NAMES: &[&str] = &[
     "mesa26-vulkan-runtime-generator",
     "mesa26-vulkan-wsi-generator",
     "mesa26-nv-push-generator",
+    "mesa26-amd-common-generator",
+    "mesa26-aco-generator",
     "mesa26-gl-dispatch-recipe",
     "mesa26-egl-recipe",
     "mesa26-config",

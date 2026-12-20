@@ -364,7 +364,10 @@ pub(crate) fn declaration_owned_port_scope(
                     return None;
                 }
             } else if port_inventory::is_generated(source) {
-                if rules.is_empty() || !candidate_sources.c.contains(source) {
+                if rules.is_empty()
+                    || !(candidate_sources.c.contains(source)
+                        || candidate_sources.cxx.contains(source))
+                {
                     return None;
                 }
             } else if !is_existing_in_tree_source(source, root, rel_dir) {

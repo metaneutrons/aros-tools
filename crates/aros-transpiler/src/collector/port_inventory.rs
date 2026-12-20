@@ -188,11 +188,19 @@ impl Inventory<'_> {
         sources: &EvaluatedSources,
         rust: Option<&crate::rust_rules::Plan>,
     ) -> Option<Vec<String>> {
+        // A generated C++ source is published as `.cpp`, as Mesa's do.
         let required: Vec<_> = sources
             .c
             .iter()
             .filter(|s| is_generated(s))
             .map(|s| format!("{s}.c"))
+            .chain(
+                sources
+                    .cxx
+                    .iter()
+                    .filter(|s| is_generated(s))
+                    .map(|s| format!("{s}.cpp")),
+            )
             .collect();
         if required.is_empty() {
             return Some(Vec::new());
@@ -200,11 +208,11 @@ impl Inventory<'_> {
         let mut fetched = sources
             .c
             .iter()
+            .chain(&sources.cxx)
             .any(|s| owns_fetched_source(s, self.fetches));
         if sources
-            .cxx
+            .objc
             .iter()
-            .chain(&sources.objc)
             .chain(&sources.asm)
             .any(|s| is_generated(s))
             || inv.name != "build_linklib"
@@ -212,6 +220,9 @@ impl Inventory<'_> {
             || !sources.deferred_wildcards.is_empty()
             || !sources.c.iter().all(|s| self.verify_c_stem(s))
             || !sources.cxx.iter().all(|stem| {
+                if let Some(path) = stem.strip_prefix(GENERATED) {
+                    return path.split('/').all(crate::dirs::literal_path_component);
+                }
                 ["cpp", "cc", "cxx"]
                     .iter()
                     .any(|ext| self.verify_input(&format!("{stem}.{ext}")))
@@ -402,7 +413,7 @@ impl Inventory<'_> {
         owner: &str,
         outputs: &mut std::collections::BTreeMap<String, String>,
     ) -> Option<()> {
-        for command in cmd.split("&&") {
+        for command in crate::recipe_commands::split(cmd).ok()? {
             let mut words = command.split_whitespace();
             if !matches!(words.next(), Some("python3" | "$(PYTHON)")) {
                 continue;
@@ -415,7 +426,24 @@ impl Inventory<'_> {
             {
                 return None;
             }
-            let args = words.collect::<Vec<_>>();
+            let mut args = words.collect::<Vec<_>>();
+            // `> FILE` publishes the script's standard output as one product.
+            if let Some(position) = args.iter().position(|word| *word == ">") {
+                let [target] = &args[position + 1..] else {
+                    return None;
+                };
+                let file = crate::evaluate_make_expr(target.trim_matches('"'), &ctx).ok()?;
+                args.truncate(position);
+                if args.iter().any(|word| word.contains(['>', '<', '|'])) {
+                    return None;
+                }
+                if (file.strip_suffix(".c").is_some() || file.strip_suffix(".cpp").is_some())
+                    && outputs.insert(file, owner.to_owned()).is_some()
+                {
+                    return None;
+                }
+                continue;
+            }
             for (index, pair) in args.windows(2).enumerate() {
                 let [c_opt, c] = pair else { continue };
                 let header_option = if *c_opt == "--out-c" {
