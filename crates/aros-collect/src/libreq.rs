@@ -188,6 +188,21 @@ pub fn verify_words(
         })
         .map(|s| s.name.as_str())
         .collect();
+    // `ADD2LIBS(name, ver, ...)` defines the unversioned name itself
+    // (`compiler/include/aros/symbolsets.h`). PROVIDE then does not fire, as
+    // in the reference (`gensets.c`), and the module's own definition is the
+    // one its InitLib check reads. The words are still emitted and checked.
+    let explicit: BTreeSet<_> = input
+        .symbols
+        .iter()
+        .filter(|s| {
+            matches!(s.home, Home::Section(_))
+                && s.binding != Binding::Local
+                && s.name.starts_with(PREFIX)
+                && !s.name[PREFIX.len()..].contains('.')
+        })
+        .map(|s| s.name.as_str())
+        .collect();
     let mut bindings = BTreeMap::new();
     for symbol in output
         .symbols
@@ -212,6 +227,16 @@ pub fn verify_words(
             ensure!(
                 requirements[i - 1].version >= requirement.version,
                 "weaker first binding for {name}"
+            );
+            continue;
+        }
+        if explicit.contains(name) {
+            let binding = bindings
+                .get(name)
+                .with_context(|| format!("lost explicit definition of {name}"))?;
+            ensure!(
+                binding.home != Home::Section(section.index),
+                "explicit definition of {name} was bound to the set section"
             );
             continue;
         }
@@ -427,6 +452,58 @@ mod tests {
         output.symbols[0].value = 4;
         assert!(check(&output, &bytes).is_err());
         output.symbols.clear();
+        assert!(check(&output, &bytes).is_err());
+    }
+
+    #[test]
+    fn an_explicit_add2libs_definition_wins_over_provide() {
+        use aros_common::elf::{Class, Section};
+        // gallium_init.c: ADD2LIBS("dos.library", 0, ...) defines the bare
+        // name in .rodata, while linked libamiga members require .36.
+        let mut explicit = absolute("__aros_libreq_DOSBase");
+        explicit.home = Home::Section(2);
+        explicit.value = 0x38;
+        let input = Object {
+            class: Class::Elf64,
+            kind: 1,
+            machine: 62,
+            flags: 0,
+            os_abi: 15,
+            abi_version: 1,
+            symbols: vec![explicit.clone(), absolute("__aros_libreq_DOSBase.36")],
+            sections: Vec::new(),
+        };
+        let requirements = discover(&input.symbols).requirements;
+        assert_eq!(requirements.len(), 1);
+        assert_eq!(requirements[0].version, 36);
+        let mut output = input.clone();
+        output.sections.push(Section {
+            index: 1,
+            name: ".aros.sets".to_owned(),
+            kind: 1,
+            flags: 2,
+            address: 0x1000,
+            offset: 0,
+            size: 4,
+            align: 4,
+            link: 0,
+            entsize: 0,
+        });
+        output.symbols = vec![explicit.clone()];
+        let bytes = [36, 0, 0, 0];
+        let check = |object: &Object, bytes: &[u8]| {
+            verify_words(&input, object, bytes, &requirements, ".aros.sets")
+        };
+        check(&output, &bytes).unwrap();
+        // The words are still checked.
+        assert!(check(&output, &[35, 0, 0, 0]).is_err());
+        // The definition may not disappear or end up on the word.
+        output.symbols.clear();
+        assert!(check(&output, &bytes).is_err());
+        let mut moved = explicit;
+        moved.home = Home::Section(1);
+        moved.value = 0;
+        output.symbols = vec![moved];
         assert!(check(&output, &bytes).is_err());
     }
 
