@@ -393,7 +393,7 @@ pub(super) fn reconstruct_literal_source(
                 )
                 .ok()??;
                 *remaining_fragment_bytes = remaining_fragment_bytes.checked_sub(bytes.len())?;
-                let mut fragment_text = String::from_utf8(bytes).ok()?;
+                let mut fragment_text = aros_common::text::decode_source_bytes(bytes);
                 if let Some(substitutions) = &fragment.template_substitutions {
                     fragment.generated_output.as_ref()?;
                     for (token, value) in substitutions {

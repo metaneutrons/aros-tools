@@ -587,3 +587,25 @@ fn optional_host_probe_must_be_isolated_across_the_complete_import_graph() {
     .unwrap();
     assert!(!scan(include).issues.is_empty());
 }
+
+#[test]
+fn native_configuration_reads_latin1_fragments_as_make_does() {
+    // config/aros.cfg in the AROS tree starts with a Latin-1 copyright sign.
+    // Make reads bytes; a fragment is never refused for its encoding.
+    let (directory, bindings) = native_fixture();
+    std::fs::write(
+        directory.path().join("arch/native/compile.mk"),
+        b"# Copyright \xa9 1995-2026\nFLAGS = -DFLAG=1\n",
+    )
+    .unwrap();
+    let scan = inline_native_make_configuration(
+        "include $(SRCDIR)/config/aros.cfg\n",
+        directory.path(),
+        std::path::Path::new("compiler/libinit/mmakefile.src"),
+        LocalMakeIncludeLimits::default(),
+        &bindings,
+    );
+    assert!(scan.issues.is_empty(), "{:#?}", scan.issues);
+    assert!(scan.expanded.contains("FLAGS = -DFLAG=1"));
+    assert!(scan.expanded.contains("Copyright \u{a9} 1995"));
+}
