@@ -55,7 +55,7 @@ by searching rendered diagnostic text.
 
 Coverage gaps outside a recognised capability remain reports beside the
 generated CMake graph. `generated_targets.coverage.json` indexes every report,
-including zero-count reports, under stable `AT1001`–`AT1033` codes and explicit
+including zero-count reports, under stable `AT1001`–`AT1034` codes and explicit
 `info` or `warning` severity. This is deliberately not a hidden baseline:
 counts are current observations, not accepted-count pins. Gaps must remain
 visible until they are either modelled or promoted to a release gate.

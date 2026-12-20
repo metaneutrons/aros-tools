@@ -155,6 +155,11 @@ pub struct DependencyGraph {
     pub default_link_set: Vec<ResolvedDefaultLinkItem>,
     /// `%rule_link_binary` declarations, in declaration order.
     pub binary_objects: Vec<crate::binary_objects::BinaryObjectDecl>,
+    /// Objects embedded as byte arrays, bound to their consuming module by
+    /// `bind_object_arrays`.
+    pub object_arrays: Vec<crate::object_arrays::ObjectArrayDecl>,
+    /// Arch object directories of every module declaration.
+    pub module_object_dirs: Vec<crate::object_arrays::ModuleObjectDir>,
     /// Reachable exact Python recipes, each resolved to the target that
     /// consumes its output. The script may be in-tree or materialised by a
     /// `%fetch`. Empty until `resolve_script_outputs` runs.

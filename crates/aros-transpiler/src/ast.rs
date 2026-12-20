@@ -861,6 +861,12 @@ pub struct ParsedMmakefile {
     pub arch_sources: Vec<ArchSourceDecl>,
     /// `%rule_link_binary`: flat binaries wrapped as relocatable objects.
     pub binary_objects: Vec<crate::binary_objects::BinaryObjectDecl>,
+    /// Objects embedded as byte arrays into another module's arch objects.
+    pub object_arrays: Vec<crate::object_arrays::ObjectArrayDecl>,
+    /// Rules of that shape this could not represent, for reporting.
+    pub skipped_object_arrays: Vec<String>,
+    /// The arch object directory of each module declared in this file.
+    pub module_object_dirs: Vec<crate::object_arrays::ModuleObjectDir>,
     /// Public headers a host tool writes.
     pub hidd_stubs: Vec<crate::hidd_stubs::HiddStubsDecl>,
     pub skipped_hidd_stubs: Vec<String>,

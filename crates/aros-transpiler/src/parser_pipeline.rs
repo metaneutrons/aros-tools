@@ -933,6 +933,16 @@ pub(super) fn parse_mmakefile_impl(
             root,
             &rel_dir,
         );
+    let (object_arrays, skipped_object_arrays) = crate::object_arrays::collect_object_arrays(
+        &joined,
+        &scope,
+        conditional_line_states.as_deref(),
+        dirs,
+        root,
+        &rel_dir,
+    );
+    let module_object_dirs =
+        crate::object_arrays::collect_module_object_dirs(&joined, &scope, dirs, root, &rel_dir);
     // Literal recipes execute after all source assignments have been read.
     // Their native configuration is a separate, explicitly bound scope; it
     // must not silently expand the global configuration of unrelated macros.
@@ -1254,6 +1264,14 @@ pub(super) fn parse_mmakefile_impl(
         ));
     }
     for rejection in literal_object_rejections {
+        // An aggregate whose objects are embedded byte arrays is modelled by
+        // object_arrays, which reports its own refusals.
+        if object_arrays
+            .iter()
+            .any(|declaration| declaration.owner == rejection.owner)
+        {
+            continue;
+        }
         // Diagnostic ownership is not producer admission. Preserve unknown
         // identity unless the same complete source snapshot proves all owners
         // and excludes unknown/dynamic alternative consumers. A resolved
@@ -1743,6 +1761,22 @@ pub(super) fn parse_mmakefile_impl(
         &mut copy_scan.generated_files,
         &python_outputs,
     );
+    // The rules object_arrays models are no longer unrepresented.
+    let (physical_joined, physical_origins) =
+        crate::parser::join_continuations_with_origins(&content);
+    if physical_joined == joined {
+        let claimed: Vec<String> = object_arrays
+            .iter()
+            .flat_map(|declaration| &declaration.rule_lines)
+            .filter_map(|line| physical_origins.get(*line))
+            .map(|physical| format!("({}:{})", relative_path.display(), physical + 1))
+            .collect();
+        copy_scan.generated_files.retain(|report| {
+            !claimed
+                .iter()
+                .any(|anchor| report.ends_with(anchor.as_str()))
+        });
+    }
 
     let sdk_program_outputs = dirs.expand("$(AROS_DEVELOPER)/bin").map_or_default(|bin| {
         let mut outputs = Vec::new();
@@ -1896,6 +1930,9 @@ pub(super) fn parse_mmakefile_impl(
         skipped_arch_sources,
         binary_objects,
         skipped_binary_objects,
+        object_arrays,
+        skipped_object_arrays,
+        module_object_dirs,
         hidd_stubs,
         skipped_hidd_stubs,
         host_generated_headers,

@@ -453,6 +453,15 @@ impl DependencyGraph {
         self.binary_objects.extend(decls);
     }
 
+    /// Binds each embedded object to the module whose arch object directory
+    /// holds it, and drops the ones no single module claims.
+    pub fn bind_object_arrays(&mut self) -> Vec<String> {
+        let gaps =
+            crate::object_arrays::bind_consumers(&mut self.object_arrays, &self.module_object_dirs);
+        self.object_arrays.retain(|decl| !decl.consumer.is_empty());
+        gaps
+    }
+
     pub fn add_arch_sources(&mut self, decls: Vec<ArchSourceDecl>) {
         for d in decls {
             self.arch_sources

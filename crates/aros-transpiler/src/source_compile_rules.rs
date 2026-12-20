@@ -1082,8 +1082,33 @@ fn record_outputs(
     unique
 }
 
+/// The `%fileactionmsg` and `%compile_q` definitions this module checks, as a
+/// `config/make.tmpl` fixture.
+#[cfg(test)]
+pub(crate) fn compile_q_template_fixture() -> String {
+    let mut text = String::new();
+    for line in FILEACTIONMSG.iter().chain(COMPILE_Q) {
+        text.push_str(line);
+        text.push('\n');
+    }
+    text
+}
+
+/// Checks that `config/make.tmpl` still defines `%compile_q` and the
+/// `%fileactionmsg` it uses with the semantics this module was written for.
+pub(crate) fn compile_q_template(source_root: &Path) -> Result<(), String> {
+    let template = read_make_template(source_root)?;
+    check_definitions(&template, &[FILEACTIONMSG, COMPILE_Q]).map_err(|reason| {
+        format!("source `%compile_q` template is outside the closed model: {reason}")
+    })
+}
+
 fn validate_template(template: &str) -> Result<(), String> {
-    for expected in [FILEACTIONMSG, COMPILE_Q, HIDD_STUBS] {
+    check_definitions(template, &[FILEACTIONMSG, COMPILE_Q, HIDD_STUBS])
+}
+
+fn check_definitions(template: &str, definitions: &[&[&str]]) -> Result<(), String> {
+    for &expected in definitions {
         let name = expected[0]
             .split_whitespace()
             .nth(1)

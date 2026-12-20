@@ -293,6 +293,12 @@ pub fn validate(
             .iter()
             .map(|declaration| declaration.name.clone()),
     );
+    local_producers.extend(
+        parsed
+            .object_arrays
+            .iter()
+            .map(|declaration| declaration.owner.clone()),
+    );
 
     // These aliases exist only when the corresponding CMake module helper
     // emits them. In particular, an arbitrary `<name>-includes` token is not
