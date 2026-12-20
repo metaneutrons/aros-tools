@@ -17,53 +17,45 @@ SPEC.loader.exec_module(CHECKER)
 
 
 def valid_configuration() -> dict[str, object]:
-    return {
-        "$schema": "./node_modules/wrangler/config-schema.json",
-        "name": "aros-tools-docs",
-        "account_id": "9122b44fa4c05b23985d6a0b779caa01",
-        "compatibility_date": "2026-09-04",
-        "workers_dev": False,
-        "preview_urls": False,
-        "routes": CHECKER.EXPECTED_ROUTES,
-        "assets": {
-            "directory": "./worker-dist",
-            "html_handling": "auto-trailing-slash",
-            "not_found_handling": "404-page",
-        },
-    }
+    return dict(CHECKER.EXPECTED_CONFIGURATION)
+
+
+def write_assets(root: pathlib.Path) -> pathlib.Path:
+    publication = root / "worker-dist"
+    assets = publication / "aros-tools"
+    assets.mkdir(parents=True)
+    (assets / "index.html").write_text("index", encoding="utf-8")
+    (assets / "404.html").write_text("missing", encoding="utf-8")
+    (publication / "404.html").write_text("missing", encoding="utf-8")
+    return publication
 
 
 class DocumentationPublicationTests(unittest.TestCase):
-    def test_accepts_exact_static_worker_boundary(self) -> None:
+    def test_accepts_exact_static_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
-            configuration = root / "wrangler.jsonc"
+            configuration = root / "vercel.json"
             configuration.write_text(json.dumps(valid_configuration()), encoding="utf-8")
-            assets = root / "worker-dist/aros-tools"
-            assets.mkdir(parents=True)
-            (assets / "index.html").write_text("index", encoding="utf-8")
-            (assets / "404.html").write_text("missing", encoding="utf-8")
+            publication = write_assets(root)
 
             CHECKER.validate_configuration(configuration)
-            CHECKER.validate_assets(root / "worker-dist")
+            CHECKER.validate_assets(publication)
 
-    def test_rejects_broader_route(self) -> None:
+    def test_rejects_rewrite(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            configuration = pathlib.Path(temporary) / "wrangler.jsonc"
+            configuration = pathlib.Path(temporary) / "vercel.json"
             payload = valid_configuration()
-            payload["routes"] = [
-                {"pattern": "aros.metaneutrons.cc/*", "zone_name": "metaneutrons.cc"}
-            ]
+            payload["rewrites"] = [{"source": "/(.*)", "destination": "https://example.com/$1"}]
             configuration.write_text(json.dumps(payload), encoding="utf-8")
 
-            with self.assertRaisesRegex(SystemExit, "exactly own"):
+            with self.assertRaisesRegex(SystemExit, "static-only contract"):
                 CHECKER.validate_configuration(configuration)
 
-    def test_rejects_additional_binding(self) -> None:
+    def test_rejects_build_command(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            configuration = pathlib.Path(temporary) / "wrangler.jsonc"
+            configuration = pathlib.Path(temporary) / "vercel.json"
             payload = valid_configuration()
-            payload["r2_buckets"] = [{"binding": "BUCKET", "bucket_name": "unsafe"}]
+            payload["buildCommand"] = "npm run build"
             configuration.write_text(json.dumps(payload), encoding="utf-8")
 
             with self.assertRaisesRegex(SystemExit, "static-only contract"):
@@ -72,14 +64,29 @@ class DocumentationPublicationTests(unittest.TestCase):
     def test_rejects_symlink_in_asset_tree(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
-            assets = root / "worker-dist/aros-tools"
-            assets.mkdir(parents=True)
-            (assets / "index.html").write_text("index", encoding="utf-8")
-            (assets / "404.html").write_text("missing", encoding="utf-8")
-            (assets / "escape").symlink_to(root)
+            publication = write_assets(root)
+            (publication / "aros-tools/escape").symlink_to(root)
 
             with self.assertRaisesRegex(SystemExit, "symbolic link"):
-                CHECKER.validate_assets(root / "worker-dist")
+                CHECKER.validate_assets(publication)
+
+    def test_rejects_extra_root_entry(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            publication = write_assets(root)
+            (publication / "index.html").write_text("other", encoding="utf-8")
+
+            with self.assertRaisesRegex(SystemExit, "only 404.html"):
+                CHECKER.validate_assets(publication)
+
+    def test_rejects_divergent_root_404(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            publication = write_assets(root)
+            (publication / "404.html").write_text("other", encoding="utf-8")
+
+            with self.assertRaisesRegex(SystemExit, "differs"):
+                CHECKER.validate_assets(publication)
 
 
 if __name__ == "__main__":
