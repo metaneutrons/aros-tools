@@ -32,17 +32,28 @@ pub use sdk_assets::SdkProgramOutput;
 pub(crate) use source_archives::private_source_object_owner;
 pub(crate) use source_headers::private_source_directory_owner;
 
-/// Module target kinds whose CMake macros forward to `aros_add_library` and
-/// therefore share its genmodule client-archive endpoints.
+/// Runtime builders which opt into client generation through module inputs.
 ///
-/// This is deliberately narrower than the full module family: devices,
-/// resources, and HIDDs have distinct runtime builders and do not expose the
-/// `CLIENTS_ONLY` archive projection.
-pub(crate) const fn supports_genmodule_client_archives(module_type: &ModuleType) -> bool {
+/// genmodule (`tools/genmodule/config.c`) defaults to stubs, autoinit and
+/// `getlibbase` only for `modtype=library`. Every other module type gets
+/// `nostubs` and `noautoinit`, so its `<mod>_LINKLIBFILES` stays empty and
+/// make.tmpl builds no `lib<modname>.a` unless the config states
+/// `options stubs`/`autoinit` or the declaration names client sources.
+pub(crate) const fn explicit_client_builder(module_type: &ModuleType) -> bool {
     matches!(
         module_type,
-        ModuleType::Library | ModuleType::Datatype | ModuleType::Gadget | ModuleType::Mcc
+        ModuleType::Device
+            | ModuleType::Resource
+            | ModuleType::Hidd
+            | ModuleType::Datatype
+            | ModuleType::Gadget
+            | ModuleType::Mcc
     )
+}
+
+/// All builders with the normal, relative and client-only archive projections.
+pub(crate) const fn supports_genmodule_client_archives(module_type: &ModuleType) -> bool {
+    explicit_client_builder(module_type) || matches!(module_type, ModuleType::Library)
 }
 
 /// A script-generated file bound to the targets that consume it.
@@ -68,6 +79,8 @@ pub struct ResolvedScriptOutput {
 /// Dependency Graph for parallel target building and cycle detection.
 #[derive(Debug, Default)]
 pub struct DependencyGraph {
+    /// Source-owned cleanup actions, ordered by owner and file.
+    pub generated_cleanups: std::collections::BTreeSet<(String, String)>,
     pub rust_plans: Vec<crate::rust_rules::Plan>,
     pub assembly_headers: Vec<crate::assembly_headers::AssemblyHeaderDecl>,
     pub arch_endpoint_effects: Vec<crate::arch_endpoint_effects::ArchEndpointEffect>,
@@ -131,6 +144,9 @@ pub struct DependencyGraph {
     /// prerequisite bound to a concrete producer, are executable providers.
     pub source_layered_headers: Vec<crate::layered_header_copies::LayeredHeaderCopyDecl>,
     pub targets: HashMap<String, TargetDefinition>,
+    /// Explicit uselibs without a source provider, in declaration order.
+    /// Ambiguous providers and raw linker options are never eligible.
+    pub external_uselibs: HashMap<String, Vec<String>>,
     /// Source-declaration identities admitted only by inventory preparation.
     /// These are never compilation targets and are never rendered as a graph.
     pub inventory_targets: Vec<crate::ast::InventoryTargetIdentity>,
@@ -139,6 +155,11 @@ pub struct DependencyGraph {
     pub default_link_set: Vec<ResolvedDefaultLinkItem>,
     /// `%rule_link_binary` declarations, in declaration order.
     pub binary_objects: Vec<crate::binary_objects::BinaryObjectDecl>,
+    /// Objects embedded as byte arrays, bound to their consuming module by
+    /// `bind_object_arrays`.
+    pub object_arrays: Vec<crate::object_arrays::ObjectArrayDecl>,
+    /// Arch object directories of every module declaration.
+    pub module_object_dirs: Vec<crate::object_arrays::ModuleObjectDir>,
     /// Reachable exact Python recipes, each resolved to the target that
     /// consumes its output. The script may be in-tree or materialised by a
     /// `%fetch`. Empty until `resolve_script_outputs` runs.

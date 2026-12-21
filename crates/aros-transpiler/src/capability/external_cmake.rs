@@ -11,8 +11,6 @@ use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
 use crate::parser::{evaluate_name, macro_arg, macro_argument_names, Invocation, TargetContext};
 use std::path::Path;
 
-#[cfg(test)]
-pub(crate) use contracts::AOM_COMMON_OPTIONS;
 fn evaluate_path(
     invocation: &Invocation,
     expression_context: &MakeExprContext<'_>,
@@ -37,6 +35,13 @@ fn evaluate_options(
         .ok_or_else(|| "missing required extraoptions= argument".to_owned())?;
     evaluate_make_list(&options_raw, expression_context)
         .map_err(|reason| format!("extraoptions={options_raw} cannot be evaluated: {reason}"))
+}
+
+fn option_sets_build_type(option: &str) -> bool {
+    option
+        .strip_prefix("-D")
+        .and_then(|definition| definition.split_once('='))
+        .is_some_and(|(name, _)| name.split(':').next() == Some("CMAKE_BUILD_TYPE"))
 }
 
 mod contracts;
@@ -176,17 +181,36 @@ impl Library {
                 if macro_arg(&invocation.args, "extraoptions").as_deref() != Some(option_variable) {
                     return Err("extraoptions uses unexpected profile variable".into());
                 }
-                if normalized_make_capability_block(make_source, first, "%build_with_cmake")
-                    .as_deref()
-                    != Some(block)
-                {
+                let Some(declaration) =
+                    normalized_make_capability_block(make_source, first, "%build_with_cmake")
+                else {
+                    return Err(
+                        "option/linker declaration block differs from audited capability".into(),
+                    );
+                };
+                // Admit the entire audited block before forwarding any option.
+                // The first assignment is the sole list of common cache values.
+                if declaration != block {
                     return Err(
                         "option/linker declaration block differs from audited capability".into(),
                     );
                 }
-                resolve(target)?
+                let mut common: Vec<_> = declaration
+                    .lines()
+                    .next()
+                    .and_then(|line| line.strip_prefix(first))
+                    .ok_or_else(|| "missing audited option assignment".to_owned())?
+                    .split_ascii_whitespace()
+                    .map(str::to_owned)
+                    .collect();
+                // make-cmake.tmpl applies this default before profile adjustments.
+                if !common.iter().any(|option| option_sets_build_type(option)) {
+                    common.push("-DCMAKE_BUILD_TYPE=Release".to_owned());
+                }
+                resolve(common, target)?
             }
         };
+
         let lib = self.link_name;
         let owner = self.owner;
         Ok(ExternalCMakeDecl {

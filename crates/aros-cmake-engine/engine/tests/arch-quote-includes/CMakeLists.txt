@@ -91,3 +91,27 @@ foreach(_lane IN ITEMS a b)
         target_compile_options("probe-${_lane}" BEFORE PRIVATE "-iquote${_ordinary}")
     endif()
 endforeach()
+
+# A missed candidate must neither erase a later match nor count as a
+# missing input when a concrete generic provider is selected.
+aros_resolve_arch_sources(_selected _unused "${AROS_SOURCE_DIR}"
+    SOURCES "${_regular}"
+    ARCH_SOURCES "pc|ordinary|special,regular" "pc|arch/all-pc/probe|special")
+get_property(_missing GLOBAL PROPERTY AROS_MISSING_SOURCES)
+get_property(_gaps GLOBAL PROPERTY AROS_ARCH_OVERRIDE_GAPS)
+if(_missing OR _gaps OR NOT "${_arch}/special.c" IN_LIST _selected)
+    message(FATAL_ERROR "Wrong effective provider: ${_selected}, ${_missing}, ${_gaps}")
+endif()
+
+# KOBJ requires a real architecture-specific source even with a generic
+# candidate. A completely absent input must remain in the audit as well.
+aros_resolve_arch_sources(_none _unused "${AROS_SOURCE_DIR}"
+    SOURCES "${_regular}" ARCH_SOURCES "pc|ordinary|regular" OUT_GAPS _strict)
+aros_resolve_arch_sources(_none _unused "${AROS_SOURCE_DIR}"
+    ARCH_SOURCES "pc|ordinary|unavailable")
+get_property(_missing GLOBAL PROPERTY AROS_MISSING_SOURCES)
+if(NOT _strict STREQUAL "regular" OR
+   NOT "|${AROS_SOURCE_DIR}|regular" IN_LIST _missing OR
+   NOT "|${AROS_SOURCE_DIR}|unavailable" IN_LIST _missing)
+    message(FATAL_ERROR "Missing providers escaped the audit: ${_strict}, ${_missing}")
+endif()

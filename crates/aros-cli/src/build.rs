@@ -179,6 +179,8 @@ pub struct BuildOptions {
     pub cmake_definitions: Vec<CmakeDefinition>,
     /// `Debug` or `Release`; the presets carried this per build tree.
     pub build_type: BuildType,
+    /// Whether warnings in AROS-owned code fail the build.
+    pub build_profile: BuildProfile,
     /// An explicitly nominated CMake engine, replacing the embedded one.
     ///
     /// Only ever set from an explicit request. An engine found lying in the
@@ -203,6 +205,28 @@ pub struct CmakeDefinition {
     pub key: String,
     /// Non-empty value passed without shell interpretation.
     pub value: String,
+}
+
+/// Warning policy for one build tree, passed to the engine as
+/// `AROS_BUILD_PROFILE`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
+pub enum BuildProfile {
+    /// Warnings in AROS-owned code fail the build; fetched Port code only warns.
+    Strict,
+    /// Warnings are reported and never fail the build.
+    #[default]
+    Relaxed,
+}
+
+impl BuildProfile {
+    /// The `AROS_BUILD_PROFILE` value.
+    #[must_use]
+    pub const fn cmake_value(self) -> &'static str {
+        match self {
+            Self::Strict => "strict",
+            Self::Relaxed => "relaxed",
+        }
+    }
 }
 
 /// Optimisation and assertion policy for one build tree.
@@ -296,12 +320,17 @@ fn profile_cache_variables(
 fn configure_cache_variables(
     profile: &aros_common::TargetProfile,
     build_type: BuildType,
+    build_profile: BuildProfile,
     build_tool_variables: Vec<(String, String)>,
     compiler_variables: Vec<(String, String)>,
     native_variables: Vec<(String, String)>,
 ) -> Vec<(String, String)> {
     profile_cache_variables(profile, build_type)
         .into_iter()
+        .chain([(
+            "AROS_BUILD_PROFILE".to_owned(),
+            build_profile.cmake_value().to_owned(),
+        )])
         .chain(build_tool_variables)
         .chain(compiler_variables)
         .chain(native_variables)
@@ -596,6 +625,7 @@ pub async fn run(repo_root: &Path, options: &BuildOptions) -> Result<()> {
     for (key, value) in configure_cache_variables(
         &profile,
         options.build_type,
+        options.build_profile,
         build_tools.cmake_variables(),
         compiler_variables,
         native_variables,
@@ -868,8 +898,8 @@ mod tests {
     use super::{
         build_dir, compiler_cache_cmake_definitions, compiler_cache_variables,
         configure_cache_variables, native_contract_variables, profile_cache_variables, run,
-        validate_cmake_definition, validate_preset, BuildInputPolicy, BuildOptions, BuildType,
-        CmakeDefinition, NativeContractSelection,
+        validate_cmake_definition, validate_preset, BuildInputPolicy, BuildOptions, BuildProfile,
+        BuildType, CmakeDefinition, NativeContractSelection,
     };
 
     pub(super) fn native_consumer_source_fixture() -> (
@@ -1085,6 +1115,7 @@ mod tests {
         let variables = configure_cache_variables(
             &profile,
             BuildType::Release,
+            BuildProfile::Relaxed,
             vec![("AROS_COLLECT_BIN".into(), "/suite/aros-collect".into())],
             vec![(
                 "AROS_COLLECT_BIN".into(),
@@ -1103,6 +1134,36 @@ mod tests {
             ["/suite/aros-collect", "/verified/bin/collect-aros"]
         );
         assert_eq!(collectors.last(), Some(&"/verified/bin/collect-aros"));
+    }
+
+    #[test]
+    fn the_build_profile_reaches_the_engine_once() {
+        let absent_override = tempfile::tempdir().unwrap();
+        let profile = aros_common::TargetProfile::load_config_or_builtin(
+            &absent_override.path().join("aros-targets.toml"),
+        )
+        .unwrap()
+        .targets
+        .remove(0);
+        for (build_profile, expected) in [
+            (BuildProfile::Strict, "strict"),
+            (BuildProfile::Relaxed, "relaxed"),
+        ] {
+            let values = configure_cache_variables(
+                &profile,
+                BuildType::Release,
+                build_profile,
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+            )
+            .into_iter()
+            .filter(|(key, _)| key == "AROS_BUILD_PROFILE")
+            .map(|(_, value)| value)
+            .collect::<Vec<_>>();
+            assert_eq!(values, [expected]);
+        }
+        assert_eq!(BuildProfile::default(), BuildProfile::Relaxed);
     }
 
     #[cfg(unix)]
@@ -1435,6 +1496,7 @@ mod tests {
             toolchain_dir: None,
             cmake_definitions: Vec::new(),
             build_type: super::BuildType::Release,
+            build_profile: super::BuildProfile::Relaxed,
             engine_dir: None,
         };
         let checkout = tempfile::tempdir().unwrap();
@@ -1469,6 +1531,7 @@ mod tests {
             toolchain_dir: None,
             cmake_definitions: Vec::new(),
             build_type: BuildType::Release,
+            build_profile: BuildProfile::Relaxed,
             engine_dir: None,
         };
         let error = run(checkout.path(), &options).await.unwrap_err();

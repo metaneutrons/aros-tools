@@ -212,7 +212,7 @@ fn punctuated_uselib_fixture(source: &str, source_stems: &[&str]) -> (TempTree, 
 
     let mut graph = DependencyGraph::new();
     for mut target in parsed.targets {
-        if target.module_type == ModuleType::LinkLib {
+        if target.module_type == ModuleType::LinkLib && !target.host_compiler {
             // The fixture models a provider that already publishes its
             // canonical archive spelling; uselib edge correction must retain it.
             target.canonical_linklib_output = true;
@@ -228,6 +228,73 @@ fn punctuated_uselib_fixture(source: &str, source_stems: &[&str]) -> (TempTree, 
     }
     graph.make_meta_providers.extend(parsed.make_meta_providers);
     (tree, graph)
+}
+
+#[test]
+fn host_link_flags_order_only_the_native_archive_provider() {
+    let source = "HOST_LDFLAGS := -L$(CROSSTOOLSDIR)/lib -lfixture -lm\n\
+         %build_linklib mmake=host-linklibs-fixture libname=fixture files=hostlib compiler=host \\\n             libdir=$(CROSSTOOLSDIR)/lib cflags=$(HOST_CFLAGS)\n\
+         %build_linklib mmake=target-linklibs-fixture libname=fixture files=targetlib\n\
+         %build_prog mmake=host-fixture progname=fixture files=hostprog compiler=host\n";
+    let (_tree, mut graph) =
+        punctuated_uselib_fixture(source, &["hostlib", "targetlib", "hostprog"]);
+
+    let unresolved = graph.resolve_use_libs();
+    assert!(unresolved.is_empty(), "{unresolved:?}");
+    assert!(graph.targets["host-linklibs-fixture"].host_compiler);
+    assert_eq!(
+        graph.targets["host-linklibs-fixture"].linklib_output_dir,
+        None
+    );
+    assert_eq!(
+        graph.targets["host-fixture"].link_libs,
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        graph.targets["host-fixture"].host_link_options,
+        ["-L${AROS_HOST_TOOL_DIR}/lib", "-lfixture", "-lm"]
+    );
+    assert_eq!(
+        graph.meta_targets["host-fixture"],
+        HashSet::from(["host-linklibs-fixture".to_owned()])
+    );
+    assert!(!graph.meta_targets["host-fixture"].contains("target-linklibs-fixture"));
+
+    let generated = crate::generate_cmake(&graph);
+    let host_library = generated
+        .split("aros_add_linklib(\n    TARGET fixture\n    MMAKE_ID host-linklibs-fixture")
+        .nth(1)
+        .expect("generated host linklib target");
+    let host_library = host_library.split(")\n").next().unwrap();
+    assert!(host_library.contains("HOST_COMPILER"), "{host_library}");
+    assert!(!host_library.contains("OUTPUT_DIR"), "{host_library}");
+    let host_program = generated
+        .split("aros_add_program(\n    TARGET fixture\n    MMAKE_ID host-fixture")
+        .nth(1)
+        .expect("generated host program target");
+    let host_program = host_program.split(")\n").next().unwrap();
+    assert!(
+        host_program
+            .contains("HOST_LINK_OPTIONS \"-L${AROS_HOST_TOOL_DIR}/lib\" \"-lfixture\" \"-lm\""),
+        "{host_program}"
+    );
+
+    let (_tree, mut target_only_graph) = punctuated_uselib_fixture(
+        "HOST_LDFLAGS := -lfixture\n\
+         %build_linklib mmake=target-linklibs-fixture libname=fixture files=targetlib\n\
+         %build_prog mmake=host-fixture progname=fixture files=hostprog compiler=host\n",
+        &["targetlib", "hostprog"],
+    );
+    let unresolved = target_only_graph.resolve_use_libs();
+    assert!(unresolved.is_empty(), "{unresolved:?}");
+    assert!(!target_only_graph
+        .meta_targets
+        .get("host-fixture")
+        .is_some_and(|dependencies| dependencies.contains("target-linklibs-fixture")));
+    assert_eq!(
+        target_only_graph.targets["host-fixture"].host_link_options,
+        ["-lfixture"]
+    );
 }
 
 fn runtime_and_implementation_archive_fixture() -> (TempTree, DependencyGraph) {
@@ -462,6 +529,57 @@ fn inventory_external_archives_require_typed_uselibs_not_raw_link_options() {
 }
 
 #[test]
+fn native_host_program_selects_only_a_host_abi_library_provider() {
+    let (_tree, mut graph) = punctuated_uselib_fixture(
+        "%build_prog mmake=host-consumer progname=consumer files=consumer \\\n         compiler=host uselibs=external-proof\n",
+        &["consumer"],
+    );
+    let target_provider = external_fixture();
+    let mut host_provider = external_fixture();
+    host_provider.host_build = true;
+    host_provider.mmake_name = "host-external-build".into();
+    host_provider.provider_target = "host-external-archive".into();
+    graph
+        .external_cmake
+        .extend([target_provider, host_provider]);
+
+    let unresolved = graph.resolve_use_libs();
+    assert!(unresolved.is_empty(), "{unresolved:?}");
+    assert_eq!(
+        graph.targets["host-consumer"].link_libs,
+        ["host-external-archive"]
+    );
+    let cmake = crate::generate_cmake(&graph);
+    let call = cmake
+        .split("aros_add_program(\n    TARGET consumer\n    MMAKE_ID host-consumer")
+        .nth(1)
+        .expect("generated host program call")
+        .split(")\n")
+        .next()
+        .unwrap();
+    assert!(call.contains("HOST_COMPILER"), "{call}");
+    assert!(call.contains("LIBS \"host-external-archive\""), "{call}");
+    assert!(!call.contains("LIBS \"external-archive\""), "{call}");
+
+    let (_tree, mut target_only_graph) = punctuated_uselib_fixture(
+        "%build_prog mmake=host-consumer progname=consumer files=consumer \\\n         compiler=host uselibs=external-proof\n",
+        &["consumer"],
+    );
+    target_only_graph.external_cmake.push(external_fixture());
+    let unresolved = target_only_graph.resolve_use_libs();
+    assert!(
+        unresolved.iter().any(|message| {
+            message.contains("host-consumer uselibs=external-proof")
+                && message.contains("has no link library")
+        }),
+        "{unresolved:?}"
+    );
+    assert!(target_only_graph.targets["host-consumer"]
+        .link_libs
+        .is_empty());
+}
+
+#[test]
 fn resolved_punctuated_uselib_edges_reach_the_archive_producer() {
     let (_tree, mut graph) = punctuated_uselib_fixture(
         "%build_module mmake=consumer-id modname=consumer modtype=library files=consumer uselibs=widget.static\n\
@@ -580,6 +698,8 @@ fn punctuated_uselib_ambiguous_and_missing_providers_keep_the_generated_edge() {
     assert_eq!(unresolved.len(), 1, "{unresolved:#?}");
     assert!(unresolved[0].contains("consumer-id uselibs=widget.static has no link library"));
     assert!(missing.targets["consumer-id"].link_libs.is_empty());
+    assert_eq!(missing.external_uselibs["consumer-id"], ["widget.static"]);
+    assert!(!ambiguous.external_uselibs.contains_key("consumer-id"));
     for consumer in ["consumer-id", "consumer-id-kobj"] {
         assert!(missing.meta_targets[consumer].contains("linklibs-widget.static"));
         assert!(!missing.meta_targets[consumer].contains("linklibs-widget-static"));
@@ -1191,6 +1311,79 @@ fn genmodule_only_library_mmake_id_is_still_a_compile_target() {
 }
 
 #[test]
+fn non_library_module_with_same_name_does_not_publish_a_client_archive() {
+    // Example: workbench/classes/datatypes/png (modname=png modtype=datatype,
+    // a functionlist but no `options stubs`) and workbench/libs/png. genmodule
+    // builds no libpng.a for the datatype, so `uselibs=png` names the library.
+    let tree = TempTree::new();
+    let datatype_dir = tree.0.join("workbench/classes/datatypes/png");
+    let library_dir = tree.0.join("workbench/libs/png");
+    let program_dir = tree.0.join("developer/debug/test/png");
+    for directory in [&datatype_dir, &library_dir, &program_dir] {
+        fs::create_dir_all(directory).unwrap();
+    }
+    fs::write(datatype_dir.join("pngclass.c"), "").unwrap();
+    fs::write(
+        datatype_dir.join("png.conf"),
+        "##begin config\nbasename PNG\nrellib png\n##end config\n\
+         ##begin functionlist\nLONG PNG_CheckSig(CONST_STRPTR name) (A0)\n\
+         ##end functionlist\n",
+    )
+    .unwrap();
+    fs::write(
+        datatype_dir.join("mmakefile.src"),
+        "%build_module mmake=workbench-datatypes-png modname=png modtype=datatype \
+         files=pngclass\n",
+    )
+    .unwrap();
+    fs::write(library_dir.join("png.c"), "").unwrap();
+    fs::write(
+        library_dir.join("png.conf"),
+        "##begin config\nbasename Png\noptions rellinklib\n##end config\n",
+    )
+    .unwrap();
+    fs::write(
+        library_dir.join("mmakefile.src"),
+        "%build_module mmake=workbench-libs-png modname=png modtype=library \
+         files=png linklibname=png\n",
+    )
+    .unwrap();
+    fs::write(program_dir.join("pngtest.c"), "").unwrap();
+    fs::write(
+        program_dir.join("mmakefile.src"),
+        "%build_prog mmake=test-png progname=pngtest files=pngtest uselibs=\"png\"\n",
+    )
+    .unwrap();
+
+    let dirs = DirVars::load(&tree.0);
+    let mut graph = DependencyGraph::new();
+    for relative in [
+        "workbench/classes/datatypes/png/mmakefile.src",
+        "workbench/libs/png/mmakefile.src",
+        "developer/debug/test/png/mmakefile.src",
+    ] {
+        let parsed = parse_mmakefile_with_dirs(&tree.0.join(relative), &tree.0, &dirs).unwrap();
+        for target in parsed.targets {
+            graph.add_target(target);
+        }
+    }
+
+    let unresolved = graph.resolve_use_libs();
+    assert!(unresolved.is_empty(), "{unresolved:#?}");
+    assert!(graph.targets["workbench-datatypes-png"]
+        .genmodule_linklibs
+        .is_none());
+    assert_eq!(
+        graph.targets["test-png"].link_libs,
+        ["workbench-libs-png-linklib"]
+    );
+    assert_eq!(
+        graph.targets["workbench-datatypes-png"].link_libs,
+        ["workbench-libs-png-linklib-rel"]
+    );
+}
+
+#[test]
 fn consumer_rellib_links_only_the_relative_provider() {
     let tree = TempTree::new();
     let datatype_dir = tree.0.join("workbench/classes/datatypes");
@@ -1273,22 +1466,12 @@ fn consumer_rellib_links_only_the_relative_provider() {
         graph.targets["png-consumer"].config_relative_libraries,
         ["png"]
     );
-    let client = graph.targets["png-consumer"]
-        .genmodule_linklibs
-        .as_ref()
-        .unwrap();
-    assert!(client.enabled && client.inputs_exact);
-    assert!(!client.has_relative);
+    assert!(graph.targets["png-consumer"].genmodule_linklibs.is_none());
     assert_eq!(
         graph.targets["png-consumer"].link_libs,
         ["workbench-libs-png-linklib-rel"]
     );
-    let client = graph.targets["plain-consumer"]
-        .genmodule_linklibs
-        .as_ref()
-        .unwrap();
-    assert!(client.enabled && client.inputs_exact);
-    assert!(!client.has_relative);
+    assert!(graph.targets["plain-consumer"].genmodule_linklibs.is_none());
     assert!(graph.targets["plain-consumer"].link_libs.is_empty());
 
     let cmake = crate::generate_cmake(&graph);
@@ -1924,21 +2107,38 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
     let sbi = root.join("arch/riscv64-sbi/boot/mmakefile.src").is_file();
     assert_eq!(packages.len(), if sbi { 14 } else { 15 });
     assert_eq!(kickstarts.len(), 4);
+    // The native PC profile gained a resident BFS handler in addition
+    // to the existing userspace program. Check its producer independently.
+    let resident_bfs = root.join("workbench/fs/bfs/bfs.conf").is_file();
+    let mut bfs_members = 0;
+    for package in &packages {
+        for member in &package.resolved {
+            if member.runtime_name == "bfs-handler" || member.target == "kernel-fs-bfs" {
+                assert_eq!(package.mmake, "kernel-package-fs");
+                assert_eq!(member.target, "kernel-fs-bfs");
+                assert_eq!(member.runtime_name, "bfs-handler");
+                bfs_members += 1;
+            }
+        }
+    }
+    assert_eq!(bfs_members, usize::from(resident_bfs));
+
     assert_eq!(
         packages
             .iter()
             .map(|package| package.resolved.len())
             .sum::<usize>(),
         // The upstream SBI tree and the port-series tree have different BSPs.
-        if sbi {
-            if p4 {
-                381
+        usize::from(resident_bfs)
+            + if sbi {
+                if p4 {
+                    381
+                } else {
+                    376
+                }
             } else {
-                376
+                407
             }
-        } else {
-            407
-        }
     );
     if root.join("rom/hidds/dwspi/mmakefile.src").is_file() {
         let pkg = packages

@@ -132,13 +132,17 @@ pub fn collect(
         }
         let mut owner = "<unknown>".to_owned();
         let result: Result<_, String> = (|| {
-            if content.len() > MAX_BYTES
-                || effective.len() > MAX_BYTES
-                || !configuration.issues.is_empty()
-            {
-                return Err(
-                    "compile-multi configuration is incomplete or exceeds its byte bound".into(),
-                );
+            if content.len() > MAX_BYTES || effective.len() > MAX_BYTES {
+                return Err("compile-multi configuration exceeds its byte bound".into());
+            }
+            if let Some(issue) = configuration.issues.first() {
+                return Err(format!(
+                    "compile-multi configuration is incomplete: {}:{}: {}: {}",
+                    issue.source.display(),
+                    issue.line,
+                    issue.subject,
+                    issue.detail
+                ));
             }
             let position =
                 position.ok_or("compile-multi invocation has no unique physical source anchor")?;

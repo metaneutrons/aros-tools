@@ -62,6 +62,11 @@ fn elf64_fixture() -> Vec<u8> {
 }
 
 fn elf64_fixture_with_undefined_global(symbol: &str) -> Vec<u8> {
+    elf64_fixture_with_undefined(symbol, 0x10)
+}
+
+/// `info` is the ELF symbol info byte: 0x10 global, 0x20 weak.
+fn elf64_fixture_with_undefined(symbol: &str, info: u8) -> Vec<u8> {
     let section_names = b"\0.shstrtab\0.text\0.strtab\0.symtab\0";
     let section_name = |name: &str| {
         let mut needle = name.as_bytes().to_vec();
@@ -152,7 +157,7 @@ fn elf64_fixture_with_undefined_global(symbol: &str) -> Vec<u8> {
     bytes[strtab_offset..symtab_offset].copy_from_slice(&symbol_names);
     let symbol_entry = symtab_offset + 24;
     put_u32(&mut bytes, symbol_entry, symbol_name);
-    bytes[symbol_entry + 4] = 0x10;
+    bytes[symbol_entry + 4] = info;
     bytes
 }
 
@@ -965,4 +970,94 @@ fn gnu_driver_leaves_explicit_missing_libraries_for_the_linker_to_reject() {
             .count(),
         1
     );
+}
+
+fn run_direct_audit(name: &str, symbol: &str, info: u8, flags: &[&str]) -> (Output, PathBuf) {
+    let directory = std::env::temp_dir().join(format!(
+        "aros-collect-direct-audit-{name}-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let fixture = directory.join("linked.o");
+    fs::write(&fixture, elf64_fixture_with_undefined(symbol, info)).unwrap();
+    let linker = directory.join("ld.lld");
+    make_executable(
+        &linker,
+        &logger_script(&directory.join("ld.log"), Some(&fixture)),
+    );
+    let output = directory.join("module");
+    let mut args = vec!["--ld", linker.to_str().unwrap()];
+    args.extend_from_slice(flags);
+    args.extend_from_slice(&["--", "-r", "-o", output.to_str().unwrap(), "input.o"]);
+    let result = run_args(
+        Path::new(env!("CARGO_BIN_EXE_aros-collect")),
+        Path::new("/usr/bin:/bin"),
+        &args,
+        Some(&directory),
+    );
+    (result, output)
+}
+
+#[test]
+fn direct_audit_rejects_a_strong_undefined_symbol_and_keeps_no_output() {
+    let (result, output) = run_direct_audit(
+        "strong",
+        "aco_compile_shader",
+        0x10,
+        &["--undefined-symbols", "error"],
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(!result.status.success(), "{stderr}");
+    assert!(stderr.contains("aco_compile_shader"), "{stderr}");
+    assert!(!output.exists());
+}
+
+#[test]
+fn direct_audit_allows_weak_and_linker_defined_references() {
+    for (name, symbol, info) in [
+        ("weak", "vk_optional_entrypoint", 0x20),
+        ("script", "__eh_frame_start", 0x10),
+    ] {
+        let (result, output) =
+            run_direct_audit(name, symbol, info, &["--undefined-symbols", "error"]);
+        assert!(
+            result.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(output.exists(), "{name}");
+    }
+}
+
+#[test]
+fn direct_link_without_audit_keeps_its_relocatable_contract() {
+    let (result, output) = run_direct_audit("off", "aco_compile_shader", 0x10, &[]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(output.exists());
+    let (result, _) = run_direct_audit(
+        "kobj",
+        "aco_compile_shader",
+        0x10,
+        &["--kobj", "--undefined-symbols", "error"],
+    );
+    assert!(!result.status.success());
+}
+
+#[test]
+fn direct_audit_in_warn_mode_reports_and_publishes() {
+    let (result, output) = run_direct_audit(
+        "warn",
+        "aco_compile_shader",
+        0x10,
+        &["--undefined-symbols", "warn"],
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(result.status.success(), "{stderr}");
+    assert!(stderr.contains("aco_compile_shader"), "{stderr}");
+    assert!(output.exists());
 }

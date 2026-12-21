@@ -19,6 +19,29 @@ pub fn fingerprint(name: &str) -> Result<&'static str, String> {
     aros_common::pins::try_pin(FINGERPRINTS, FILE, name)
 }
 
+// Shared with standalone CMake. A malformed entry must fail even when
+// another entry happens to match the requested file.
+pub(crate) fn mesa_patches() -> Result<Vec<&'static str>, String> {
+    let source =
+        aros_cmake_engine::file("Mesa26Patches.sha256").ok_or("missing Mesa patch fingerprints")?;
+    reviewed_digests(source)
+}
+
+fn reviewed_digests(source: &str) -> Result<Vec<&str>, String> {
+    let mut values = Vec::new();
+    for line in source.lines() {
+        let digest = aros_common::Sha256Digest::parse(line).map_err(|error| error.to_string())?;
+        if digest.to_string() != line || values.contains(&line) {
+            return Err(format!("duplicate or noncanonical patch digest {line:?}"));
+        }
+        values.push(line);
+    }
+    if values.is_empty() {
+        return Err("empty patch fingerprint set".into());
+    }
+    Ok(values)
+}
+
 /// Validates the complete embedded fingerprint registry at process startup.
 ///
 /// # Errors
@@ -26,6 +49,7 @@ pub fn fingerprint(name: &str) -> Result<&'static str, String> {
 /// Returns an error for malformed values, duplicate names, missing names, or
 /// entries which are not used by this binary.
 pub fn validate() -> Result<(), String> {
+    mesa_patches()?;
     let entries = aros_common::pins::try_entries(FINGERPRINTS, FILE)?;
     let mut names = std::collections::BTreeSet::new();
     for (name, value) in &entries {
@@ -56,6 +80,8 @@ pub const NAMES: &[&str] = &[
     "mesa26-vulkan-runtime-generator",
     "mesa26-vulkan-wsi-generator",
     "mesa26-nv-push-generator",
+    "mesa26-amd-common-generator",
+    "mesa26-aco-generator",
     "mesa26-gl-dispatch-recipe",
     "mesa26-egl-recipe",
     "mesa26-config",
@@ -82,13 +108,13 @@ pub const NAMES: &[&str] = &[
     "llvm-target-patch",
     "adflib-recipe",
     "adflib-patch",
+    "adflib-iso-patch",
     "wireless-recipe",
     "wireless-makefile",
     "wireless-configure",
     "wireless-options",
     "mesa26-llvm-config",
     "mesa26-fetch-recipe",
-    "mesa26-patch",
     "nvgfx-recipe",
     "nvgfx-drm-inventory",
 ];
@@ -123,6 +149,20 @@ mod tests {
     fn every_name_the_crate_uses_resolves() {
         for name in super::NAMES {
             let _ = super::fingerprint(name).unwrap();
+        }
+    }
+
+    #[test]
+    fn reviewed_digests_reject_ambiguous_or_malformed_lists() {
+        let hex = "a".repeat(64);
+        for bad in [
+            String::new(),
+            hex.to_uppercase(),
+            format!("{hex}\n{hex}"),
+            format!("{hex}\ninvalid"),
+            format!("{hex}\n\n"),
+        ] {
+            assert!(super::reviewed_digests(&bad).is_err());
         }
     }
 

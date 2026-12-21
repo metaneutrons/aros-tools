@@ -90,9 +90,25 @@ pub struct GenmoduleLinklibs {
 // hide the distinction needed while canonical link-library ownership resolves.
 #[allow(clippy::struct_excessive_bools)]
 pub struct TargetDefinition {
+    /// A selected archive capability supplied this declaration's compile
+    /// contract. Inventory or a matching preprocessor define alone cannot
+    /// authorize ABI-specific post-target bindings.
+    #[serde(default)]
+    pub has_archive_compile_contract: bool,
     pub mmake_name: String,
     pub target_name: String,
     pub module_type: ModuleType,
+    /// `%build_prog compiler=host` selects the native build-machine compiler
+    /// and linker. It is independent of the AROS target profile.
+    #[serde(default)]
+    pub host_compiler: bool,
+    /// Native libraries requested with `%build_prog usehostlibs=`.
+    #[serde(default)]
+    pub host_link_libs: Vec<String>,
+    /// Ordered native linker arguments captured from `HOST_LDFLAGS` for a
+    /// `%build_prog compiler=host` declaration.
+    #[serde(default)]
+    pub host_link_options: Vec<String>,
     /// Exact `%build_module*` spelling, when this declaration came from one.
     /// `None` for every other concrete target macro. This metadata is source
     /// provenance; config-derived genmodule ABI facts remain separate.
@@ -240,7 +256,7 @@ pub struct TargetDefinition {
     /// for example, is retained together with its `linklibs-pthread` edge.
     #[serde(default)]
     pub link_options: Vec<String>,
-    /// Compiler-spec switches which suppress part of the default link set.
+    /// Runtime requirements and switches controlling the default link set.
     #[serde(default)]
     pub spec_switches: Vec<String>,
     /// Driver-level link options, for a declaration that links a standalone
@@ -305,6 +321,10 @@ pub struct InventoryTargetIdentity {
     pub mmake_name: String,
     pub target_name: String,
     pub module_type: ModuleType,
+    pub host_compiler: bool,
+    pub host_link_libs: Vec<String>,
+    #[serde(default)]
+    pub host_link_options: Vec<String>,
     pub dir_path: PathBuf,
     pub variant_32bit: bool,
     pub declared_mod_type: Option<String>,
@@ -333,6 +353,9 @@ impl From<&TargetDefinition> for InventoryTargetIdentity {
             mmake_name: target.mmake_name.clone(),
             target_name: target.target_name.clone(),
             module_type: target.module_type.clone(),
+            host_compiler: target.host_compiler,
+            host_link_libs: target.host_link_libs.clone(),
+            host_link_options: target.host_link_options.clone(),
             dir_path: target.dir_path.clone(),
             variant_32bit: target.variant_32bit,
             declared_mod_type: target.declared_mod_type.clone(),
@@ -661,6 +684,8 @@ pub struct PythonOutputsDecl {
 /// Result of parsing an mmakefile.src.
 #[derive(Debug, Clone, Default)]
 pub struct ParsedMmakefile {
+    /// Explicit non-recursive removal of a single generated file.
+    pub generated_cleanups: Vec<(String, String)>,
     pub rust_plan: Option<crate::rust_rules::Plan>,
     pub assembly_headers: Vec<crate::assembly_headers::AssemblyHeaderDecl>,
     pub assembly_header_rejections: Vec<crate::assembly_headers::AssemblyHeaderRejection>,
@@ -836,6 +861,12 @@ pub struct ParsedMmakefile {
     pub arch_sources: Vec<ArchSourceDecl>,
     /// `%rule_link_binary`: flat binaries wrapped as relocatable objects.
     pub binary_objects: Vec<crate::binary_objects::BinaryObjectDecl>,
+    /// Objects embedded as byte arrays into another module's arch objects.
+    pub object_arrays: Vec<crate::object_arrays::ObjectArrayDecl>,
+    /// Rules of that shape this could not represent, for reporting.
+    pub skipped_object_arrays: Vec<String>,
+    /// The arch object directory of each module declared in this file.
+    pub module_object_dirs: Vec<crate::object_arrays::ModuleObjectDir>,
     /// Public headers a host tool writes.
     pub hidd_stubs: Vec<crate::hidd_stubs::HiddStubsDecl>,
     pub skipped_hidd_stubs: Vec<String>,
@@ -882,6 +913,8 @@ impl TargetDefinition {
         // aliases that were selected are then empty endpoints.
         self.selection_headers_only = true;
         self.module_type = ModuleType::ModuleHeaders;
+        // A header projection never executes the partial link.
+        self.spec_switches.retain(|s| s != "static-cxx");
         self.kobj_scoped_inputs = None;
         self.genmodule_only = false;
         self.empty_archive = false;

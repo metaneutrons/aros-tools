@@ -71,7 +71,9 @@ set(AROS_TARGET_CPU arm)
 set(AROS_TARGET_VARIANT "")
 set(AROS_SDK_INCLUDE_DIR "${CMAKE_BINARY_DIR}/SDK/include")
 set(AROS_GENINC_DIR "${CMAKE_BINARY_DIR}/GENINCDIR")
-if(NOT "@MODE@" STREQUAL "legacy")
+if("@MODE@" STREQUAL "standalone")
+    set(AROS_DEFER_LEGACY_HEADERS TRUE)
+elseif(NOT "@MODE@" STREQUAL "legacy")
     set(AROS_NATIVE_CONSUMER_CONTRACT TRUE)
 endif()
 include("@ENGINE@/GeneratedHeaders.cmake")
@@ -120,6 +122,7 @@ else()
     if(NOT TARGET linklibs-softfloat-genfiles)
         message(FATAL_ERROR "source-owned SoftFloat target was not created")
     endif()
+    aros_resolve_legacy_headers()
     get_property(_fallback GLOBAL PROPERTY AROS_TEST_SOFTFLOAT_FALLBACK)
     if(_fallback)
         message(FATAL_ERROR "legacy SoftFloat fallback ran under a source contract")
@@ -161,6 +164,14 @@ fn output_text(output: &Output) -> String {
 fn source_declared_sdk_producer_owns_the_softfloat_target_and_output() {
     let fixture = Fixture::new();
     let output = fixture.configure("source");
+    assert!(output.status.success(), "{}", output_text(&output));
+    assert!(fixture.build.join("passed").is_file());
+}
+
+#[test]
+fn standalone_graph_uses_its_declared_header_before_legacy_fallback() {
+    let fixture = Fixture::new();
+    let output = fixture.configure("standalone");
     assert!(output.status.success(), "{}", output_text(&output));
     assert!(fixture.build.join("passed").is_file());
 }

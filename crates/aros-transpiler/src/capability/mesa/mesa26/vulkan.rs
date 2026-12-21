@@ -1,5 +1,7 @@
-//! Admission for the reviewed Mesa Vulkan generators. The native recipes
-//! supply the argument order and names. No recipe text is passed to a shell.
+//! Admission for the reviewed Mesa generator recipes. The native recipes
+//! supply the argument order and names. No recipe text is passed to a shell:
+//! the parser below understands `&&` chains, a stdout redirection into the
+//! build tree and literal `for` loops, and rejects any other Python call.
 use super::{
     fingerprint, job, profile, require_file_fingerprint, verified_python_packages,
     verify_mesa_fetch, FetchDecl, PythonGeneratorJob, PythonOutputsDecl, TargetContext,
@@ -44,6 +46,18 @@ pub fn recipe(dir: &Path) -> Option<Recipe> {
             "mesa26-nvk-generator",
             "libnvk",
         ),
+        "workbench/libs/mesa/libamd_common" => (
+            "mesa3d-linklib-amd-common",
+            "mesa3d-generate-amd-headers",
+            "mesa26-amd-common-generator",
+            "libamd_common",
+        ),
+        "workbench/libs/mesa/libaco" => (
+            "mesa3d-linklib-aco",
+            "mesa3d-generate-aco-headers",
+            "mesa26-aco-generator",
+            "libaco",
+        ),
         _ => return None,
     };
     Some(Recipe {
@@ -80,10 +94,15 @@ impl Recipe {
         let mut inputs = BTreeSet::new();
         let mut local_inputs = vec![format!("${{AROS_SOURCE_DIR}}/{recipe}")];
         for line in joined.lines().filter(|l| l.starts_with('\t')) {
-            for command in line.split("&&") {
+            for command in crate::recipe_commands::split(line)? {
                 let mut words = command.split_whitespace();
                 if matches!(words.next(), Some("python3" | "$(PYTHON)")) {
                     named_jobs(words, ctx, &mut jobs, &mut inputs)?;
+                } else if command
+                    .split_whitespace()
+                    .any(|word| matches!(word, "python3" | "$(PYTHON)"))
+                {
+                    return Err(format!("unsupported generator command {command}"));
                 }
             }
         }
@@ -113,15 +132,22 @@ impl Recipe {
             local_inputs.push(format!("${{AROS_SOURCE_DIR}}/{config}"));
             class_jobs(&consumer.source_files, &mut jobs, &mut inputs, version)?;
         }
-        let expected = consumer
-            .source_files
-            .iter()
-            .filter_map(|s| s.strip_prefix(BUILD_ROOT))
-            .map(|s| format!("{}.c", s.trim_start_matches('/')))
+        let generated = |files: &[String], extension: &str| {
+            files
+                .iter()
+                .filter_map(|s| s.strip_prefix(BUILD_ROOT))
+                .map(|s| format!("{}.{extension}", s.trim_start_matches('/')))
+                .collect::<Vec<_>>()
+        };
+        let expected = generated(&consumer.source_files, "c")
+            .into_iter()
+            .chain(generated(&consumer.cxx_source_files, "cpp"))
             .collect::<BTreeSet<_>>();
         let actual = jobs
             .iter()
-            .filter(|j| j.output.strip_suffix(".c").is_some())
+            .filter(|j| {
+                j.output.strip_suffix(".c").is_some() || j.output.strip_suffix(".cpp").is_some()
+            })
             .map(|j| j.output.clone())
             .collect::<BTreeSet<_>>();
         if expected.is_empty()
@@ -190,7 +216,30 @@ fn named_jobs<'a>(
     if script.strip_suffix(".py").is_none() {
         return Err("invalid generator".into());
     }
-    let mut args = vec!["python-products".to_owned()];
+    let mut words = words.collect::<Vec<_>>();
+    // `> FILE` publishes the generator's standard output as one product.
+    let stdout = match words.iter().position(|word| *word == ">") {
+        Some(position) => {
+            let [target] = &words[position + 1..] else {
+                return Err(format!("{script}: unsupported stdout redirection"));
+            };
+            let value = crate::evaluate_make_expr(target.trim_matches('"'), ctx)
+                .map_err(|e| e.to_string())?;
+            let output = relative(&value, BUILD_ROOT)?.to_owned();
+            words.truncate(position);
+            Some(output)
+        }
+        None => None,
+    };
+    if words.iter().any(|word| word.contains(['>', '<', '|'])) {
+        return Err(format!("{script}: unsupported shell redirection"));
+    }
+    let mode = if stdout.is_some() {
+        "python-stdout"
+    } else {
+        "python-products"
+    };
+    let mut args = vec![mode.to_owned()];
     let mut outputs = Vec::new();
     for token in words {
         let raw = token.trim_matches('"');
@@ -218,6 +267,15 @@ fn named_jobs<'a>(
         } else {
             return Err(format!("unsupported generator argument {token}"));
         }
+    }
+    if let Some(output) = stdout {
+        if !outputs.is_empty() {
+            return Err(format!("{script}: stdout and named products mixed"));
+        }
+        let mut product = job(script, &output, &[]);
+        product.arguments = args;
+        jobs.push(product);
+        return Ok(());
     }
     if outputs.is_empty() {
         return Err(format!("{script}: missing generator output"));
@@ -449,6 +507,41 @@ mod tests {
         ] {
             assert!(
                 named_jobs(bad.split_whitespace(), &ctx, &mut Vec::new(), &mut inputs).is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn named_jobs_publish_a_stdout_redirection_as_one_product() {
+        let vars = dirs();
+        let root = root();
+        let (scope, _) = crate::make_vars::collect_port_scope(
+            "src := $(PORTSDIR)/mesa/mesa-26.3.0\nout := $(GENDIR)/workbench/libs/mesa/26.3.0\n",
+            &target_context("x86_64", "pc", ""),
+            &vars,
+        );
+        let ctx = MakeExprContext::new(&scope, &vars, usize::MAX, &root, Path::new(""))
+            .without_filesystem();
+        let mut jobs = Vec::new();
+        let mut inputs = BTreeSet::new();
+        let line = "$(src)/gen.py $(src)/a.json --guard A_H > $(out)/src/a.h";
+        named_jobs(line.split_whitespace(), &ctx, &mut jobs, &mut inputs).unwrap();
+        let [job] = jobs.as_slice() else {
+            panic!("expected one job, got {jobs:?}");
+        };
+        assert_eq!(job.output, "src/a.h");
+        assert_eq!(job.arguments[0], "python-stdout");
+        assert_eq!(job.arguments.len(), 4);
+        assert!(inputs.contains("a.json"));
+        for bad in [
+            line.replace("> $(out)/src/a.h", "> /tmp/a.h"),
+            line.replace("> $(out)/src/a.h", "> $(out)/a.h $(out)/b.h"),
+            line.replace("--guard A_H", "--out-c $(out)/a.c"),
+            line.replace("--guard A_H", "2>err"),
+        ] {
+            assert!(
+                named_jobs(bad.split_whitespace(), &ctx, &mut Vec::new(), &mut inputs).is_err(),
+                "{bad}"
             );
         }
     }

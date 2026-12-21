@@ -79,7 +79,59 @@ function(_aros_prepare_staged_header_binding_index)
     set_property(GLOBAL PROPERTY AROS_STAGED_HEADER_BINDING_INDEX_READY TRUE)
 endfunction()
 
-# _aros_collect_transitive_header_bindings(<owners-var> <hashes-var> <file>...)
+# Fallbacks are never SDK publications. A generated family has an owner
+# and include root. A checked-in file is copied only on explicit demand.
+function(_aros_private_header header owner path)
+    string(SHA256 key "${header}")
+    set_property(GLOBAL APPEND PROPERTY "AROS_PRIVATE_HEADER_${key}" "${owner}|${path}")
+endfunction()
+
+# Expose only the declared headers of an installation, never the entire
+# install prefix. Keep siblings together for inline and prototype includes.
+function(_aros_private_installed_headers owner prefix)
+    string(SHA256 id "${owner}|${prefix}|${ARGN}")
+    set(root "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/aros-private/${id}")
+    set(outputs "")
+    foreach(product IN LISTS ARGN)
+        file(RELATIVE_PATH rel "${prefix}" "${product}")
+        if(rel MATCHES "^[A-Za-z0-9_+-][A-Za-z0-9_.+/-]*[.]h$")
+            _aros_private_header("${rel}" "${owner}-private-headers" "${root}")
+            get_filename_component(dir "${root}/${rel}" DIRECTORY)
+            add_custom_command(OUTPUT "${root}/${rel}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${dir}"
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${product}" "${root}/${rel}"
+                DEPENDS "${owner}" "${product}" VERBATIM)
+            list(APPEND outputs "${root}/${rel}")
+        endif()
+    endforeach()
+    if(outputs)
+        add_custom_target("${owner}-private-headers" DEPENDS ${outputs})
+    endif()
+endfunction()
+
+function(_aros_bind_private_header target header key)
+    get_property(candidates GLOBAL PROPERTY "AROS_PRIVATE_HEADER_${key}")
+    list(REMOVE_DUPLICATES candidates)
+    list(LENGTH candidates count)
+    if(NOT count EQUAL 1 OR EXISTS "${AROS_SDK_INCLUDE_DIR}/${header}"
+       OR EXISTS "${AROS_GENINC_DIR}/${header}")
+        return()
+    endif()
+    string(REPLACE "|" ";" fields "${candidates}")
+    list(GET fields 0 owner)
+    list(GET fields 1 path)
+    if(owner)
+        add_dependencies("${target}" "${owner}")
+        set(root "${path}")
+    else()
+        string(SHA256 id "${path}|${header}")
+        set(root "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/aros-private/${id}")
+        configure_file("${path}" "${root}/${header}" COPYONLY)
+    endif()
+    target_include_directories("${target}" AFTER PRIVATE "${root}")
+endfunction()
+
+# _aros_collect_transitive_header_bindings(<owners-var> <hashes-var> [TARGET name] <file>...)
 #
 # AROS_STAGED_HEADER_BINDINGS entries have this stable shape:
 #   <public header>|<owner target>|<optional deferred hash>|<source file>
@@ -89,7 +141,16 @@ function(_aros_collect_transitive_header_bindings
         out_owners out_deferred_hashes)
     get_property(_bindings GLOBAL PROPERTY AROS_STAGED_HEADER_BINDINGS)
     _aros_prepare_staged_header_binding_index()
-    if(NOT _bindings OR NOT ARGN)
+    set(_files ${ARGN})
+    set(_consumer "")
+    if(ARGV2 STREQUAL "TARGET")
+        list(POP_FRONT _files _keyword _name)
+        get_target_property(_kind "${_name}" TYPE)
+        if(_kind STREQUAL "EXECUTABLE")
+            set(_consumer "${_name}")
+        endif()
+    endif()
+    if(NOT _files OR (NOT _bindings AND NOT _consumer))
         set(${out_owners} "" PARENT_SCOPE)
         set(${out_deferred_hashes} "" PARENT_SCOPE)
         return()
@@ -98,7 +159,7 @@ function(_aros_collect_transitive_header_bindings
     set(_max_depth 16)
     set(_max_files 256)
     set(_queue "")
-    foreach(_initial_file IN LISTS ARGN)
+    foreach(_initial_file IN LISTS _files)
         if(EXISTS "${_initial_file}")
             list(APPEND _queue "0|${_initial_file}")
         endif()
@@ -124,8 +185,16 @@ function(_aros_collect_transitive_header_bindings
         math(EXPR _scanned "${_scanned} + 1")
 
         file(STRINGS "${_path}" _include_lines
-            REGEX "^[ \t]*#[ \t]*include[ \t]+[<\"]")
+            REGEX "^[ \t]*#[ \t]*(include[ \t]+[<\"]|if|endif)")
+        set(_conditional 0)
         foreach(_line IN LISTS _include_lines)
+            if(_line MATCHES "^[ \t]*#[ \t]*if")
+                math(EXPR _conditional "${_conditional} + 1")
+                continue()
+            elseif(_line MATCHES "^[ \t]*#[ \t]*endif")
+                math(EXPR _conditional "${_conditional} - 1")
+                continue()
+            endif()
             if(NOT _line MATCHES
                "^[ \t]*#[ \t]*include[ \t]+[<\"]([^>\"]+)[>\"]")
                 continue()
@@ -134,6 +203,10 @@ function(_aros_collect_transitive_header_bindings
             string(SHA256 _included_header_key "${_included_header}")
             get_property(_matching_bindings GLOBAL PROPERTY
                 "AROS_STAGED_HEADER_BINDING_INDEX_${_included_header_key}")
+            if(_consumer AND NOT _matching_bindings AND _depth EQUAL 0
+               AND _conditional EQUAL 0 AND _line MATCHES "include[ \t]+<")
+                _aros_bind_private_header("${_consumer}" "${_included_header}" "${_included_header_key}")
+            endif()
             foreach(_binding IN LISTS _matching_bindings)
                 _aros_parse_staged_header_binding("${_binding}"
                     _header _owner _hash _source)

@@ -23,7 +23,20 @@ function(aros_stage_heic_version_header)
             "${HVH_NAME}: HEIC version-header staging requires its fetch and owner targets")
     endif()
 
-    cmake_path(ABSOLUTE_PATH HVH_INPUT NORMALIZE OUTPUT_VARIABLE _input)
+    # Both repositories use GitHub vX.Y.Z tags and extract as libname-X.Y.Z.
+    get_property(_archive TARGET "${HVH_FETCH_TARGET}" PROPERTY AROS_FETCH_ARCHIVE)
+    get_property(_destination TARGET "${HVH_FETCH_TARGET}" PROPERTY AROS_FETCH_DESTINATION)
+    if(NOT _archive MATCHES "^v([0-9]+[.][0-9]+[.][0-9]+)$" OR NOT _destination)
+        message(FATAL_ERROR "${HVH_NAME}: invalid fetch contract for '${_archive}'")
+    endif()
+    set(_version "${CMAKE_MATCH_1}")
+    string(TOLOWER "lib${HVH_KIND}" _library)
+    set(_root "${_destination}/${_library}-${_version}")
+    cmake_path(ABSOLUTE_PATH HVH_INPUT BASE_DIRECTORY "${_root}" NORMALIZE OUTPUT_VARIABLE _input)
+    cmake_path(IS_PREFIX _root "${_input}" NORMALIZE _in_source)
+    if(NOT _in_source OR _input STREQUAL _root)
+        message(FATAL_ERROR "${HVH_NAME}: template outside selected archive")
+    endif()
     cmake_path(ABSOLUTE_PATH HVH_OUTPUT NORMALIZE OUTPUT_VARIABLE _output)
     cmake_path(ABSOLUTE_PATH AROS_PORTS_DIR NORMALIZE OUTPUT_VARIABLE _ports_root)
     cmake_path(ABSOLUTE_PATH AROS_GEN_DIR NORMALIZE OUTPUT_VARIABLE _gen_root)
@@ -54,6 +67,7 @@ function(aros_stage_heic_version_header)
         OUTPUT "${_output}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_output_dir}"
         COMMAND "${CMAKE_COMMAND}"
+            "-DAROS_HEIC_VERSION=${_version}"
             "-DAROS_HEIC_VERSION_KIND=${HVH_KIND}"
             "-DAROS_HEIC_VERSION_INPUT=${_input}"
             "-DAROS_HEIC_VERSION_OUTPUT=${_output}"

@@ -113,10 +113,16 @@ pub fn reviewed_fetches(
     for (path, key) in [
         ("workbench/libs/mesa/mmakefile.src", "mesa26-fetch-recipe"),
         ("workbench/libs/mesa/mesa.cfg", "mesa26-config"),
-        ("workbench/libs/mesa/mesa-26.3.0-aros.diff", "mesa26-patch"),
     ] {
         require_file_fingerprint(root, path, fingerprint(key)?, "Mesa fetch")?;
     }
+    let patches = crate::fingerprints::mesa_patches()?;
+    crate::capability::require_file_fingerprint_one_of(
+        root,
+        "workbench/libs/mesa/mesa-26.3.0-aros.diff",
+        &patches,
+        "Mesa fetch",
+    )?;
     Ok(Some(
         [MESA, MAKO, MARKUPSAFE, PYYAML]
             .iter()
@@ -140,4 +146,37 @@ pub(super) fn verified_python_packages(
 
 pub(super) fn verified_pyyaml_package(fetches: &[FetchDecl]) -> Result<PythonPackageDecl, String> {
     PYYAML.package(fetches)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{reviewed_fetches, Path, VERSION};
+    use crate::testing::{root, target_context, TempTree};
+    use std::fs;
+
+    #[test]
+    fn mesa_fetch_accepts_reviewed_tree_and_rejects_patch_drift() {
+        let tree = TempTree::new();
+        let dir = Path::new("workbench/libs/mesa");
+        let source = root().join(dir);
+        let copy = tree.0.join(dir);
+        fs::create_dir_all(&copy).unwrap();
+        let patch = format!("mesa-{VERSION}-aros.diff");
+        for name in ["mmakefile.src", "mesa.cfg", patch.as_str()] {
+            fs::copy(source.join(name), copy.join(name)).unwrap();
+        }
+        let mut target = target_context("x86_64", "pc", "");
+        target.mesa_version = Some(VERSION.to_owned());
+        let fetch = || reviewed_fetches(&tree.0, dir, Some(&target));
+        assert!(fetch().unwrap().is_some());
+        let candidate = copy.join(&patch);
+        let mut bytes = fs::read(&candidate).unwrap();
+        bytes.push(b'\n');
+        fs::write(candidate, bytes).unwrap();
+        let error = fetch().unwrap_err();
+        assert!(
+            error.contains(&patch) && error.contains("unsupported upstream recipe drift"),
+            "{error}"
+        );
+    }
 }

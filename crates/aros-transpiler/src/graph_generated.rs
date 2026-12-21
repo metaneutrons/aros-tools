@@ -79,6 +79,27 @@ impl DependencyGraph {
         for decl in pending {
             let mut declared_outputs = vec![decl.output.clone()];
             declared_outputs.extend(decl.additional_outputs.iter().cloned());
+            // Directory-output generators can emit a sibling header consumed
+            // by an explicit %copy_includes declaration. Require the exact
+            // directory argument, stem and literal input, never a glob.
+            if let Some((dir, name)) = decl
+                .output
+                .strip_suffix(".c")
+                .and_then(|stem| stem.rsplit_once('/'))
+                .filter(|(dir, _)| !decl.stdout && decl.arguments.iter().any(|arg| arg == dir))
+            {
+                let header = format!("{name}.h");
+                let path = format!("{dir}/{header}");
+                if !declared_outputs.contains(&path)
+                    && self.copy_includes.iter().any(|copy| {
+                        copy.source_dir == dir
+                            && copy.patterns.contains(&header)
+                            && !copy.excludes.contains(&header)
+                    })
+                {
+                    declared_outputs.push(path);
+                }
+            }
             let aggregate_indices: Vec<_> = self
                 .script_output_aggregates
                 .iter()
@@ -362,6 +383,9 @@ impl DependencyGraph {
                 mmake_name: MMAKE.to_owned(),
                 target_name: ARCHIVE.to_owned(),
                 module_type: ModuleType::LinkLib,
+                host_compiler: false,
+                host_link_libs: Vec::new(),
+                host_link_options: Vec::new(),
                 module_macro: None,
                 kobj_scoped_inputs: None,
                 genmodule_only: false,
@@ -402,6 +426,7 @@ impl DependencyGraph {
                 // root, so a declaration that spells `-lhiddstubs` as a raw
                 // link option cannot see it.
                 canonical_linklib_output: true,
+                has_archive_compile_contract: false,
                 canonical_linklib_eligible: true,
                 compiler_flags: Vec::new(),
                 include_dirs: Vec::new(),
@@ -426,6 +451,15 @@ impl DependencyGraph {
 
     pub fn add_binary_objects(&mut self, decls: Vec<crate::binary_objects::BinaryObjectDecl>) {
         self.binary_objects.extend(decls);
+    }
+
+    /// Binds each embedded object to the module whose arch object directory
+    /// holds it, and drops the ones no single module claims.
+    pub fn bind_object_arrays(&mut self) -> Vec<String> {
+        let gaps =
+            crate::object_arrays::bind_consumers(&mut self.object_arrays, &self.module_object_dirs);
+        self.object_arrays.retain(|decl| !decl.consumer.is_empty());
+        gaps
     }
 
     pub fn add_arch_sources(&mut self, decls: Vec<ArchSourceDecl>) {

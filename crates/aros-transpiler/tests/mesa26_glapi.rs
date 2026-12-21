@@ -259,6 +259,15 @@ fn mesa26_vc4_has_closed_driver_on_raspberry_pi_profiles() {
             .iter()
             .find(|candidate| candidate.mmake_name == "linklibs-gallium_vc4")
             .expect("VC4 driver archive");
+        let mut graph = DependencyGraph::new();
+        graph.add_target(driver.clone());
+        assert!(generate_cmake(&graph).contains("aros_build_mesa26_gallium_core_api()"));
+        graph
+            .targets
+            .get_mut("linklibs-gallium_vc4")
+            .unwrap()
+            .has_archive_compile_contract = false;
+        assert!(!generate_cmake(&graph).contains("aros_build_mesa26_gallium_core_api()"));
         assert_eq!(driver.source_files.len(), 43, "{cpu}: {driver:#?}");
         assert!(driver
             .source_files

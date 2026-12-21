@@ -20,26 +20,32 @@ use crate::{evaluate_make_expr, MakeExprContext};
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
-/// A parent mmakefile can contain recipes and arbitrary Make code. Accept
-/// only a local, unconditional := alias of a literal source directory. Do
-/// not infer bindings across another include or an unmodelled directive.
-pub(super) fn resolve_parent(include: &str, prefix: &str) -> Option<String> {
-    use crate::dirs::literal_path_component;
-    let (name, tail) = include.strip_prefix("$(")?.split_once(")/")?;
-    if matches!(name, "SRCDIR" | "CURDIR")
-        || !tail.split('/').all(literal_path_component)
-        || !crate::make_vars::is_scoped_variable_name(name)
+/// A parent mmakefile can contain recipes and arbitrary Make code. Resolve
+/// only includes rooted in one local, unconditional simple assignment. The
+/// assignment prefix and include expression both pass through the bounded
+/// Make evaluator, then the resulting path is constrained to the source root.
+/// Do not infer bindings across an unmodelled directive.
+pub(super) fn resolve_parent(
+    include: &str,
+    prefix: &str,
+    source: &Path,
+    root: &Path,
+    curdir: &Path,
+) -> Option<String> {
+    let variable = include.trim().strip_prefix("$(")?.split_once(")/")?.0;
+    if matches!(variable, "SRCDIR" | "CURDIR" | "TOP")
+        || !crate::make_vars::is_scoped_variable_name(variable)
     {
         return None;
     }
-    let (_, value) = top_level_simple_assignments(prefix, true)?
-        .into_iter()
-        .rev()
-        .find(|(key, _)| key == name)?;
-    let base = value.as_deref()?.strip_prefix("$(SRCDIR)/")?;
-    base.split('/')
-        .all(literal_path_component)
-        .then(|| format!("$(SRCDIR)/{base}/{tail}"))
+
+    let relative = evaluate_path(include, prefix, source, root, curdir, true)?;
+    // Only the current directory can own a local inventory. Shared literal
+    // configuration files still pass through the normal source-root policy.
+    if let Ok(local) = Path::new(&relative).strip_prefix(curdir) {
+        return Some(format!("$(SRCDIR)/$(CURDIR)/{}", local.to_str()?));
+    }
+    Some(format!("$(SRCDIR)/{relative}"))
 }
 
 /// Resolves an include in a fragment to a literal source-relative path.
@@ -51,11 +57,37 @@ pub(super) fn resolve(
     curdir: &Path,
 ) -> Option<String> {
     let relative_fragment = fragment_path.strip_prefix(root).ok()?;
-    let makefile = format!("${{AROS_SOURCE_DIR}}/{}", relative_fragment.to_str()?);
+    let relative = evaluate_path(
+        include_path,
+        fragment,
+        relative_fragment,
+        root,
+        curdir,
+        false,
+    )?;
+    Some(format!("$(SRCDIR)/{relative}"))
+}
+
+fn evaluate_path(
+    include_path: &str,
+    fragment: &str,
+    source: &Path,
+    root: &Path,
+    curdir: &Path,
+    parent: bool,
+) -> Option<String> {
+    let makefile = format!(
+        "${{AROS_SOURCE_DIR}}/{}",
+        source.to_str().filter(|s| !s.is_empty())?
+    );
     let scope = collect_vars("");
     let dirs = DirVars::default();
-    let context =
-        MakeExprContext::new(&scope, &dirs, 0, root, curdir).with_literal_source_wildcards();
+    let context = MakeExprContext::new(&scope, &dirs, 0, root, curdir);
+    let context = if parent {
+        context
+    } else {
+        context.with_literal_source_wildcards()
+    };
     let mut locals = BTreeMap::new();
     let evaluate = |raw: &str, locals: &BTreeMap<String, Option<String>>| {
         let lookup = |name: &str| match name {
@@ -64,7 +96,7 @@ pub(super) fn resolve(
         };
         evaluate_make_expr(raw, &context.with_lookup(&lookup)).ok()
     };
-    for (name, value) in top_level_simple_assignments(fragment, false)? {
+    for (name, value) in top_level_simple_assignments(fragment, parent)? {
         let expanded = value
             .and_then(|raw| evaluate(&raw, &locals))
             .filter(|value| !value.replace("${AROS_SOURCE_DIR}", "").contains('$'));
@@ -76,13 +108,13 @@ pub(super) fn resolve(
     let path = Path::new(relative);
     if relative.is_empty()
         || relative.contains('$')
-        || relative.split_whitespace().count() != 1
+        || relative.contains(char::is_whitespace)
         || path.is_absolute()
         || path.components().any(|part| part == Component::ParentDir)
     {
         return None;
     }
-    Some(format!("$(SRCDIR)/{relative}"))
+    Some(relative.to_owned())
 }
 
 /// Collects `NAME := value` assignments outside any conditional.

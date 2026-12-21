@@ -19,6 +19,7 @@ use aros_common::read_source;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
+mod flag_inputs;
 mod source_conditions;
 
 use source_conditions::{source_branch_certainty, BranchCertainty, SourceCondition};
@@ -158,6 +159,7 @@ const SEEDS: &[(&str, &str)] = &[
 /// Directory variables resolved to CMake expressions.
 #[derive(Default)]
 pub struct DirVars {
+    flag_inputs: Option<flag_inputs::FlagInputs>,
     /// Explicit SDK companion roles from the independently validated source contract.
     sdk_companion_roles: Vec<aros_common::SdkCompanionRole>,
     resolved: HashMap<String, String>,
@@ -201,6 +203,18 @@ pub struct DirVars {
 }
 
 impl DirVars {
+    /// Whether `name` has a configured value or a recorded source uncertainty.
+    ///
+    /// Source-list evaluation uses this before applying Make's empty value
+    /// for a proven undefined name. A configured name with a broken or
+    /// unsupported dependency remains unresolved.
+    pub(crate) fn has_configured_binding_or_uncertainty(&self, name: &str) -> bool {
+        self.resolved.contains_key(name)
+            || self.source_proven_resolved.contains_key(name)
+            || self.unproven_variables.contains(name)
+            || self.sticky_unproven_variables.contains(name)
+    }
+
     /// Bind source-declared companion ABIs; absence never infers a 32-bit role.
     pub fn bind_sdk_companion_roles(&mut self, roles: &[aros_common::SdkCompanionRole]) {
         self.sdk_companion_roles = roles.to_vec();
@@ -241,7 +255,11 @@ impl DirVars {
         let path = root.join("config/make.cfg.in");
         read_source(&path).map_or_else(
             |_| Self::from_config_text(""),
-            |text| Self::from_config_text(&text),
+            |text| {
+                let mut dirs = Self::from_config_text(&text);
+                dirs.flag_inputs = flag_inputs::FlagInputs::load(root, &text);
+                dirs
+            },
         )
     }
 
@@ -259,6 +277,7 @@ impl DirVars {
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect::<HashMap<_, _>>();
         let mut me = Self {
+            flag_inputs: None,
             sdk_companion_roles: Vec::new(),
             resolved: seeds.clone(),
             source_proven_resolved: seeds,
@@ -1650,6 +1669,7 @@ mod tests {
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect::<std::collections::HashMap<_, _>>();
         let mut d = DirVars {
+            flag_inputs: None,
             sdk_companion_roles: Vec::new(),
             resolved: resolved.clone(),
             source_proven_resolved: resolved,

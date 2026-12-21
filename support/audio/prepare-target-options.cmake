@@ -1,0 +1,31 @@
+# Limit source adaptation to the pinned CMake inputs staged by this recipe.
+# Only handle plain include paths, -D definitions and compile options.
+file(GLOB_RECURSE inputs "${PROJECT_ROOT}/CMakeLists.txt" "${PROJECT_ROOT}/*.cmake")
+foreach(path IN LISTS inputs)
+    file(READ "${path}" text)
+    # For nested CMake ports keep paths to external sources in the
+    # original tree. Staging them changes __FILE__ and object names.
+    if(NOT PROJECT_ROOT STREQUAL STAGE AND path MATCHES "/CMakeLists[.]txt$")
+        get_filename_component(dir "${path}" DIRECTORY)
+        file(RELATIVE_PATH subdir "${STAGE}" "${dir}")
+        string(REPLACE [=[${CMAKE_CURRENT_SOURCE_DIR}/../]=]
+                       "${SOURCE}/${subdir}/../" text "${text}")
+    endif()
+    foreach(command IN ITEMS add_definitions add_compile_definitions add_compile_options include_directories)
+        if(command STREQUAL "include_directories")
+            set(replacement "audio_include_directories(")
+        elseif(command STREQUAL "add_compile_options")
+            set(replacement "list(APPEND _audio_options ")
+        else()
+            set(replacement "list(APPEND _audio_definitions ")
+        endif()
+        string(REGEX REPLACE "(^|\n)([ \t]*)${command}[ \t]*[(]" "\\1\\2${replacement}" text "${text}")
+    endforeach()
+    if(path MATCHES "/CMakeLists[.]txt$")
+        if(path STREQUAL "${PROJECT_ROOT}/CMakeLists.txt")
+            string(PREPEND text "include(\"${CMAKE_CURRENT_LIST_DIR}/TargetOptions.cmake\")\n")
+        endif()
+        string(APPEND text "\naudio_apply_options()\n")
+    endif()
+    file(WRITE "${path}" "${text}")
+endforeach()

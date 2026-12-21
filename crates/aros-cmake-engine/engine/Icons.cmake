@@ -185,10 +185,8 @@ function(aros_build_icons)
             endif()
         endforeach()
 
-        # CMake/Ninja permit only one producer for an OUTPUT.  Record the first
-        # declaration and let later targets depend on its rule.  This mirrors
-        # Make's first-satisfiable pattern rule and handles the two WBRename
-        # declarations without a duplicate-output generation error.
+        # A selected icon set overrides only the implicit default image for
+        # the same descriptor. Explicit, conflicting producers still fail audit.
         string(SHA256 _output_hash "${_output}")
         set(_claim_property "AROS_ICON_OUTPUT_CLAIM_${_output_hash}")
         set(_claim_info_property "AROS_ICON_OUTPUT_INFO_${_output_hash}")
@@ -198,6 +196,11 @@ function(aros_build_icons)
         get_property(_already_claimed GLOBAL PROPERTY "${_claim_property}" SET)
 
         if(_already_claimed)
+            get_property(_selected GLOBAL PROPERTY "AROS_ICON_SELECTED_${_output_hash}")
+            if(NOT ARG_ICONSET AND NOT ARG_IMAGES AND _selected STREQUAL _description)
+                list(APPEND _outputs "${_output}")
+                continue()
+            endif()
             get_property(_first_signature GLOBAL PROPERTY "${_claim_property}")
             if(NOT "${_first_signature}" STREQUAL "${_claim_signature}")
                 get_property(_first_info GLOBAL PROPERTY "${_claim_info_property}")
@@ -208,6 +211,9 @@ function(aros_build_icons)
                     "${_conflict}")
             endif()
         else()
+            if(ARG_ICONSET)
+                set_property(GLOBAL PROPERTY "AROS_ICON_SELECTED_${_output_hash}" "${_description}")
+            endif()
             string(JOIN ", " _image_info ${_image_paths})
             set_property(GLOBAL PROPERTY "${_claim_property}" "${_claim_signature}")
             set_property(GLOBAL PROPERTY "${_claim_info_property}"

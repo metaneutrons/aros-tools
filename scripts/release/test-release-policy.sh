@@ -1371,7 +1371,7 @@ import sys
 
 path = Path(sys.argv[1])
 text = path.read_text(encoding='utf-8')
-needle = '          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n'
+needle = '          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}\n'
 if text.count(needle) != 1:
     raise SystemExit('fixture cannot locate singular documentation credential')
 path.write_text(

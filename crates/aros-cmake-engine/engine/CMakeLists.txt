@@ -97,6 +97,10 @@ elseif(AROS_NATIVE_CONSUMER_CONTRACT)
     aros_validate_native_consumer_compiler_target()
 endif()
 
+# Warning policy, before any target exists.
+include("${AROS_CMAKE_ENGINE_DIR}/BuildProfile.cmake")
+aros_apply_build_profile()
+
 
 # libc++ deliberately ships C-compatible wrapper headers such as math.h.
 # They must precede the target SDK's C headers for C++ compilations so the
@@ -111,6 +115,13 @@ if(AROS_CROSS_TOOLCHAIN_ROOT AND NOT AROS_TOOLCHAIN STREQUAL "gnu")
     include_directories(BEFORE
         "$<$<COMPILE_LANGUAGE:CXX>:${AROS_CROSS_TOOLCHAIN_ROOT}/include/c++/v1>")
     add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>")
+    # Only consumers of the POSIX namespace need libc++'s locale API.
+    set(_aros_posix_cxx "$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<BOOL:$<TARGET_PROPERTY:AROS_NO_POSIXC_HEADERS>>>>")
+    set(AROS_LIBCXX_FEATURES_HEADER "${AROS_CMAKE_ENGINE_DIR}/LibcxxFeatures.h")
+    set(AROS_POSIX_CXX_OPTION
+        "$<${_aros_posix_cxx}:SHELL:-imacros '${AROS_LIBCXX_FEATURES_HEADER}'>")
+    add_compile_options("${AROS_POSIX_CXX_OPTION}")
+
 
     # Target builders legitimately prepend their own SDK namespaces after the
     # directory default above. Finalise every compiling target only after the
@@ -284,7 +295,9 @@ if(_aros_ahi_supported_profile)
 endif()
 
 include("${AROS_CMAKE_ENGINE_DIR}/Icons.cmake")
+set(AROS_DEFER_LEGACY_HEADERS TRUE)
 include("${AROS_CMAKE_ENGINE_DIR}/GeneratedHeaders.cmake")
+unset(AROS_DEFER_LEGACY_HEADERS)
 
 # 4. Dynamic Target Transpilation
 set(TRANSPILER_BIN "${AROS_TRANSPILER_BIN}")
@@ -441,10 +454,27 @@ file(WRITE "${GENERATED_TARGETS_CMAKE}.invocation"
     "${_aros_transpiler_invocation}\n")
 include("${AROS_CMAKE_ENGINE_DIR}/DefaultLinkSet.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/BinaryObjects.cmake")
+include("${AROS_CMAKE_ENGINE_DIR}/ObjectArrays.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/KickstartObjects.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/StandaloneLink.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/HostGeneratedHeaders.cmake")
 include("${GENERATED_TARGETS_CMAKE}")
+aros_resolve_legacy_headers()
+
+# Validate the actual owner after registering the transpiled include rules.
+if(NOT IS_DIRECTORY "${_acpica_subset}" AND
+   EXISTS "${AROS_SOURCE_DIR}/arch/all-native/acpica/include/acpica.h")
+    get_property(_provider GLOBAL PROPERTY AROS_HEADER_TREE_acpica)
+    if(NOT _provider OR NOT TARGET "${_provider}")
+        message(WARNING "No staged header provider for acpica/actypes.h")
+    else()
+        foreach(_consumer IN ITEMS kernel-kernel kernel-kernel-objs)
+            if(TARGET "${_consumer}")
+                add_dependencies("${_consumer}" "${_provider}")
+            endif()
+        endforeach()
+    endif()
+endif()
 
 # The classic demos-images-setup rule lives in a hand-written mmakefile rather
 # than an mmakefile.src declaration. Bind its exact generated headers to the
@@ -460,6 +490,9 @@ include("${AROS_CMAKE_ENGINE_DIR}/RuntimeProbes.cmake")
 # ordinary source consumers to the %copy_includes owners they reference.
 _aros_attach_source_header_dependencies()
 
+# Warnings as errors apply to AROS-owned code, not to fetched Port sources.
+_aros_relax_port_warning_policy()
+
 # The target compiler's spec appends a default set of archives to every link,
 # and our rule invokes ld.lld directly, so nothing else would. This runs here
 # because generated_targets.cmake creates both the archives and the artefacts
@@ -471,6 +504,7 @@ aros_report_arch_override_gaps()
 
 # %rule_link_binary declarations this configuration could not build.
 aros_report_binary_object_gaps()
+aros_report_object_array_gaps()
 
 # Kickstart members that could not get their own object.
 aros_report_kickstart_gaps()
@@ -603,7 +637,7 @@ if(TARGET "linklibs-de265-fetch" OR
         FETCH_TARGET linklibs-de265-fetch
         OWNER datatypes-heic-linklibs-de265-genfiles
         KIND DE265
-        INPUT "${AROS_PORTS_DIR}/libde265/libde265-1.1.1/libde265/de265-version.h.in"
+        INPUT "libde265/de265-version.h.in"
         OUTPUT "${AROS_GEN_DIR}/workbench/classes/datatypes/heic/libde265/de265-version.h")
 endif()
 
@@ -620,7 +654,7 @@ if(TARGET "linklibs-heif-fetch" OR
         FETCH_TARGET linklibs-heif-fetch
         OWNER datatypes-heic-linklibs-heif-genfiles
         KIND HEIF
-        INPUT "${AROS_PORTS_DIR}/libheif/libheif-1.23.1/libheif/api/libheif/heif_version.h.in"
+        INPUT "libheif/api/libheif/heif_version.h.in"
         OUTPUT "${AROS_GEN_DIR}/workbench/classes/datatypes/heic/libheif/heif_version.h")
 endif()
 

@@ -273,13 +273,36 @@ pub fn evaluate_make_list(
     raw: &str,
     context: &MakeExprContext<'_>,
 ) -> Result<Vec<String>, MakeExprError> {
+    Evaluator::new(context)?.word_list(raw)
+}
+
+pub(crate) fn evaluate_source_list(
+    raw: &str,
+    context: &MakeExprContext<'_>,
+) -> Result<Vec<String>, MakeExprError> {
     let mut evaluator = Evaluator::new(context)?;
-    let expanded = evaluator.expand_text(raw, MAX_EXPANSION_DEPTH)?;
-    let value = evaluator.finish_value(expanded)?;
-    evaluator.make_words(&value)
+    evaluator.source_inventory = true;
+    evaluator.word_list(raw)
+}
+
+pub(crate) fn simple_make_variable_reference(raw: &str) -> Option<&str> {
+    let raw = raw.trim();
+    let body = raw
+        .strip_prefix("$(")
+        .and_then(|value| value.strip_suffix(')'))
+        .or_else(|| {
+            raw.strip_prefix("${")
+                .and_then(|value| value.strip_suffix('}'))
+        })?;
+    (!body.is_empty()
+        && body
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-')))
+    .then_some(body)
 }
 
 struct Evaluator<'a> {
+    source_inventory: bool,
     scope: &'a VarScope,
     dirs: &'a DirVars,
     line: usize,
@@ -321,6 +344,7 @@ impl<'a> Evaluator<'a> {
             path_text(context.relative_dir, "relative mmakefile directory")?
         };
         Ok(Self {
+            source_inventory: false,
             scope: context.scope,
             dirs: context.dirs,
             line: context.line,
@@ -871,6 +895,29 @@ impl Evaluator<'_> {
         self.guard.and_then(|guard| guard(name))
     }
 
+    fn word_list(&mut self, raw: &str) -> Result<Vec<String>, MakeExprError> {
+        let expanded = self.expand_words_input(raw, MAX_EXPANSION_DEPTH)?;
+        let value = self.finish_value(expanded)?;
+        self.make_words(&value)
+    }
+
+    /// An absent list contributes no words. A missing path component,
+    /// prefix or pattern remains an error even in a source inventory.
+    fn expand_words_input(&mut self, raw: &str, depth: usize) -> Result<String, MakeExprError> {
+        match self.expand_text(raw, depth) {
+            Err(MakeExprError::UnresolvedVariables { names, .. })
+                if self.source_inventory
+                    && matches!(names.as_slice(), [name]
+                    if simple_make_variable_reference(raw) == Some(name.as_str())
+                    && self.scope.proves_make_undefined_before(name, self.line)
+                    && !self.dirs.has_configured_binding_or_uncertainty(name)) =>
+            {
+                Ok(String::new())
+            }
+            result => result,
+        }
+    }
+
     fn evaluate_function(
         &mut self,
         name: &str,
@@ -918,7 +965,7 @@ impl Evaluator<'_> {
             "addprefix" | "addsuffix" | "filter" | "filter-out" => {
                 let args = self.function_arguments(name, raw_args, 2)?;
                 let first = self.expand_text(args[0].trim(), depth)?;
-                let expanded_words = self.expand_text(args[1].trim(), depth)?;
+                let expanded_words = self.expand_words_input(args[1].trim(), depth)?;
                 let words = self.make_words(&expanded_words)?;
                 match name {
                     "addprefix" | "addsuffix" => {
@@ -1671,6 +1718,10 @@ fn is_deferred_cmake_reference(name: &str) -> bool {
     matches!(
         name,
         "AROS_SOURCE_DIR"
+            | "AROS_DEVELOPER_INCLUDE_DIR"
+            | "AROS_GENINC_DIR"
+            | "AROS_HOST_TOOL_DIR"
+            | "AROS_SDK_INCLUDE_DIR"
             | "CMAKE_BINARY_DIR"
             | "AROS_BUILD_DIR"
             | "AROS_SYS_DIR"

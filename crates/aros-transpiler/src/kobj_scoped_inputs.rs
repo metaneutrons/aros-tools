@@ -1001,12 +1001,29 @@ impl<'a> ScopedSourceBuilder<'a> {
                 path: display_path(&self.source_relative_path),
                 line: line_number + 1,
             };
-            let view_line = self.view.push_line(line, source.clone());
+            let view_line = self.push_source_line(line, source, 0);
             if line_number == declaration_line {
                 self.declaration_line = Some(view_line);
             }
-            self.expand_include_if_needed(line, source, view_line, 0);
         }
+    }
+
+    fn push_source_line(&mut self, line: &str, source: KobjSourceRef, depth: usize) -> usize {
+        let start = self.view.text.len();
+        let view_line = self.view.push_line(line, source.clone());
+        let files = self.included_make_opts.len() + self.included_configuration_files.len();
+        let issues = self.view.issues.len();
+        self.expand_include_if_needed(line, source, view_line, depth);
+
+        // A verified import is represented by its physical lines. Keep the
+        // source position without telling VarScope that a second, unread
+        // import could have rebound a previously undefined variable.
+        if self.view.issues.len() == issues
+            && self.included_make_opts.len() + self.included_configuration_files.len() > files
+        {
+            self.view.text.insert_str(start, "# ");
+        }
+        view_line
     }
 
     fn expand_include_if_needed(
@@ -1466,17 +1483,7 @@ impl<'a> ScopedSourceBuilder<'a> {
             return;
         }
         self.bytes_read += bytes.len();
-        let text = match String::from_utf8(bytes) {
-            Ok(text) => text,
-            Err(error) => {
-                self.issue(
-                    include_line,
-                    include_source,
-                    format!("included file is not UTF-8: {error}"),
-                );
-                return;
-            }
-        };
+        let text = aros_common::text::decode_source_bytes(bytes);
         let Ok(relative) = canonical.strip_prefix(owner) else {
             self.issue(
                 include_line,
@@ -1501,8 +1508,7 @@ impl<'a> ScopedSourceBuilder<'a> {
                 path: relative_text.clone(),
                 line: line_number,
             };
-            let view_line = self.view.push_line(&line, source.clone());
-            self.expand_include_if_needed(&line, source, view_line, depth);
+            self.push_source_line(&line, source, depth);
         }
         self.active.pop();
     }

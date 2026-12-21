@@ -377,7 +377,7 @@ pub fn render(iface: &Interface) -> String {
          \x20   static OOP_MethodID {name}_mid;\n\
          \x20   if (!{name}_mid) {{\n\
          \x20       struct Library *OOPBase = (struct Library *)OOP_OCLASS(obj)->OOPBasePtr;\n\
-         \x20       {name}_mid = OOP_GetMethodID(IID_{name}, 0);\n\
+         \x20       {name}_mid = OOP_GetMethodID((CONST_STRPTR)IID_{name}, 0);\n\
          \x20   }}\n\
          \x20   return {name}_mid;\n\
          }}\n\
@@ -386,11 +386,14 @@ pub fn render(iface: &Interface) -> String {
     );
 
     if !iface.attributes.is_empty() {
+        // An interface consumer can supply a per-class attribute base expression.
+        let _ = writeln!(out, "#if !defined({ab})");
         let _ = write!(out, "#define {ab:<32} __I{name}\n\n");
         let _ = write!(
             out,
             "#if !defined(__OOP_NOATTRBASES__) && !defined(__{name}_NOATTRBASE__)\n\
              extern OOP_AttrBase {ab};\n\
+             #endif\n\
              #endif\n\
              \n\
              enum\n\
@@ -717,11 +720,13 @@ New
         assert!(h.contains("#ifndef INTERFACE_HW_H"));
         assert!(h.contains("#define IID_HW                               \"I_Hw\""));
         assert!(h.contains("static inline OOP_MethodID HW_GetMethodBase(OOP_Object *obj)"));
-        assert!(h.contains("extern OOP_AttrBase HWAttrBase;"));
+        assert!(h.contains("#if !defined(HWAttrBase)\n#define HWAttrBase"));
+        assert!(h.contains("extern OOP_AttrBase HWAttrBase;\n#endif\n#endif\n\nenum"));
         assert!(h.contains("    aoHW_InUse = 0,"));
         assert!(h.contains("    num_HW_Attrs = 3,"));
         assert!(h.contains("(HWAttrBase + aoHW_InUse)"));
         assert!(h.contains("#define HW_Switch(attr, idx)"));
+        assert!(h.contains("OOP_GetMethodID((CONST_STRPTR)IID_HW, 0)"));
         assert!(h.contains("    moHW_AddDriver = 0,"));
         assert!(h.contains("    num_HW_Methods = 3"));
         assert!(h.contains("struct pHW_AddDriver\n{\n    OOP_MethodID mID;\n    OOP_Class *driverClass;\n    struct TagItem *tags;\n};"));
@@ -806,5 +811,6 @@ ULONG XferModes
             "empty macro name would be invalid preprocessor input"
         );
         assert!(h.contains("#if !defined(Hidd_ATAUnitBase)"));
+        assert!(h.contains("#if !defined(HiddATAUnitAB)"));
     }
 }

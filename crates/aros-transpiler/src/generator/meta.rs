@@ -1,4 +1,4 @@
-use super::cmake_arg;
+use super::{cmake_arg, cmake_literal_arg};
 use crate::graph::DependencyGraph;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
@@ -346,6 +346,55 @@ pub(super) fn emit_host_headers_and_objects(out: &mut String, graph: &Dependency
             writeln!(out, "    CONSUMER {}", cmake_arg(&decl.consumer)).unwrap();
             if !decl.arch_tag.is_empty() {
                 writeln!(out, "    ARCH_TAG {}", cmake_arg(&decl.arch_tag)).unwrap();
+            }
+            writeln!(out, ")").unwrap();
+        }
+        writeln!(out).unwrap();
+    }
+
+    // Objects a hand-written rule embeds as a byte array into a module's arch
+    // object directory. After the meta targets, whose #MM prerequisites the
+    // embedded object's compile inherits from its aggregate.
+    if !graph.object_arrays.is_empty() {
+        writeln!(
+            out,
+            "# =============================================================================\n\
+             # Objects embedded as byte arrays (od | sed into a module's arch objects)\n\
+             # ============================================================================="
+        )
+        .unwrap();
+        for decl in &graph.object_arrays {
+            let name = decl
+                .output
+                .rsplit('/')
+                .next()
+                .and_then(|file| file.strip_suffix(".o"))
+                .unwrap_or(&decl.source);
+            writeln!(out, "aros_embed_object_array(").unwrap();
+            writeln!(out, "    NAME {}", cmake_arg(name)).unwrap();
+            writeln!(out, "    OWNER {}", cmake_arg(&decl.owner)).unwrap();
+            writeln!(out, "    CONSUMER {}", cmake_arg(&decl.consumer)).unwrap();
+            writeln!(
+                out,
+                "    DIRECTORY \"${{AROS_SOURCE_DIR}}/{}\"",
+                decl.directory
+            )
+            .unwrap();
+            writeln!(out, "    SOURCE {}", cmake_arg(&decl.source)).unwrap();
+            if !decl.includes.is_empty() {
+                let dirs: Vec<String> = decl.includes.iter().map(|d| cmake_arg(d)).collect();
+                writeln!(out, "    INCLUDES {}", dirs.join(" ")).unwrap();
+            }
+            writeln!(out, "    ARRAY_SOURCE {}", cmake_arg(&decl.array_source)).unwrap();
+            writeln!(out, "    OUTPUT {}", cmake_arg(&decl.output)).unwrap();
+            for (key, lines) in [("PREFIX", &decl.prefix), ("SUFFIX", &decl.suffix)] {
+                if lines.is_empty() {
+                    continue;
+                }
+                writeln!(out, "    {key}").unwrap();
+                for line in lines {
+                    writeln!(out, "        {}", cmake_literal_arg(line)).unwrap();
+                }
             }
             writeln!(out, ")").unwrap();
         }

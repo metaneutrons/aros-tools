@@ -240,7 +240,9 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         native_kernel_sources_in_target_role: false,
         native_metamake_globals: std::collections::BTreeMap::new(),
         host_file_generators: Vec::new(),
-        make_variables: std::collections::BTreeMap::new(),
+        // The standalone CMake host uses configure.in's AROS_PROG(ECHO,[echo]).
+        // A selected native contract replaces the whole host map below.
+        make_variables: std::collections::BTreeMap::from([("ECHO".into(), "echo".into())]),
         make_include_bindings: std::collections::BTreeMap::new(),
         native_producer_dir: None,
         native_link_contract: None,
@@ -751,6 +753,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     let mut source_inventory_needs = Vec::new();
     let mut skipped_client_archives: Vec<String> = Vec::new();
     let mut skipped_binary_objects: Vec<String> = Vec::new();
+    let mut skipped_object_arrays: Vec<String> = Vec::new();
     let mut skipped_host_generated_headers: Vec<String> = Vec::new();
     let mut skipped_hidd_stubs: Vec<String> = Vec::new();
     let mut skipped_script_outputs: Vec<String> = Vec::new();
@@ -899,6 +902,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         graph.add_hidd_stubs(parsed.hidd_stubs);
         skipped_hidd_stubs.extend(parsed.skipped_hidd_stubs);
         graph.add_bison_outputs(parsed.bison_outputs);
+        graph.generated_cleanups.extend(parsed.generated_cleanups);
         graph.add_script_outputs(parsed.script_outputs);
         graph
             .script_output_aggregates
@@ -907,6 +911,9 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         skipped_host_generated_headers.extend(parsed.skipped_host_generated_headers);
         graph.add_binary_objects(parsed.binary_objects);
         skipped_binary_objects.extend(parsed.skipped_binary_objects);
+        graph.object_arrays.extend(parsed.object_arrays);
+        graph.module_object_dirs.extend(parsed.module_object_dirs);
+        skipped_object_arrays.extend(parsed.skipped_object_arrays);
         graph.add_arch_decls(parsed.arch_decls);
         graph.add_copy_includes(parsed.copy_includes);
         skipped_copy_directories.extend(graph.add_copy_directories(parsed.copy_directories));
@@ -988,6 +995,10 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     // Package membership names modules, not targets, so it can only be
     // resolved once every mmakefile has contributed its targets.
     skipped_packages.extend(graph.resolve_packages());
+
+    // The module that links an embedded object is declared in another
+    // mmakefile, so it is known only once every file has been parsed.
+    skipped_object_arrays.extend(graph.bind_object_arrays());
 
     // uselibs names a link library by its libname, which only resolves once
     // every %build_linklib in the tree has been seen.
@@ -1597,6 +1608,13 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     write_report(
         &mut publication,
         &args.output,
+        "skipped-object-arrays.txt",
+        skipped_object_arrays,
+        "object(s) embedded as byte arrays could not be represented",
+    );
+    write_report(
+        &mut publication,
+        &args.output,
         "arch-lane-attachments.txt",
         arch_lane_attachments,
         "architecture lane(s) attached to another lane by a #MM edge",
@@ -1620,7 +1638,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         &args.output,
         "skipped-client-archives.txt",
         skipped_client_archives,
-        "module(s) need a genmodule client archive that only modtype=library builds",
+        "module(s) need a genmodule client archive without a supported builder",
     );
     write_report(
         &mut publication,
@@ -1798,7 +1816,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     );
     if ambiguous_flags > 0 {
         publication.notice(format!(
-            "⚠️  [AT1032] {ambiguous_flags} mmakefile(s) reassign USER_CPPFLAGS/USER_CFLAGS and build several modules; flags are read file-globally there and may differ from Make"
+            "⚠️  [AT1032] {ambiguous_flags} mmakefile(s) have multiple declarations with unresolved compiler flag replacements"
         ));
     }
     publication.record_coverage(
@@ -1806,7 +1824,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         DiagnosticSeverity::Warning,
         None,
         ambiguous_flags,
-        "mmakefiles reassign flags while declaring several modules",
+        "multiple declarations with unresolved compiler flag replacements",
     );
     // The full list is long and dominated by third-party ports, so it goes next
     // to the generated CMake file rather than into the build log.
@@ -1903,7 +1921,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
             format!("{}\n", spec_switch_lines.join("\n")),
         );
         publication.notice(format!(
-            "🔒 {} declaration(s) suppress part of the default link set -> {}",
+            "🔒 {} declaration(s) specify runtime link requirements -> {}",
             spec_switch_lines.len(),
             spec_switch_path.display()
         ));

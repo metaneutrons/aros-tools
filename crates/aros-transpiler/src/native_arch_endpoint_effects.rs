@@ -184,8 +184,7 @@ impl NativeOwnerProjection {
         if aros_common::sha256_bytes(&source_bytes).as_str() != snapshot_digest {
             return Err(format!("architecture effect source changed: {recipe}"));
         }
-        let source = String::from_utf8(source_bytes)
-            .map_err(|_| format!("architecture effect source is not UTF-8: {recipe}"))?;
+        let source = aros_common::text::decode_source_bytes(source_bytes);
 
         // Re-derive from the exact captured recipe with a positional local
         // scope. This prevents a caller from substituting effect data that was
@@ -419,8 +418,7 @@ impl NativeOwnerProjection {
         if aros_common::sha256_bytes(&source_bytes).as_str() != snapshot_digest {
             return Err(format!("virtual edge source changed: {source_recipe}"));
         }
-        let source = String::from_utf8(source_bytes)
-            .map_err(|_| format!("virtual edge source is not UTF-8: {source_recipe}"))?;
+        let source = aros_common::text::decode_source_bytes(source_bytes);
 
         if origin.macro_stack.is_empty() {
             return verify_direct_source_dependency(

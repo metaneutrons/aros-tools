@@ -59,29 +59,36 @@ _aros_needs_header(kernel-cgxbootpic "${_gen}/rom/cgxbootpic/bootpic_image.h")
 # SoftFloat platform configuration
 # -----------------------------------------------------------------------------
 #
-# compiler/softfloat/mmakefile.src:278-290 generates a deliberately tiny
-# private platform.h before its fetched sources are compiled.  Do not replace
-# it with SoftFloat's build/*/platform.h: those upstream variants select host
-# compiler-specific helpers that the historic AROS rule intentionally leaves
-# disabled.  The legacy ARM-family branch changes only its explicit big-endian
-# variant; every other current target is little-endian.
-set(_softfloat_littleendian 1)
-set(_softfloat_arm_family arm armeb aarch64)
-if(AROS_TARGET_CPU IN_LIST _softfloat_arm_family AND
-   AROS_TARGET_VARIANT STREQUAL "be")
-    set(_softfloat_littleendian 0)
-endif()
-set(_softfloat_platform_h "${_gen}/compiler/softfloat/platform.h")
-# Source contracts declare this producer from the selected mmakefile rule.
-# Let that graph own both the target name and output; this is only the legacy
-# full-build counterpart for configurations without a source contract.
-if(NOT AROS_NATIVE_BUILD_CONTRACT AND NOT AROS_NATIVE_CONSUMER_CONTRACT)
+# Resolve legacy ownership only after the standalone graph has declared
+# its source products. Direct users without a graph still need the fallback.
+function(aros_resolve_legacy_headers)
+    if(AROS_NATIVE_BUILD_CONTRACT OR AROS_NATIVE_CONSUMER_CONTRACT OR
+       TARGET linklibs-softfloat-genfiles)
+        return()
+    endif()
+    # compiler/softfloat/mmakefile.src:278-290 generates a deliberately tiny
+    # private platform.h before its fetched sources are compiled.  Do not replace
+    # it with SoftFloat's build/*/platform.h: those upstream variants select host
+    # compiler-specific helpers that the historic AROS rule intentionally leaves
+    # disabled.  The legacy ARM-family branch changes only its explicit big-endian
+    # variant; every other current target is little-endian.
+    set(_softfloat_littleendian 1)
+    set(_softfloat_arm_family arm armeb aarch64)
+    if(AROS_TARGET_CPU IN_LIST _softfloat_arm_family AND
+       AROS_TARGET_VARIANT STREQUAL "be")
+        set(_softfloat_littleendian 0)
+    endif()
+    set(_softfloat_platform_h "${_gen}/compiler/softfloat/platform.h")
     aros_generate_defines_header(
         OWNER linklibs-softfloat-genfiles
         OUTPUT "${_softfloat_platform_h}"
         DEFINES "LITTLEENDIAN ${_softfloat_littleendian}"
         DEPENDS "${AROS_SOURCE_DIR}/compiler/softfloat/mmakefile.src")
     _aros_needs_header(linklibs-softfloat "${_softfloat_platform_h}")
+endfunction()
+
+if(NOT AROS_DEFER_LEGACY_HEADERS)
+    aros_resolve_legacy_headers()
 endif()
 
 # -----------------------------------------------------------------------------
@@ -173,20 +180,8 @@ if(IS_DIRECTORY "${_boost_subset}")
 endif()
 
 # -----------------------------------------------------------------------------
-# The vendored ACPICA headers
-# -----------------------------------------------------------------------------
-#
-# Four arch/all-pc/kernel sources include libraries/acpica.h, which needs eight
-# headers from ACPICA's source/include. They normally arrive with the fetched
-# Port; a plain configure does not fetch Ports, so the build stopped at
-#
-#     GENINCDIR/libraries/acpica.h:47:10:
-#         fatal error: 'acpica/actypes.h' file not found
-#
-# and with it kernel-kernel and everything downstream of the kernel.
-#
-# arch/all-native/acpica/include/acpica carries them; see the README there.
-# Copied at configure time for the same reason the Boost subset above is.
+# Legacy source snapshots may vendor ACPICA. Newer trees provide the
+# public headers through the ordinary %fetch and %copy_includes graph.
 set(_acpica_subset "${AROS_SOURCE_DIR}/arch/all-native/acpica/include/acpica")
 if(IS_DIRECTORY "${_acpica_subset}")
     foreach(_root "${AROS_SDK_INCLUDE_DIR}" "${AROS_GENINC_DIR}")
@@ -199,8 +194,4 @@ if(IS_DIRECTORY "${_acpica_subset}")
     file(GLOB_RECURSE _acpica_staged "${AROS_SDK_INCLUDE_DIR}/acpica/*")
     list(LENGTH _acpica_staged _n_acpica)
     message(STATUS "🧵 AROS-NX: staged ${_n_acpica} vendored ACPICA header(s)")
-else()
-    message(WARNING
-        "arch/all-native/acpica/include/acpica is missing; kernel-kernel will "
-        "fail on acpica/actypes.h")
 endif()

@@ -29,8 +29,11 @@ foreach(_pass RANGE 1 2)
             "deferred-header configure failed on pass ${_pass}\n"
             "${_configure_stdout}\n${_configure_stderr}")
     endif()
+    if(_pass EQUAL 2)
+        file(REMOVE "${_build}/Ports/fixture/generated.h")
+    endif()
     execute_process(
-        COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target consumer
+        COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target consumer native-program
         RESULT_VARIABLE _build_result
         OUTPUT_VARIABLE _build_stdout
         ERROR_VARIABLE _build_stderr)
@@ -39,6 +42,14 @@ foreach(_pass RANGE 1 2)
             "deferred-header build failed on pass ${_pass}\n"
             "${_build_stdout}\n${_build_stderr}")
     endif()
+    execute_process(COMMAND "${_build}/hosttools/sample-check"
+        COMMAND_ERROR_IS_FATAL ANY)
+    foreach(_root IN ITEMS Ports/fixture SDK/include GENINCDIR)
+        file(READ "${_build}/${_root}/generated.h" _generated)
+        if(NOT _generated STREQUAL "#define FIXTURE_HEADER_VALUE 42\n")
+            message(FATAL_ERROR "generated header missing or stale in ${_root}")
+        endif()
+    endforeach()
 endforeach()
 
 file(READ "${_build}/SDK/include/zlib.h" _staged)
@@ -51,6 +62,16 @@ foreach(_include_root IN ITEMS "${_build}/SDK/include" "${_build}/GENINCDIR")
         message(FATAL_ERROR "optional headers do not match the completed fetch")
     endif()
 endforeach()
+# An SDK header reached through -idirafter must trigger a rebuild, and a
+# blanket warning suppression in host flags must not override strict mode.
+file(APPEND "${_build}/SDK/include/generated.h" "#warning changed_host_dependency\n")
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target native-program
+    RESULT_VARIABLE _warning_result
+    OUTPUT_VARIABLE _warning_stdout ERROR_VARIABLE _warning_stderr)
+if(_warning_result EQUAL 0 OR NOT "${_warning_stdout}${_warning_stderr}" MATCHES "changed_host_dependency")
+    message(FATAL_ERROR "host dependency change did not trigger a strict rebuild")
+endif()
 set(_ambiguous_build "${_build}-ambiguous")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -S "${_source}" -B "${_ambiguous_build}" -G Ninja

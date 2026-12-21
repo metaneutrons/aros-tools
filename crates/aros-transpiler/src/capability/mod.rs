@@ -18,6 +18,7 @@ pub(crate) mod adflib;
 pub mod ahi;
 pub mod configure;
 pub mod external_cmake;
+pub mod graphics;
 pub mod grub2;
 pub mod literal_defines;
 pub mod llvm;

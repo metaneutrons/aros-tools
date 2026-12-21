@@ -9,7 +9,7 @@ const documentationRoot = path.resolve(
 
 try {
   await Promise.all(
-    ['worker-dist', '.wrangler-output'].map((entry) =>
+    ['worker-dist'].map((entry) =>
       rm(path.join(documentationRoot, entry), { recursive: true, force: true }),
     ),
   );

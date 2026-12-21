@@ -248,6 +248,11 @@ function(_configure_archive_probe _mode _expectation _expected_pattern)
     endif()
 endfunction()
 
+_configure_archive_probe("device-client" accept "")
+_configure_archive_probe("device-runtime" accept "")
+_configure_archive_probe("resource-stubs" accept "")
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${_root}/archive-probes/resource-stubs"
+    --target stub-consumer COMMAND_ERROR_IS_FATAL ANY)
 # Even an explicit foreign build must not publish into any selected SDK root.
 _configure_archive_probe("foreign-sdk" accept "")
 set(_probe_build "${_root}/archive-probes/foreign-sdk")

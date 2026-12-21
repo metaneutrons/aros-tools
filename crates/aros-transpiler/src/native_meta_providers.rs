@@ -72,6 +72,9 @@ pub fn validate(
     target: Option<&crate::TargetContext>,
 ) -> Vec<RejectedProvider> {
     let mut local_producers = BTreeSet::new();
+    for (owner, _) in &parsed.generated_cleanups {
+        local_producers.insert(owner.clone());
+    }
     for header in &parsed.assembly_headers {
         local_producers.insert(header.owner.clone());
         local_producers.insert(header.aggregate_owner.clone());
@@ -290,6 +293,12 @@ pub fn validate(
             .iter()
             .map(|declaration| declaration.name.clone()),
     );
+    local_producers.extend(
+        parsed
+            .object_arrays
+            .iter()
+            .map(|declaration| declaration.owner.clone()),
+    );
 
     // These aliases exist only when the corresponding CMake module helper
     // emits them. In particular, an arbitrary `<name>-includes` token is not
@@ -377,6 +386,9 @@ mod tests {
             mmake_name: name.to_owned(),
             target_name: name.to_owned(),
             module_type,
+            host_compiler: false,
+            host_link_libs: Vec::new(),
+            host_link_options: Vec::new(),
             module_macro: None,
             kobj_scoped_inputs: None,
             genmodule_only: false,
@@ -407,6 +419,7 @@ mod tests {
             config_relative_libraries: Vec::new(),
             linklib_output_dir: None,
             canonical_linklib_output: false,
+            has_archive_compile_contract: false,
             canonical_linklib_eligible: false,
             compiler_flags: Vec::new(),
             include_dirs: Vec::new(),

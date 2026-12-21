@@ -120,6 +120,14 @@ pub(super) fn emit_concrete_targets(
         if target.always_cxx_link {
             writeln!(out, "    ALWAYS_CXX_LINK").unwrap();
         }
+        if target.host_compiler
+            && matches!(
+                target.module_type,
+                ModuleType::Program | ModuleType::LinkLib
+            )
+        {
+            writeln!(out, "    HOST_COMPILER").unwrap();
+        }
         if target.no_startup {
             writeln!(out, "    NO_STARTUP").unwrap();
         }
@@ -143,7 +151,11 @@ pub(super) fn emit_concrete_targets(
             writeln!(out, "    LINKLIB_NAME {}", cmake_arg(linklib_name)).unwrap();
         }
         if let Some(selected) = graph.native_selected_client_archives.as_ref().filter(|_| {
-            supports_genmodule_client_archives(&target.module_type) && !target.genmodule_only
+            target
+                .genmodule_linklibs
+                .as_ref()
+                .is_some_and(|metadata| metadata.enabled)
+                && !target.genmodule_only
         }) {
             // Public ABI headers are still needed by the runtime. Native
             // selection must not publish an unrequested client archive into
@@ -248,8 +260,22 @@ pub(super) fn emit_concrete_targets(
             }
         }
 
+        if target.module_type == ModuleType::Program {
+            if let Some(names) = graph.external_uselibs.get(&target.mmake_name) {
+                let names: Vec<_> = names.iter().map(|name| cmake_arg(name)).collect();
+                writeln!(out, "    EXTERNAL_USELIBS {}", names.join(" ")).unwrap();
+            }
+        }
         if !target.use_libs.is_empty() {
             writeln!(out, "    USELIBS {}", target.use_libs.join(" ")).unwrap();
+        }
+        if target.module_type == ModuleType::Program && !target.host_link_libs.is_empty() {
+            let libs: Vec<String> = target
+                .host_link_libs
+                .iter()
+                .map(|lib| cmake_arg(lib))
+                .collect();
+            writeln!(out, "    HOST_LIBS {}", libs.join(" ")).unwrap();
         }
 
         if !target.include_dirs.is_empty() {
@@ -342,6 +368,14 @@ pub(super) fn emit_concrete_targets(
                 .collect();
             writeln!(out, "    ISA_LINK_OPTIONS {}", options.join(" ")).unwrap();
         }
+        if target.host_compiler && !target.host_link_options.is_empty() {
+            let options: Vec<String> = target
+                .host_link_options
+                .iter()
+                .map(|option| cmake_arg(option))
+                .collect();
+            writeln!(out, "    HOST_LINK_OPTIONS {}", options.join(" ")).unwrap();
+        }
         if !target.link_options.is_empty() {
             let quoted: Vec<String> = target
                 .link_options
@@ -428,10 +462,11 @@ pub(super) fn emit_post_target_bindings(out: &mut String, graph: &DependencyGrap
         .targets
         .get("linklibs-gallium_vc4")
         .is_some_and(|target| {
-            target
-                .defines
-                .iter()
-                .any(|value| value == "AROS_MESA_MAJOR=26")
+            target.has_archive_compile_contract
+                && target
+                    .defines
+                    .iter()
+                    .any(|value| value == "AROS_MESA_MAJOR=26")
         })
     {
         writeln!(out, "aros_build_mesa26_gallium_core_api()\n").unwrap();

@@ -7,6 +7,30 @@ use std::path::Path;
 
 const SDK_TEMPLATES: &str = include_str!("../config/sdk-control/templates.json");
 
+/// Toolchain gate prefixes shared by the SDK producer and standalone LLVM
+/// builds. Keep explicit empty values (enabled) distinct from absent keys.
+#[must_use]
+pub fn sdk_toolchain_prefixes() -> &'static std::collections::BTreeMap<String, String> {
+    static PREFIXES: std::sync::LazyLock<std::collections::BTreeMap<String, String>> =
+        std::sync::LazyLock::new(|| {
+            let templates: serde_json::Value =
+                serde_json::from_str(SDK_TEMPLATES).expect("valid embedded SDK templates");
+            templates["common"]["contract"]["make_variables"]
+                .as_object()
+                .expect("SDK make variables")
+                .iter()
+                .filter(|(name, _)| name.ends_with("_TOOLCHAINSUPPORT"))
+                .map(|(name, value)| {
+                    (
+                        name.clone(),
+                        value.as_str().expect("toolchain prefix").to_owned(),
+                    )
+                })
+                .collect()
+        });
+    &PREFIXES
+}
+
 /// Require all selectors of a named distribution, including on SDK-only loads.
 /// A fixed-board export must never impersonate a named distribution.
 pub(crate) fn validate_preset(

@@ -18,4 +18,5 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 | `aros build` | require_fetch_checksums | `--require-fetch-checksums` | — | optional | 0 | false |  | AROS_FETCH_REQUIRE_CHECKSUMS |  |
 | `aros build` | toolchain_dir | `--toolchain-dir` | — | optional | 1 |  |  | — |  |
 | `aros build` | debug | `--debug` | — | optional | 0 | false |  | — |  |
+| `aros build` | build_profile | `--build-profile` | — | optional | 1 | relaxed | strict, relaxed | AROS_BUILD_PROFILE |  |
 | `aros build` | engine_dir | `--engine-dir` | — | optional | 1 |  |  | — |  |

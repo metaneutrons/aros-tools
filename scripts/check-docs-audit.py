@@ -20,7 +20,7 @@ LOCKFILE = DOCS_SITE / "package-lock.json"
 POLICY = ROOT / "contracts/docs-audit-exception-v1.json"
 CONFIGURATION_FILES = (
     "docs-site/astro.config.mjs",
-    "docs-site/wrangler.jsonc",
+    "docs-site/vercel.json",
     "docs-site/package.json",
     "docs-site/package-lock.json",
 )
