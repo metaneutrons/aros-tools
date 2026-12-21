@@ -136,26 +136,31 @@ function(aros_link_binary_object)
         COMMAND_EXPAND_LISTS
         VERBATIM)
 
-    # The consumer links it as an ordinary external object, which is what
-    # $(wildcard $(OBJDIR)/arch/*.o) achieves in the reference.
-    set_source_files_properties("${BO_OUTPUT}" PROPERTIES
+    aros_attach_external_object("${BO_CONSUMER}" "${BO_OUTPUT}")
+endfunction()
+
+# aros_attach_external_object(<consumer> <object>)
+#
+# Links a built object into a consumer as an ordinary external object, which
+# is what $(wildcard $(OBJDIR)/arch/*.o) achieves in the reference. Recorded
+# for every consumer, and attached directly only when the consumer is a real
+# target: a standalone link reads the property when it is created.
+function(aros_attach_external_object consumer object)
+    set_source_files_properties("${object}" PROPERTIES
         EXTERNAL_OBJECT TRUE GENERATED TRUE)
-    # Recorded for every consumer, and attached directly only when the consumer
-    # is a real target.
     set_property(GLOBAL APPEND PROPERTY
-        "AROS_BINARY_OBJECTS_FOR_${BO_CONSUMER}" "${BO_OUTPUT}")
-    if(TARGET "${BO_CONSUMER}")
-        target_sources("${BO_CONSUMER}" PRIVATE "${BO_OUTPUT}")
+        "AROS_BINARY_OBJECTS_FOR_${consumer}" "${object}")
+    if(TARGET "${consumer}")
+        target_sources("${consumer}" PRIVATE "${object}")
     endif()
 
     # A kickstart member's objects were mirrored while its target was created,
-    # which is before this runs, so the wrapped binary has to be registered here
-    # too or the kickstart object loses _binary_<name>_start.
-    get_property(_mirrored GLOBAL PROPERTY
-        "AROS_KICKSTART_OBJECTS_${BO_CONSUMER}")
+    # which is before this runs, so the object has to be registered here too or
+    # the kickstart object loses it.
+    get_property(_mirrored GLOBAL PROPERTY "AROS_KICKSTART_OBJECTS_${consumer}")
     if(_mirrored)
         set_property(GLOBAL APPEND PROPERTY
-            "AROS_KICKSTART_EXTOBJS_${BO_CONSUMER}" "${BO_OUTPUT}")
+            "AROS_KICKSTART_EXTOBJS_${consumer}" "${object}")
     endif()
 endfunction()
 

@@ -286,6 +286,43 @@ pub(super) fn filter_generated_file_templates(
     });
 }
 
+/// Programs installed in the Developer SDK's `bin` directory, from parsed
+/// targets and source-inventory targets alike.
+pub(super) fn sdk_program_outputs(
+    dirs: &crate::dirs::DirVars,
+    targets: &[crate::ast::TargetDefinition],
+    inventory: &[crate::ast::InventoryTargetIdentity],
+) -> Vec<crate::graph::SdkProgramOutput> {
+    use crate::ast::ModuleType;
+    let Some(bin) = dirs.expand("$(AROS_DEVELOPER)/bin") else {
+        return Vec::new();
+    };
+    let parsed = targets.iter().map(|target| {
+        let module = (&target.module_type, &target.target_dir, &target.mmake_name);
+        (module, &target.target_name, &target.dir_path)
+    });
+    let listed = inventory.iter().map(|target| {
+        let module = (&target.module_type, &target.target_dir, &target.mmake_name);
+        (module, &target.target_name, &target.dir_path)
+    });
+    let mut outputs: Vec<_> = parsed
+        .chain(listed)
+        .filter(|((module_type, target_dir, _), _, _)| {
+            **module_type == ModuleType::Program && target_dir.as_ref() == Some(&bin)
+        })
+        .map(
+            |((_, _, owner), name, directory)| crate::graph::SdkProgramOutput {
+                owner: owner.clone(),
+                output: format!("${{AROS_DEVELOPER_BIN_DIR}}/{name}"),
+                directory: directory.clone(),
+            },
+        )
+        .collect();
+    outputs.sort_by(|a, b| (&a.owner, &a.output).cmp(&(&b.owner, &b.output)));
+    outputs.dedup();
+    outputs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

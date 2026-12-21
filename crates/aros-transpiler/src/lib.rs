@@ -49,6 +49,7 @@ pub mod module_paths;
 mod native_meta_providers;
 pub mod native_owner_projection;
 pub mod native_parser_origins;
+pub mod object_arrays;
 pub mod packages;
 pub mod parser;
 mod recipe_commands;

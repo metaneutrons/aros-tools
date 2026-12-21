@@ -1054,6 +1054,16 @@ impl DependencyGraph {
                 [declaration.name.clone()],
             );
         }
+        // The consuming module links the embedded object, so selecting it
+        // selects the aggregate that builds the object.
+        for declaration in &self.object_arrays {
+            add(&mut edges, &declaration.owner, []);
+            add(
+                &mut edges,
+                &declaration.consumer,
+                [declaration.owner.clone()],
+            );
+        }
         // A rejected declaration is a known unavailable endpoint, not an
         // unknown empty aggregate. Its diagnostic is checked after traversal.
         for diagnostic in diagnostics {
@@ -1127,6 +1137,7 @@ impl DependencyGraph {
             || self.icon_targets.values().any(|rule| rule.mmake == name)
             || self.icons.iter().any(|rule| rule.mmake == name)
             || self.binary_objects.iter().any(|rule| rule.name == name)
+            || self.object_arrays.iter().any(|rule| rule.owner == name)
             || self.copy_directories.iter().any(|rule| rule.name == name)
             || self.lifted_copy_action(name).is_some()
             || self.header_transforms.iter().any(|rule| rule.name == name)

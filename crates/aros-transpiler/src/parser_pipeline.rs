@@ -933,6 +933,8 @@ pub(super) fn parse_mmakefile_impl(
             root,
             &rel_dir,
         );
+    let states = conditional_line_states.as_deref();
+    let object_arrays = crate::object_arrays::scan(&joined, &scope, states, dirs, root, &rel_dir);
     // Literal recipes execute after all source assignments have been read.
     // Their native configuration is a separate, explicitly bound scope; it
     // must not silently expand the global configuration of unrelated macros.
@@ -1254,6 +1256,9 @@ pub(super) fn parse_mmakefile_impl(
         ));
     }
     for rejection in literal_object_rejections {
+        if object_arrays.claims(&rejection.owner) {
+            continue;
+        }
         // Diagnostic ownership is not producer admission. Preserve unknown
         // identity unless the same complete source snapshot proves all owners
         // and excludes unknown/dynamic alternative consumers. A resolved
@@ -1743,33 +1748,15 @@ pub(super) fn parse_mmakefile_impl(
         &mut copy_scan.generated_files,
         &python_outputs,
     );
+    object_arrays.drop_claimed_rules(
+        &content,
+        &joined,
+        &relative_path,
+        &mut copy_scan.generated_files,
+    );
 
-    let sdk_program_outputs = dirs.expand("$(AROS_DEVELOPER)/bin").map_or_default(|bin| {
-        let mut outputs = Vec::new();
-        for target in &targets {
-            if target.module_type == ModuleType::Program && target.target_dir.as_ref() == Some(&bin)
-            {
-                outputs.push(crate::graph::SdkProgramOutput {
-                    owner: target.mmake_name.clone(),
-                    output: format!("${{AROS_DEVELOPER_BIN_DIR}}/{}", target.target_name),
-                    directory: target.dir_path.clone(),
-                });
-            }
-        }
-        for target in &source_inventory_targets {
-            if target.module_type == ModuleType::Program && target.target_dir.as_ref() == Some(&bin)
-            {
-                outputs.push(crate::graph::SdkProgramOutput {
-                    owner: target.mmake_name.clone(),
-                    output: format!("${{AROS_DEVELOPER_BIN_DIR}}/{}", target.target_name),
-                    directory: target.dir_path.clone(),
-                });
-            }
-        }
-        outputs.sort_by(|a, b| (&a.owner, &a.output).cmp(&(&b.owner, &b.output)));
-        outputs.dedup();
-        outputs
-    });
+    let sdk_program_outputs =
+        post_processing::sdk_program_outputs(dirs, &targets, &source_inventory_targets);
     // The scope joins logical values but retains physical source line ids.
     // Neither inlined input positions nor ambient values qualify an effect.
     let effect_scan = crate::arch_endpoint_effects::collect_source_arch_endpoint_effects(
@@ -1896,6 +1883,9 @@ pub(super) fn parse_mmakefile_impl(
         skipped_arch_sources,
         binary_objects,
         skipped_binary_objects,
+        object_arrays: object_arrays.declarations,
+        skipped_object_arrays: object_arrays.skipped,
+        module_object_dirs: object_arrays.module_dirs,
         hidd_stubs,
         skipped_hidd_stubs,
         host_generated_headers,

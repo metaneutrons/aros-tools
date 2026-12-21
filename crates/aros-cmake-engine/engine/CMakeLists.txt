@@ -454,6 +454,7 @@ file(WRITE "${GENERATED_TARGETS_CMAKE}.invocation"
     "${_aros_transpiler_invocation}\n")
 include("${AROS_CMAKE_ENGINE_DIR}/DefaultLinkSet.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/BinaryObjects.cmake")
+include("${AROS_CMAKE_ENGINE_DIR}/ObjectArrays.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/KickstartObjects.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/StandaloneLink.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/HostGeneratedHeaders.cmake")
@@ -503,6 +504,7 @@ aros_report_arch_override_gaps()
 
 # %rule_link_binary declarations this configuration could not build.
 aros_report_binary_object_gaps()
+aros_report_object_array_gaps()
 
 # Kickstart members that could not get their own object.
 aros_report_kickstart_gaps()

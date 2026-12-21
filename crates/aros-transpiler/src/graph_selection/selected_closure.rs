@@ -969,6 +969,8 @@ impl DependencyGraph {
         self.binary_objects.retain(|declaration| {
             is_selected(&declaration.name) && declaration.applies_to(context)
         });
+        self.object_arrays
+            .retain(|declaration| is_selected(&declaration.owner));
         // Fetched SDK headers are only admitted with their selected provider;
         // in-tree SDK copies are configure context and remain available.
         self.copy_includes.retain(|declaration| {

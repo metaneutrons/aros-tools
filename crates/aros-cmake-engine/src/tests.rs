@@ -59,6 +59,24 @@ fn mesa26_runtime_publication_respects_verified_sdk_consumer_authority() {
 }
 
 #[test]
+fn object_arrays_match_the_od_sed_recipe() {
+    let directory = tempfile::tempdir().expect("object array fixture");
+    let engine = directory.path().join("engine");
+    materialize(&engine).expect("materialize current engine");
+    let output = Command::new("cmake")
+        .arg("-P")
+        .arg(engine.join("tests/WriteObjectArrayTest.cmake"))
+        .output()
+        .expect("run object array fixture");
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
 fn source_archives_preserve_order_and_refuse_unowned_members() {
     let directory = tempfile::tempdir().expect("source archive fixture");
     let engine = directory.path().join("engine");
