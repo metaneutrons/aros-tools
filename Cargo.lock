@@ -1847,9 +1847,9 @@ dependencies = [
 
 [[package]]
 name = "tftp-rs"
-version = "0.4.3"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0e874af736cb91622063ccefebb994750f99bebb25e5a52ab4df0c070ad6396"
+checksum = "9a85fb7bcf74dd584c1055257748b12876f2accb65494ed9ff058de12ccc45cd"
 dependencies = [
  "anyhow",
  "libc",
