@@ -569,7 +569,7 @@ if rp_path.exists():
         'python3 scripts/release/release-automation.py recheck',
         '--output "$RUNNER_TEMP/release-admission.json"',
         'id: candidate',
-        'googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7',
+        'googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a',
         'token: ${{ github.token }}',
         'skip-github-pull-request: true',
         'skip-github-release: false',
