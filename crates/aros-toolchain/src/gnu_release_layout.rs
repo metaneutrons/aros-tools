@@ -80,6 +80,8 @@ const BUILDDEPS_LEAF: &str = "gnu-builddeps";
 /// Neutral path of GCC's configure script in the recorded configuration.
 const NEUTRAL_GCC_CONFIGURE: &str = "/aros-source/gcc/configure";
 const FIXINCLUDES_MARKER: &str = "It has been auto-edited by fixincludes from:";
+/// End of `e_type` in an ELF header; the longest prefix read per file.
+const ELF_TYPE_END: usize = 18;
 const MAX_FIXED_HEADER_BYTES: u64 = 16 * 1024 * 1024;
 /// GCC's package directory below the host gen directory (`HOSTGENDIR`).
 const GCC_PACKAGE_DIR: &str = "tools/crosstools/gnu/gcc/gcc";
@@ -195,8 +197,8 @@ impl GnuReleaseLayout {
     }
 
     /// Finalize the candidate after the `crosstools` make; see
-    /// [`finalize_candidate`]. On macOS, returns the `strip -S` command for
-    /// the candidate's Mach-O files (see [`mach_o_files`]).
+    /// [`finalize_candidate`]. Returns the `strip -S` command for the
+    /// candidate's host programs and plugins (see [`host_binaries`]).
     ///
     /// # Errors
     ///
@@ -212,10 +214,7 @@ impl GnuReleaseLayout {
         fs::create_dir_all(&licenses)
             .and_then(|()| fs::copy(self.zstd.license(), licenses.join("LICENSE")))
             .map_err(|_| ContractError::collector("cannot copy the zstd license"))?;
-        if !cfg!(target_os = "macos") {
-            return Ok(None);
-        }
-        let files = mach_o_files(&self.candidate)?;
+        let files = host_binaries(&self.candidate)?;
         Ok((!files.is_empty()).then(|| {
             let mut strip = Command::new("strip");
             environment.apply_to(&mut strip);
@@ -532,23 +531,26 @@ fn remove_libexec_libtool_archives(prefix: &Path) -> Result<(), ContractError> {
     Ok(())
 }
 
-/// Mach-O files in the candidate, in a stable order.
+/// Linked host programs and plugins in the candidate, in a stable order.
 ///
-/// On macOS the linker records every object file's build path in the
+/// GCC and Binutils compile their host programs with `-g`. On Linux the debug
+/// information stays in the executables and makes up most of the package. On
+/// macOS the linker records every object file's build path in the
 /// executable's debug map (`OSO` entries); prefix maps do not reach it. The
-/// lifecycle removes that map with `strip -S` from exactly these files.
+/// lifecycle removes both with `strip -S` from exactly these files. Target
+/// archives and relocatable objects keep their debug information.
 ///
 /// # Errors
 ///
 /// Fails when the candidate cannot be read.
-pub fn mach_o_files(prefix: &Path) -> Result<Vec<PathBuf>, ContractError> {
+pub fn host_binaries(prefix: &Path) -> Result<Vec<PathBuf>, ContractError> {
     let mut found = Vec::new();
-    collect_mach_o(prefix, &mut found)?;
+    collect_host_binaries(prefix, &mut found)?;
     found.sort();
     Ok(found)
 }
 
-fn collect_mach_o(directory: &Path, found: &mut Vec<PathBuf>) -> Result<(), ContractError> {
+fn collect_host_binaries(directory: &Path, found: &mut Vec<PathBuf>) -> Result<(), ContractError> {
     for entry in fs::read_dir(directory)
         .map_err(|_| ContractError::collector("cannot read a GNU candidate directory"))?
     {
@@ -558,28 +560,49 @@ fn collect_mach_o(directory: &Path, found: &mut Vec<PathBuf>) -> Result<(), Cont
         let metadata = fs::symlink_metadata(&path)
             .map_err(|_| ContractError::collector("cannot inspect a GNU candidate entry"))?;
         if metadata.file_type().is_dir() {
-            collect_mach_o(&path, found)?;
-        } else if metadata.file_type().is_file() && is_mach_o(&path)? {
+            collect_host_binaries(&path, found)?;
+        } else if metadata.file_type().is_file() && is_host_binary(&path)? {
             found.push(path);
         }
     }
     Ok(())
 }
 
-fn is_mach_o(path: &Path) -> Result<bool, ContractError> {
+fn is_host_binary(path: &Path) -> Result<bool, ContractError> {
     use std::io::Read;
 
-    let mut magic = [0_u8; 4];
-    let mut file = fs::File::open(path)
-        .map_err(|_| ContractError::collector("cannot open a GNU candidate file"))?;
-    match file.read_exact(&mut magic) {
-        Ok(()) => Ok(matches!(
-            u32::from_be_bytes(magic),
+    let mut header = Vec::with_capacity(ELF_TYPE_END);
+    fs::File::open(path)
+        .map_err(|_| ContractError::collector("cannot open a GNU candidate file"))?
+        .take(ELF_TYPE_END as u64)
+        .read_to_end(&mut header)
+        .map_err(|_| ContractError::collector("cannot read a GNU candidate file"))?;
+    Ok(is_mach_o(&header) || is_linked_elf(&header))
+}
+
+fn is_mach_o(header: &[u8]) -> bool {
+    header.first_chunk().is_some_and(|magic| {
+        matches!(
+            u32::from_be_bytes(*magic),
             0xfeed_face | 0xfeed_facf | 0xcefa_edfe | 0xcffa_edfe | 0xcafe_babe
-        )),
-        Err(error) if error.kind() == ErrorKind::UnexpectedEof => Ok(false),
-        Err(_) => Err(ContractError::collector("cannot read a GNU candidate file")),
-    }
+        )
+    })
+}
+
+/// An ELF executable (`ET_EXEC`) or shared object (`ET_DYN`). Target objects
+/// such as `crtbegin.o` are relocatable (`ET_REL`).
+fn is_linked_elf(header: &[u8]) -> bool {
+    const LITTLE_ENDIAN: u8 = 1;
+    let Some(header) = header.first_chunk::<ELF_TYPE_END>() else {
+        return false;
+    };
+    let bytes = [header[16], header[17]];
+    let kind = if header[5] == LITTLE_ENDIAN {
+        u16::from_le_bytes(bytes)
+    } else {
+        u16::from_be_bytes(bytes)
+    };
+    header.starts_with(b"\x7fELF") && matches!(kind, 2 | 3)
 }
 
 fn neutralize_fixed_headers(prefix: &Path, sdk_include: &Path) -> Result<(), ContractError> {
