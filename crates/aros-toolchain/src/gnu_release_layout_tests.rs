@@ -365,8 +365,8 @@ fn package_gate_rejects_build_paths_and_accepts_the_neutral_candidate() {
 }
 
 #[test]
-fn mach_o_selection_covers_executables_and_plugins_only() {
-    let fixture = Fixture::new("mach-o");
+fn strip_selection_covers_host_executables_and_plugins_only() {
+    let fixture = Fixture::new("host-binaries");
     let prefix = fixture.root.join("candidate");
     let write = |relative: &str, bytes: &[u8]| {
         let path = prefix.join(relative);
@@ -380,10 +380,19 @@ fn mach_o_selection_covers_executables_and_plugins_only() {
     );
     write("riscv-aros/bin/ld", &[0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2]);
     write("lib/gcc/riscv-aros/16.2.0/libgcc.a", b"!<arch>\n");
-    write(
-        "lib/gcc/riscv-aros/16.2.0/crtbegin.o",
-        &[0x7f, b'E', b'L', b'F'],
-    );
+    let elf = |data: u8, kind: [u8; 2]| {
+        let mut header = b"\x7fELF\x02".to_vec();
+        header.push(data);
+        header.resize(16, 0);
+        header.extend(kind);
+        header
+    };
+    write("libexec/gcc/riscv-aros/16.2.0/cc1", &elf(1, [2, 0]));
+    write("lib/bfd-plugins/libdep.so", &elf(1, [3, 0]));
+    write("riscv-aros/bin/as", &elf(2, [0, 2]));
+    write("lib/gcc/riscv-aros/16.2.0/crtbegin.o", &elf(1, [1, 0]));
+    write("lib/gcc/riscv-aros/16.2.0/crtend.o", &elf(2, [0, 1]));
+    write("truncated", b"\x7fELF");
     write("riscv-aros/lib/ldscripts/x", b"SEARCH_DIR");
     write("short", &[0xcf, 0xfa]);
     symlink(
@@ -392,7 +401,7 @@ fn mach_o_selection_covers_executables_and_plugins_only() {
     )
     .unwrap();
 
-    let found = mach_o_files(&prefix).unwrap();
+    let found = host_binaries(&prefix).unwrap();
     let relative = found
         .iter()
         .map(|path| path.strip_prefix(&prefix).unwrap().to_str().unwrap())
@@ -400,7 +409,10 @@ fn mach_o_selection_covers_executables_and_plugins_only() {
     assert_eq!(
         relative,
         [
+            "lib/bfd-plugins/libdep.so",
+            "libexec/gcc/riscv-aros/16.2.0/cc1",
             "libexec/gcc/riscv-aros/16.2.0/liblto_plugin.so",
+            "riscv-aros/bin/as",
             "riscv-aros/bin/ld",
             "riscv-aros-gcc",
         ]
