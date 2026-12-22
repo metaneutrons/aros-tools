@@ -4,6 +4,20 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.25](https://github.com/metaneutrons/aros-tools/compare/v0.6.24...v0.6.25) (2026-12-22)
+
+
+### Features
+
+* **docs:** publish the documentation on Vercel instead of a Cloudflare Worker ([#633](https://github.com/metaneutrons/aros-tools/issues/633)) ([4d99bf4](https://github.com/metaneutrons/aros-tools/commit/4d99bf4f0d38fe2e4f107a21d25111401a5d851d))
+
+
+### Bug Fixes
+
+* **toolchain:** strip debug information from Linux GNU candidates ([#640](https://github.com/metaneutrons/aros-tools/issues/640)) ([8a91dc8](https://github.com/metaneutrons/aros-tools/commit/8a91dc8f23707d4c3896bdd4fccd72f8cec88d5a))
+* **transpiler:** apply genmodule client defaults only to libraries ([#631](https://github.com/metaneutrons/aros-tools/issues/631)) ([84b3a13](https://github.com/metaneutrons/aros-tools/commit/84b3a135726165dddf60823454d07007815be9f5))
+* **transpiler:** build objects embedded as byte arrays into a module ([#635](https://github.com/metaneutrons/aros-tools/issues/635)) ([1d2db49](https://github.com/metaneutrons/aros-tools/commit/1d2db49a41e4a19e50a995392429f720dc45c166))
+
 ## [0.6.24](https://github.com/metaneutrons/aros-tools/compare/v0.6.23...v0.6.24) (2026-12-20)
 
 
