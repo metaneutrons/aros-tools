@@ -137,6 +137,9 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 ],
             );
         }
+        if matches!(module_type, ModuleType::LinkLib) {
+            optimize_kernel_archive(&mut declaration_flags);
+        }
         if has_archive_compile_contract {
             flag_report.check_archive(&declaration_flags, flags.scope(), inputs.imported_paths);
         }
@@ -443,8 +446,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         };
         let declared_fetch_owned = all_sources_are_fetch_owned(&sources, fetches);
         sources.c.extend(compiled_tail);
-        let canonical_linklib_output =
-            canonical_linklib_eligible && (declared_fetch_owned || plan.canonical);
+        let canonical_linklib_output = canonical_linklib_eligible && declared_fetch_owned;
         let linklib_output_dir = if host_compiler {
             // Host linklibs share the native tool prefix managed by CMake.
             // Their `libdir=$(CROSSTOOLSDIR)/lib` is represented by that
@@ -539,6 +541,26 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         } else {
             targets.push(parsed_target);
         }
+    }
+}
+
+/// Archives of ported Linux code define `__KERNEL__`. That code is only
+/// supported optimized: `BUILD_BUG_ON` needs constant folding. MetaMake always
+/// passes its `-O2`, so keep it where the CMake configuration does not optimize.
+fn optimize_kernel_archive(flags: &mut crate::flags::FlagSet) {
+    let kernel = flags
+        .defines
+        .iter()
+        .any(|define| define == "__KERNEL__" || define.starts_with("__KERNEL__="));
+    if kernel
+        && !flags
+            .compile_options
+            .iter()
+            .any(|option| option.starts_with("-O"))
+    {
+        flags
+            .compile_options
+            .insert(0, "$<$<OR:$<CONFIG:>,$<CONFIG:Debug>>:-O2>".to_owned());
     }
 }
 

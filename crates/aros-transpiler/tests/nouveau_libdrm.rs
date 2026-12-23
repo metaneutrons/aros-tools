@@ -194,7 +194,7 @@ fn production_nouveau_libdrm_is_exact_for_all_current_architectures() {
 }
 
 #[test]
-fn inherited_flags_keep_the_reviewed_nouveau_profile_boundary() {
+fn acpi_option_adds_its_sources_and_define_to_the_drm_archive() {
     let root = source_root();
     let mut context = target_context("x86_64", "pc", "");
     context
@@ -214,13 +214,28 @@ fn inherited_flags_keep_the_reviewed_nouveau_profile_boundary() {
         &fetches,
     )
     .unwrap();
-    assert!(!parsed
-        .targets
-        .iter()
-        .any(|target| target.mmake_name == "hidd-nvgfx-libdrm"));
-    assert!(parsed.skipped_programs.iter().any(
-        |issue| issue.contains("hidd-nvgfx-libdrm") && issue.contains("unreviewed NVGFX_ACPI")
-    ));
+    let target = |name: &str| {
+        parsed
+            .targets
+            .iter()
+            .find(|target| target.mmake_name == name)
+            .unwrap_or_else(|| panic!("missing {name}: {:#?}", parsed.skipped_programs))
+    };
+    let drm = target("hidd-nvgfx-drm");
+    assert!(drm.defines.contains(&"CONFIG_ACPI".to_owned()));
+    for source in [
+        "drm-compat/linux_acpi",
+        "drm-compat/linux_acpi_bridge",
+        "drm/nouveau/nouveau_acpi",
+    ] {
+        assert!(
+            drm.source_files.iter().any(|path| path.ends_with(source)),
+            "{source}"
+        );
+    }
+    assert!(!target("hidd-nvgfx-libdrm")
+        .defines
+        .contains(&"CONFIG_ACPI".to_owned()));
 }
 
 #[test]

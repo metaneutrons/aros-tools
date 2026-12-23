@@ -1,5 +1,6 @@
 //! Cold builds cannot rely on Python packages installed on the host.
-//! Bind the complete fetch plan to the reviewed central Make recipe and patch.
+//! Bind the complete fetch plan to the reviewed central Make recipe. The local
+//! patch is a tracked build input and may change with the source tree.
 use super::{
     fingerprint, require_file_fingerprint, FetchDecl, Path, PythonPackageDecl, TargetContext,
     VERSION,
@@ -116,13 +117,6 @@ pub fn reviewed_fetches(
     ] {
         require_file_fingerprint(root, path, fingerprint(key)?, "Mesa fetch")?;
     }
-    let patches = crate::fingerprints::mesa_patches()?;
-    crate::capability::require_file_fingerprint_one_of(
-        root,
-        "workbench/libs/mesa/mesa-26.3.0-aros.diff",
-        &patches,
-        "Mesa fetch",
-    )?;
     Ok(Some(
         [MESA, MAKO, MARKUPSAFE, PYYAML]
             .iter()
@@ -155,7 +149,7 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn mesa_fetch_accepts_reviewed_tree_and_rejects_patch_drift() {
+    fn mesa_fetch_admits_patch_changes_and_rejects_recipe_drift() {
         let tree = TempTree::new();
         let dir = Path::new("workbench/libs/mesa");
         let source = root().join(dir);
@@ -169,13 +163,18 @@ mod tests {
         target.mesa_version = Some(VERSION.to_owned());
         let fetch = || reviewed_fetches(&tree.0, dir, Some(&target));
         assert!(fetch().unwrap().is_some());
-        let candidate = copy.join(&patch);
-        let mut bytes = fs::read(&candidate).unwrap();
-        bytes.push(b'\n');
-        fs::write(candidate, bytes).unwrap();
+        let append = |name: &str| {
+            let candidate = copy.join(name);
+            let mut bytes = fs::read(&candidate).unwrap();
+            bytes.push(b'\n');
+            fs::write(candidate, bytes).unwrap();
+        };
+        append(&patch);
+        assert!(fetch().unwrap().is_some());
+        append("mmakefile.src");
         let error = fetch().unwrap_err();
         assert!(
-            error.contains(&patch) && error.contains("unsupported upstream recipe drift"),
+            error.contains("mmakefile.src") && error.contains("unsupported upstream recipe drift"),
             "{error}"
         );
     }

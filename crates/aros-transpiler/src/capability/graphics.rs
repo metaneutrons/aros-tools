@@ -19,7 +19,6 @@ pub(crate) struct ArchivePlan {
     pub(crate) sources: Option<EvaluatedSources>,
     pub(crate) compile: Option<CompileContract>,
     pub(crate) allow_empty: bool,
-    pub(crate) canonical: bool,
     pub(crate) private_dir: Option<&'static str>,
 }
 
@@ -65,26 +64,15 @@ pub(crate) fn archive_plan(
             diagnostic: format!("Mesa 26 glapi capability: {reason}"),
             skipped: Some(format!("Mesa 26 glapi linklib skipped: {reason}")),
         })?;
-    let drm = nouveau::drm_sources(root, rel_dir, mmake, target)
-        .map_err(|e| reject("Nouveau DRM", "archive", e))?;
     let gallium = nouveau::gallium_sources(root, rel_dir, mmake, target)
         .map_err(|e| reject("Nouveau Gallium", "archive", e))?;
     let selected = target.and_then(|t| t.mesa_version.as_deref()) == Some(mesa26::VERSION);
     let allow_empty = mesa.is_some() && selected && mmake == mesa26::SSE41_MMAKE;
-    let private = mesa.is_some() || (gallium.is_some() && selected);
+    let private = mesa.is_some() || gallium.is_some();
     let mesa_compile = mesa26::source_compile_contract(root, dirs, rel_dir, mmake, target)
         .map_err(|e| reject("Mesa", "compile", e))?;
-    let drm_compile = nouveau::drm_compile_contract(root, rel_dir, mmake, target)
-        .map_err(|e| reject("Nouveau DRM", "compile", e))?
-        .map(|contract| CompileContract {
-            defines: contract.defines,
-            undefines: Vec::new(),
-            options: contract.options,
-            includes: contract.includes,
-        });
     let compile = nouveau::gallium_compile_contract(rel_dir, mmake, target)
         .map_err(|e| reject("Nouveau Gallium", "compile", e))?
-        .or(drm_compile)
         .or(mesa_compile);
     if allow_empty && compile.is_none() {
         return Err(Rejection {
@@ -93,11 +81,10 @@ pub(crate) fn archive_plan(
         });
     }
     Ok(ArchivePlan {
-        canonical: drm.is_some() || gallium.is_some(),
         private_dir: private.then_some(mesa26::PRIVATE_LIBDIR),
         allow_empty,
         compile,
-        sources: mesa.or(drm).or(gallium),
+        sources: mesa.or(gallium),
     })
 }
 
