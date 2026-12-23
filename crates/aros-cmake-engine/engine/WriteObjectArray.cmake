@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.22)
+
 # Writes an object file as a C byte array, at build time.
 #
 # The reference recipe is
