@@ -53,6 +53,20 @@ foreach(_mode IN ITEMS development-no-lld development-lld locked locked-gnu lock
             "always-cxx-link ${_mode} fixture configure failed (${_result})\n"
             "${_stdout}\n${_stderr}")
     endif()
+    # Only C++ links receive the archive their threaded runtime refers to.
+    file(READ "${_build}-${_mode}/build.ninja" _ninja)
+    foreach(_program IN ITEMS cxx-program c-program)
+        string(REGEX MATCH "\nbuild [^\n]*_LINKER__${_program}_[^\n]*\n(  [^\n]*\n)+"
+            _link "${_ninja}")
+        if(NOT _link)
+            message(FATAL_ERROR "${_mode}: no link statement for ${_program}")
+        endif()
+        string(FIND "${_link}" "liblinklibs-pthread.a" _pthread)
+        if((_program STREQUAL "cxx-program" AND _pthread LESS 0) OR
+           (_program STREQUAL "c-program" AND NOT _pthread LESS 0))
+            message(FATAL_ERROR "${_mode}: wrong pthread link for ${_program}: ${_link}")
+        endif()
+    endforeach()
     file(READ "${_build}-${_mode}/mui-runtime-path.txt" _mui_path)
     set(_expected_mui_path "${_build}-${_mode}/SYS/Classes/Zune/IconDrawerList.mui")
     cmake_path(NORMAL_PATH _expected_mui_path)

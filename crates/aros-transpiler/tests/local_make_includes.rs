@@ -632,7 +632,9 @@ fn strict_tree_inventory_enables_only_audited_plain_source_fragments() {
             "rom/bluetooth/stack/mmakefile.src -> rom/bluetooth/stack/core.files",
             "rom/filesys/odfs/mmakefile.src -> rom/filesys/odfs/source/sources.mk",
             "workbench/hidds/amdgpu/mmakefile.src -> workbench/hidds/amdgpu/sources.drm.mak",
+            "workbench/hidds/intelhd/mmakefile.src -> workbench/hidds/intelhd/sources.drm.mak",
             "workbench/hidds/nvgfx/mmakefile.src -> workbench/hidds/nvgfx/sources.drm.mak",
+            "workbench/hidds/vmwaresvga/mmakefile.src -> workbench/hidds/vmwaresvga/sources.drm.mak",
             "workbench/libs/zstd/mmakefile.src -> workbench/libs/zstd/zstd-1.5.7.files",
         ]
         .into_iter()
@@ -642,7 +644,7 @@ fn strict_tree_inventory_enables_only_audited_plain_source_fragments() {
 }
 
 #[test]
-fn grouped_source_lists_require_complete_local_ownership() {
+fn grouped_source_lists_admit_only_literal_relative_stems() {
     let tree = TempDir::new().unwrap();
     let root = tree.path();
     for file in ["mod/a.c", "mod/sub/b.c", "outside.c"] {
@@ -651,7 +653,9 @@ fn grouped_source_lists_require_complete_local_ownership() {
     let input = "include $(SRCDIR)/$(CURDIR)/items.mk\n";
     for (second, accepted) in [
         ("B_SOURCES = sub/b", true),
-        ("B_SOURCES = missing", false),
+        // A port stem the consumer prefixes, and an empty list.
+        ("B_SOURCES = port/stem", true),
+        ("B_SOURCES = \\", true),
         ("B_SOURCES = ../outside", false),
         ("B_SOURCES = $(OTHER)", false),
         ("B_SOURCES += sub/b", false),
