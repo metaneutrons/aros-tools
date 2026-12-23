@@ -437,6 +437,19 @@ if(NOT _name_override_manifest_INCLUDE_NAME STREQUAL "override_headers" OR
    NOT _name_override_manifest_HAS_FUNCTIONS)
     message(FATAL_ERROR "override include-name/function facts were not applied")
 endif()
+# config.c skips white space around the section keyword.
+file(WRITE "${_name_override}"
+    "## begin\tconfig\nincludename spaced_headers\n##  end config\n"
+    "## begin functionlist\nLONG Example(void)\n## end functionlist\n")
+aros_genmodule_writefiles_manifest(_spaced_manifest
+    CONFIG "${_name_override}" MODULE name_probe MODTYPE library
+    GEN_DIR "${_name_probe_root}/gen" STUB_DIR "${_name_probe_root}/stubs")
+if(NOT _spaced_manifest_INCLUDE_NAME STREQUAL "spaced_headers" OR
+   NOT _spaced_manifest_NORMAL_STACK_STUBS STREQUAL
+       "${_name_probe_root}/stubs/name_probe_Example_stub.c")
+    message(FATAL_ERROR
+        "spaced section markers lost stubs: ${_spaced_manifest_NORMAL_STACK_STUBS}")
+endif()
 if(NOT _zstd_INCLUDE_NAME STREQUAL "zstd" OR NOT _zstd_HAS_FUNCTIONS)
     message(FATAL_ERROR "default include-name/function facts are not source-equivalent")
 endif()

@@ -132,6 +132,10 @@ function(aros_genmodule_writefiles_manifest prefix)
         set(_last_function_stack FALSE)
         foreach(_line IN LISTS _lines)
             string(STRIP "${_line}" _trimmed)
+            # config.c skips white space around a section keyword, so
+            # `## begin functionlist` opens the same section.
+            string(REGEX REPLACE "^##[ \t]*(begin|end)[ \t]+" "##\\1 "
+                _trimmed "${_trimmed}")
             if(_trimmed MATCHES "^##begin (interface|class)([ \\t]|$)")
                 math(EXPR _nested "${_nested} + 1")
                 continue()

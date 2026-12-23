@@ -916,9 +916,7 @@ fn expand_one_fragment(
         )?
     };
     if state.policy == LocalMakeFragmentPolicy::PlainSourceLists && !safety.plain_source_list {
-        safety.plain_source_list = path
-            .parent()
-            .is_some_and(|dir| materialized_c_inventories(&body, dir, &safety));
+        safety.plain_source_list = literal_source_inventories(&body, &safety);
     }
     if state.policy == LocalMakeFragmentPolicy::PlainSourceLists && !safety.plain_source_list {
         return Err(vec![issue(
@@ -1693,10 +1691,11 @@ fn assignment(line: &str) -> Option<(&str, &str)> {
     valid.then(|| (name, line[at + width..].trim()))
 }
 
-// Grouped inventories must prove that every list consists solely of
-// source stems owned by this directory. Never import configuration,
-// conditionals, reassignment, optional sources or computed Make words.
-fn materialized_c_inventories(body: &str, dir: &Path, safety: &FragmentSafety) -> bool {
+// Grouped inventories consist solely of `*_SOURCES` lists of literal relative
+// stems. Never import configuration, conditionals, reassignment or computed
+// Make words. A list may be empty, and its stems may belong to a port tree the
+// consumer prefixes, so whether a file exists is for the consumer to check.
+fn literal_source_inventories(body: &str, safety: &FragmentSafety) -> bool {
     if safety.has_conditionals || safety.assigned_variables.len() < 2 {
         return false;
     }
@@ -1712,19 +1711,12 @@ fn materialized_c_inventories(body: &str, dir: &Path, safety: &FragmentSafety) -
         if !name.ends_with("_SOURCES")
             || !names.insert(name.to_owned())
             || !text[name.len()..].trim_start().starts_with('=')
-            || !is_plain_source_list(value)
+            || !(value.trim().is_empty() || is_plain_source_list(value))
+            || value
+                .split_whitespace()
+                .any(|stem| stem.split('/').any(|part| matches!(part, "" | "." | "..")))
         {
             return false;
-        }
-        for stem in value.split_whitespace() {
-            if stem.split('/').any(|part| matches!(part, "" | "." | ".."))
-                || !dir
-                    .join(format!("{stem}.c"))
-                    .canonicalize()
-                    .is_ok_and(|path| path.starts_with(dir) && path.is_file())
-            {
-                return false;
-            }
         }
     }
     names.len() == safety.assigned_variables.len()

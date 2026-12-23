@@ -509,17 +509,16 @@ void Probe(ULONG value) (D0)
         return()
     endif()
 
-    # dxtn.conf spells its list "## begin functionlist", so genmodule sees no
-    # functions and writes no FD, in Make as here. The ABI form must still
-    # publish its headers and client archive.
+    # genmodule writes no FD for a config without functions. The ABI form must
+    # still publish its headers and client archive.
     if(AROS_ARCHIVE_PROBE STREQUAL "abi-without-fd")
         aros_test_bind_native_build_validation("${AROS_SOURCE_DIR}"
             "${CMAKE_CURRENT_BINARY_DIR}/native-build-contract-test.json")
         aros_add_module_abi(
-            TARGET dxtn
+            TARGET version
             MMAKE_ID abi-no-fd
             MODTYPE library
-            DIRECTORY "${AROS_SOURCE_DIR}/workbench/libs/dxtn")
+            DIRECTORY "${AROS_SOURCE_DIR}/workbench/libs/version")
         foreach(_required_target abi-no-fd abi-no-fd-includes abi-no-fd-linklib)
             if(NOT TARGET "${_required_target}")
                 message(FATAL_ERROR "ABI module without FD lost ${_required_target}")

@@ -1267,14 +1267,14 @@ fn include_name_from_config(
 
     for (line_number, raw) in source.lines().enumerate() {
         let line = raw.trim();
-        if let Some(opened) = line.strip_prefix("##begin ") {
+        let marker = crate::parser::genmodule_section_marker(line);
+        if let Some(("begin", name)) = marker {
             if section.is_some() {
                 return Err(format!(
                     "config line {} nests unsupported sections",
                     line_number + 1
                 ));
             }
-            let name = opened.split_whitespace().next().unwrap_or_default();
             match name {
                 "config" | "cdef" | "cdefprivate" | "functionlist" | "cfunctionlist" => {}
                 "interface" | "class" => {
@@ -1299,8 +1299,7 @@ fn include_name_from_config(
             section = Some(name);
             continue;
         }
-        if let Some(closed) = line.strip_prefix("##end ") {
-            let name = closed.split_whitespace().next().unwrap_or_default();
+        if let Some(("end", name)) = marker {
             if section != Some(name) {
                 return Err(format!(
                     "config line {} has a mismatched section end",
@@ -1436,7 +1435,7 @@ mod tests {
         .unwrap();
         fs::write(
             tree.0.join("unit/module.conf"),
-            "##begin config\nversion 1.0\nlibbase ModuleBase\n##end config\n\n##begin functionlist\nvoid F(void) (D0)\n##end functionlist\n",
+            "##begin config\nversion 1.0\nlibbase ModuleBase\n##end config\n\n## begin functionlist\nvoid F(void) (D0)\n## end functionlist\n",
         )
         .unwrap();
         tree

@@ -350,6 +350,13 @@ function(aros_apply_default_link_set)
                 list(PREPEND _items --start-group "${AROS_CROSS_TOOLCHAIN_BUILTINS_ARCHIVE}")
                 list(APPEND _items --end-group)
             endif()
+            # The AROS compiler drivers add -lpthread to every C++ link: the C++
+            # runtime archives are threaded and leave pthread_* undefined. The
+            # direct partial link bypasses the driver. The archive is pulled on
+            # demand, so a module without such a reference does not change.
+            if(TARGET linklibs-pthread)
+                list(PREPEND _items "$<$<LINK_LANGUAGE:CXX>:linklibs-pthread>")
+            endif()
             target_link_libraries("${_target}" PRIVATE ${_items})
             math(EXPR _applied "${_applied} + 1")
         endif()
