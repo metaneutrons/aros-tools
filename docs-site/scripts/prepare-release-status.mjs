@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { buildReleaseStatus } from './release-data.mjs';
+import { buildReleaseStatus, TOOLCHAIN_INDEX } from './release-data.mjs';
 
 const output = fileURLToPath(new URL('../src/data/release-status.generated.json', import.meta.url));
 const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'aros-tools-docs-build' };
@@ -16,9 +16,9 @@ async function request(url, limit) {
 
 const tools = JSON.parse((await request('https://api.github.com/repos/metaneutrons/aros-tools/releases/latest', 1048576)).toString());
 const toolchains = JSON.parse((await request('https://api.github.com/repos/metaneutrons/aros-toolchains/releases/latest', 1048576)).toString());
-const indexAsset = toolchains.assets?.find(asset => asset.name === 'toolchain-index-v1.json');
+const indexAsset = toolchains.assets?.find(asset => asset.name === TOOLCHAIN_INDEX);
 if (!indexAsset) throw new Error('Release status: toolchain index missing');
-const expectedUrl = `https://github.com/metaneutrons/aros-toolchains/releases/download/${toolchains.tag_name}/toolchain-index-v1.json`;
+const expectedUrl = `https://github.com/metaneutrons/aros-toolchains/releases/download/${toolchains.tag_name}/${TOOLCHAIN_INDEX}`;
 if (indexAsset.browser_download_url !== expectedUrl) throw new Error('Release status: unexpected index URL');
 const index = await request(expectedUrl, 1048576);
 const data = buildReleaseStatus(tools, toolchains, index);
