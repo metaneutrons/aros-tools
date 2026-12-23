@@ -24,7 +24,6 @@ function(_configure case expect_success expected_message)
         "-DAROS_RUST_TOOLS_DIR=${AROS_TEST_TOOLS_DIR}"
         ${AROS_TEST_TOOL_ARGS} -G Ninja
         "-DCMAKE_C_COMPILER=${_external_test_clang}"
-        "-DEXTERNAL_TEST_CLANG=${_external_test_clang}"
         "-DEXTERNAL_CMAKE_CASE=${case}"
         ${ARGN}
         RESULT_VARIABLE _result
@@ -40,6 +39,8 @@ function(_configure case expect_success expected_message)
     endif()
     if(NOT "${expected_message}" STREQUAL "")
         set(_log "${_stdout}\n${_stderr}")
+        # CMake wraps diagnostics, so a long message can span several lines.
+        string(REGEX REPLACE "[ \t\r\n]+" " " _log "${_log}")
         string(FIND "${_log}" "${expected_message}" _found)
         if(_found LESS 0)
             message(FATAL_ERROR
@@ -291,10 +292,12 @@ _configure(component-group-no-components FALSE
     "selective build requires explicit install components")
 _configure(component-host-tool-missing FALSE
     "missing verified cross-toolchain host tool")
+# Expect the reported version too: a tool that does not start at all fails
+# with the same "is not runnable" text.
 _configure(component-host-tool-wrong-version FALSE
-    "is not runnable host LLVM")
+    "llvm-ar is not runnable host LLVM 11.0.0: LLVM version 12.0.0")
 _configure(component-host-tool-version-prefix FALSE
-    "is not runnable host LLVM")
+    "llvm-ar is not runnable host LLVM 11.0.0: LLVM version 11.0.01")
 _configure(component-host-tool-duplicate-key FALSE
     "duplicate host-tool binding")
 
