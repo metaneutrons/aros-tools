@@ -443,8 +443,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         };
         let declared_fetch_owned = all_sources_are_fetch_owned(&sources, fetches);
         sources.c.extend(compiled_tail);
-        let canonical_linklib_output =
-            canonical_linklib_eligible && (declared_fetch_owned || plan.canonical);
+        let canonical_linklib_output = canonical_linklib_eligible && declared_fetch_owned;
         let linklib_output_dir = if host_compiler {
             // Host linklibs share the native tool prefix managed by CMake.
             // Their `libdir=$(CROSSTOOLSDIR)/lib` is represented by that

@@ -247,37 +247,25 @@ pub fn validate_targets(context: ValidationContext<'_>) -> StageResult {
             )),
         });
     }
-    // Each validator inspects only its own declarations. Reject a drifted
-    // inventory as a unit before the parser binds the remaining targets.
-    for (owner, label, validate) in [
-        (
-            nouveau::DRM_MMAKE,
-            "Nouveau DRM",
-            nouveau::validate_drm as LinkValidator,
-        ),
-        (
-            nouveau::GALLIUM_MMAKE,
-            "Nouveau Gallium",
-            nouveau::validate_gallium,
-        ),
-    ] {
-        let owners: Vec<_> = targets
-            .iter()
-            .filter(|candidate| candidate.mmake_name == owner)
-            .map(|candidate| candidate.mmake_name.clone())
-            .collect();
-        if owners.is_empty() {
-            continue;
-        }
-        if let Err(reason) = validate(root, rel_dir, target, targets) {
-            result.removals.push(TargetRemoval::Mmake(owner.to_owned()));
+    // Reject a drifted inventory as a unit before the parser binds the
+    // remaining targets.
+    let owners: Vec<_> = targets
+        .iter()
+        .filter(|candidate| candidate.mmake_name == nouveau::GALLIUM_MMAKE)
+        .map(|candidate| candidate.mmake_name.clone())
+        .collect();
+    if !owners.is_empty() {
+        if let Err(reason) = nouveau::validate_gallium(root, rel_dir, target, targets) {
+            result
+                .removals
+                .push(TargetRemoval::Mmake(nouveau::GALLIUM_MMAKE.to_owned()));
             result.failures.push(Failure {
                 owners,
                 message: format!(
-                    "{label} link library no longer matches its closed capability: {reason}"
+                    "Nouveau Gallium link library no longer matches its closed capability: {reason}"
                 ),
                 skipped_program: Some(format!(
-                    "{}: {label} link library skipped: {reason}",
+                    "{}: Nouveau Gallium link library skipped: {reason}",
                     rel_dir.display()
                 )),
             });
@@ -285,6 +273,3 @@ pub fn validate_targets(context: ValidationContext<'_>) -> StageResult {
     }
     result
 }
-
-type LinkValidator =
-    fn(&Path, &Path, Option<&TargetContext>, &[TargetDefinition]) -> Result<(), String>;

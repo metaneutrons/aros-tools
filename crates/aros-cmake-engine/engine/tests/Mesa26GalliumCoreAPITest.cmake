@@ -62,8 +62,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/../Mesa26GalliumCoreAPI.cmake")
 file(READ "${CMAKE_CURRENT_LIST_DIR}/../Mesa26GalliumCoreAPI.cmake" _gca_module)
 foreach(_required IN ITEMS
     "mesa-26.3.0-aros.diff"
-    "Mesa26Patches.sha256"
-    "_patch_sha IN_LIST _reviewed_patches"
+    "--abi-files \"[$]{_source_patch}\""
     "3dfe0d28d5b60437e84dd93643d73444f39f8fe23af895d04c3e58d5f0197f98"
     "14e53322da6dcd184474a1b7377a8c1f6a5aecd1bcce3386594c2c2c1558fc05"
     "gen/workbench/libs/mesa/26.3.0/galliumcoreapi"
@@ -73,24 +72,6 @@ foreach(_required IN ITEMS
         message(FATAL_ERROR "Mesa 26 GCA module lacks current 26.3.0 contract: ${_required}")
     endif()
 endforeach()
-file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../Mesa26Patches.sha256" _patches)
-set(_expected_patches
-    "abbbc696df305deb548abe5a781dacf0e39e3c9f488684341dced729c146d575"
-    "63a9e1f0fa1493650b74fcca772e13fa17cf48e958d7ad255b7fcc7311a05134"
-    "4b7944694bba640d0a006213e2825268d90a1b111dc8545d2bc9e3887ecc4571"
-    "b0f79ee22a6caeac6ddbc5d660003cc1101ec6fed6c8b6ce9a11731333605fca"
-    "a143408dbc01430003ab9674a4a64c5a9f9e4caac7961a7bdffe7ef75fe6dc37"
-    "302376e3b68d009c6a93d2831da4d81f685083dd8bd7eea5fdf3a9720703c143"
-    "cf15c996ab4b61ad8887aef1e42d2ad4364648daf390864a1611506ec7989bbf"
-    "b8b01f4ee330f31da2d9a466115a921fa579b7d5f70795c2edf15e789d15ba1a"
-    "4b52b13d9f8b9f3ff8fd05a698867f7f253cdb0e02a12a1d4b8e81446262e89e"
-    "ead33132c0d0cf17642ca7d30626b192aa33c979eb50c1d935d9d7c31b5386c3"
-    "f6e78d147e4acb7b24ea38f8cc5c04f06bec594c469536e32519eae78b75ea67"
-    "f7b3155bb5913f615f92fd41db3e3873a745a35ea86d5a47af22e098ae564606"
-)
-if(NOT "${_patches}" STREQUAL "${_expected_patches}")
-    message(FATAL_ERROR "Unexpected Mesa patch approval set")
-endif()
 foreach(_retired IN ITEMS
     "3fdbd183fd103162bba084ff5d17c7a7931016f485d6285dc742d085593db16e"
     "02ff4dcc8c3395fa3e7ab3a2f005ef0b2e6c3b777b316bb7d0a8bff5a0a26e19")

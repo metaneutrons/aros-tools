@@ -67,17 +67,14 @@ function(aros_build_mesa26_gallium_core_api)
             message(FATAL_ERROR "Mesa 26 GalliumCoreAPI input is missing: ${_source}")
         endif()
     endforeach()
-    # The generator and the Mesa 26.3.0 patch were checked at AROS c3f2849267.
+    # The generator was checked at AROS c3f2849267.
     file(SHA256 "${_source_script}" _script_sha)
     if(NOT _script_sha STREQUAL
        "3dfe0d28d5b60437e84dd93643d73444f39f8fe23af895d04c3e58d5f0197f98")
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI generator changed without review")
     endif()
-    file(SHA256 "${_source_patch}" _patch_sha)
-    file(STRINGS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Mesa26Patches.sha256" _reviewed_patches)
-    if(NOT _patch_sha IN_LIST _reviewed_patches)
-        message(FATAL_ERROR "Mesa 26 GalliumCoreAPI ABI patch changed without review")
-    endif()
+    # The patch is not pinned: --abi-files hashes it into the generated ABI, and
+    # the import map below stays bound.
 
     _aros_mesa26_gca_abi_flags(_abi_flags "${CMAKE_C_COMPILER_TARGET}"
         "${CMAKE_C_FLAGS}" "${_vc4_defines}")

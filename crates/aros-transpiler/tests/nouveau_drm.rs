@@ -28,7 +28,7 @@ fn target_context(cpu: &str, platform: &str, float_abi: &str) -> TargetContext {
 }
 
 #[test]
-fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures() {
+fn production_nouveau_drm_is_read_from_its_recipe_for_all_current_architectures() {
     let root = source_root();
     let dirs = DirVars::load(&root);
     let mmakefile = root.join(NOUVEAU_DIR).join("mmakefile.src");
@@ -43,8 +43,6 @@ fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures(
     .map(str::to_owned)
     .collect::<Vec<_>>();
     let expected_includes = [
-        "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
-        "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
         "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include",
         "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/uapi",
         "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm",
@@ -58,13 +56,12 @@ fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures(
     .map(str::to_owned)
     .collect::<Vec<_>>();
     let expected_options = [
-        "-O2",
-        "-Wno-uninitialized",
-        "-Wno-strict-aliasing",
-        "-Wno-unused-but-set-variable",
-        "-Wno-unused-variable",
-        "-Wno-unused-function",
-        "-Wno-missing-braces",
+        "AROS_PROBE:C:-Wno-uninitialized",
+        "AROS_PROBE:C:-Wno-strict-aliasing",
+        "AROS_PROBE:C:-Wno-unused-but-set-variable",
+        "AROS_PROBE:C:-Wno-unused-variable",
+        "AROS_PROBE:C:-Wno-unused-function",
+        "AROS_PROBE:C:-Wno-missing-braces",
         "-std=gnu11",
         "-fno-strict-aliasing",
     ]
@@ -159,7 +156,7 @@ fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures(
         assert!(target.dependencies.is_empty(), "{cpu}");
         assert!(target.linklib_output_dir.is_none(), "{cpu}");
         assert!(target.canonical_linklib_eligible, "{cpu}");
-        assert!(target.canonical_linklib_output, "{cpu}");
+        assert!(!target.canonical_linklib_output, "{cpu}");
         assert_eq!(target.defines, expected_defines, "{cpu}");
         assert_eq!(target.include_dirs, expected_includes, "{cpu}");
         assert_eq!(target.compile_options, expected_options, "{cpu}");
@@ -173,16 +170,8 @@ fn production_nouveau_drm_is_closed_and_canonical_for_all_current_architectures(
         let target_end = cmake[target_at..].find("\n)\n").unwrap() + target_at;
         let target_block = &cmake[target_at..target_end];
         assert!(
-            target_block.contains("    CANONICAL_OUTPUT"),
-            "{cpu}: {target_block}"
-        );
-        assert!(
             !target_block.contains("    OUTPUT_DIR"),
             "{cpu}: {target_block}"
-        );
-        assert!(
-            target_block.contains("    COMPILE_OPTIONS \"-O2\""),
-            "{cpu}: missing legacy DRM optimization in {target_block}"
         );
         assert!(
             target_block
