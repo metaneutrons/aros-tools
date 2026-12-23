@@ -56,6 +56,7 @@ fn production_nouveau_drm_is_read_from_its_recipe_for_all_current_architectures(
     .map(str::to_owned)
     .collect::<Vec<_>>();
     let expected_options = [
+        "$<$<OR:$<CONFIG:>,$<CONFIG:Debug>>:-O2>",
         "AROS_PROBE:C:-Wno-uninitialized",
         "AROS_PROBE:C:-Wno-strict-aliasing",
         "AROS_PROBE:C:-Wno-unused-but-set-variable",
