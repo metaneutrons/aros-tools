@@ -105,7 +105,8 @@ if(EXTERNAL_CMAKE_CASE MATCHES "^component-")
     elseif(EXTERNAL_CMAKE_CASE STREQUAL "component-host-tool-wrong-version")
         set(AROS_CROSS_TOOLCHAIN_ROOT "${CMAKE_BINARY_DIR}/wrong-version-toolchain")
         file(MAKE_DIRECTORY "${AROS_CROSS_TOOLCHAIN_ROOT}/bin")
-        file(CREATE_LINK "${EXTERNAL_TEST_CLANG}"
+        file(CREATE_LINK
+            "${CMAKE_CURRENT_LIST_DIR}/host-tools/llvm-ar-version-12.0.0.sh"
             "${AROS_CROSS_TOOLCHAIN_ROOT}/bin/llvm-ar" SYMBOLIC)
         set(_host_tools HOST_TOOLS FIXTURE_TOOL=llvm-ar@11.0.0)
     elseif(EXTERNAL_CMAKE_CASE STREQUAL "component-host-tool-version-prefix")
