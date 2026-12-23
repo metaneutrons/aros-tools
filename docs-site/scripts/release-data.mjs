@@ -6,7 +6,8 @@ export const TOOL_HOSTS = [
   'aarch64-apple-darwin',
 ];
 export const TOOLCHAIN_HOSTS = ['linux-x86_64', 'linux-aarch64', 'macos-aarch64'];
-export const PROFILES = ['pc-x86_64', 'arm-raspi', 'rpi-aarch64'];
+export const PROFILES = ['pc-x86_64', 'arm-raspi', 'rpi-aarch64', 'rv32-esp32p4'];
+export const TOOLCHAIN_INDEX = 'release-index.json';
 const digestPattern = /^sha256:([0-9a-f]{64})$/;
 const commitPattern = /^[0-9a-f]{40}$/;
 
@@ -61,61 +62,78 @@ function toolAssetNames(tag) {
   return names;
 }
 
+const sha256Pattern = /^[0-9a-f]{64}$/;
+
 function toolchainAssetNames(index) {
-  const names = new Set(['llvm-11.0.0.sources.json', 'profiles-v1.json', 'SHA256SUMS',
-    'toolchain-index-v1.json', 'toolchain-manifest-v1.schema.json',
-    'toolchain-provenance.sigstore.json', 'toolchain-recipe-v2.json',
-    'tree-digest-v1.fixture.json']);
-  for (const item of index.artifacts) {
+  const names = new Set([TOOLCHAIN_INDEX, 'SHA256SUMS', 'toolchain-provenance.sigstore.json',
+    index.sources.archive]);
+  for (const item of index.compilers) {
     for (const suffix of ['', '.manifest.json', '.sha256', '.spdx.json']) {
-      names.add(`${item.asset}${suffix}`);
+      names.add(`${item.archive}${suffix}`);
     }
   }
+  for (const item of index.sdks) {
+    names.add(item.archive);
+    names.add(item.archive.replace(/\.tar\.xz$/, '.json'));
+  }
   return names;
+}
+
+function assertMeasured(item, label) {
+  assert(typeof item?.archive === 'string' && item.archive.endsWith('.tar.xz'),
+    `invalid archive name: ${label}`);
+  assert(sha256Pattern.test(item.sha256) && Number.isSafeInteger(item.bytes) && item.bytes > 0,
+    `invalid artifact measurement: ${label}`);
 }
 
 export function buildReleaseStatus(toolsRelease, toolchainsRelease, indexBytes) {
   const tools = validateRelease(toolsRelease, 'aros-tools');
   const toolchains = validateRelease(toolchainsRelease, 'aros-toolchains');
   assetMap(toolsRelease, toolAssetNames(tools.tag));
-  const indexAsset = toolchainsRelease.assets.find(asset => asset.name === 'toolchain-index-v1.json');
+  const indexAsset = toolchainsRelease.assets.find(asset => asset.name === TOOLCHAIN_INDEX);
   assert(indexAsset, 'toolchain index asset is missing');
   assert(indexBytes.length === indexAsset.size, 'toolchain index size differs from GitHub metadata');
   assert(`sha256:${createHash('sha256').update(indexBytes).digest('hex')}` === indexAsset.digest,
     'toolchain index digest differs from GitHub metadata');
   const index = JSON.parse(indexBytes.toString('utf8'));
-  assert(index.release_id === toolchains.tag, 'toolchain index release ID mismatch');
-  assert(index.base_url === `https://github.com/metaneutrons/aros-toolchains/releases/download/${toolchains.tag}`,
-    'toolchain index base URL mismatch');
-  assert(commitPattern.test(index.source_commit) && commitPattern.test(index.producer_commit)
-    && commitPattern.test(index.tools_commit), 'toolchain index has invalid commit identity');
-  assert(Array.isArray(index.artifacts) && index.artifacts.length === 9,
-    'toolchain index must contain exactly nine artifacts');
+  assert(index.schema === 'aros-toolchains-release-v1', 'unexpected toolchain index schema');
+  assert(index.release === toolchains.tag, 'toolchain index release ID mismatch');
+  assert(commitPattern.test(index.upstream?.commit)
+    && commitPattern.test(index.compiler_run?.producer_commit)
+    && commitPattern.test(index.compiler_run?.tools_commit), 'toolchain index has invalid commit identity');
+  assert(Array.isArray(index.compilers) && Array.isArray(index.sdks),
+    'toolchain index lacks its compiler or SDK list');
   const lanes = new Set();
-  for (const item of index.artifacts) {
-    const lane = `${item.host}/${item.target_profile}`;
-    assert(TOOLCHAIN_HOSTS.includes(item.host) && PROFILES.includes(item.target_profile),
+  for (const item of index.compilers) {
+    const lane = `${item.host}/${item.profile}`;
+    assert(TOOLCHAIN_HOSTS.includes(item.host) && PROFILES.includes(item.profile),
       `unexpected toolchain lane: ${lane}`);
-    assert(!lanes.has(lane) && item.enabled === true, `duplicate or disabled lane: ${lane}`);
-    assert(item.asset === `aros-toolchain-v1-llvm11.0.0-${item.host}-${item.target_profile}.tar.xz`,
+    assert(!lanes.has(lane), `duplicate lane: ${lane}`);
+    assertMeasured(item, lane);
+    assert(item.archive.startsWith('aros-toolchain-v2-')
+      && item.archive.endsWith(`-${item.host}-${item.profile}.tar.xz`),
       `unexpected archive name: ${lane}`);
-    assert(/^[0-9a-f]{64}$/.test(item.sha256) && /^[0-9a-f]{64}$/.test(item.tree_sha256)
-      && Number.isSafeInteger(item.size) && item.size > 0, `invalid artifact measurement: ${lane}`);
     lanes.add(lane);
   }
   for (const host of TOOLCHAIN_HOSTS) for (const profile of PROFILES) {
     assert(lanes.has(`${host}/${profile}`), `missing toolchain lane: ${host}/${profile}`);
   }
+  for (const item of index.sdks) {
+    assertMeasured(item, `SDK ${item?.target}`);
+    assert(PROFILES.includes(item.target) && item.archive.endsWith(`-${item.target}.tar.xz`),
+      `unexpected SDK archive: ${item.archive}`);
+  }
+  assertMeasured(index.sources, 'sources');
   const assets = assetMap(toolchainsRelease, toolchainAssetNames(index));
-  for (const item of index.artifacts) {
-    const asset = assets.get(item.asset);
-    assert(asset.size === item.size && asset.digest === `sha256:${item.sha256}`,
-      `archive measurement differs from index: ${item.asset}`);
+  for (const item of [...index.compilers, ...index.sdks, index.sources]) {
+    const asset = assets.get(item.archive);
+    assert(asset.size === item.bytes && asset.digest === `sha256:${item.sha256}`,
+      `archive measurement differs from index: ${item.archive}`);
   }
   return {
     tools: { ...tools, hosts: TOOL_HOSTS },
     toolchains: { ...toolchains, hosts: TOOLCHAIN_HOSTS, profiles: PROFILES,
-      sourceCommit: index.source_commit, producerCommit: index.producer_commit,
-      toolsCommit: index.tools_commit },
+      sourceCommit: index.upstream.commit, producerCommit: index.compiler_run.producer_commit,
+      toolsCommit: index.compiler_run.tools_commit },
   };
 }

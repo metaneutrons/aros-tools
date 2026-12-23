@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { buildReleaseStatus, PROFILES, TOOL_HOSTS, TOOLCHAIN_HOSTS } from './release-data.mjs';
+import { buildReleaseStatus, PROFILES, TOOL_HOSTS, TOOLCHAIN_HOSTS, TOOLCHAIN_INDEX } from './release-data.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const asset = (name, content = name) => ({ name, size: Buffer.byteLength(content),
@@ -23,25 +23,27 @@ function fixture() {
     'aros-tools_1.2.3_arm64.spdx.json', 'PKGBUILD', 'RELEASE_NOTES.md', 'SHA256SUMS']) {
     toolAssets.push(asset(name), asset(`${name}.sigstore.json`));
   }
-  const items = [];
+  const measured = archive => ({ archive, bytes: Buffer.byteLength(archive), sha256: sha(archive) });
+  const compilers = [];
   const chainAssets = [];
-  for (const host of TOOLCHAIN_HOSTS) for (const target_profile of PROFILES) {
-    const name = `aros-toolchain-v1-llvm11.0.0-${host}-${target_profile}.tar.xz`;
-    items.push({ asset: name, host, target_profile, enabled: true,
-      size: Buffer.byteLength(name), sha256: sha(name), tree_sha256: sha(`tree:${name}`) });
+  for (const host of TOOLCHAIN_HOSTS) for (const profile of PROFILES) {
+    const name = `aros-toolchain-v2-gcc16.2.0-binutils2.47-${host}-${profile}.tar.xz`;
+    compilers.push({ ...measured(name), host, profile });
     for (const suffix of ['', '.manifest.json', '.sha256', '.spdx.json']) {
       chainAssets.push(asset(`${name}${suffix}`));
     }
   }
-  const index = { release_id: toolchainTag,
-    base_url: `https://github.com/metaneutrons/aros-toolchains/releases/download/${toolchainTag}`,
-    source_commit: 'a'.repeat(40), producer_commit: 'b'.repeat(40), tools_commit: 'c'.repeat(40),
-    artifacts: items };
+  const sdk = 'aros-sdk-gcc16.2.0-pc-x86_64';
+  const sources = `aros-toolchains-${toolchainTag}-sources.tar.xz`;
+  const index = { schema: 'aros-toolchains-release-v1', release: toolchainTag,
+    upstream: { commit: 'a'.repeat(40) },
+    compiler_run: { producer_commit: 'b'.repeat(40), tools_commit: 'c'.repeat(40) },
+    compilers, sdks: [{ ...measured(`${sdk}.tar.xz`), target: 'pc-x86_64' }],
+    sources: measured(sources) };
   const indexBytes = Buffer.from(JSON.stringify(index));
-  for (const name of ['llvm-11.0.0.sources.json', 'profiles-v1.json', 'SHA256SUMS',
-    'toolchain-manifest-v1.schema.json', 'toolchain-provenance.sigstore.json',
-    'toolchain-recipe-v2.json', 'tree-digest-v1.fixture.json']) chainAssets.push(asset(name));
-  chainAssets.push(asset('toolchain-index-v1.json', indexBytes));
+  for (const name of [`${sdk}.tar.xz`, `${sdk}.json`, sources, 'SHA256SUMS',
+    'toolchain-provenance.sigstore.json']) chainAssets.push(asset(name));
+  chainAssets.push(asset(TOOLCHAIN_INDEX, indexBytes));
   const release = (repository, tag_name, assets) => ({ id: 100, tag_name,
     html_url: `https://github.com/metaneutrons/${repository}/releases/tag/${tag_name}`,
     published_at: '2026-01-01T00:00:00Z', draft: false, prerelease: false,
@@ -75,16 +77,22 @@ test('missing native archive rejects release', () => {
   assert.throws(() => buildReleaseStatus(tools, toolchains, indexBytes), /expected 40 assets/);
 });
 
-test('unmeasured or disabled toolchain lane rejects release', () => {
-  const { tools, toolchains, indexBytes } = fixture();
-  const index = JSON.parse(indexBytes.toString());
-  index.artifacts[0].enabled = false;
-  const modified = Buffer.from(JSON.stringify(index));
-  const indexAsset = toolchains.assets.find(item => item.name === 'toolchain-index-v1.json');
-  indexAsset.size = modified.length;
-  indexAsset.digest = `sha256:${sha(modified)}`;
-  assert.throws(() => buildReleaseStatus(tools, toolchains, modified), /disabled lane/);
-});
+for (const [title, change, message] of [
+  ['unmeasured toolchain lane', index => { index.compilers[0].bytes = 0; }, /invalid artifact measurement/],
+  ['missing toolchain lane', index => { index.compilers.pop(); }, /missing toolchain lane/],
+  ['unknown index schema', index => { index.schema = 'other'; }, /unexpected toolchain index schema/],
+]) {
+  test(`${title} rejects release`, () => {
+    const { tools, toolchains, indexBytes } = fixture();
+    const index = JSON.parse(indexBytes.toString());
+    change(index);
+    const modified = Buffer.from(JSON.stringify(index));
+    const indexAsset = toolchains.assets.find(item => item.name === TOOLCHAIN_INDEX);
+    indexAsset.size = modified.length;
+    indexAsset.digest = `sha256:${sha(modified)}`;
+    assert.throws(() => buildReleaseStatus(tools, toolchains, modified), message);
+  });
+}
 
 test('changed index bytes reject release before parsing', () => {
   const { tools, toolchains, indexBytes } = fixture();

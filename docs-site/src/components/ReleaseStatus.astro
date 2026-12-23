@@ -22,7 +22,7 @@ const toolchainHosts: Record<string, string> = {
       <td>{status.tools.hosts.map(host => toolHosts[host]).join(', ')}</td>
     </tr>
     <tr>
-      <td>Cross-toolchains (historical LLVM 11 release)</td>
+      <td>Cross-toolchains (GCC) and SDK</td>
       <td><a href={status.toolchains.url}><code>{status.toolchains.tag}</code></a></td>
       <td>{status.toolchains.hosts.map(host => toolchainHosts[host]).join(', ')} × {status.toolchains.profiles.join(', ')}</td>
     </tr>
