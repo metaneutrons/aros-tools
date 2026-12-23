@@ -5321,9 +5321,8 @@ function(aros_add_module_abi)
         _aros_bind_genmodule_abi_targets("${ARG_MMAKE_ID}"
             "${_gm_INCLUDES_TARGET}" "${_gm_FD_TARGET}")
     else()
-        # A config whose function list genmodule does not recognise (dxtn.conf
-        # spells it "## begin functionlist") yields headers but no FD, in
-        # Make as here. Publish only the real includes endpoint then.
+        # A config without functions yields headers but no FD.
+        # Publish only the real includes endpoint then.
         _aros_genmodule_alias("${ARG_MMAKE_ID}-includes"
             "${_gm_INCLUDES_TARGET}")
     endif()

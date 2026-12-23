@@ -237,6 +237,18 @@ fn read_genmodule_linklib_config(
     read_genmodule_linklib_config_files(&directory.join(format!("{module}.conf")), override_config)
 }
 
+/// Splits a genmodule section marker into its keyword and section name.
+///
+/// `config.c` skips white space after `##` and after the keyword, so
+/// `## begin functionlist` and `##begin functionlist` are the same marker.
+pub(crate) fn genmodule_section_marker(line: &str) -> Option<(&str, &str)> {
+    let mut words = line.strip_prefix("##")?.split_whitespace();
+    let keyword = words
+        .next()
+        .filter(|word| matches!(*word, "begin" | "end"))?;
+    Some((keyword, words.next()?))
+}
+
 fn read_genmodule_linklib_config_files(
     config: &Path,
     override_config: Option<&Path>,
@@ -269,12 +281,12 @@ fn read_genmodule_linklib_config_files(
     let mut relative_libraries = Vec::new();
     for line in content.lines() {
         let trimmed = line.trim();
-        match trimmed {
-            "##begin config" => {
+        match genmodule_section_marker(trimmed) {
+            Some(("begin", "config")) => {
                 in_config = true;
                 continue;
             }
-            "##end config" => {
+            Some(("end", "config")) => {
                 in_config = false;
                 continue;
             }

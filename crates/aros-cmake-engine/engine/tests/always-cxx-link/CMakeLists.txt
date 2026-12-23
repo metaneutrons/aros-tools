@@ -426,6 +426,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/../../DefaultLinkSet.cmake")
 foreach(_runtime IN ITEMS posixc stdcio stdc stdc.static exec)
     add_library("fixture-${_runtime}" STATIC module.c)
 endforeach()
+add_library(linklibs-pthread STATIC module.c)
 aros_set_default_link_set(
     "posixc|fixture-posixc|nostdc,noposixc|"
     "stdcio|fixture-stdcio|nostdc|"
