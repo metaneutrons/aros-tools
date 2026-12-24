@@ -684,8 +684,10 @@ impl Evaluator<'_> {
                     self.budget
                         .charge_scanned(raw.len().saturating_sub(dollar))?;
                     let end = reference_end(raw, dollar)?;
-                    let expanded = self.evaluate_reference(&raw[dollar + 2..end], depth - 1)?;
-                    self.append_output(&mut out, &expanded)?;
+                    if !self.is_absent_list_word(raw, dollar, end) {
+                        let expanded = self.evaluate_reference(&raw[dollar + 2..end], depth - 1)?;
+                        self.append_output(&mut out, &expanded)?;
+                    }
                     cursor = end + 1;
                 }
                 Some(b'{') => {
@@ -916,6 +918,23 @@ impl Evaluator<'_> {
             }
             result => result,
         }
+    }
+
+    /// Whether `raw[start..=end]` is a whole word of a source list naming a
+    /// variable which nothing assigns. A reference which is alone or part of a
+    /// longer word may be a path, so it stays an error.
+    fn is_absent_list_word(&self, raw: &str, start: usize, end: usize) -> bool {
+        let (before, after) = (&raw[..start], &raw[end + 1..]);
+        self.source_inventory
+            && before.chars().next_back().is_none_or(char::is_whitespace)
+            && after.chars().next().is_none_or(char::is_whitespace)
+            && !(before.trim().is_empty() && after.trim().is_empty())
+            && simple_make_variable_reference(&raw[start..=end]).is_some_and(|name| {
+                self.scope.expands_to_nothing(name, self.line)
+                    && self.loop_vars.iter().all(|(bound, _)| bound != name)
+                    && self.context_value(name).is_none()
+                    && self.lookup.and_then(|lookup| lookup(name)).is_none()
+            })
     }
 
     fn evaluate_function(

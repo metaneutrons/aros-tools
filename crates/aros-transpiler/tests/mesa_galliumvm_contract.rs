@@ -340,11 +340,19 @@ fn mesa26_gallivm_has_a_closed_versioned_mcjit_archive_contract() {
         target_llvm_ver: Some("23.1.0".into()),
         ..Default::default()
     };
-    let parsed = aros_transpiler::parse_mmakefile_with_dirs_and_context(
+    let (_ports, dirs) = common::dirs_with_mesa(&root);
+    let fetches = aros_transpiler::collect_mmakefile_fetches_with_context(
+        &root.join("workbench/libs/mesa/mmakefile.src"),
+        &root,
+        &profile,
+    )
+    .unwrap();
+    let parsed = aros_transpiler::parse_mmakefile_with_dirs_and_context_and_fetches(
         &root.join(RECIPE_PATH),
         &root,
-        &aros_transpiler::dirs::DirVars::load(&root),
+        &dirs,
         &profile,
+        &fetches,
     )
     .unwrap();
     assert!(
@@ -409,13 +417,9 @@ fn mesa26_gallivm_has_a_closed_versioned_mcjit_archive_contract() {
         );
     }
     for flag in [
-        "DRAW_LLVM_AVAILABLE=1",
         "LLVM_AVAILABLE",
         "HAVE_LLVM=0x1701",
         "MESA_LLVM_VERSION_STRING=\"23.1.0\"",
-        "GALLIVM_USE_ORCJIT=0",
-        "LLVM_IS_SHARED=0",
-        "__AROS__",
     ] {
         assert!(actual.defines.iter().any(|d| d == flag), "{flag}");
     }

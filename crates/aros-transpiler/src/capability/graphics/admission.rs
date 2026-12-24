@@ -1,6 +1,6 @@
 //! Typed graphics admission results for the general parser pipeline.
 
-use super::{mesa26, nouveau};
+use super::mesa26;
 use crate::ast::{PythonOutputsDecl, TargetDefinition};
 use crate::dirs::DirVars;
 use crate::fetch::FetchDecl;
@@ -24,7 +24,6 @@ pub struct GeneratorContext<'a> {
 
 #[derive(Clone, Copy)]
 pub struct ValidationContext<'a> {
-    pub dirs: &'a DirVars,
     pub root: &'a Path,
     pub rel_dir: &'a Path,
     pub invocation_owners: &'a BTreeMap<String, usize>,
@@ -112,7 +111,7 @@ pub fn admit_generators(context: GeneratorContext<'_>) -> StageResult {
         }
     }
 
-    match mesa26::parse_glapi(root, dirs, rel_dir, target, targets, ownership_fetches) {
+    match mesa26::parse_glapi(rel_dir, target, targets, ownership_fetches) {
         Ok(Some(declaration)) => result.outputs.push(declaration),
         Ok(None) => {}
         Err(reason) => result.failures.push(Failure {
@@ -128,7 +127,7 @@ pub fn admit_generators(context: GeneratorContext<'_>) -> StageResult {
         }),
     }
 
-    match mesa26::parse_mesautil(root, dirs, rel_dir, target, targets, ownership_fetches) {
+    match mesa26::parse_mesautil(root, rel_dir, target, targets, ownership_fetches) {
         Ok(Some(declaration)) => result.outputs.push(declaration),
         Ok(None) => {}
         Err(reason) => result.failures.push(Failure {
@@ -155,13 +154,13 @@ pub fn admit_generators(context: GeneratorContext<'_>) -> StageResult {
     };
     let archive_result = match archive_owner {
         Some("mesa3d-linklib-compiler") => {
-            mesa26::parse_compiler(root, dirs, rel_dir, target, targets, ownership_fetches)
+            mesa26::parse_compiler(root, rel_dir, target, targets, ownership_fetches)
         }
         Some("mesa3d-linklib-galliumauxiliary") => {
-            mesa26::parse_galliumaux(root, dirs, rel_dir, target, targets, ownership_fetches)
+            mesa26::parse_galliumaux(root, rel_dir, target, targets, ownership_fetches)
         }
         Some("mesa3d-linklib-mesa") => {
-            mesa26::parse_core(root, dirs, rel_dir, target, targets, ownership_fetches)
+            mesa26::parse_core(root, rel_dir, target, targets, ownership_fetches)
         }
         _ => Ok(None),
     };
@@ -192,7 +191,7 @@ pub fn admit_generators(context: GeneratorContext<'_>) -> StageResult {
             .removals
             .push(TargetRemoval::Directory(rel_dir.to_path_buf()));
     }
-    match mesa26::parse_v3d(root, dirs, rel_dir, target, targets, ownership_fetches) {
+    match mesa26::parse_v3d(root, rel_dir, target, targets, ownership_fetches) {
         Ok(Some(declaration)) => result.outputs.push(declaration),
         Ok(None) => {}
         Err(reason) => {
@@ -220,7 +219,6 @@ pub fn admit_generators(context: GeneratorContext<'_>) -> StageResult {
 /// outputs. A drift rejection includes the corresponding graph removal action.
 pub fn validate_targets(context: ValidationContext<'_>) -> StageResult {
     let ValidationContext {
-        dirs,
         root,
         rel_dir,
         invocation_owners,
@@ -230,7 +228,7 @@ pub fn validate_targets(context: ValidationContext<'_>) -> StageResult {
     } = context;
     let mut result = StageResult::default();
     if let Err(reason) =
-        mesa26::validate_empty_sse41(root, dirs, rel_dir, target, targets, ownership_fetches)
+        mesa26::validate_empty_sse41(root, rel_dir, target, targets, ownership_fetches)
     {
         result
             .removals
@@ -246,30 +244,6 @@ pub fn validate_targets(context: ValidationContext<'_>) -> StageResult {
                 rel_dir.display()
             )),
         });
-    }
-    // Reject a drifted inventory as a unit before the parser binds the
-    // remaining targets.
-    let owners: Vec<_> = targets
-        .iter()
-        .filter(|candidate| candidate.mmake_name == nouveau::GALLIUM_MMAKE)
-        .map(|candidate| candidate.mmake_name.clone())
-        .collect();
-    if !owners.is_empty() {
-        if let Err(reason) = nouveau::validate_gallium(root, rel_dir, target, targets) {
-            result
-                .removals
-                .push(TargetRemoval::Mmake(nouveau::GALLIUM_MMAKE.to_owned()));
-            result.failures.push(Failure {
-                owners,
-                message: format!(
-                    "Nouveau Gallium link library no longer matches its closed capability: {reason}"
-                ),
-                skipped_program: Some(format!(
-                    "{}: Nouveau Gallium link library skipped: {reason}",
-                    rel_dir.display()
-                )),
-            });
-        }
     }
     result
 }

@@ -127,6 +127,8 @@ pub struct VarScope {
     /// that are absent from this positional scope. They block empty-value
     /// inference until an owning collector expands them.
     unresolved_include_imports: Vec<usize>,
+    /// Referenced names which no configuration template can supply.
+    unconfigured_names: HashSet<String>,
 }
 
 impl VarScope {
@@ -510,6 +512,12 @@ impl VarScope {
             (None, Some(_)) => false,
             (None, None) => self.configuration.contains_key(name),
         }
+    }
+
+    /// Whether Make expands `name` to nothing here: neither this file, its
+    /// inlined fragments nor any configuration template assigns it.
+    pub(crate) fn expands_to_nothing(&self, name: &str, line: usize) -> bool {
+        self.unconfigured_names.contains(name) && self.proves_make_undefined_before(name, line)
     }
 
     /// Whether an absent name is explicitly undefined or is absent from a
@@ -1400,13 +1408,19 @@ pub(crate) fn collect_port_scope(
     target: &TargetContext,
     dirs: &crate::dirs::DirVars,
 ) -> (VarScope, Vec<ConditionalTruth>) {
-    collect_vars_in_scope(
+    let (mut scope, states) = collect_vars_in_scope(
         joined,
         Some(target),
         true,
         None,
         dirs.materialized_path("AROS_PORTS_DIR"),
-    )
+    );
+    scope.unconfigured_names = joined
+        .lines()
+        .flat_map(scoped_variable_references)
+        .filter(|name| dirs.configuration_never_names(name))
+        .collect();
+    (scope, states)
 }
 
 fn collect_vars_in_scope(
@@ -1439,6 +1453,7 @@ fn collect_vars_in_scope(
         flag_resets: HashMap::new(),
         configuration_imports: Vec::new(),
         unresolved_include_imports: Vec::new(),
+        unconfigured_names: HashSet::new(),
     };
     let lines = joined.lines().collect::<Vec<_>>();
     let define_scan = scan_define_bodies(&lines);

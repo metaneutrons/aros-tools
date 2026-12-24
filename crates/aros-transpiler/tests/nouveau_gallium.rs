@@ -1,8 +1,8 @@
 mod common;
 
 use aros_transpiler::{
-    collect_mmakefile_fetches_with_context, dirs::DirVars,
-    parse_mmakefile_with_dirs_and_context_and_fetches, TargetContext,
+    collect_mmakefile_fetches_with_context, parse_mmakefile_with_dirs_and_context_and_fetches,
+    TargetContext,
 };
 use std::path::PathBuf;
 
@@ -28,7 +28,7 @@ fn target_context(cpu: &str, platform: &str, float_abi: &str) -> TargetContext {
 #[test]
 fn mesa2630_nouveau_uses_the_versioned_private_archive_contract() {
     let root = mesa26_source_root();
-    let dirs = DirVars::load(&root);
+    let (_ports, dirs) = common::dirs_with_mesa(&root);
     let mmakefile = root.join(NOUVEAU_DIR).join("mmakefile.src");
     let mesa_mmakefile = root.join("workbench/libs/mesa/mmakefile.src");
     let mut context = target_context("x86_64", "pc", "");
@@ -80,5 +80,5 @@ fn mesa2630_nouveau_uses_the_versioned_private_archive_contract() {
     assert!(!target.undefines.iter().any(|d| d == "NDEBUG"));
     assert!(target
         .compile_options
-        .contains(&"$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17>".to_owned()));
+        .contains(&"$<$<COMPILE_LANGUAGE:CXX>:-std=c++17>".to_owned()));
 }

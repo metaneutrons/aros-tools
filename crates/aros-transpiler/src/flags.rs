@@ -167,17 +167,6 @@ fn map_cxx_flag_var(name: &str) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn declared_cxx_standard(scope: &VarScope) -> Result<String, String> {
-    let mut modes = collect_flags_at(scope, usize::MAX)
-        .compile_options
-        .into_iter()
-        .filter(|option| option.starts_with("$<$<COMPILE_LANGUAGE:CXX>:-std="));
-    match (modes.next(), modes.next()) {
-        (Some(mode), None) => Ok(mode),
-        _ => Err("expected one declared C++ language standard".into()),
-    }
-}
-
 fn cxx_only(option: &str) -> String {
     format!("$<$<COMPILE_LANGUAGE:CXX>:{option}>")
 }
@@ -1737,22 +1726,6 @@ USER_CPPFLAGS += -DINTUITION_INLINE_NEWOBJECT
         let f = collect_flags(src);
         assert_eq!(f.compile_options, vec!["-mgeneral-regs-only"]);
         assert_eq!(f.skipped, vec!["$(NOWARN_FLAGS)"]);
-    }
-
-    #[test]
-    fn declared_dialect_preserves_iso_and_gnu_and_rejects_ambiguous_modes() {
-        let select = |value: &str| {
-            declared_cxx_standard(&crate::make_vars::collect_vars(&format!(
-                "USER_CXXFLAGS := {value}\n"
-            )))
-        };
-        assert_eq!(select("$(CXXFLAGS_CXX17)").unwrap(), cxx_only("-std=c++17"));
-        assert_eq!(
-            select("$(CXXFLAGS_GNU17)").unwrap(),
-            cxx_only("-std=gnu++17")
-        );
-        assert!(select("-fno-rtti").is_err());
-        assert!(select("$(CXXFLAGS_CXX17) $(CXXFLAGS_GNU17)").is_err());
     }
 
     #[test]
