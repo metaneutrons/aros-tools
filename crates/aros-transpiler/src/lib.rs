@@ -53,6 +53,7 @@ pub mod object_arrays;
 pub mod packages;
 pub mod parser;
 mod recipe_commands;
+mod recipe_generators;
 pub mod rust_rules;
 pub mod script_output_aggregates;
 pub mod sdk_asset_rules;

@@ -174,6 +174,9 @@ pub(crate) struct PortScope {
     pub rules: Vec<String>,
     pub rust: Option<crate::rust_rules::Plan>,
     pub from_manifest: bool,
+    /// Generator groups the recipes of this file declare.
+    pub groups: Vec<crate::ast::PythonOutputsDecl>,
+    pub rejected_recipes: Vec<port_inventory::RejectedRecipe>,
 }
 
 pub(crate) fn declaration_owned_port_scope(
@@ -254,6 +257,9 @@ pub(crate) fn declaration_owned_port_scope(
             return None;
         }
     };
+    let recipes = crate::recipe_generators::Recipes::new(&inventory);
+    let mut groups: Vec<crate::ast::PythonOutputsDecl> = Vec::new();
+    let mut rejected_recipes = Vec::new();
     let mut newly_resolved = false;
     for (candidate_invocation, plain_invocation) in
         candidate_invocations.iter().zip(&plain_invocations)
@@ -275,7 +281,20 @@ pub(crate) fn declaration_owned_port_scope(
         if !candidate_sources.declared || candidate_sources.is_empty() {
             return None;
         }
-        let rules = inventory.generated(candidate_invocation, &candidate_sources, rust.as_ref())?;
+        let (own, rejected) = inventory.groups(candidate_invocation, &recipes, rust.as_ref());
+        rejected_recipes.extend(rejected);
+        let rules = inventory.generated(
+            candidate_invocation,
+            &candidate_sources,
+            rust.as_ref(),
+            &own,
+        )?;
+        for group in own {
+            match groups.iter_mut().find(|known| known.owner == group.owner) {
+                Some(known) => known.consumers.extend(group.consumers),
+                None => groups.push(group),
+            }
+        }
         let plain_vars = plain_scope.snapshot(plain_invocation.line);
         let plain_context =
             MakeExprContext::new(&plain_scope, dirs, plain_invocation.line, root, rel_dir);
@@ -339,6 +358,8 @@ pub(crate) fn declaration_owned_port_scope(
         rules: generated_rules,
         rust,
         from_manifest,
+        groups,
+        rejected_recipes,
     })
 }
 

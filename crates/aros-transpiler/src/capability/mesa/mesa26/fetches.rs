@@ -1,4 +1,5 @@
 //! Cold builds cannot rely on Python packages installed on the host.
+//!
 //! Bind the complete fetch plan to the reviewed central Make recipe. The local
 //! patch is a tracked build input and may change with the source tree.
 use super::{
@@ -101,6 +102,9 @@ impl Input {
     }
 }
 
+/// # Errors
+///
+/// Fails when the central Mesa recipe no longer matches its fingerprint.
 pub fn reviewed_fetches(
     root: &Path,
     dir: &Path,
@@ -135,6 +139,16 @@ pub(super) fn verified_python_packages(
     [MAKO, MARKUPSAFE]
         .iter()
         .map(|input| input.package(fetches))
+        .collect()
+}
+
+/// The pinned Python packages the source tree's fetches provide. AROS recipes
+/// expect them on the host, so no recipe names them.
+#[must_use]
+pub fn python_packages(fetches: &[FetchDecl]) -> Vec<PythonPackageDecl> {
+    [MAKO, MARKUPSAFE, PYYAML]
+        .iter()
+        .filter_map(|input| input.package(fetches).ok())
         .collect()
 }
 
