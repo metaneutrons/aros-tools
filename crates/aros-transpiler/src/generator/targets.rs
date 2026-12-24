@@ -455,18 +455,13 @@ pub(super) fn emit_concrete_targets(
 /// Emits bindings that need the concrete targets to exist.
 pub(super) fn emit_post_target_bindings(out: &mut String, graph: &DependencyGraph) {
     // Mesa 26's ARM pipe HIDDs import core functions across module
-    // boundaries. The Mesa major version in the VC4 recipe enables the single
-    // GalliumCoreAPI provider/consumer graph; the helper validates its exact
-    // source inputs and verified target tools before it creates any output.
+    // boundaries. The recipe which links the generated provider asks for the
+    // GalliumCoreAPI graph; the drivers themselves are declared everywhere.
+    // The helper validates its exact source inputs and target tools.
     if graph
         .targets
-        .get("linklibs-gallium_vc4")
-        .is_some_and(|target| {
-            target
-                .defines
-                .iter()
-                .any(|value| value == "AROS_MESA_MAJOR=26")
-        })
+        .values()
+        .any(|target| target.use_libs.iter().any(|name| name == "galliumcoreapi"))
     {
         writeln!(out, "aros_build_mesa26_gallium_core_api()\n").unwrap();
     }

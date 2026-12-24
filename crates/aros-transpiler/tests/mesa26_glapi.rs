@@ -261,16 +261,15 @@ fn mesa26_vc4_has_closed_driver_on_raspberry_pi_profiles() {
             .iter()
             .find(|candidate| candidate.mmake_name == "linklibs-gallium_vc4")
             .expect("VC4 driver archive");
+        // The driver alone does not ask for the core table, its consumer does.
         let mut graph = DependencyGraph::new();
         graph.add_target(driver.clone());
-        assert!(generate_cmake(&graph).contains("aros_build_mesa26_gallium_core_api()"));
-        graph
-            .targets
-            .get_mut("linklibs-gallium_vc4")
-            .unwrap()
-            .defines
-            .retain(|define| define != "AROS_MESA_MAJOR=26");
         assert!(!generate_cmake(&graph).contains("aros_build_mesa26_gallium_core_api()"));
+        let mut consumer = driver.clone();
+        consumer.mmake_name = "consumer".to_owned();
+        consumer.use_libs = vec!["galliumcoreapi".to_owned()];
+        graph.add_target(consumer);
+        assert!(generate_cmake(&graph).contains("aros_build_mesa26_gallium_core_api()"));
         assert_eq!(driver.source_files.len(), 43, "{cpu}: {driver:#?}");
         assert!(driver
             .source_files
