@@ -66,7 +66,7 @@ impl DeclarationOutputs<'_> {
     }
 }
 
-impl DeclarationInputs<'_> {
+impl<'a> DeclarationInputs<'a> {
     pub(super) fn evaluate_sources(
         &self,
         args: &str,
@@ -126,6 +126,28 @@ impl DeclarationInputs<'_> {
             self.rel_dir,
             self.imported_paths,
         )
+    }
+
+    /// The declaration's include paths, with the scope of the port's owner
+    /// for its compiler flags where that owner's configuration is complete.
+    pub(super) fn owner_scope_at(
+        &self,
+        line: usize,
+        rel_dir: &Path,
+    ) -> (
+        crate::includes::IncludeSet,
+        Option<(&'a crate::make_vars::VarScope, usize)>,
+    ) {
+        let mut includes = self.includes_at(line);
+        let owner = self
+            .imported_paths
+            .and_then(|paths| paths.owner_compiler_scope(line, rel_dir))
+            .map(|(scope, at, directories)| {
+                includes.dirs = directories;
+                includes.unresolved.clear();
+                (scope, at)
+            });
+        (includes, owner)
     }
 }
 

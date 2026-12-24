@@ -30,6 +30,8 @@ mod declaration_context;
 mod linklib_compiled_objects;
 #[path = "parser_pipeline/module_declarations.rs"]
 mod module_declarations;
+#[path = "parser_pipeline/object_flags.rs"]
+mod object_flags;
 #[path = "parser_pipeline/post_processing.rs"]
 mod post_processing;
 #[path = "parser_pipeline/program_declarations.rs"]
@@ -1597,7 +1599,6 @@ pub(super) fn parse_mmakefile_impl(
     }
 
     let validation = admission::validate_targets(admission::ValidationContext {
-        dirs,
         root,
         rel_dir: &rel_dir,
         invocation_owners: &invocation_owners,

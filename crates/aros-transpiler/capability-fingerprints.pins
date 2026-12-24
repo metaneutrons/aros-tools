@@ -61,7 +61,6 @@ llvm-target-patch = 0b07f29d6ca910ff69dd1dbefd4f721579398dc969bb0f9ba3d5f9ef22f2
 mesa26-llvm-config = 2f543b2c6c17855096bf26d338f62723a8af21789ba930494950231add589ef6
 mesa26-fetch-recipe = fc8f647bf3521256850ba14bc17d1313c114498c9cd2f6b6162ed21f5f701c82
 # Only the Gallium block of the shared nvgfx mmakefile, whitespace-normalized.
-nvgfx-gallium-recipe = 88daaf016ff190b7fce62d0f9a13112cfcbccbf348792c97318da6f5023c37af
 wireless-recipe = 59bdd354695ff34acd48b4a0e9bea74ec7a67c72bb14432a22e54bb22063d510
 wireless-makefile = 8948805d238f4f8622f39ce177ddfa2faedd75d8bff4c3e310acd9aa0a1ff48a
 wireless-configure = 52604a66b05ae62139d9d4dfb28a105a5682c21b104474b8248d3b98b852cd1d

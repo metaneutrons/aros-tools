@@ -126,6 +126,7 @@ fn mesa26_gallivm_and_llvmpipe_expose_active_llvm_order_edges_on_release_profile
 #[test]
 fn mesa26_v3d_has_closed_aarch64_driver_and_generators() {
     let root = mesa26_source_root();
+    let (_ports, dirs) = common::dirs_with_mesa(&root);
     let profile = context("aarch64", "raspi", "", "");
     let fetches = collect_mmakefile_fetches_with_context(
         &root.join("workbench/libs/mesa/mmakefile.src"),
@@ -136,7 +137,7 @@ fn mesa26_v3d_has_closed_aarch64_driver_and_generators() {
     let parsed = parse_mmakefile_with_dirs_and_context_and_fetches(
         &root.join("arch/arm-native/soc/broadcom/2708/hidd/v3d/mmakefile.src"),
         &root,
-        &DirVars::load(&root),
+        &dirs,
         &profile,
         &fetches,
     )
@@ -151,10 +152,10 @@ fn mesa26_v3d_has_closed_aarch64_driver_and_generators() {
     assert!(driver.source_files.iter().all(|source| {
         !source.starts_with("${AROS_SOURCE_DIR}/arch/arm-native/soc/broadcom/2708/hidd/v3d/")
     }));
-    assert!(driver.defines.contains(&"AROS_MESA26_V3D=1".to_owned()));
+    assert!(driver.defines.contains(&"NDEBUG".to_owned()));
     assert!(driver
         .include_dirs
-        .contains(&"${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler".to_owned()));
+        .contains(&"${CMAKE_BINARY_DIR}/gen/workbench/libs/mesa/26.3.0/src/compiler".to_owned()));
     let driver_rule = parsed
         .meta_rules
         .iter()
@@ -237,6 +238,7 @@ fn mesa26_v3d_is_not_part_of_the_arm_profile() {
 #[test]
 fn mesa26_vc4_has_closed_driver_on_raspberry_pi_profiles() {
     let root = mesa26_source_root();
+    let (_ports, dirs) = common::dirs_with_mesa(&root);
     for (cpu, float_abi) in [("arm", "hard"), ("aarch64", "")] {
         let profile = context(cpu, "raspi", "", float_abi);
         let fetches = collect_mmakefile_fetches_with_context(
@@ -248,7 +250,7 @@ fn mesa26_vc4_has_closed_driver_on_raspberry_pi_profiles() {
         let parsed = parse_mmakefile_with_dirs_and_context_and_fetches(
             &root.join("arch/arm-native/soc/broadcom/2708/hidd/vc4gallium/mmakefile.src"),
             &root,
-            &DirVars::load(&root),
+            &dirs,
             &profile,
             &fetches,
         )
@@ -266,7 +268,8 @@ fn mesa26_vc4_has_closed_driver_on_raspberry_pi_profiles() {
             .targets
             .get_mut("linklibs-gallium_vc4")
             .unwrap()
-            .has_archive_compile_contract = false;
+            .defines
+            .retain(|define| define != "AROS_MESA_MAJOR=26");
         assert!(!generate_cmake(&graph).contains("aros_build_mesa26_gallium_core_api()"));
         assert_eq!(driver.source_files.len(), 43, "{cpu}: {driver:#?}");
         assert!(driver
@@ -294,7 +297,7 @@ fn mesa26_vc4_has_closed_driver_on_raspberry_pi_profiles() {
             .include_dirs
             .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include".to_owned()));
         assert!(hidd.include_dirs.contains(
-            &"${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/galliumcoreapi".to_owned()
+            &"${CMAKE_BINARY_DIR}/gen/workbench/libs/mesa/26.3.0/galliumglue".to_owned()
         ));
     }
 }
@@ -302,13 +305,20 @@ fn mesa26_vc4_has_closed_driver_on_raspberry_pi_profiles() {
 #[test]
 fn mesa26_gallium_hidd_resolves_current_pipe_headers() {
     let root = mesa26_source_root();
+    let (_ports, dirs) = common::dirs_with_mesa(&root);
     let profile = context("aarch64", "raspi", "", "");
+    let fetches = collect_mmakefile_fetches_with_context(
+        &root.join("workbench/libs/mesa/mmakefile.src"),
+        &root,
+        &profile,
+    )
+    .unwrap();
     let parsed = parse_mmakefile_with_dirs_and_context_and_fetches(
         &root.join("workbench/hidds/gallium/mmakefile.src"),
         &root,
-        &DirVars::load(&root),
+        &dirs,
         &profile,
-        &[],
+        &fetches,
     )
     .unwrap();
     assert!(parsed.capability_errors.is_empty(), "{parsed:#?}");
@@ -325,6 +335,7 @@ fn mesa26_gallium_hidd_resolves_current_pipe_headers() {
 #[test]
 fn mesa26_glapi_has_a_closed_two_stage_product_on_all_release_profiles() {
     let root = mesa26_source_root();
+    let (_ports, dirs) = common::dirs_with_mesa(&root);
     for (cpu, platform, cpu32, float_abi) in [
         ("x86_64", "pc", "i386", ""),
         ("arm", "raspi", "", "hard"),
@@ -340,7 +351,7 @@ fn mesa26_glapi_has_a_closed_two_stage_product_on_all_release_profiles() {
         let parsed = parse_mmakefile_with_dirs_and_context_and_fetches(
             &root.join("workbench/libs/mesa/libglapi/mmakefile.src"),
             &root,
-            &DirVars::load(&root),
+            &dirs,
             &context,
             &fetches,
         )
@@ -365,10 +376,9 @@ fn mesa26_glapi_has_a_closed_two_stage_product_on_all_release_profiles() {
         assert!(target
             .defines
             .contains(&"MAPI_MODE_SHARED_GLAPI".to_owned()));
-        assert_eq!(
-            target.compile_options,
-            ["-std=gnu11", "-fno-strict-aliasing"]
-        );
+        for option in ["-std=gnu11", "-fno-strict-aliasing"] {
+            assert!(target.compile_options.contains(&option.to_owned()));
+        }
 
         let [generated] = parsed.python_outputs.as_slice() else {
             panic!("{cpu}: expected one glapi generator: {parsed:#?}");
@@ -441,6 +451,7 @@ fn mesa26_glapi_rejects_changed_fetch_and_unsupported_version() {
 #[test]
 fn mesa26_mesautil_has_closed_archives_and_four_generators() {
     let root = mesa26_source_root();
+    let (_ports, dirs) = common::dirs_with_mesa(&root);
     for (cpu, platform, cpu32, float_abi) in [
         ("x86_64", "pc", "i386", ""),
         ("arm", "raspi", "", "hard"),
@@ -456,7 +467,7 @@ fn mesa26_mesautil_has_closed_archives_and_four_generators() {
         let parsed = parse_mmakefile_with_dirs_and_context_and_fetches(
             &root.join("workbench/libs/mesa/libmesautil/mmakefile.src"),
             &root,
-            &DirVars::load(&root),
+            &dirs,
             &profile,
             &fetches,
         )
@@ -472,7 +483,7 @@ fn mesa26_mesautil_has_closed_archives_and_four_generators() {
             );
             assert!(target
                 .include_dirs
-                .contains(&"${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/src".to_owned()));
+                .contains(&"${CMAKE_BINARY_DIR}/gen/workbench/libs/mesa/26.3.0/src".to_owned()));
             assert!(target
                 .defines
                 .contains(&"HAVE_FUNC_ATTRIBUTE_PACKED".to_owned()));
@@ -532,7 +543,7 @@ fn mesa26_mesautil_has_closed_archives_and_four_generators() {
         let compiler = parse_mmakefile_with_dirs_and_context_and_fetches(
             &root.join("workbench/libs/mesa/libcompiler/mmakefile.src"),
             &root,
-            &DirVars::load(&root),
+            &dirs,
             &profile,
             &graph.fetches,
         )

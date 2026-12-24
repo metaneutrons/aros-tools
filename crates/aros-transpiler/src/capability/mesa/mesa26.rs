@@ -1,6 +1,6 @@
 //! Versioned Mesa 26.3 capability facade and profile policy.
 
-use super::{inventory_stems, CompileContract};
+use super::inventory_stems;
 use crate::ast::{
     ModuleType, PythonGeneratorJob, PythonOutputsDecl, PythonPackageDecl, TargetDefinition,
 };
@@ -36,20 +36,14 @@ macro_rules! mesa_path {
         )
     };
 }
-pub(crate) use mesa_path;
 const PATCH: &str = concat!(
     "${AROS_SOURCE_DIR}/workbench/libs/mesa/mesa-",
     mesa_version!(),
     "-aros.diff"
 );
-pub(crate) const PACKAGE_VERSION: &str = concat!("PACKAGE_VERSION=\"", mesa_version!(), "\"");
 mod llvm_links;
 pub(crate) use llvm_links::apply_llvm_links;
 mod archive;
-mod compile;
-#[cfg(test)]
-pub(crate) use compile::compile_contract;
-pub(crate) use compile::{common_defines, source_compile_contract};
 mod generators;
 use generators::job;
 pub(crate) use generators::{

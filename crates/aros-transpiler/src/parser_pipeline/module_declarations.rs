@@ -79,29 +79,20 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         );
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
-        let mut declaration_flags =
-            flags.at(inv, rel_dir, flag_report, inputs.imported_paths, None);
-        let mut declaration_includes = inputs.includes_at(inv.line);
+        let (declaration_includes, owner_scope) = inputs.owner_scope_at(inv.line, rel_dir);
+        let declaration_flags = flags.at(
+            inv,
+            rel_dir,
+            flag_report,
+            inputs.imported_paths,
+            owner_scope,
+        );
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);
-        let runtime = if inv.name == "build_module_abi" {
-            Ok(false)
+        let runtime = if inv.name == "build_module_abi" || target.is_none() {
+            Ok(())
         } else {
-            graphics::apply_module_contract(
-                root,
-                dirs,
-                rel_dir,
-                &mmake_name,
-                target,
-                &mut declaration_flags,
-                &mut declaration_includes,
-            )
-            .and_then(|bound| {
-                if !bound && target.is_some() {
-                    verify_local_runtime_inputs(parent_dir, &inv.args, joined, inputs.states)?;
-                }
-                Ok(bound)
-            })
+            verify_local_runtime_inputs(parent_dir, &inv.args, joined, inputs.states)
         };
         flag_report.check_projection(&declaration_flags);
         let headers_projection = if let Err(reason) = runtime {
@@ -763,7 +754,6 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             genmodule_linklibs,
             config_relative_libraries,
             canonical_linklib_output: false,
-            has_archive_compile_contract: false,
             canonical_linklib_eligible: false,
             linklib_output_dir,
             compiler_flags: Vec::new(),
@@ -772,7 +762,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
                 d.extend(opts_include_dirs.iter().cloned());
                 d
             },
-            arch_modules: declaration_includes.arch_modules.clone(),
+            arch_modules: declaration_includes.arch_modules,
             arch_includes: opts_arch_includes.clone(),
             defines: declaration_flags.defines,
             undefines: declaration_flags.undefines,

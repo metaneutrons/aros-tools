@@ -722,7 +722,11 @@ fn expand_text(
         state.native_prefix = previous_prefix;
         match expansion {
             Ok(fragment) => {
-                if state.policy == LocalMakeFragmentPolicy::NativeConfiguration {
+                if matches!(
+                    state.policy,
+                    LocalMakeFragmentPolicy::NativeConfiguration
+                        | LocalMakeFragmentPolicy::SafeVariableScopes
+                ) {
                     // Only a successfully expanded directive is removed.
                     // Rejected includes remain explicit uncertainty.
                     output.text.truncate(output.text.len() - chunk.len());
