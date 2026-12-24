@@ -262,7 +262,7 @@ fn products(root: &Path, tools: Option<&Path>) -> Result<BTreeMap<String, Produc
         let (_, hash) = measure_regular_file_digest_bounded(item.path(), u64::MAX)?;
         #[cfg(unix)]
         let executable = {
-            use std::os::unix::fs::PermissionsExt;
+            use walkdir::os::unix::PermissionsExt;
             item.metadata()?.permissions().mode() & 0o111 != 0
         };
         #[cfg(not(unix))]

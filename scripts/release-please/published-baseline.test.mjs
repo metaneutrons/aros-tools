@@ -316,7 +316,7 @@ test('publishedBaseline rejects a release outside main ancestry', () => {
 });
 
 test('loadPreparation uses the real installed Manifest API and preserves the committed manifest and package extras', async () => {
-  assert.equal(VERSION, '17.6.0');
+  assert.equal(VERSION, '17.13.1');
   assert.equal(committedManifest['.'], '0.3.20');
   const originalManifest = structuredClone(committedManifest);
   const originalConfig = structuredClone(configDocument);

@@ -5,11 +5,11 @@ import {pathToFileURL} from 'node:url';
 
 const require = createRequire(import.meta.url);
 export const {Manifest, GitHub, VERSION, registerVersioningStrategy} = require('release-please');
-// Version is not a root export in 17.6.0. This exact internal import is covered
+// Version is not a root export in 17.13.1. This exact internal import is covered
 // by the frozen dependency lock and real-library counterprobes, not a fallback.
 export const {Version} = require('release-please/build/src/version.js');
 const {DefaultVersioningStrategy} = require('release-please/build/src/versioning-strategies/default.js');
-if (VERSION !== '17.6.0') throw new Error('Unsupported Release Please API contract');
+if (VERSION !== '17.13.1') throw new Error('Unsupported Release Please API contract');
 
 const OID = /^[0-9a-f]{40}$/;
 const TAG = /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;

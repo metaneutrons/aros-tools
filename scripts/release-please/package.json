@@ -7,6 +7,6 @@
     "test": "node --test published-baseline.test.mjs"
   },
   "dependencies": {
-    "release-please": "17.6.0"
+    "release-please": "17.13.1"
   }
 }
