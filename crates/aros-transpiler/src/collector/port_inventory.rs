@@ -1,5 +1,4 @@
 //! Static source inventories declared by a fetched port.
-mod independent;
 use super::{owns_fetched_source, TargetContext};
 use crate::{
     ast::PythonOutputsDecl,
@@ -331,14 +330,10 @@ impl Inventory<'_> {
                 continue;
             }
             let name = name.trim();
-            let recipe = lines[index + 1..]
-                .iter()
-                .copied()
-                .take_while(|s| s.starts_with('\t'))
-                .collect::<Vec<_>>();
-            if !recipe.is_empty() {
-                self.independent_outputs(index, name, rhs, &recipe, &required, &mut grouped)?;
-            } else if deps.contains(name) {
+            let has_recipe = lines
+                .get(index + 1)
+                .is_some_and(|next| next.starts_with('\t'));
+            if !has_recipe && deps.contains(name) {
                 for file in crate::evaluate_make_list(rhs, &self.context(index)).ok()? {
                     if file.strip_suffix(".c").is_some() {
                         aggregate.push((file, name));

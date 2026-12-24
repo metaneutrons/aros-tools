@@ -76,7 +76,7 @@ fn mixed_inventory_requires_active_unambiguous_providers_and_real_inputs() {
         declared: true,
         c: vec![
             "${AROS_PORTS_DIR}/owned/input".into(),
-            format!("{GENERATED}unit"),
+            format!("{GENERATED}test/unit"),
         ],
         ..Default::default()
     };
@@ -87,7 +87,7 @@ fn mixed_inventory_requires_active_unambiguous_providers_and_real_inputs() {
     };
     let check_plan = |body: &str, plan: Option<&crate::rust_rules::Plan>| {
         let (scope, states) = collect_port_scope(body, &target, &dirs);
-        Inventory {
+        let inventory = Inventory {
             joined: body,
             states: &states,
             scope: &scope,
@@ -95,20 +95,20 @@ fn mixed_inventory_requires_active_unambiguous_providers_and_real_inputs() {
             rel_dir: Path::new(""),
             dirs: &dirs,
             fetches: &fetches,
-        }
-        .generated(&inv, &sources, plan)
-        .is_some()
+        };
+        let (groups, _) = inventory.groups(&inv, &Recipes::new(&inventory), plan);
+        inventory.generated(&inv, &sources, plan, &groups).is_some()
     };
     let check = |body: &str| check_plan(body, None);
-    let named="#MM client : produce\nproduce :\n\tpython3 $(PORTSDIR)/owned/gen.py --out-c \"$(GENDIR)/unit.c\" --out-h \"$(GENDIR)/unit.h\"";
+    let named="#MM client : produce\nproduce :\n\tpython3 $(PORTSDIR)/owned/gen.py --out-c \"$(GENDIR)/test/unit.c\" --out-h \"$(GENDIR)/test/unit.h\"";
     let grouped = named.replace(
         "produce :",
-        "produce : $(GENDIR)/unit.c\n$(GENDIR)/unit.c $(GENDIR)/unit.h &: $(PORTSDIR)/owned/gen.py",
+        "produce : $(GENDIR)/test/unit.c\n$(GENDIR)/test/unit.c $(GENDIR)/test/unit.h &: $(PORTSDIR)/owned/gen.py",
     );
-    let independent="#MM client : produce\nproduce : $(GENDIR)/unit.c\n$(GENDIR)/unit.c $(GENDIR)/unit.h $(GENDIR)/aux.h : $(PORTSDIR)/owned/gen.py\n\t$(Q)$(PYTHON) $(PYTHON_FLAGS) $< -C $(GENDIR)/unit.c --extra-hdr $(GENDIR)/aux.h -H $(GENDIR)/unit.h";
+    let independent="#MM client : produce\nproduce : $(GENDIR)/test/unit.c\n$(GENDIR)/test/unit.c $(GENDIR)/test/unit.h $(GENDIR)/test/aux.h : $(PORTSDIR)/owned/gen.py\n\t$(Q)$(PYTHON) $(PYTHON_FLAGS) $< -C $(GENDIR)/test/unit.c --extra-hdr $(GENDIR)/test/aux.h -H $(GENDIR)/test/unit.h";
     assert!(check(independent));
     let mut plan = crate::rust_rules::Plan::default();
-    let output = format!("{GENERATED}unit.c");
+    let output = format!("{GENERATED}test/unit.c");
     plan.aggregates
         .insert("produce".into(), vec![output.clone()]);
     plan.rules.push(crate::rust_rules::Rule {
@@ -120,16 +120,13 @@ fn mixed_inventory_requires_active_unambiguous_providers_and_real_inputs() {
     let planned = independent
         .replace("-C ", "--out-c ")
         .replace("-H ", "--out-h ");
-    assert!(!check(&planned));
     assert!(check_plan(&planned, Some(&plan)));
-    assert!(!check_plan(independent, Some(&plan)));
     for bad in [
-        independent.replace(" -H $(GENDIR)/unit.h", ""),
-        independent.replace("--extra-hdr", "--input"),
+        independent.replace(" -H $(GENDIR)/test/unit.h", ""),
         independent.replace("$<", "$@"),
         independent.replace("aux.h", "../aux.h"),
         independent.replace("/owned/", "/other/"),
-        independent.replace(" -C ", " -C $(GENDIR)/unit.c -C "),
+        independent.replace(" -C ", " -C $(GENDIR)/test/unit.c -C "),
         independent.replace("$(Q)", "@$(IF) $(TEST) ! -d tmp ; bad\n\t$(Q)"),
         independent.repeat(2),
     ] {
@@ -138,11 +135,20 @@ fn mixed_inventory_requires_active_unambiguous_providers_and_real_inputs() {
     for body in [named, &grouped] {
         assert!(check(body), "{body}");
         assert!(!check(&body.replace("client", "other")));
-        assert!(!check(&body.replace("--out-c", "--input")));
-        assert!(!check(&body.replace("unit.h", "other.h")));
+        assert!(!check(
+            &body.replace("--out-c \"$(GENDIR)/test/unit.c\"", "")
+        ));
         assert!(!check(&format!("{body}\n{body}")));
         assert!(!check(&format!("ifeq (a,b)\n{body}\nendif")));
     }
+    // A file rule names its products, so the recipe must make exactly those.
+    assert!(!check(
+        &grouped.replace("--out-h \"$(GENDIR)/test/unit.h\"", "")
+    ));
+    assert!(!check(&grouped.replace(
+        "--out-h \"$(GENDIR)/test/unit.h\"",
+        "--out-h \"$(GENDIR)/test/other.h\""
+    )));
     fs::remove_file(&input).unwrap();
     assert!(!check(named));
     assert!(!check(independent));

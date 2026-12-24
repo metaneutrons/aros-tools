@@ -54,6 +54,7 @@ pub struct FetchDecl {
 
 impl FetchDecl {
     /// The patches this fetch applies that are files of the source tree.
+    #[must_use]
     pub fn local_patches(&self, root: &Path) -> Vec<String> {
         let Some(directory) = self.patch_origins.strip_prefix("${AROS_SOURCE_DIR}/") else {
             return Vec::new();

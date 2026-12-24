@@ -89,7 +89,7 @@ impl<'a> Recipes<'a> {
             let (lhs, grouped) = lhs
                 .trim()
                 .strip_suffix('&')
-                .map_or((lhs.trim(), false), |lhs| (lhs.trim(), true));
+                .map_or_else(|| (lhs.trim(), false), |lhs| (lhs.trim(), true));
             rules.push(Rule {
                 lhs,
                 rhs,
@@ -238,12 +238,14 @@ impl Group<'_, '_> {
             }
         }
         if let Some((rule, inputs)) = provider {
-            let mut outputs = evaluate_make_list(rule.lhs, &recipes.context(rule.line))
-                .map_err(|e| e.to_string())?;
             // Without `&:` a recipe using `$@` runs once for each target.
-            if !rule.grouped && rule.recipe.iter().any(|line| line.contains("$@")) {
-                outputs = vec![file.to_owned()];
-            }
+            let single = !rule.grouped && rule.recipe.iter().any(|line| line.contains("$@"));
+            let outputs = if single {
+                vec![file.to_owned()]
+            } else {
+                evaluate_make_list(rule.lhs, &recipes.context(rule.line))
+                    .map_err(|e| e.to_string())?
+            };
             self.run(rule, &inputs, Some(&outputs))?;
         }
         self.visiting.remove(file);
@@ -505,7 +507,7 @@ impl Group<'_, '_> {
         if let Some(at) = word.find(GEN) {
             let (option, path) = word.split_at(at);
             let path = path.trim_end_matches('/');
-            if !option.is_empty() && !(option.starts_with('-') && option.ends_with('=')) {
+            if !is_option(option) {
                 return Err(format!("unsupported generator argument {word}"));
             }
             if self.products.contains(path) && !job.outputs.iter().any(|o| o == path) {
@@ -531,7 +533,7 @@ impl Group<'_, '_> {
         }
         if let Some(at) = [PORTS, SOURCE].iter().filter_map(|p| word.find(p)).min() {
             let (option, path) = word.split_at(at);
-            if !option.is_empty() && !(option.starts_with('-') && option.ends_with('=')) {
+            if !is_option(option) {
                 return Err(format!("unsupported generator argument {word}"));
             }
             if self.owned_path(path)? {
@@ -615,7 +617,8 @@ impl Group<'_, '_> {
     fn finish(mut self, owner: &str) -> Result<PythonOutputsDecl, String> {
         let fetches = self.recipes.inv.fetches;
         // One unpacked port owns every script and input of a group.
-        let mut roots = BTreeSet::new();
+        let mut owners = BTreeSet::new();
+        let mut directories = BTreeSet::new();
         for word in self.jobs.iter().flat_map(|job| {
             std::iter::once(&job.script)
                 .chain(&job.arguments)
@@ -623,21 +626,27 @@ impl Group<'_, '_> {
         }) {
             let Some(at) = word.find(PORTS) else { continue };
             let path = &word[at..];
-            let root = fetches.iter().find_map(|fetch| {
-                let base = format!("{}/", fetch.destination.trim_end_matches('/'));
-                let (unpacked, _) = path.strip_prefix(&base)?.split_once('/')?;
-                Some((format!("{base}{unpacked}"), &fetch.name))
-            });
-            roots.insert(root.ok_or_else(|| format!("unowned generator path {path}"))?);
+            let (index, below) = fetches
+                .iter()
+                .enumerate()
+                .find_map(|(index, fetch)| {
+                    let base = fetch.destination.trim_end_matches('/');
+                    Some((index, path.strip_prefix(base)?.strip_prefix('/')?))
+                })
+                .ok_or_else(|| format!("unowned generator path {path}"))?;
+            owners.insert(index);
+            directories.insert(below.split_once('/').map(|(directory, _)| directory));
         }
-        let roots = roots.into_iter().collect::<Vec<_>>();
-        let [(source_root, fetch_target)] = roots.as_slice() else {
+        let mut owners = owners.into_iter();
+        let (Some(index), None) = (owners.next(), owners.next()) else {
             return Err("a generator group requires exactly one fetched port".into());
         };
-        let fetch = fetches
-            .iter()
-            .find(|fetch| fetch.name == **fetch_target)
-            .ok_or("missing fetch owner")?;
+        let fetch = &fetches[index];
+        let mut source_root = fetch.destination.trim_end_matches('/').to_owned();
+        // An archive usually unpacks into one directory of its own.
+        if let [Some(directory)] = directories.into_iter().collect::<Vec<_>>().as_slice() {
+            source_root = format!("{source_root}/{directory}");
+        }
         let build_root = common_directory(&self.products).ok_or("no private build directory")?;
         let relative = |file: &str, root: &str| {
             file.strip_prefix(root)
@@ -651,7 +660,7 @@ impl Group<'_, '_> {
             for word in &job.arguments {
                 let Some(at) = word.find(PORTS) else { continue };
                 if self.owned_path(&word[at..])? {
-                    source_inputs.extend(relative(&word[at..], source_root));
+                    source_inputs.extend(relative(&word[at..], &source_root));
                 }
             }
             let mut arguments = job.options.clone();
@@ -672,7 +681,7 @@ impl Group<'_, '_> {
                 script: if local_script {
                     job.script.clone()
                 } else {
-                    relative(&job.script, source_root).ok_or("script outside the port")?
+                    relative(&job.script, &source_root).ok_or("script outside the port")?
                 },
                 local_script,
                 output: outputs.next().ok_or("missing product")?,
@@ -696,7 +705,7 @@ impl Group<'_, '_> {
             driver_script: Some("${AROS_CMAKE_ENGINE_DIR}/generators/recipe.py".into()),
             requires_flex_bison: false,
             python_packages: crate::capability::python_packages(fetches),
-            audited_source_dir: source_root.clone(),
+            audited_source_dir: source_root,
             local_patch_files: fetch.local_patches(self.recipes.inv.root),
             consumers: Vec::new(),
             dir_path: self.recipes.inv.rel_dir.into(),
@@ -730,6 +739,11 @@ fn makes_directory(text: &str) -> bool {
         ["$(IF)", "$(TEST)", "!", "-d", dir, ";", "then", "$(MKDIR)", made, ";",
          "else", "$(NOP)", ";", "fi"] if dir == made
     )
+}
+
+/// Text before a path in one word: nothing, or `--option=`.
+fn is_option(text: &str) -> bool {
+    text.is_empty() || text.starts_with('-') && text.ends_with('=')
 }
 
 fn assignment(word: &str) -> Option<(&str, &str)> {

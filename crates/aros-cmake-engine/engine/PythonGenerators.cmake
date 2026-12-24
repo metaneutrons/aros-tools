@@ -192,9 +192,9 @@ function(aros_generate_python_outputs)
         OUTPUT_VARIABLE _source_root)
     cmake_path(IS_PREFIX _fetch_destination "${_source_root}" NORMALIZE
         _source_is_fetched)
-    if(NOT _source_is_fetched OR _source_root STREQUAL _fetch_destination)
+    if(NOT _source_is_fetched)
         message(FATAL_ERROR
-            "${PG_OWNER}: SOURCE_ROOT must be a private child of the fetch destination: ${_source_root}")
+            "${PG_OWNER}: SOURCE_ROOT must lie in the fetch destination: ${_source_root}")
     endif()
 
     cmake_path(ABSOLUTE_PATH CMAKE_BINARY_DIR NORMALIZE

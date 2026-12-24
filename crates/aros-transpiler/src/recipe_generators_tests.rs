@@ -1,1 +1,146 @@
+use super::Recipes;
+use crate::{
+    ast::PythonOutputsDecl,
+    collector::port_inventory::Inventory,
+    fetch::collect_source_fetches,
+    make_vars::collect_port_scope,
+    testing::{dirs, target_context, TempTree},
+};
+use std::{fs, path::Path};
 
+const VARS: &str = "S := $(PORTSDIR)/owned/pkg\nG := $(GENDIR)/lib/pkg\n";
+
+/// Reads the group `make` from a recipe with a port of four files.
+fn group(body: &str) -> Option<Result<PythonOutputsDecl, String>> {
+    let tree = TempTree::new();
+    let mut dirs = dirs();
+    dirs.set_materialized_path("AROS_PORTS_DIR", tree.0.clone());
+    let port = tree.0.join("owned/pkg");
+    fs::create_dir_all(port.join("lib")).unwrap();
+    for name in ["gen.py", "data.xml", "cbindgen.toml", "lib/lib.rs"] {
+        fs::write(port.join(name), "").unwrap();
+    }
+    fs::write(tree.0.join("local.sh"), "").unwrap();
+    let (fetches, _, _) = collect_source_fetches(
+        "%fetch mmake=fetch-pkg archive=pkg destination=$(PORTSDIR)/owned suffixes=tar.gz archive_origins=https://example.invalid",
+        Path::new(""),
+        &tree.0,
+        None,
+        None,
+    );
+    let body = format!("{VARS}{body}");
+    let (scope, states) = collect_port_scope(&body, &target_context("x86_64", "pc", ""), &dirs);
+    let inventory = Inventory {
+        joined: &body,
+        states: &states,
+        scope: &scope,
+        root: &tree.0,
+        rel_dir: Path::new(""),
+        dirs: &dirs,
+        fetches: &fetches,
+    };
+    Recipes::new(&inventory).group("make")
+}
+
+fn read(body: &str) -> PythonOutputsDecl {
+    group(body).expect(body).expect(body)
+}
+
+fn arguments(group: &PythonOutputsDecl, job: usize) -> Vec<&str> {
+    group.jobs[job]
+        .arguments
+        .iter()
+        .map(String::as_str)
+        .collect()
+}
+
+#[test]
+fn a_metatarget_recipe_names_its_products_in_any_position() {
+    let group = read(
+        "make :\n\t@$(ECHO) \"Generating\"\n\t@$(MKDIR) -p $(G)\n\t@XML=$(S)/data.xml && PYTHONPATH=\"$(S)/lib:$$PYTHONPATH\" && export PYTHONPATH && python3 $(S)/gen.py $(G)/a.h $(G)/a.c \"$$XML\" && python3 $(S)/gen.py -p $(S)/lib/ > $(G)/b.c && $(ECHO) '#define REV \"\"' > \"$(G)/rev.h\"\n",
+    );
+    assert_eq!(group.fetch_target, "fetch-pkg");
+    assert_eq!(group.source_root, "${AROS_PORTS_DIR}/owned/pkg");
+    assert_eq!(group.build_root, "${AROS_BUILD_DIR}/gen/lib/pkg");
+    assert_eq!(group.source_inputs, ["data.xml"]);
+    assert_eq!(group.jobs.len(), 3);
+    assert_eq!(group.jobs[0].output, "a.h");
+    assert_eq!(group.jobs[0].siblings, ["a.c"]);
+    assert_eq!(
+        arguments(&group, 0),
+        [
+            "--python-path=${AROS_PORTS_DIR}/owned/pkg/lib",
+            "python",
+            "@PRODUCT@/a.h",
+            "@PRODUCT@/a.c",
+            "${AROS_PORTS_DIR}/owned/pkg/data.xml",
+        ]
+    );
+    assert_eq!(group.jobs[1].output, "b.c");
+    assert_eq!(arguments(&group, 1)[1..3], ["--stdout", "python"]);
+    assert_eq!(group.jobs[2].output, "rev.h");
+    assert_eq!(
+        arguments(&group, 2)[..],
+        ["--stdout", "text", "#define REV \"\""]
+    );
+}
+
+#[test]
+fn file_rules_chain_and_publish_grouped_targets_once() {
+    let group = read(
+        "RUST_CBINDGEN_VERSION := 0.29.4\nmake : $(G)/last.h $(G)/x/one.c $(G)/api.h\n$(G)/last.h : $(S)/gen.py $(G)/x/one.h\n\t$(PYTHON) $(PYTHON_FLAGS) $< --from $(G)/x/one.h > $@.tmp && $(MV) -f $@.tmp $@\n$(G)/x/one.c $(G)/x/one.h &: $(SRCDIR)/local.sh\n\t$(SHELL) $(SRCDIR)/local.sh $(S)/lib $(G)/x \"$(PYTHON)\" || ($(RM) $(G)/x/one.c; false)\n$(G)/api.h : $(S)/lib/lib.rs\n\t$(HOST_CBINDGEN) -q --config $(S)/cbindgen.toml --output $@ -- $(S)/lib/lib.rs\n",
+    );
+    assert_eq!(group.jobs.len(), 3);
+    // The prerequisite runs first, and a directory argument stands for the
+    // targets the rule declares below it.
+    assert!(group.jobs[0].local_script);
+    assert_eq!(group.jobs[0].output, "x/one.c");
+    assert_eq!(group.jobs[0].siblings, ["x/one.h"]);
+    assert_eq!(
+        arguments(&group, 0),
+        [
+            "sh",
+            "${AROS_PORTS_DIR}/owned/pkg/lib",
+            "@PRODUCT@/x",
+            "@PYTHON@"
+        ]
+    );
+    assert_eq!(group.jobs[1].output, "last.h");
+    assert_eq!(group.jobs[1].depends_on_outputs, ["x/one.h"]);
+    assert_eq!(
+        arguments(&group, 2)[..3],
+        ["--tool-version=0.29.4", "cbindgen", "-q"]
+    );
+    assert!(group
+        .local_inputs
+        .contains(&"${AROS_SOURCE_DIR}/local.sh".to_owned()));
+}
+
+#[test]
+fn unsupported_recipes_are_rejected_and_other_recipes_ignored() {
+    let rule = "make :\n\tpython3 $(S)/gen.py $(S)/data.xml > $(G)/a.c\n";
+    assert_eq!(read(rule).jobs.len(), 1);
+    for bad in [
+        rule.replace("gen.py", "missing.py"),
+        rule.replace("$(S)/gen.py", "/usr/gen.py"),
+        rule.replace("$(S)/gen.py", "$(PORTSDIR)/foreign/gen.py"),
+        rule.replace("$(S)/data.xml", "/etc/data.xml"),
+        rule.replace("$(S)/data.xml", "`id`"),
+        rule.replace("$(S)/data.xml", "$$HOME"),
+        rule.replace("$(G)/a.c", "/tmp/a.c"),
+        rule.replace("$(G)/a.c", "$(G)/../a.c"),
+        rule.replace("> $(G)/a.c", "> $(G)/a.c $(G)/b.c"),
+        rule.replace("> $(G)/a.c", "--out $(G)/b.c > $(G)/a.c"),
+        rule.replace("> $(G)/a.c", "| tee $(G)/a.c"),
+        rule.replace("> $(G)/a.c", ""),
+        rule.replace("\n\t", "\n\tcurl example.invalid\n\t"),
+        rule.repeat(2),
+        "make : $(G)/a.c\n$(G)/a.c : $(G)/a.c\n\t$(PYTHON) $(S)/gen.py > $@\n".to_owned(),
+        "make : $(G)/a.c\n$(G)/a.c $(G)/b.c &: $(S)/gen.py\n\t$(PYTHON) $< $(G)/a.c\n".to_owned(),
+    ] {
+        assert!(!matches!(group(&bad), Some(Ok(_))), "{bad}");
+    }
+    assert!(group("make :\n\t$(CP) $(S)/data.xml $(G)/data.xml\n").is_none());
+    assert!(group("other :\n\tpython3 $(S)/gen.py > $(G)/a.c\n").is_none());
+    assert!(group(&format!("ifeq (a,b)\n{rule}endif\n")).is_none());
+}
