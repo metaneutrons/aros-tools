@@ -52,12 +52,17 @@ pub(super) fn collect_python_outputs(
 
 /// Adds the generator groups read from the recipes. A group whose files all
 /// have an ordinary script rule stays with those rules. Otherwise the group
-/// is the only producer.
+/// is the only producer. Returns a diagnostic for each consumer of a recipe
+/// that could not be read.
 pub(super) fn adopt_recipe_groups(
-    groups: Vec<crate::ast::PythonOutputsDecl>,
+    (groups, rejected): (
+        Vec<crate::ast::PythonOutputsDecl>,
+        Vec<crate::collector::port_inventory::RejectedRecipe>,
+    ),
+    relative_path: &Path,
     python_outputs: &mut Vec<crate::ast::PythonOutputsDecl>,
     script_outputs: &mut Vec<crate::copy_includes::ScriptOutputDecl>,
-) {
+) -> Vec<Diagnostic> {
     for group in groups {
         let files = group.files().collect::<std::collections::BTreeSet<_>>();
         // A closed capability that already makes a file keeps the whole group.
@@ -83,11 +88,12 @@ pub(super) fn adopt_recipe_groups(
         script_outputs.retain(|rule| made(rule) == 0);
         python_outputs.push(group);
     }
+    unread_recipes(rejected, relative_path, python_outputs)
 }
 
 /// Reports each consumer of a generator recipe that could not be read, unless
 /// a capability provides that metatarget.
-pub(super) fn unread_recipes(
+fn unread_recipes(
     rejected: Vec<crate::collector::port_inventory::RejectedRecipe>,
     relative_path: &Path,
     python_outputs: &[crate::ast::PythonOutputsDecl],

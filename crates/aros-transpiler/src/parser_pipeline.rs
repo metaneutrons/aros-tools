@@ -1642,15 +1642,11 @@ pub(super) fn parse_mmakefile_impl(
             skipped_programs: &mut skipped_programs,
         });
 
-    post_processing::adopt_recipe_groups(
-        inventory.groups,
+    capability_errors.extend(post_processing::adopt_recipe_groups(
+        (inventory.groups, inventory.rejected_recipes),
+        &relative_path,
         &mut python_outputs,
         &mut copy_scan.script_outputs,
-    );
-    capability_errors.extend(post_processing::unread_recipes(
-        inventory.rejected_recipes,
-        &relative_path,
-        &python_outputs,
     ));
 
     // Paired FlexCat recipes are normal Make rules rather than a MetaMake
