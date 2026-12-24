@@ -75,7 +75,8 @@ pub fn fetches(groups: &[PythonOutputsDecl]) -> Vec<FetchDecl> {
             base: String::new(),
             location: "${AROS_PORTS_SOURCE_DIR}".into(),
             destination: "${AROS_PORTS_DIR}/mesa-python".into(),
-            patch_origins: String::new(),
+            // Nothing is patched, but aros-fetch wants a directory.
+            patch_origins: "${AROS_SOURCE_DIR}/workbench/libs/mesa".into(),
             patches: "::".into(),
             dir: "workbench/libs/mesa".into(),
         })
@@ -111,5 +112,7 @@ mod tests {
         assert_eq!(one.len(), 1);
         assert_eq!(one[0].name, PACKAGES[0].fetch_target);
         assert!(one[0].checksums.contains(PACKAGES[0].digest));
+        // aros-fetch rejects a request without a patch origin.
+        assert!(!one[0].patch_origins.is_empty());
     }
 }
