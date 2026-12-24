@@ -172,6 +172,7 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
     }
     targets::emit_concrete_targets(&mut out, graph, &kickstart_members);
     targets::emit_post_target_bindings(&mut out, graph);
+    meta::emit_default_link_set(&mut out, graph);
     targets::emit_late_helper_bindings(&mut out, graph);
     rules::emit_define_and_setup_rules(&mut out, graph);
     rules::emit_genmodule_and_sfd_rules(&mut out, graph);
@@ -252,7 +253,7 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
         &redundant_abi_include_edges,
     );
     meta::emit_host_headers_and_objects(&mut out, graph);
-    meta::emit_link_set_and_packages(&mut out, graph);
+    meta::emit_packages(&mut out, graph);
 
     out
 }

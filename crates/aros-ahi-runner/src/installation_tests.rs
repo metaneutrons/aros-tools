@@ -67,6 +67,7 @@ fn test_contract(root: &Path, make_body: &str) -> Contract {
         product_kinds: vec![ProductKind::Data, ProductKind::Data],
         install_products,
         dependency_products: Vec::new(),
+        dependency_names: Vec::new(),
     }
 }
 
