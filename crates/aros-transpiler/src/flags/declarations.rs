@@ -59,16 +59,25 @@ impl<'a> DeclarationFlags<'a> {
         // physical recipe's link flags, options and diagnostic position.
         let mut flags = if let Some((compiler, at)) = compiler_scope {
             let inputs = super::compiler_flags_at(compiler, at, Some(dir));
+            // The complete configuration decides which references are open.
+            let physical = super::compiler_flags_at(bindings, line, Some(dir));
+            report.resolved.extend(
+                physical
+                    .skipped
+                    .into_iter()
+                    .filter(|token| !inputs.skipped.contains(token)),
+            );
             super::finish_flags(inputs, bindings, line, Some(dir))
         } else {
             collect_flags_at_in(bindings, line, Some(dir))
         };
         report.projected.clear();
-        if let Some(paths) =
-            imports.filter(|_| compiler_scope.is_none() && !flags.skipped.is_empty())
-        {
+        if let Some(paths) = imports.filter(|_| !flags.skipped.is_empty()) {
             let previous = flags.skipped.clone();
-            report.projected = paths.resolve_compiler_references(&mut flags, bindings, line, dir);
+            if compiler_scope.is_none() {
+                report.projected =
+                    paths.resolve_compiler_references(&mut flags, bindings, line, dir);
+            }
             if inv.name.starts_with("build_module") {
                 let pending = flags.skipped.clone();
                 paths.resolve_link_directory(&mut flags, bindings, line, dir);
@@ -324,6 +333,11 @@ impl FlagReport {
             self.resolved.insert(token.clone());
             false
         });
+    }
+
+    /// Report a flag assignment which the declaration cannot represent.
+    pub(crate) fn reject(&mut self, reference: String) {
+        self.skipped.insert(reference);
     }
 
     pub(crate) fn check_archive(

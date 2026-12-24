@@ -7,6 +7,8 @@ use std::path::Path;
 /// Aligned, read-only fragment projection. Paths and compiler references
 /// require independent proofs. Never import an entire declaration scope.
 pub struct ImportedPaths<'a> {
+    joined: String,
+    states: Vec<crate::make_vars::ConditionalTruth>,
     scope: VarScope,
     compiler_owner: Option<std::path::PathBuf>,
     lines: std::collections::BTreeMap<usize, usize>,
@@ -49,26 +51,37 @@ impl<'a> ImportedPaths<'a> {
             }
         }
         // An include alias alone cannot authorize an unrelated compiler
-        // prefix. Require a single provider of the imported compiler bundle.
-        let mut providers = candidate.fragments.iter().filter(|fragment| {
-            fragment.assigned_variables.iter().any(|key| {
-                matches!(
-                    key.as_str(),
-                    "USER_CPPFLAGS" | "USER_CFLAGS" | "USER_CXXFLAGS"
-                )
-            })
-        });
-        let compiler_owner = providers
-            .next()
+        // prefix. The fragments which assign compiler flags have to belong
+        // together, and one of them has to supply the preprocessor flags.
+        let assigns = |fragment: &crate::local_make_includes::IncludedLocalMakeFragment,
+                       names: &[&str]| {
+            fragment
+                .assigned_variables
+                .iter()
+                .any(|key| names.contains(&key.as_str()))
+        };
+        let providers: Vec<_> = candidate
+            .fragments
+            .iter()
             .filter(|fragment| {
-                providers.next().is_none()
-                    && fragment
-                        .assigned_variables
-                        .iter()
-                        .any(|key| key == "USER_CPPFLAGS")
+                assigns(fragment, &["USER_CPPFLAGS", "USER_CFLAGS", "USER_CXXFLAGS"])
             })
-            .and_then(|fragment| fragment.path.parent().map(Path::to_owned));
+            .collect();
+        let compiler_owner = providers
+            .first()
+            .and_then(|fragment| fragment.path.parent())
+            .filter(|directory| {
+                providers
+                    .iter()
+                    .all(|fragment| fragment.path.parent() == Some(directory))
+                    && providers
+                        .iter()
+                        .any(|fragment| assigns(fragment, &["USER_CPPFLAGS"]))
+            })
+            .map(Path::to_owned);
         Some(Self {
+            joined,
+            states,
             scope,
             compiler_owner,
             lines,
@@ -76,33 +89,52 @@ impl<'a> ImportedPaths<'a> {
         })
     }
 
-    /// Bind an archive's local += to a configuration supplied by the
-    /// owner of its fetched headers. Only compile inputs cross this boundary.
-    pub(crate) fn archive_compiler_scope(
+    /// Evaluate a declaration's compile inputs in the complete configuration
+    /// supplied by the owner of its fetched headers, exactly as Make does at
+    /// this declaration. Where its sources come from is a separate question.
+    /// Every include has to resolve and every port path needs that one owner.
+    pub(crate) fn owner_compiler_scope(
         &self,
-        plain: &VarScope,
         line: usize,
-        includes: &[String],
-    ) -> Option<(&VarScope, usize)> {
+        rel_dir: &Path,
+    ) -> Option<(&VarScope, usize, Vec<String>)> {
         let owner = self.compiler_owner.as_ref()?;
         let at = *self.lines.get(&line)?;
-        let key = "USER_CPPFLAGS";
-        let local = plain.raw_at(key, line)?;
-        let combined = self.scope.raw_at(key, at)?;
-        if local.trim().is_empty()
-            || !plain.only_appended_before(key, line)
-            || combined == local
-            || !combined.ends_with(&local)
-        {
+        let includes = super::collect_includes_at(&self.joined, &self.scope, at, rel_dir);
+        if !includes.unresolved.is_empty() {
             return None;
         }
-        let mut providers = self.owners.iter().filter(|fetch| {
-            includes.iter().any(|path| {
-                crate::collector::owns_fetched_source(path, std::slice::from_ref(*fetch))
-            })
-        });
+        let owns = |path: &str, fetch| {
+            crate::collector::owns_fetched_source(path, std::slice::from_ref(fetch))
+        };
+        let ports: Vec<_> = includes
+            .dirs
+            .iter()
+            .filter(|path| path.starts_with("${AROS_PORTS_DIR}/"))
+            .collect();
+        let mut providers = self
+            .owners
+            .iter()
+            .filter(|fetch| ports.iter().any(|path| owns(path, fetch)));
         let fetch = providers.next()?;
-        (providers.next().is_none() && fetch.dir == *owner).then_some((&self.scope, at))
+        (providers.next().is_none()
+            && fetch.dir == *owner
+            && ports.iter().all(|path| owns(path, fetch)))
+        .then_some((&self.scope, at, includes.dirs))
+    }
+
+    /// The aligned declaration with its complete recipe text and line states.
+    pub(crate) fn declaration(
+        &self,
+        line: usize,
+    ) -> Option<(
+        &str,
+        &VarScope,
+        &[crate::make_vars::ConditionalTruth],
+        usize,
+    )> {
+        let at = *self.lines.get(&line)?;
+        Some((&self.joined, &self.scope, &self.states, at))
     }
 
     /// Expose the aligned declaration for diagnostics only. A rejected
@@ -373,27 +405,112 @@ mod tests {
             .map(|t| t.include_dirs)
             .collect()
     }
-    fn declarations(config: &str, input: &str) -> Vec<crate::ast::TargetDefinition> {
+    fn parse_tree(files: &[(&str, &str)], input: &str) -> crate::ast::ParsedMmakefile {
         let tree = TempTree::new();
         let directory = tree.0.join("fixture");
         fs::create_dir_all(&directory).unwrap();
-        fs::write(directory.join("paths.cfg"), config).unwrap();
+        for path in ["config", "elsewhere"] {
+            fs::create_dir_all(tree.0.join(path)).unwrap();
+        }
         fs::write(directory.join("demo.c"), "int demo;").unwrap();
+        for (path, text) in files {
+            fs::write(tree.0.join(path), text).unwrap();
+        }
         let file = directory.join("mmakefile.src");
         fs::write(&file, input).unwrap();
-        let parsed = parse_mmakefile_with_dirs_and_context(
+        parse_mmakefile_with_dirs_and_context(
             &file,
             &tree.0,
             &DirVars::load(&tree.0),
             &target_context("x86_64", "pc", ""),
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    fn declarations(config: &str, input: &str) -> Vec<crate::ast::TargetDefinition> {
+        let parsed = parse_tree(&[("fixture/paths.cfg", config)], input);
         assert!(!parsed.targets.is_empty(), "{:?}", parsed.skipped_programs);
         parsed.targets
     }
 
     #[test]
-    fn archive_compilation_requires_a_unique_provider_and_a_local_append() {
+    fn unassigned_names_are_empty_unless_a_configuration_template_names_them() {
+        let input = r"include $(SRCDIR)/config/aros.cfg
+%fetch mmake=owned-fetch archive=owned destination=$(PORTSDIR)/owned
+include $(SRCDIR)/$(CURDIR)/paths.cfg
+NAMES := demo.c $(NOWHERE_SOURCES)
+SOURCES := $(addprefix $(OWNED)/,$(NAMES:.c=))
+USER_INCLUDES := -I$(PORTSDIR)/owned/headers
+%build_linklib mmake=app libname=app files=$(SOURCES)
+";
+        let parse = |features: &str| {
+            let mut files: Vec<(&str, &str)> = [
+                "config/aros.cfg",
+                "config/make.cfg.in",
+                "config/make.defaults.in",
+                "config/build.cfg.in",
+                "config/compiler.cfg.in",
+                "config/host.cfg.in",
+                "config/target.cfg.in",
+                "configure.in",
+            ]
+            .map(|path| (path, ""))
+            .to_vec();
+            files.push(("config/features.in", features));
+            files.push((
+                "fixture/paths.cfg",
+                "OWNED := $(PORTSDIR)/owned\nUSER_CPPFLAGS := -DOWNER\n",
+            ));
+            parse_tree(&files, input)
+        };
+        let parsed = parse("");
+        let [target] = parsed.targets.as_slice() else {
+            panic!("{:?}", parsed.skipped_programs);
+        };
+        assert_eq!(target.source_files.len(), 1);
+        assert!(parsed.partial_source_lists.is_empty());
+        assert_eq!(target.defines, ["OWNER"]);
+        // A template which names the variable may give it a value.
+        let parsed = parse("AC_SUBST(NOWHERE_SOURCES)\n");
+        assert!(parsed.targets.is_empty(), "{:?}", parsed.targets);
+        assert_eq!(parsed.skipped_programs.len(), 1);
+    }
+
+    #[test]
+    fn compiler_fragments_of_one_owner_form_one_scope() {
+        let input = r"%fetch mmake=owned-fetch archive=owned destination=$(PORTSDIR)/owned
+include $(SRCDIR)/$(CURDIR)/paths.cfg
+include $(SRCDIR)/$(CURDIR)/more.cfg
+USER_INCLUDES := -I$(PORTSDIR)/owned/headers
+%build_linklib mmake=app libname=app files=demo
+";
+        let files = [
+            ("fixture/paths.cfg", "USER_CPPFLAGS := -DOWNER\n"),
+            ("fixture/more.cfg", "USER_CPPFLAGS += -DMORE\n"),
+        ];
+        let parsed = parse_tree(&files, input);
+        assert_eq!(parsed.targets[0].defines, ["OWNER", "MORE"]);
+        // An archive whose sources stay unknown rules out the file-wide scope.
+        let input = format!("{input}%build_linklib mmake=other libname=other files=$(UNKNOWN)\n");
+        let parsed = parse_tree(&files, &input);
+        assert_eq!(parsed.targets[0].defines, ["OWNER", "MORE"]);
+        let foreign = input.replace("$(CURDIR)/more.cfg", "elsewhere/more.cfg");
+        let parsed = parse_tree(
+            &[
+                files[0],
+                ("elsewhere/more.cfg", "USER_CPPFLAGS += -DMORE\n"),
+            ],
+            &foreign,
+        );
+        assert!(
+            parsed.targets[0].defines.is_empty(),
+            "{:?}",
+            parsed.targets[0].defines
+        );
+    }
+
+    #[test]
+    fn owner_compilation_requires_a_unique_provider() {
         let config =
             "USER_CPPFLAGS := -DOWNER\nUSER_CFLAGS := -fno-common\nUSER_LDFLAGS := -lforeign\n";
         let input = r"%fetch mmake=owned-fetch archive=owned destination=$(PORTSDIR)/owned
@@ -406,8 +523,11 @@ USER_CPPFLAGS += -DLOCAL
         assert_eq!(target.defines, ["OWNER", "LOCAL"]);
         assert_eq!(target.compile_options, ["-fno-common"]);
         assert!(target.link_options.is_empty());
+        // A local `:=` replaces one inherited variable and leaves the others.
+        let target = declarations(config, &input.replace("+=", ":=")).remove(0);
+        assert_eq!(target.defines, ["LOCAL"]);
+        assert_eq!(target.compile_options, ["-fno-common"]);
         for rejected in [
-            input.replace("+=", ":="),
             input.replace("owned/headers", "other/headers"),
             format!(
                 "%fetch mmake=second-fetch archive=second destination=$(PORTSDIR)/owned\n{input}"

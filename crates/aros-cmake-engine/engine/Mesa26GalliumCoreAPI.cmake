@@ -129,7 +129,7 @@ function(aros_build_mesa26_gallium_core_api)
         list(APPEND _consumer_paths "$<TARGET_FILE:${_target}>")
     endforeach()
 
-    set(_generated "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/galliumcoreapi")
+    set(_generated "${AROS_BUILD_DIR}/gen/workbench/libs/mesa/26.3.0/galliumglue")
     set(_generation_stamp "${_generated}/generation.stamp")
     set(_libdir "${AROS_BUILD_DIR}/gen/lib/mesa26.3.0")
     set(_outputs

@@ -91,7 +91,6 @@ pub const NAMES: &[&str] = &[
     "wireless-options",
     "mesa26-llvm-config",
     "mesa26-fetch-recipe",
-    "nvgfx-gallium-recipe",
 ];
 
 #[cfg(test)]

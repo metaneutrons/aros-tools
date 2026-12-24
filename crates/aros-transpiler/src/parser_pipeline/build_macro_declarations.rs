@@ -74,17 +74,14 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         );
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
-        let mut declaration_includes = inputs.includes_at(inv.line);
+        let (mut declaration_includes, inherited) = if inv.name == "build_linklib" {
+            inputs.owner_scope_at(inv.line, rel_dir)
+        } else {
+            (inputs.includes_at(inv.line), None)
+        };
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);
-        let plan = match graphics::archive_plan(
-            root,
-            dirs,
-            rel_dir,
-            &mmake_name,
-            target,
-            &format!("%{} mmake={mmake_raw}", inv.name),
-        ) {
+        let plan = match graphics::archive_plan(root, rel_dir, &mmake_name, target) {
             Ok(plan) => plan,
             Err(error) => {
                 capability_errors.push(capability_diagnostic_with_owner(
@@ -93,23 +90,16 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                     mmake_owner.as_deref(),
                     error.diagnostic,
                 ));
-                if let Some(skipped) = error.skipped {
-                    skipped_programs.push(format!(
-                        "{}:{}: {skipped}",
-                        rel_dir.display(),
-                        inv.line + 1
-                    ));
-                }
+                skipped_programs.push(format!(
+                    "{}:{}: {}",
+                    rel_dir.display(),
+                    inv.line + 1,
+                    error.skipped
+                ));
                 continue;
             }
         };
-        let inherited = inputs
-            .imported_paths
-            .filter(|_| inv.name == "build_linklib" && plan.compile.is_none())
-            .and_then(|paths| {
-                paths.archive_compiler_scope(flags.scope(), inv.line, &declaration_includes.dirs)
-            });
-        let has_archive_compile_contract = plan.compile.is_some() || inherited.is_some();
+        let has_owner_scope = inherited.is_some();
         let mut declaration_flags =
             flags.at(inv, rel_dir, flag_report, inputs.imported_paths, inherited);
         if host_compiler {
@@ -126,9 +116,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 }
             }
         }
-        if let Some(contract) = plan.compile {
-            contract.apply(&mut declaration_flags, &mut declaration_includes);
-        } else if inherited.is_some() {
+        if has_owner_scope {
             declaration_includes.dirs.splice(
                 0..0,
                 [
@@ -139,8 +127,12 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         }
         if matches!(module_type, ModuleType::LinkLib) {
             optimize_kernel_archive(&mut declaration_flags);
+            match super::object_flags::archive_options(&inputs, inv, has_owner_scope) {
+                Ok(options) => declaration_flags.compile_options.extend(options),
+                Err(reference) => flag_report.reject(reference),
+            }
         }
-        if has_archive_compile_contract {
+        if has_owner_scope {
             flag_report.check_archive(&declaration_flags, flags.scope(), inputs.imported_paths);
         }
         // %build_progs has no name of its own: each source file names its own
@@ -512,7 +504,6 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             config_relative_libraries: Vec::new(),
             canonical_linklib_output,
             canonical_linklib_eligible,
-            has_archive_compile_contract,
             linklib_output_dir,
             compiler_flags: Vec::new(),
             include_dirs: {

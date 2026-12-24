@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use aros_transpiler::dirs::DirVars;
+use std::path::{Path, PathBuf};
 
 #[allow(
     dead_code,
@@ -18,4 +19,23 @@ pub fn source_root() -> PathBuf {
         );
     }
     root
+}
+
+/// Directories of `root` with an unpacked Mesa port. `mesa.cfg` probes the port
+/// with `$(wildcard …)`, and so do the recipes, so flags are only known once it is there.
+#[allow(dead_code, reason = "only the Mesa integration binaries need a port")]
+pub fn dirs_with_mesa(root: &Path) -> (tempfile::TempDir, DirVars) {
+    let ports = tempfile::tempdir().expect("temporary ports");
+    for directory in [
+        "util",
+        "gallium/auxiliary",
+        "gallium/drivers/llvmpipe",
+        "gallium/drivers/nouveau",
+    ] {
+        std::fs::create_dir_all(ports.path().join("mesa/mesa-26.3.0/src").join(directory))
+            .expect("materialized Mesa source");
+    }
+    let mut dirs = DirVars::load(root);
+    dirs.set_materialized_path("AROS_PORTS_DIR", ports.path().to_owned());
+    (ports, dirs)
 }

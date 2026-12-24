@@ -69,10 +69,3 @@ pub(crate) fn inventory_stems(
         })
         .collect()
 }
-
-pub(crate) struct CompileContract {
-    pub(crate) defines: Vec<String>,
-    pub(crate) undefines: Vec<String>,
-    pub(crate) includes: Vec<String>,
-    pub(crate) options: Vec<String>,
-}
