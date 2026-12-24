@@ -115,9 +115,10 @@ fn inspect(bytes: &[u8], package: Option<&[u8]>) -> Result<Inventory> {
         let mut writable = false;
         let mut end = 0;
         for (i, segment) in file.segments().enumerate() {
-            let SegmentFlags::Elf { p_flags } = segment.flags() else {
+            let SegmentFlags::Elf { p_flags, .. } = segment.flags() else {
                 bail!("not ELF")
             };
+            let p_flags = p_flags.0;
             ensure!(
                 p_flags & 3 != 3 && segment.address() >= end,
                 "RWX or overlapping segment"
@@ -224,10 +225,10 @@ fn resident_versions_preserve_platform_and_ignore_only_build_dates() {
 
 fn inspect_sections(file: &object::File<'_>, facts: &mut Inventory) -> Result<()> {
     for section in file.sections() {
-        let SectionFlags::Elf { sh_flags } = section.flags() else {
+        let SectionFlags::Elf { sh_flags, .. } = section.flags() else {
             bail!("not ELF")
         };
-        if sh_flags & u64::from(object::elf::SHF_ALLOC) == 0 {
+        if !sh_flags.contains(object::elf::SHF_ALLOC) {
             continue;
         }
         let name = section.name()?;
@@ -235,7 +236,8 @@ fn inspect_sections(file: &object::File<'_>, facts: &mut Inventory) -> Result<()
         record(
             facts,
             format!(
-                "section {name} {sh_flags} {:?} {} {}",
+                "section {name} {} {:?} {} {}",
+                sh_flags.0,
                 section.kind(),
                 section.size(),
                 section.align()

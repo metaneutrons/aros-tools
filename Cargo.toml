@@ -102,7 +102,7 @@ bzip2 = "0.6"
 zip = { version = "9.0.3", default-features = false, features = ["deflate-flate2", "bzip2", "deflate64"] }
 
 # Filesystem & Utilities
-walkdir = "2.5"
+walkdir = "3.1"
 glob = "0.3"
 which = "8.0"
 regex = "1.11"

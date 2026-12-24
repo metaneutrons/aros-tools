@@ -4,7 +4,7 @@ This adapter prepares the normal App-authored Release Please version PR. It
 does not create tags, drafts or releases, dispatch builds, or change admission
 and publication permissions.
 
-Release Please 17.6.0 normally looks for a release matching the committed
+Release Please 17.13.1 normally looks for a release matching the committed
 manifest version. A merged version PR that never produced a release can leave
 that version without a published tag. Falling back to the initial bootstrap
 then repeats old notes and produces a comparison against a nonexistent release.
@@ -26,11 +26,13 @@ configured bounds; missing history, failed API reads, ambiguous inventory,
 identity mismatches and explicit baseline/version overrides stop preparation.
 Metadata selection does not replace release asset qualification.
 
-The dependency is exactly 17.6.0, matching the pinned release-start action's
-library. `Version` and `DefaultVersioningStrategy` require internal module
-imports in that version. The frozen lock, runtime version assertion and real
-library tests make this an explicit API contract. An upgrade must requalify it.
-Only one root package and the default versioning policy are supported.
+The dependency is exactly 17.13.1. The pinned release-start action (v5.0.3)
+bundles 17.12.0; it only creates the release for an already merged version PR
+and does not calculate versions. `Version` and `DefaultVersioningStrategy`
+require internal module imports in that version. The frozen lock, runtime
+version assertion and real library tests make this an explicit API contract. An
+upgrade must requalify it. Only one root package and the default versioning
+policy are supported.
 
 Install and test without credentials:
 
