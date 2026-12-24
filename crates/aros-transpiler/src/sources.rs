@@ -343,6 +343,27 @@ pub(crate) fn evaluate_macro_sources(
     evaluate_macro_sources_with_files(args, legacy_vars, context, None)
 }
 
+/// Resolves `..` in the path of a fetched source. Ownership checks compare
+/// path prefixes, and a list may name `src/util/../c11/time`.
+fn without_parent_parts(source: String) -> String {
+    const PORTS: &str = "${AROS_PORTS_DIR}/";
+    let Some(path) = source
+        .strip_prefix(PORTS)
+        .filter(|path| path.contains("/../"))
+    else {
+        return source;
+    };
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        if part != ".." {
+            parts.push(part);
+        } else if parts.pop().is_none() {
+            return source;
+        }
+    }
+    format!("{PORTS}{}", parts.join("/"))
+}
+
 /// Evaluates source lanes while allowing a caller to supply an exact C source
 /// manifest for `files=`. Generated genmodule wildcards are the one supported
 /// use: they are empty until build time, while the other language lanes retain
@@ -425,6 +446,7 @@ pub(crate) fn evaluate_macro_sources_with_files(
             .lane_mut(key)
             .ok_or_else(|| format!("internal source-lane invariant failed for key `{key}`"))?;
         for value in values {
+            let value = without_parent_parts(value);
             if value.is_empty() || value.contains(';') {
                 return Err(format!("{key}={raw} produced an invalid source `{value}`"));
             }

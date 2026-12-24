@@ -1423,6 +1423,13 @@ pub(crate) fn collect_port_scope(
     (scope, states)
 }
 
+/// `-include $(GENDIR)/...` reads a file an earlier build left behind. Make
+/// goes on without it, and in a clean build it does not exist.
+fn is_optional_build_include(line: &str) -> bool {
+    line.strip_prefix("-include")
+        .is_some_and(|path| path.trim_start().starts_with("$(GENDIR)/"))
+}
+
 fn collect_vars_in_scope(
     joined: &str,
     context: Option<&TargetContext>,
@@ -1557,7 +1564,7 @@ fn collect_vars_in_scope(
                     && is_standard_configuration_include(include_path)
                 {
                     scope.configuration_imports.push(line_no);
-                } else {
+                } else if ports.is_none() || !is_optional_build_include(trimmed) {
                     scope.unresolved_include_imports.push(line_no);
                 }
             }

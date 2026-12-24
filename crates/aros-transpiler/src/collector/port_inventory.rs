@@ -132,6 +132,21 @@ pub(super) fn is_generated(s: &str) -> bool {
     s.starts_with(GENERATED)
 }
 
+/// The generated files a source list names. A generated C++ source is
+/// published as `.cpp`, as Mesa's do.
+fn generated_files(sources: &EvaluatedSources) -> Vec<String> {
+    let named = |stems: &[String], extension: &str| {
+        stems
+            .iter()
+            .filter(|stem| is_generated(stem))
+            .map(|stem| format!("{stem}.{extension}"))
+            .collect::<Vec<_>>()
+    };
+    let mut files = named(&sources.c, "c");
+    files.extend(named(&sources.cxx, "cpp"));
+    files
+}
+
 pub enum RejectedInventory {
     Cold(String),
     Incomplete,
@@ -190,23 +205,48 @@ impl Inventory<'_> {
             .without_filesystem()
     }
 
-    /// Metatargets the active `#MM` lines of `owner` name.
+    /// Metatargets the active `#MM` lines of `owner` lead to, also through
+    /// other metatargets of this file. A metatarget that builds something
+    /// itself ends the search: what it needs is its own affair.
     fn prerequisites(&self, owner: &str) -> BTreeSet<&str> {
+        let mut found = BTreeSet::new();
+        let mut open = vec![owner];
+        while let Some(name) = open.pop() {
+            for (line, _) in self
+                .joined
+                .lines()
+                .zip(self.states)
+                .filter(|(_, state)| **state == ConditionalTruth::True)
+            {
+                let Some(rule) = META_RULE_RE.captures(line).filter(|c| &c[1] == name) else {
+                    continue;
+                };
+                for next in rule.get(2).unwrap().as_str().split_whitespace() {
+                    if next != owner && found.insert(next) && !self.is_built(next) {
+                        open.push(next);
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether a build macro of this file declares `name`.
+    fn is_built(&self, name: &str) -> bool {
         self.joined
             .lines()
-            .zip(self.states)
-            .filter(|(_, state)| **state == ConditionalTruth::True)
-            .filter_map(|(line, _)| META_RULE_RE.captures(line))
-            .filter(|c| &c[1] == owner)
-            .flat_map(|c| c.get(2).unwrap().as_str().split_whitespace())
-            .collect()
+            .filter(|line| line.starts_with("%build_"))
+            .any(|line| macro_arg(line, "mmake").as_deref() == Some(name))
     }
 
     /// The generator groups the metatarget of `inv` depends on, and why a
-    /// recipe that runs generators could not be read.
+    /// recipe that runs generators could not be read. A listed source which
+    /// none of them makes is Make's own business: the file rule of the same
+    /// mmakefile makes it, so the group with that rule is needed as well.
     pub fn groups(
         &self,
         inv: &Invocation,
+        sources: &EvaluatedSources,
         recipes: &Recipes<'_>,
         rust: Option<&crate::rust_rules::Plan>,
     ) -> (Vec<PythonOutputsDecl>, Vec<RejectedRecipe>) {
@@ -232,6 +272,21 @@ impl Inventory<'_> {
                 None => {}
             }
         }
+        for file in generated_files(sources) {
+            let made_by_rust =
+                rust.is_some_and(|plan| plan.rules.iter().any(|rule| rule.outputs.contains(&file)));
+            if made_by_rust
+                || groups
+                    .iter()
+                    .any(|group| group.files().any(|made| made == file))
+            {
+                continue;
+            }
+            if let Some(mut group) = recipes.group_making(&file) {
+                group.consumers.push(owner.clone());
+                groups.push(group);
+            }
+        }
         (groups, rejected)
     }
 
@@ -242,20 +297,7 @@ impl Inventory<'_> {
         rust: Option<&crate::rust_rules::Plan>,
         groups: &[PythonOutputsDecl],
     ) -> Option<Vec<String>> {
-        // A generated C++ source is published as `.cpp`, as Mesa's do.
-        let required: Vec<_> = sources
-            .c
-            .iter()
-            .filter(|s| is_generated(s))
-            .map(|s| format!("{s}.c"))
-            .chain(
-                sources
-                    .cxx
-                    .iter()
-                    .filter(|s| is_generated(s))
-                    .map(|s| format!("{s}.cpp")),
-            )
-            .collect();
+        let required = generated_files(sources);
         if required.is_empty() {
             return Some(Vec::new());
         }

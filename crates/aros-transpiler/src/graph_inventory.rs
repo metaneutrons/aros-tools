@@ -9,6 +9,7 @@ use super::{
     HashSet, HeaderTransformDecl, IconSet, IconTarget, IlbmSourceDecl, ModuleType, Path,
     PythonOutputsDecl, TargetDefinition,
 };
+use crate::ast::PythonGeneratorJob;
 
 impl DependencyGraph {
     #[must_use]
@@ -67,6 +68,50 @@ impl DependencyGraph {
             .any(|existing| existing.owner == declaration.owner)
         {
             self.python_outputs.push(declaration);
+        }
+    }
+
+    /// Two mmakefiles may state the same rule for one file; Make runs whichever
+    /// comes first. Keep the job of the first owner by name, and let the
+    /// consumers of the other group wait for it as well. Rules that differ stay
+    /// in place, so CMake reports the second producer.
+    pub fn share_equal_generator_jobs(&mut self) {
+        let mut order = (0..self.python_outputs.len()).collect::<Vec<_>>();
+        order.sort_by(|a, b| {
+            self.python_outputs[*a]
+                .owner
+                .cmp(&self.python_outputs[*b].owner)
+        });
+        let mut first = HashMap::<String, (usize, PythonGeneratorJob)>::new();
+        for index in order {
+            let group = &self.python_outputs[index];
+            let mut shared = Vec::new();
+            let mut kept = Vec::new();
+            for job in &group.jobs {
+                let file = format!("{}/{}", group.build_root, job.output);
+                let known = first.get(&file).filter(|(other, known)| {
+                    runs_equally(&self.python_outputs[*other], known, group, job)
+                });
+                if let Some((other, _)) = known {
+                    shared.push(*other);
+                } else {
+                    first.entry(file).or_insert_with(|| (index, job.clone()));
+                    kept.push(job.clone());
+                }
+            }
+            if shared.is_empty() || kept.is_empty() {
+                continue;
+            }
+            let consumers = group.consumers.clone();
+            self.python_outputs[index].jobs = kept;
+            for other in shared {
+                let known = &mut self.python_outputs[other].consumers;
+                for consumer in &consumers {
+                    if !known.contains(consumer) {
+                        known.push(consumer.clone());
+                    }
+                }
+            }
         }
     }
 
@@ -724,6 +769,31 @@ impl DependencyGraph {
         self.copy_directories = resolved;
         unresolved.into_iter().collect()
     }
+}
+
+/// Whether two jobs for one file run the same command on the same inputs. A
+/// job tied to others of its group, or to its product directory, is its own.
+fn runs_equally(
+    first: &PythonOutputsDecl,
+    known: &PythonGeneratorJob,
+    second: &PythonOutputsDecl,
+    job: &PythonGeneratorJob,
+) -> bool {
+    first.source_root == second.source_root
+        && first.fetch_target == second.fetch_target
+        && first.driver_script == second.driver_script
+        && first.python_packages == second.python_packages
+        && known.script == job.script
+        && known.local_script == job.local_script
+        && known.arguments == job.arguments
+        && !job.arguments.iter().any(|word| word.contains("@PRODUCT@"))
+        && [known, job]
+            .iter()
+            .all(|job| job.siblings.is_empty() && job.depends_on_outputs.is_empty())
+        && !second
+            .jobs
+            .iter()
+            .any(|other| other.depends_on_outputs.contains(&job.output))
 }
 
 fn target_has_compile_inputs(target: &TargetDefinition) -> bool {

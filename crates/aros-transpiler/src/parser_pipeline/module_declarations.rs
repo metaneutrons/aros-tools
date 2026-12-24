@@ -12,7 +12,6 @@ use super::{
     GenmoduleConfigFacts, GenmoduleLinklibs, MakeExprContext, ModuleType, Path, TargetDefinition,
 };
 use crate::ast::ModuleMacroForm;
-use crate::capability::graphics;
 use crate::graph::{explicit_client_builder, supports_genmodule_client_archives};
 use crate::module_paths::implicit_module_header_meta_rules;
 
@@ -118,20 +117,22 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         } else {
             false
         };
-        let mod_name =
-            match graphics::runtime_module_name(root, rel_dir, &mmake_name, &mod_raw, target) {
-                Ok(Some(name)) => name,
-                Ok(None) => sanitize_ident(&mod_raw),
+        let mod_name = if mod_raw.contains('$') {
+            match evaluate_name(&mod_raw, &expression_context) {
+                Ok(name) => name,
                 Err(reason) => {
-                    capability_errors.push(capability_diagnostic_with_owner(
-                        relative_path,
-                        Some(inv.line + 1),
-                        mmake_owner.as_deref(),
-                        format!("Mesa runtime identity: {reason}"),
+                    skipped_programs.push(format!(
+                        "{}:{}: %{} mmake={mmake_raw} modname={mod_raw} is unresolved: {reason}",
+                        rel_dir.display(),
+                        inv.line + 1,
+                        inv.name
                     ));
                     continue;
                 }
-            };
+            }
+        } else {
+            sanitize_ident(&mod_raw)
+        };
         let mod_type_owned = macro_arg(&inv.args, "modtype").unwrap_or_default();
         let mod_type_str = mod_type_owned.as_str();
         let rest = inv.args.as_str();
@@ -280,39 +281,19 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         let (sources, source_inventory_only) = if is_abi || genmodule_only || headers_projection {
             (EvaluatedSources::default(), false)
         } else {
-            let mut sources = match graphics::module_sources(root, rel_dir, &mmake_name, target) {
-                Ok(Some(sources)) => sources,
-                Ok(None) => {
-                    match inputs.evaluate_sources(rest, inv.line, &vars, &expression_context, None)
-                    {
-                        Ok(sources) => sources,
-                        Err(reason) => {
-                            skipped_programs.push(format!(
-                                "{}:{}: %{} mmake={mmake_raw} modname={mod_raw} {reason}",
-                                rel_dir.display(),
-                                inv.line + 1,
-                                inv.name
-                            ));
-                            continue;
-                        }
+            let mut sources =
+                match inputs.evaluate_sources(rest, inv.line, &vars, &expression_context, None) {
+                    Ok(sources) => sources,
+                    Err(reason) => {
+                        skipped_programs.push(format!(
+                            "{}:{}: %{} mmake={mmake_raw} modname={mod_raw} {reason}",
+                            rel_dir.display(),
+                            inv.line + 1,
+                            inv.name
+                        ));
+                        continue;
                     }
-                }
-                Err(reason) => {
-                    capability_errors.push(capability_diagnostic_with_owner(
-                        relative_path,
-                        Some(inv.line + 1),
-                        mmake_owner.as_deref(),
-                        format!("Mesa 26 module source closure: {reason}"),
-                    ));
-                    skipped_programs.push(format!(
-                        "{}:{}: %{} mmake={mmake_raw} Mesa 26 source closure rejected: {reason}",
-                        rel_dir.display(),
-                        inv.line + 1,
-                        inv.name
-                    ));
-                    continue;
-                }
-            };
+                };
             record_partial_source_lists(
                 partial_source_lists,
                 source_inventory_patterns,

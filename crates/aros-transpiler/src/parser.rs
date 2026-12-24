@@ -30,7 +30,7 @@ use crate::sources::{
 use aros_common::{read_source, Result};
 use aros_common::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage, SourceLocation};
 use regex::Regex;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -1007,21 +1007,6 @@ fn capability_diagnostics_for_targets(
         .collect()
 }
 
-/// Returns owners only when every required declaration appeared exactly once
-/// in the pre-admission invocation registry.
-pub(crate) fn unique_mmake_owners(
-    registry: &BTreeMap<String, usize>,
-    required: &[&str],
-) -> Option<Vec<String>> {
-    if required.is_empty() {
-        return None;
-    }
-    required
-        .iter()
-        .map(|owner| (registry.get(*owner) == Some(&1)).then(|| (*owner).to_owned()))
-        .collect()
-}
-
 /// Returns an owner only when the input is already a concrete, canonical
 /// MetaMake identifier. In particular, do not turn unresolved Make syntax or
 /// punctuation into a different owner through `sanitize_ident`.
@@ -1043,6 +1028,7 @@ fn exact_mmake_target(raw: &str) -> Option<String> {
 #[path = "parser_pipeline.rs"]
 mod pipeline;
 pub(crate) use pipeline::architecture_scope_positions;
+pub(crate) use pipeline::complete_linklib_members;
 use pipeline::parse_mmakefile_impl;
 
 #[cfg(test)]

@@ -8,8 +8,8 @@ use super::{
     declaration_global_link_options, declaration_owned_port_scope, evaluate_linklib_list,
     evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
     expand_file_list, external_cmake, implicit_module_meta_rules, inline_local_make_includes,
-    is_concrete_build_invocation, is_explicit_genmodule_only, join_continuations, literal_defines,
-    macro_arg, map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
+    is_explicit_genmodule_only, join_continuations, literal_defines, macro_arg,
+    map_linklib_object_sources, merge_named_link_flags, read_genmodule_linklib_config,
     read_genmodule_linklib_config_files, read_source, record_partial_source_lists,
     render_meta_token, resolve_generated_linklib_sources, resolve_module_suffix,
     resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
@@ -20,7 +20,6 @@ use super::{
     TargetContext, TargetDefinition,
 };
 use crate::capability::configure::{self, Product, Rejection};
-use crate::capability::graphics::{self, admission};
 
 #[path = "parser_pipeline/build_macro_declarations.rs"]
 mod build_macro_declarations;
@@ -28,6 +27,7 @@ mod build_macro_declarations;
 mod declaration_context;
 #[path = "parser_pipeline/linklib_compiled_objects.rs"]
 mod linklib_compiled_objects;
+pub use linklib_compiled_objects::complete_members as complete_linklib_members;
 #[path = "parser_pipeline/module_declarations.rs"]
 mod module_declarations;
 #[path = "parser_pipeline/object_flags.rs"]
@@ -47,7 +47,6 @@ mod literal_object_source_span_tests;
 
 use declaration_context::{DeclarationInputs, DeclarationOutputs};
 pub use source_scope::architecture_scope_positions;
-pub(super) use source_scope::invocation_owner_registry;
 use source_scope::{
     capability_diagnostic_with_owner, collect_native_packages, literal_object_source_anchors,
     rejected_rule_owner_proofs, rejection_source_location, source_meta_provider_diagnostic,
@@ -138,14 +137,15 @@ pub(super) fn parse_mmakefile_impl(
         &std::collections::BTreeMap::new(),
         target,
     );
+    let mut rejected_recipes = Vec::new();
     let port_rules = declaration_owned_port_scope(
         &plain_local_make_scan,
         &mut port_scope_candidate,
         target,
         dirs,
-        root,
-        &rel_dir,
+        (root, &rel_dir),
         &ownership_fetches,
+        &mut rejected_recipes,
     );
     let port_scope_adopted = port_rules.is_some();
     let header_scope = target
@@ -578,7 +578,6 @@ pub(super) fn parse_mmakefile_impl(
     );
     // Preserve source-declared owners before capability checks can reject and
     // remove their TargetDefinition from the translated graph.
-    let invocation_owners = invocation_owner_registry(&invocations, &scope, dirs, root, &rel_dir);
     // `%copy_dir_recursive` owns filesystem output, so unlike a generic
     // auxiliary macro it must not survive an inactive or unknown conditional.
     // Non-profiled parser callers still get a line-state scan: only their
@@ -1598,22 +1597,6 @@ pub(super) fn parse_mmakefile_impl(
         }
     }
 
-    let validation = admission::validate_targets(admission::ValidationContext {
-        root,
-        rel_dir: &rel_dir,
-        invocation_owners: &invocation_owners,
-        targets: &targets,
-        ownership_fetches: &ownership_fetches,
-        target,
-    });
-    post_processing::apply_admission(
-        validation,
-        &relative_path,
-        &mut targets,
-        &mut capability_errors,
-        &mut skipped_programs,
-    );
-
     if let Some(plan) = &mut rust_plan {
         plan.bind(&mut targets);
     }
@@ -1629,21 +1612,9 @@ pub(super) fn parse_mmakefile_impl(
             ));
         }
     }
-    let mut python_outputs =
-        post_processing::collect_python_outputs(post_processing::PythonOutputContext {
-            root,
-            rel_dir: &rel_dir,
-            relative_path: &relative_path,
-            target,
-            invocation_owners: &invocation_owners,
-            targets: &mut targets,
-            ownership_fetches: &ownership_fetches,
-            capability_errors: &mut capability_errors,
-            skipped_programs: &mut skipped_programs,
-        });
-
+    let mut python_outputs = Vec::new();
     capability_errors.extend(post_processing::adopt_recipe_groups(
-        (inventory.groups, inventory.rejected_recipes),
+        (inventory.groups, rejected_recipes),
         &relative_path,
         &mut python_outputs,
         &mut copy_scan.script_outputs,
@@ -1656,13 +1627,12 @@ pub(super) fn parse_mmakefile_impl(
     let ilbm_scan = collect_ilbm_sources(&content, root, &rel_dir, &scope, dirs);
 
     let mut make_meta_providers = Vec::new();
-    meta_rules.extend(graphics::generated_order(&targets, target));
     let implicit_meta_rule_count = meta_rules.len();
-    native_graph_errors.extend(post_processing::collect_meta_rules_and_apply_llvm(
+    native_graph_errors.extend(post_processing::collect_meta_rules(
         &content,
         &rel_dir,
         target,
-        &mut targets,
+        &targets,
         &mut meta_rules,
         &mut skipped_meta_rules,
         &mut make_meta_providers,

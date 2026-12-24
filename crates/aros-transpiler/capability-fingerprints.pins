@@ -1,66 +1,21 @@
 # Exact capability fingerprints
 #
-# These are recipe/inventory fingerprints, not package or download pins.
+# These are recipe fingerprints, not package or download pins.
 # Ordinary repository fetch declarations and local patches remain tracked
 # inputs. The closed Target-LLVM capability separately binds its audited
 # LLVM 23.1.0 archive checksum; that source identity is not a recipe fingerprint.
 #
 # A fingerprint is allowed here only when the transpiler expands an opaque
-# legacy recipe or a versioned source inventory into a hard-coded executable
+# legacy recipe into a hard-coded executable
 # job graph. If those bytes change, continuing would execute stale assumptions.
 # The transpiler therefore exits with the affected path, expected and observed
 # fingerprints, and an explicit request to review and update the capability.
 # Never re-pin one of these merely to make a build pass.
 
-# Mesa SSE4.1: opaque recipe/configuration fragments and the exact inventory
-# consumed by the hard-coded lane.
-
-# Opaque hand-written generator recipe blocks whose jobs are materialised by
-# the transpiler rather than executed as arbitrary shell.
-
-# Mesa 26 glapi is a separate two-stage generated archive. The full source
-# recipe is pinned because the cold-tree evaluator cannot import mesa.cfg.
-mesa26-gl-dispatch-recipe = 8910691965eeab62237ddc8013abb9e9dd0509ee24b1faefed34e9d49e2cebb3
-mesa26-egl-recipe = d5d7a1cf06b8bd6657bf2a70555d7588e4ded5408a70d91435a9eee3d1b84fc2
-mesa26-config = be91756d6182616225891b180836333c23f7a8233cc0b3161623bb69f00ba04f
-
-# Remaining Mesa generator lanes. Each recipe fingerprint is paired with the
-# versioned inventory from which its hard-coded generator output closure was
-# reviewed.
-
-# Mesa 26.3.0 archive recipes and explicit source inventories. The capability
-# expands these exact inputs into target source lists and generated products.
-mesa26-compiler-recipe = 6484da12902902177aa44db857e60ac0208e0581ec568d167d85efe79f023bde
-mesa26-compiler-manifest = 5f8ac1d99606b7edcf2c01529b977477795bbf8cc958d6b204a2733f84d35bad
-mesa26-core-recipe = 9a4f1fd08c4352b223f95e220b9d29183225d888646a806db332053c8d0dfa91
-mesa26-core-manifest = a8145c3f8cc4c6ac299ea0dff74525ae92490cf258b7bef3f82879d301fb3117
-mesa26-galliumaux-recipe = ef876801a95274e7640f523b384fef86830f756de4c5a1ddf446300ca0b96e5e
-# Keeps galliumdrawllvm out of mesa3dgl-linklibs; sources and libraries are unchanged.
-mesa26-galliumaux-recipe-llvmpipe-only = 9da89a63bbf983a10a683be78e314dc357637d0eebd688fe1748a8f034ebe9dd
-mesa26-galliumaux-manifest = 074eb96bd29f616f690337e4ecebf7de73367b7240124456401d9856f8ae799d
-mesa26-util-recipe = faa66ad2df4f92adc2a3c5539e6e4fc1ce7ed27cdea71a786f9c3ffc001b4fa4
-mesa26-util-manifest = 54deda9415c7707720dbd6cc002c517e015df6981f45139ed77f76bcce84ec97
-mesa26-v3d-recipe = a5cb6fd22aca76f9a5c5087f4c424534ebf6f9424bfab52203f0de52a3bacd5f
-# Upstream 13484a98 adds v3d_dt to the HIDD; the Mesa archive remains unchanged.
-mesa26-v3d-recipe-device-tree = cc5ab5e145049d0918babc8a25c9a56725105394841e93d12a552b4624fe476f
-mesa26-v3d-manifest = 90943349bbbdd3d65b5caf0a9ef20efa9046c0aae205ffcc0707873ed64839f5
-mesa26-vc4-recipe = c647ca75f4fe569f0c1fa8b50ccfa56ba8754dc1890716357fc4d8b723d4cb6b
-mesa26-vc4-manifest = d6265272c334f6e0dcddb356c25ef716add6becffc4532bf65831cb84eca547c
-
-# Mesa 26's target LLVM lane expands a versioned Gallivm inventory, a recipe
-# source list, and the local HIDD recipe into closed archive/module sources.
-mesa26-gallivm-recipe = 69ec9d6550c692a28254c622fe43702a92b521982e7f216938f254f53a687ebb
-mesa26-gallivm-manifest = d0336c49fc133993c21683e45215c54d6e2779c364571b283df17c5865322ae6
-mesa26-llvmpipe-recipe = 5c66df491bb3215ab4cd2e037adbb1d26bcdb5a3120c2404b8f091020d4766aa
-mesa26-llvmpipe-hidd-recipe = 3911538977651b38054134ff982cc6ec87e339a818945d61420ada50ed6f2678
-
 # The audited recipe expands to the LLVM 23.1.0 monorepo provider.
 llvm-target-recipe = d783a97c20bd896962ef0ecc10562e75eca6a84bc67219f6cb28a31f52e48b35
 llvm-version-config = f7cef964f3ea77eeae08b50c465556109787102567b494326731ebe90cc7e268
 llvm-target-patch = 0b07f29d6ca910ff69dd1dbefd4f721579398dc969bb0f9ba3d5f9ef22f230e3
-mesa26-llvm-config = 2f543b2c6c17855096bf26d338f62723a8af21789ba930494950231add589ef6
-mesa26-fetch-recipe = fc8f647bf3521256850ba14bc17d1313c114498c9cd2f6b6162ed21f5f701c82
-# Only the Gallium block of the shared nvgfx mmakefile, whitespace-normalized.
 wireless-recipe = 59bdd354695ff34acd48b4a0e9bea74ec7a67c72bb14432a22e54bb22063d510
 wireless-makefile = 8948805d238f4f8622f39ce177ddfa2faedd75d8bff4c3e310acd9aa0a1ff48a
 wireless-configure = 52604a66b05ae62139d9d4dfb28a105a5682c21b104474b8248d3b98b852cd1d
