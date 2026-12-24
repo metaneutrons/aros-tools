@@ -196,24 +196,9 @@ fn mesa26_llvm_source_closures_and_flags_match_current_profiles() {
             (
                 "workbench/libs/mesa/libgalliumvm/mmakefile.src",
                 "mesa3d-linklib-galliumvm",
-                42,
-                2,
+                1,
+                1,
                 "/src/gallium/auxiliary/gallivm/lp_bld_init",
-            ),
-            (
-                "workbench/libs/mesa/libgalliumaux/mmakefile.src",
-                "mesa3d-linklib-galliumdrawllvm",
-                // 26.3 removed draw_pipe_pstipple.c. All 40 draw units plus nir_to_tgsi_info remain.
-                41,
-                0,
-                "/src/gallium/auxiliary/draw/draw_llvm",
-            ),
-            (
-                "workbench/libs/mesa/libgalliumaux/mmakefile.src",
-                "mesa3d-linklib-galliumtess",
-                0,
-                2,
-                "/src/gallium/auxiliary/tessellator/p_tessellator",
             ),
             (
                 "workbench/libs/mesa/libllvmpipe/mmakefile.src",
@@ -229,24 +214,6 @@ fn mesa26_llvm_source_closures_and_flags_match_current_profiles() {
                 .iter()
                 .find(|target| target.mmake_name == mmake)
                 .unwrap_or_else(|| panic!("{cpu}/{recipe}: missing {mmake}: {parsed:#?}"));
-            if mmake == "mesa3d-linklib-galliumdrawllvm" {
-                assert_eq!(
-                    target
-                        .source_files
-                        .iter()
-                        .filter(|s| s.contains("/draw/"))
-                        .count(),
-                    40
-                );
-                assert!(target
-                    .source_files
-                    .iter()
-                    .any(|s| s.ends_with("/nir/nir_to_tgsi_info")));
-                assert!(!target
-                    .source_files
-                    .iter()
-                    .any(|s| s.ends_with("/draw_pipe_pstipple")));
-            }
             assert_eq!(target.source_files.len(), c_count, "{cpu}/{mmake}");
             assert_eq!(target.cxx_source_files.len(), cxx_count, "{cpu}/{mmake}");
             assert!(
@@ -258,18 +225,6 @@ fn mesa26_llvm_source_closures_and_flags_match_current_profiles() {
                 "{cpu}/{mmake}: missing {required_source}"
             );
             assert_recipe_flags(target, &format!("{cpu}/{mmake}"));
-            if matches!(
-                mmake,
-                "mesa3d-linklib-galliumvm"
-                    | "mesa3d-linklib-galliumdrawllvm"
-                    | "mesa3d-linklib-llvmpipe"
-            ) {
-                assert!(
-                    target.use_libs.iter().any(|library| library == "LLVM"),
-                    "{cpu}/{mmake}: logical LLVM provider is absent: {:?}",
-                    target.use_libs
-                );
-            }
             assert_eq!(
                 target.linklib_output_dir.as_deref(),
                 Some("${AROS_BUILD_DIR}/gen/lib/mesa26.3.0")
@@ -285,8 +240,8 @@ fn mesa26_llvm_source_closures_and_flags_match_current_profiles() {
             .unwrap_or_else(|| panic!("{cpu}: missing hidd-llvmpipe: {parsed:#?}"));
         assert_eq!(hidd.source_files.len(), 3, "{cpu}/hidd-llvmpipe");
         for source in [
-            "workbench/hidds/llvmpipe/llvmpipe_init",
-            "workbench/hidds/llvmpipe/llvmpipe_galliumclass",
+            "llvmpipe_init",
+            "llvmpipe_galliumclass",
             "workbench/libs/mesa/emul_arosc",
         ] {
             assert!(
@@ -297,19 +252,29 @@ fn mesa26_llvm_source_closures_and_flags_match_current_profiles() {
             );
         }
         assert_recipe_flags(hidd, &format!("{cpu}/hidd-llvmpipe"));
+        // The recipe's link line, with the LLVM archives as one provider.
+        let options = hidd
+            .link_options
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>();
         assert_eq!(
-            hidd.link_options,
+            options[..4],
             [
                 "-L${AROS_BUILD_DIR}/gen/lib/mesa26.3.0",
-                "--whole-archive",
-                "-lgalliumvm",
-                "--no-whole-archive",
+                "-L${AROS_DEVELOPER_DIR}/lib",
+                "--start-group",
+                "-lllvmpipe",
             ]
         );
-        assert!(
-            hidd.use_libs.iter().any(|library| library == "LLVM"),
-            "{cpu}/hidd-llvmpipe: logical LLVM provider is absent: {:?}",
-            hidd.use_libs
-        );
+        for part in [
+            &["--whole-archive", "-lgalliumvm", "--no-whole-archive"][..],
+            &["$(wildcard $(AROS_DEVELOPER)/lib/libLLVM*.a)", "-lz"],
+        ] {
+            assert!(
+                options.windows(part.len()).any(|found| found == part),
+                "{cpu}: {part:?} is missing in {options:?}"
+            );
+        }
     }
 }

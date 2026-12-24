@@ -38,11 +38,11 @@ def product_path(root: Path, raw: str) -> Path:
 
 
 def printf(arguments: list[str]) -> bytes:
-    """Formats like printf(1), restricted to `%s`, `%%` and simple escapes."""
-    escapes = {"\\n": "\n", "\\t": "\t", '\\"': '"', "\\\\": "\\", "%%": "%"}
+    """Formats like printf(1), with `%n`, `%t` and `%b` for its escapes."""
+    escapes = {"%n": "\n", "%t": "\t", "%b": "\\", "%%": "%"}
     values = iter(arguments[1:])
     text = re.sub(
-        r'%[s%]|\\[nt"\\]',
+        r"%[sntb%]",
         lambda match: escapes[match[0]] if match[0] in escapes else next(values, ""),
         arguments[0],
     )

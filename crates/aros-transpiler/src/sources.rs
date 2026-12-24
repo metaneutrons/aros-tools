@@ -345,7 +345,7 @@ pub(crate) fn evaluate_macro_sources(
 
 /// Resolves `..` in the path of a fetched source. Ownership checks compare
 /// path prefixes, and a list may name `src/util/../c11/time`.
-fn without_parent_parts(source: String) -> String {
+pub(crate) fn without_parent_parts(source: String) -> String {
     const PORTS: &str = "${AROS_PORTS_DIR}/";
     let Some(path) = source
         .strip_prefix(PORTS)

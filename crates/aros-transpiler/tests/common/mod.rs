@@ -35,6 +35,14 @@ pub fn dirs_with_mesa(root: &Path) -> (tempfile::TempDir, DirVars) {
         std::fs::create_dir_all(ports.path().join("mesa/mesa-26.3.0/src").join(directory))
             .expect("materialized Mesa source");
     }
+    for file in ["gallivm/lp_bld_init.c", "gallivm/lp_bld_misc.cpp"] {
+        let file = ports
+            .path()
+            .join("mesa/mesa-26.3.0/src/gallium/auxiliary")
+            .join(file);
+        std::fs::create_dir_all(file.parent().expect("parent")).expect("directory");
+        std::fs::write(file, "").expect("Mesa source");
+    }
     let mut dirs = DirVars::load(root);
     dirs.set_materialized_path("AROS_PORTS_DIR", ports.path().to_owned());
     (ports, dirs)

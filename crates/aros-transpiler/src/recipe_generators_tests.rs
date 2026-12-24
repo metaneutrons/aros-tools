@@ -211,5 +211,9 @@ fn flex_bison_and_printf_are_driver_tools() {
     assert_eq!(tool("s.c"), "flex");
     assert_eq!(tool("p.c"), "bison");
     assert_eq!(tool("w.c"), "printf");
+    // A backslash would not survive a CMake list.
+    let printed = group.jobs.iter().position(|job| job.output == "w.c");
+    let words = arguments(&group, printed.unwrap());
+    assert!(words.contains(&"#define V %s%n"), "{words:?}");
     assert!(group.requires_flex_bison);
 }

@@ -81,3 +81,35 @@ pub fn fetches(groups: &[PythonOutputsDecl]) -> Vec<FetchDecl> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_used_packages_are_fetched() {
+        assert!(fetches(&[]).is_empty());
+        let mut group = PythonOutputsDecl {
+            owner: "demo-generated".into(),
+            source_root: String::new(),
+            build_root: String::new(),
+            fetch_target: String::new(),
+            source_inputs: Vec::new(),
+            local_inputs: Vec::new(),
+            jobs: Vec::new(),
+            driver_script: None,
+            requires_flex_bison: false,
+            python_packages: declarations(),
+            audited_source_dir: String::new(),
+            local_patch_files: Vec::new(),
+            consumers: Vec::new(),
+            dir_path: std::path::PathBuf::new(),
+        };
+        assert_eq!(fetches(std::slice::from_ref(&group)).len(), PACKAGES.len());
+        group.python_packages.truncate(1);
+        let one = fetches(&[group]);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].name, PACKAGES[0].fetch_target);
+        assert!(one[0].checksums.contains(PACKAGES[0].digest));
+    }
+}

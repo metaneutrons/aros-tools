@@ -727,11 +727,11 @@ impl Group<'_, '_> {
             }
             "printf" => {
                 let format = words.next().ok_or("missing printf format")?;
-                if stdout.is_none() || !supported_format(&format) {
-                    return Err(format!("unsupported printf {format}"));
-                }
+                let template = driver_format(&format)
+                    .filter(|_| stdout.is_some())
+                    .ok_or_else(|| format!("unsupported printf {format}"))?;
                 job.tool = "printf";
-                job.arguments.push(format);
+                job.arguments.push(template);
             }
             "@COPY@" => {
                 job.tool = "copy";
@@ -1141,20 +1141,30 @@ fn creates_directory(line: &str) -> bool {
     line.starts_with("$(MKDIR) ") || line.starts_with("mkdir ")
 }
 
-/// Whether a `printf` format only uses what the driver implements.
-fn supported_format(format: &str) -> bool {
-    let mut bytes = format.bytes();
-    while let Some(byte) = bytes.next() {
-        let supported = match byte {
-            b'%' => matches!(bytes.next(), Some(b's' | b'%')),
-            b'\\' => matches!(bytes.next(), Some(b'n' | b't' | b'"' | b'\\')),
-            _ => true,
-        };
-        if !supported {
-            return false;
+/// Rewrites a `printf` format for the driver, or refuses what it does not
+/// implement. CMake lists cannot hold a backslash safely, so an escape becomes
+/// a conversion: `%n` a line feed, `%t` a tab and `%b` a backslash.
+fn driver_format(format: &str) -> Option<String> {
+    let mut result = String::new();
+    let mut characters = format.chars();
+    while let Some(character) = characters.next() {
+        match character {
+            '%' => match characters.next()? {
+                's' => result.push_str("%s"),
+                '%' => result.push_str("%%"),
+                _ => return None,
+            },
+            '\\' => match characters.next()? {
+                'n' => result.push_str("%n"),
+                't' => result.push_str("%t"),
+                '"' => result.push('"'),
+                '\\' => result.push_str("%b"),
+                _ => return None,
+            },
+            _ => result.push(character),
         }
     }
-    true
+    Some(result)
 }
 
 /// Text before a path in one word: nothing, or `--option=`.

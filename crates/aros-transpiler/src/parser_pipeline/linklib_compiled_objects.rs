@@ -44,7 +44,7 @@ pub fn complete_members(
                 .chain(&mut sources.objc)
             {
                 if !file.starts_with("${") && !file.starts_with('/') {
-                    *file = format!("{source_root}/{file}");
+                    *file = crate::sources::without_parent_parts(format!("{source_root}/{file}"));
                 }
             }
         }

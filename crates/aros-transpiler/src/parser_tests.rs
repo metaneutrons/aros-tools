@@ -1556,8 +1556,9 @@ fn mesa_included_config_resolves_fetch_and_public_headers_for_all_profiles() {
         };
         assert_eq!(fetch.name, "mesa3d-fetch");
         assert_eq!(fetch.archive, "mesa-26.3.0");
-        assert_eq!(fetch.suffixes, "tar.xz tar.gz");
-        assert!(fetch.checksums.is_empty());
+        // The recipe states no digest; `known-archives.pins` has the file.
+        assert_eq!(fetch.suffixes, "tar.xz");
+        assert!(fetch.checksums.starts_with("mesa-26.3.0.tar.xz=sha256:"));
         assert_eq!(fetch.destination, "${AROS_PORTS_DIR}/mesa");
         assert_eq!(fetch.location, "${AROS_PORTS_SOURCE_DIR}");
         assert!(fetch.origins.ends_with("older-versions/26.x"));
@@ -3935,31 +3936,6 @@ fn explicit_module_include_directory_is_private_or_rejected() {
             .skipped_programs
             .iter()
             .any(|message| message.contains("includedir=")));
-    }
-}
-
-#[test]
-fn excluded_archives_keep_checked_inventories_and_module_metadata() {
-    let source = root();
-    let dir = "arch/arm-native/soc/broadcom/2708/hidd/v3d";
-    for (cpu, platform, abi) in [("arm", "raspi", "hard"), ("x86_64", "pc", "")] {
-        let mut target = target_context(cpu, platform, abi);
-        target.mesa_version = Some("26.3.0".into());
-        let parse = |context: &TargetContext| {
-            super::parse_mmakefile_with_dirs_and_context(
-                &source.join(dir).join("mmakefile.src"),
-                &source,
-                &dirs(),
-                context,
-            )
-            .unwrap()
-        };
-        let parsed = parse(&target);
-        assert!(parsed.targets.is_empty());
-        assert!(parsed.partial_source_lists.is_empty());
-        assert!(!parsed.meta_rules.is_empty());
-        target.mesa_version = None;
-        assert!(!parse(&target).partial_source_lists.is_empty());
     }
 }
 

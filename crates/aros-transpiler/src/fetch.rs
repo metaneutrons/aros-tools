@@ -724,4 +724,19 @@ fn generated_and_object_locations_remain_distinct() {
             format!("${{CMAKE_BINARY_DIR}}/{relative}/sample")
         );
     }
+
+    #[test]
+    fn a_known_archive_gets_its_digest_and_an_unknown_one_stays() {
+        let fetch = |archive: &str| {
+            collect_fetches(&format!(
+                "%fetch mmake=demo-fetch archive={archive} destination=$(PORTSDIR)/demo suffixes=\"tar.xz tar.gz\" archive_origins=https://example.invalid\n"
+            ), Path::new("demo")).0.remove(0)
+        };
+        let known = fetch("mesa-26.3.0");
+        assert_eq!(known.suffixes, "tar.xz");
+        assert!(known.checksums.starts_with("mesa-26.3.0.tar.xz=sha256:"));
+        let unknown = fetch("other-1.0");
+        assert_eq!(unknown.suffixes, "tar.xz tar.gz");
+        assert!(unknown.checksums.is_empty());
+    }
 }
