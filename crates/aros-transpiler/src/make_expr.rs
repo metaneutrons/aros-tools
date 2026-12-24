@@ -1504,15 +1504,19 @@ impl Evaluator<'_> {
                     .ok_or_else(|| Self::resource_limit("work units", MAX_WORK_UNITS))?,
             )?;
             matches.sort();
-            // An empty source-tree wildcard is ordinary Make behaviour. An
-            // empty wildcard below a fetched Ports root, however, means the
-            // configure-time source inventory is not present yet. Preserve
-            // that distinction so the graph can order the fetch and rerun
-            // CMake instead of silently linking a partial module.
+            // An empty source-tree wildcard is ordinary Make behaviour, and so
+            // is one inside an unpacked port. Before the port is unpacked it
+            // means the configure-time source inventory is not present yet.
+            // Preserve that distinction so the graph can order the fetch and
+            // rerun CMake instead of silently linking a partial module.
             if matches.is_empty()
-                && backing
-                    .as_ref()
-                    .is_some_and(|(_, logical)| logical == "${AROS_PORTS_DIR}")
+                && backing.as_ref().is_some_and(|(physical, logical)| {
+                    logical == "${AROS_PORTS_DIR}"
+                        && !is_inside_unpacked_port(
+                            Path::new(physical),
+                            Path::new(&materialized_pattern),
+                        )
+                })
             {
                 return Err(MakeExprError::DeferredWildcard {
                     pattern: bounded_preview(&original_pattern),
@@ -1523,6 +1527,19 @@ impl Evaluator<'_> {
         }
         Ok(output)
     }
+}
+
+/// Whether `pattern` looks below an unpacked source tree,
+/// `<ports>/<package>/<source tree>/...`.
+pub(crate) fn is_inside_unpacked_port(ports: &Path, pattern: &Path) -> bool {
+    let Ok(relative) = pattern.strip_prefix(ports) else {
+        return false;
+    };
+    let mut names = relative.components();
+    let (Some(package), Some(tree), Some(_)) = (names.next(), names.next(), names.next()) else {
+        return false;
+    };
+    ports.join(package).join(tree).is_dir()
 }
 
 fn concatenate_path_prefix(prefix: &str, suffix: &str) -> String {

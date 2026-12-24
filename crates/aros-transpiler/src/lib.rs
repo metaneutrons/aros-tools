@@ -52,6 +52,7 @@ pub mod native_parser_origins;
 pub mod object_arrays;
 pub mod packages;
 pub mod parser;
+pub mod python_packages;
 mod recipe_commands;
 mod recipe_generators;
 pub mod rust_rules;

@@ -18,23 +18,19 @@ pub(crate) mod adflib;
 pub mod ahi;
 pub mod configure;
 pub mod external_cmake;
-pub mod graphics;
 pub mod grub2;
 pub mod literal_defines;
 pub mod llvm;
-pub mod mesa;
-pub(crate) use mesa::mesa26::fetches::python_packages;
 pub(crate) mod profile;
 
-use crate::make_vars::{collect_vars, strip_make_comment};
+use crate::make_vars::strip_make_comment;
 use crate::parser::{join_continuations, macro_arg, macro_argument_names, Invocation};
 use std::path::Path;
 
 /// Verifies an input whose exact bytes are inseparable from a hard-coded
 /// capability implementation.
 ///
-/// This is deliberately reserved for recipe fragments and source inventories
-/// which the transpiler expands into explicit jobs. It must not be used for
+/// This is deliberately reserved for recipe fragments which the transpiler expands into explicit jobs. It must not be used for
 /// downloaded archives, ordinary repository files, or local patches. A
 /// mismatch is an actionable software-compatibility error, never an invitation
 /// to blindly re-pin the value.
@@ -123,34 +119,6 @@ pub(crate) fn require_exact_macro_arguments(
         }
     }
     Ok(())
-}
-
-/// One inventory variable of a Make manifest, as a safe list of file names:
-/// non-empty, no unexpanded variable, no absolute path, no `..`.
-/// Exact, version-specific source lanes for the remaining Mesa 20.0.8 private
-/// archives.  The adjacent manifests contain only literal upstream-relative
-/// inventories; generated products are kept in separate variables so they can
-/// acquire real build owners before CMake resolves the source lanes.
-fn parse_inventory(content: &str, relative: &str, variable: &str) -> Result<Vec<String>, String> {
-    let joined = join_continuations(content);
-    let scope = collect_vars(&joined);
-    let values = scope
-        .snapshot(usize::MAX)
-        .remove(variable)
-        .ok_or_else(|| format!("{relative} does not define {variable}"))?;
-    if values.is_empty()
-        || values.iter().any(|value| {
-            value.contains("$(")
-                || value.contains("${")
-                || value.starts_with('/')
-                || value.split('/').any(|part| part == "..")
-        })
-    {
-        return Err(format!(
-            "{relative} contains an empty or unsafe {variable} inventory"
-        ));
-    }
-    Ok(values)
 }
 
 /// Canonicalises one audited Make capability block for exact comparison.

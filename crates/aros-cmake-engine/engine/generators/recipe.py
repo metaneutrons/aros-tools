@@ -6,10 +6,11 @@ then published atomically, so a failed generator leaves the previous files in
 place. The first product goes to standard output, where the caller expects it.
 
 usage: SOURCE_ROOT BUILD_ROOT SCRIPT OUTPUT [--python-path=DIR]...
-       [--tool-version=VERSION] [--stdout] python|sh|cbindgen|text ARGUMENT...
+       [--tool-version=VERSION] [--env=NAME=VALUE]... [--stdout]
+       python|sh|cbindgen|flex|bison|printf|copy|text ARGUMENT...
 
 `@PRODUCT@/PATH` in an argument is PATH below the staging directory.
-`@PYTHON@` is the interpreter running this driver.
+`@PYTHON@` is the interpreter running this driver, `@AWK@` the host's awk.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +37,20 @@ def product_path(root: Path, raw: str) -> Path:
     return root / relative
 
 
+def printf(arguments: list[str]) -> bytes:
+    """Formats like printf(1), with `%n`, `%t` and `%b` for its escapes."""
+    escapes = {"%n": "\n", "%t": "\t", "%b": "\\", "%%": "%"}
+    values = iter(arguments[1:])
+    text = re.sub(
+        r"%[sntb%]",
+        lambda match: escapes[match[0]] if match[0] in escapes else next(values, ""),
+        arguments[0],
+    )
+    if next(values, None) is not None:
+        fail("printf has more arguments than its format uses")
+    return text.encode("utf-8")
+
+
 def main() -> None:
     if len(sys.argv) < 6:
         fail("missing arguments")
@@ -51,6 +67,7 @@ def main() -> None:
     products += filter(None, os.environ.get("AROS_GENERATOR_SIBLINGS", "").split(":"))
 
     python_path = []
+    variables = {}
     version = None
     stdout = False
     while arguments and arguments[0].startswith("--"):
@@ -59,6 +76,9 @@ def main() -> None:
             python_path.append(value)
         elif option == "--tool-version":
             version = value
+        elif option == "--env":
+            name, _, value = value.partition("=")
+            variables[name] = value
         elif option == "--stdout":
             stdout = True
         else:
@@ -82,10 +102,21 @@ def main() -> None:
     environment["PYTHONPATH"] = os.pathsep.join(
         filter(None, [*python_path, environment.get("PYTHONPATH", "")])
     )
+    if "@AWK@" in variables.values():
+        # Configure prefers GNU awk as well. Some scripts need it.
+        awk = shutil.which("gawk") or shutil.which("awk") or fail("no host awk available")
+        variables = {n: awk if v == "@AWK@" else v for n, v in variables.items()}
+    environment.update(variables)
 
-    def run(command: list[str]) -> bytes:
+    def host_tool(name: str) -> str:
+        executable = os.environ.get(f"AROS_{name.upper()}_EXECUTABLE", "")
+        if not Path(executable).is_absolute():
+            fail(f"no host {name} available")
+        return executable
+
+    def run(command: list[str], directory: Path = source_root) -> bytes:
         result = subprocess.run(
-            command, cwd=source_root, env=environment, stdin=subprocess.DEVNULL,
+            command, cwd=directory, env=environment, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
         if result.returncode != 0:
             sys.stderr.buffer.write(result.stderr)
@@ -95,7 +126,9 @@ def main() -> None:
     try:
         arguments = [
             sys.executable if argument == "@PYTHON@"
-            else argument.replace(MARKER, f"{work}/")
+            # Flex and Bison write the output name into their products, so they
+            # run in the staging directory and get relative names.
+            else argument.replace(MARKER, "" if tool in {"flex", "bison"} else f"{work}/")
             for argument in arguments
         ]
         if tool == "text":
@@ -104,10 +137,17 @@ def main() -> None:
             data = run([sys.executable, "-B", str(script), *arguments])
         elif tool == "sh":
             data = run(["/bin/sh", str(script), *arguments])
+        elif tool == "flex":
+            data = run([host_tool(tool), *arguments], work)
+        elif tool == "bison":
+            # `#line` directives would name the staging directory.
+            data = run([host_tool(tool), "--no-lines", *arguments], work)
+        elif tool == "printf":
+            data = printf(arguments)
+        elif tool == "copy":
+            data = Path(arguments[0]).read_bytes()
         elif tool == "cbindgen":
-            executable = os.environ.get("AROS_CBINDGEN_EXECUTABLE", "")
-            if not Path(executable).is_absolute():
-                fail("no host cbindgen available")
+            executable = host_tool(tool)
             found = run([executable, "--version"]).decode().strip()
             if found != f"cbindgen {version}":
                 fail(f"expected cbindgen {version}, found {found}")

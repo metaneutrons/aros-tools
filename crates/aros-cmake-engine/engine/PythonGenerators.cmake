@@ -130,9 +130,7 @@ function(aros_generate_python_outputs)
         file(REAL_PATH "${_driver}" _driver_real)
         cmake_path(IS_PREFIX _repository_real_root "${_driver_real}" NORMALIZE _driver_source_owned)
         set(_engine_drivers
-            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/generators/recipe.py"
-            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/generators/mesa.py"
-            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/generators/glapi.py")
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/generators/recipe.py")
         if(_driver IN_LIST _engine_drivers AND NOT IS_SYMLINK "${_driver}")
             file(REAL_PATH "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" _engine_root)
             cmake_path(IS_PREFIX _engine_root "${_driver_real}" NORMALIZE _driver_is_owned)

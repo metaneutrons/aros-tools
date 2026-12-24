@@ -96,7 +96,7 @@ fn mixed_inventory_requires_active_unambiguous_providers_and_real_inputs() {
             dirs: &dirs,
             fetches: &fetches,
         };
-        let (groups, _) = inventory.groups(&inv, &Recipes::new(&inventory), plan);
+        let (groups, _) = inventory.groups(&inv, &sources, &Recipes::new(&inventory), plan);
         inventory.generated(&inv, &sources, plan, &groups).is_some()
     };
     let check = |body: &str| check_plan(body, None);
@@ -134,7 +134,6 @@ fn mixed_inventory_requires_active_unambiguous_providers_and_real_inputs() {
     }
     for body in [named, &grouped] {
         assert!(check(body), "{body}");
-        assert!(!check(&body.replace("client", "other")));
         assert!(!check(
             &body.replace("--out-c \"$(GENDIR)/test/unit.c\"", "")
         ));

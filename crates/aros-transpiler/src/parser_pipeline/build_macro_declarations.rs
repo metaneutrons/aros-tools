@@ -2,15 +2,14 @@
 
 use super::declaration_context::{host_compiler_options, DeclarationInputs, DeclarationOutputs};
 use super::{
-    all_sources_are_fetch_owned, capability_diagnostic_with_owner, declaration_global_link_options,
-    evaluate_make_expr, evaluate_name, evaluate_output_directory, exact_mmake_target,
-    expand_file_list, macro_arg, merge_named_link_flags, record_partial_source_lists,
-    resolve_generated_linklib_sources, resolve_module_suffix, resolve_module_target_dir,
-    resolve_no_argument, resolve_yes_argument, safe_build_tree_output_directory, sanitize_ident,
-    wildcard_c_sources, MakeExprContext, ModuleType, TargetDefinition,
+    all_sources_are_fetch_owned, declaration_global_link_options, evaluate_make_expr,
+    evaluate_name, evaluate_output_directory, expand_file_list, macro_arg, merge_named_link_flags,
+    record_partial_source_lists, resolve_generated_linklib_sources, resolve_module_suffix,
+    resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
+    safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, MakeExprContext,
+    ModuleType, TargetDefinition,
 };
 use crate::ast::ModuleMacroForm;
-use crate::capability::graphics;
 use crate::collector::port_inventory::{rejected_inventory, RejectedInventory};
 
 pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: DeclarationOutputs<'_>) {
@@ -34,7 +33,6 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
     let DeclarationOutputs {
         flag_report,
         targets,
-        capability_errors,
         skipped_programs,
         unresolved_output_paths,
         partial_source_lists,
@@ -80,25 +78,6 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             (inputs.includes_at(inv.line), None)
         };
         let mmake_name = sanitize_ident(&mmake_raw);
-        let mmake_owner = exact_mmake_target(&mmake_raw);
-        let plan = match graphics::archive_plan(root, rel_dir, &mmake_name, target) {
-            Ok(plan) => plan,
-            Err(error) => {
-                capability_errors.push(capability_diagnostic_with_owner(
-                    relative_path,
-                    Some(inv.line + 1),
-                    mmake_owner.as_deref(),
-                    error.diagnostic,
-                ));
-                skipped_programs.push(format!(
-                    "{}:{}: {}",
-                    rel_dir.display(),
-                    inv.line + 1,
-                    error.skipped
-                ));
-                continue;
-            }
-        };
         let has_owner_scope = inherited.is_some();
         let mut declaration_flags =
             flags.at(inv, rel_dir, flag_report, inputs.imported_paths, inherited);
@@ -199,33 +178,27 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         } else {
             None
         };
-        let planned_sources = plan.sources.is_some();
-        let mut sources = if let Some(sources) = plan.sources {
-            sources
-        } else {
-            match inputs.evaluate_sources(
-                &inv.args,
-                inv.line,
-                &vars,
-                &expression_context,
-                resolved_generated_files.as_deref(),
-            ) {
-                Ok(sources) => sources,
-                Err(reason) => {
-                    skipped_programs.push(format!(
-                        "{}:{}: %{} mmake={mmake_raw} {reason}",
-                        rel_dir.display(),
-                        inv.line + 1,
-                        inv.name
-                    ));
-                    continue;
-                }
+        let mut sources = match inputs.evaluate_sources(
+            &inv.args,
+            inv.line,
+            &vars,
+            &expression_context,
+            resolved_generated_files.as_deref(),
+        ) {
+            Ok(sources) => sources,
+            Err(reason) => {
+                skipped_programs.push(format!(
+                    "{}:{}: %{} mmake={mmake_raw} {reason}",
+                    rel_dir.display(),
+                    inv.line + 1,
+                    inv.name
+                ));
+                continue;
             }
         };
         let compiled_members = match super::linklib_compiled_objects::complete_members(
             &mut sources,
             inv,
-            planned_sources,
             invocations,
             target,
             &expression_context,
@@ -270,13 +243,14 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             ));
             continue;
         }
-        // An audited inventory does not grant compile authority. Preserve
-        // source diagnostics and provider checks even outside the product.
-        if graphics::admission::excludes_directory(rel_dir, target) {
-            continue;
-        }
         let source_inventory_only = sources.is_empty() && !sources.deferred_wildcards.is_empty();
-        if sources.is_empty() && !plan.allow_empty && !source_inventory_only {
+        // Make archives nothing when the file list expands to nothing.
+        let empty_archive = inv.name == "build_linklib"
+            && sources.is_empty()
+            && sources.declared
+            && sources.diagnostics.is_empty()
+            && !source_inventory_only;
+        if sources.is_empty() && !empty_archive && !source_inventory_only {
             if sources.declared {
                 skipped_programs.push(format!(
                     "{}: %{} mmake={mmake_raw} has an unresolved file list",
@@ -444,24 +418,21 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             // Their `libdir=$(CROSSTOOLSDIR)/lib` is represented by that
             // builder and must not be interpreted as a target SDK output.
             None
+        } else if !matches!(module_type, ModuleType::LinkLib) {
+            None
         } else {
-            plan.private_dir.map(str::to_owned).or_else(|| {
-                if !matches!(module_type, ModuleType::LinkLib) {
-                    return None;
+            match linklib_directory(&inv.args, &expression_context) {
+                Ok(directory) => directory,
+                Err(reason) => {
+                    unresolved_output_paths.push(format!(
+                        "{}:{}: %{} mmake={mmake_raw} {reason}",
+                        rel_dir.display(),
+                        inv.line + 1,
+                        inv.name
+                    ));
+                    None
                 }
-                match linklib_directory(&inv.args, &expression_context) {
-                    Ok(directory) => directory,
-                    Err(reason) => {
-                        unresolved_output_paths.push(format!(
-                            "{}:{}: %{} mmake={mmake_raw} {reason}",
-                            rel_dir.display(),
-                            inv.line + 1,
-                            inv.name
-                        ));
-                        None
-                    }
-                }
-            })
+            }
         };
 
         let kobj_scoped_inputs = is_simple_module
@@ -478,7 +449,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             kobj_scoped_inputs,
             genmodule_only: false,
             genmodule_abi: false,
-            empty_archive: plan.allow_empty,
+            empty_archive,
             source_files: sources.c,
             cxx_source_files: sources.cxx,
             always_cxx_link,

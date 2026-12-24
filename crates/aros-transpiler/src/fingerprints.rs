@@ -51,27 +51,6 @@ pub fn validate() -> Result<(), String> {
 
 /// Every fingerprint this crate looks up.
 pub const NAMES: &[&str] = &[
-    "mesa26-gl-dispatch-recipe",
-    "mesa26-egl-recipe",
-    "mesa26-config",
-    "mesa26-compiler-recipe",
-    "mesa26-compiler-manifest",
-    "mesa26-core-recipe",
-    "mesa26-core-manifest",
-    "mesa26-galliumaux-recipe",
-    "mesa26-galliumaux-recipe-llvmpipe-only",
-    "mesa26-galliumaux-manifest",
-    "mesa26-util-recipe",
-    "mesa26-util-manifest",
-    "mesa26-v3d-recipe",
-    "mesa26-v3d-recipe-device-tree",
-    "mesa26-v3d-manifest",
-    "mesa26-vc4-recipe",
-    "mesa26-vc4-manifest",
-    "mesa26-gallivm-recipe",
-    "mesa26-gallivm-manifest",
-    "mesa26-llvmpipe-recipe",
-    "mesa26-llvmpipe-hidd-recipe",
     "llvm-target-recipe",
     "llvm-version-config",
     "llvm-target-patch",
@@ -82,8 +61,6 @@ pub const NAMES: &[&str] = &[
     "wireless-makefile",
     "wireless-configure",
     "wireless-options",
-    "mesa26-llvm-config",
-    "mesa26-fetch-recipe",
 ];
 
 #[cfg(test)]

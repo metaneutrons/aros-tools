@@ -214,6 +214,15 @@ if(EXTERNAL_CMAKE_CASE MATCHES "^component-")
         if(NOT _ordered STREQUAL "-lbefore;${_expected_component_libraries};-lafter")
             message(FATAL_ERROR "explicit archive group moved: ${_ordered}")
         endif()
+        # A recipe may open the group itself. Linkers reject a nested one.
+        add_executable(recipe-group-probe EXCLUDE_FROM_ALL components/link-consumer.c)
+        aros_apply_link_options(recipe-group-probe --start-group -lbefore
+            fixture-components-external-components --end-group
+            fixture-components-external-components)
+        get_target_property(_ordered recipe-group-probe LINK_LIBRARIES)
+        if(NOT _ordered STREQUAL "${_group_start};-lbefore;${_left_library};${_right_library};${_group_end};${_expected_component_libraries}")
+            message(FATAL_ERROR "archives nest a group in the recipe's group: ${_ordered}")
+        endif()
         # Keep this shared probe free of host-default link flags: its direct
         # collector mode invokes ELF LLD, not the host platform's linker.
         set(CMAKE_C_LINK_FLAGS "")
