@@ -3,6 +3,7 @@ include_guard(GLOBAL)
 include(CMakeParseArguments)
 include("${CMAKE_CURRENT_LIST_DIR}/TransitiveHeaderBindings.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/LinklibArchive.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/DefaultLinkSet.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/Executable.cmake")
 
 # Closed CMake boundary for AHI's remaining %build_with_configure declaration.
@@ -494,14 +495,31 @@ function(aros_build_ahi)
     #          missing and no known rule to make it
     #
     # aros_linklib_archive_path carries the reasoning and the checks.
-    set(_dependency_lexical "")
-    foreach(_linklib IN ITEMS linklibs-amiga linklibs-libm linklibs-mui
-            compiler-posixc-linklib compiler-stdcio-linklib compiler-stdc-linklib
-            kernel-exec-linklib
-            linklibs-libinit linklibs-autoinit)
+    #
+    # Which archives: the default link set of the target compiler, because the
+    # wrapper links without the compiler driver that would add it. It carries
+    # the library bases (DOSBase, IntuitionBase ...) the programs do not open
+    # themselves. AHI names -lm on top.
+    aros_select_default_link_set(_default_link_set)
+    if(NOT _default_link_set)
+        message(FATAL_ERROR "AHI: the default link set is not declared")
+    endif()
+    set(_dependency_names "libm.a")
+    aros_linklib_archive_path(linklibs-libm _dependency_lexical)
+    set(_default_names "")
+    foreach(_record IN LISTS _default_link_set)
+        string(REPLACE "|" ";" _record "${_record}")
+        list(GET _record 0 _linklib_name)
+        list(GET _record 1 _linklib)
+        # The spec repeats an archive for its order; the wrapper links a group.
+        if("lib${_linklib_name}.a" IN_LIST _default_names)
+            continue()
+        endif()
         aros_linklib_archive_path("${_linklib}" _linklib_archive)
+        list(APPEND _default_names "lib${_linklib_name}.a")
         list(APPEND _dependency_lexical "${_linklib_archive}")
     endforeach()
+    list(APPEND _dependency_names ${_default_names})
     set(_dependency_products "")
     foreach(_dependency IN LISTS _dependency_lexical)
         cmake_path(NORMAL_PATH _dependency)
@@ -587,20 +605,11 @@ function(aros_build_ahi)
     _aros_ahi_shell_quote("${_collect}" AROS_AHI_WRAPPER_COLLECTOR_QUOTED)
     _aros_ahi_shell_quote("${_lld}" AROS_AHI_WRAPPER_LINKER_QUOTED)
     _aros_ahi_shell_quote("${_lld_emulation}" AROS_AHI_WRAPPER_EMULATION_QUOTED)
-    _aros_ahi_shell_quote("${_stage_linklibs}/libamiga.a"
-        AROS_AHI_WRAPPER_AMIGA_QUOTED)
-    _aros_ahi_shell_quote("${_stage_linklibs}/libposixc.a"
-        AROS_AHI_WRAPPER_POSIXC_QUOTED)
-    _aros_ahi_shell_quote("${_stage_linklibs}/libstdcio.a"
-        AROS_AHI_WRAPPER_STDCIO_QUOTED)
-    _aros_ahi_shell_quote("${_stage_linklibs}/libstdc.a"
-        AROS_AHI_WRAPPER_STDC_QUOTED)
-    _aros_ahi_shell_quote("${_stage_linklibs}/libexec.a"
-        AROS_AHI_WRAPPER_EXEC_QUOTED)
-    _aros_ahi_shell_quote("${_stage_linklibs}/liblibinit.a"
-        AROS_AHI_WRAPPER_LIBINIT_QUOTED)
-    _aros_ahi_shell_quote("${_stage_linklibs}/libautoinit.a"
-        AROS_AHI_WRAPPER_AUTOINIT_QUOTED)
+    set(AROS_AHI_WRAPPER_DEFAULT_ARCHIVES "")
+    foreach(_name IN LISTS _default_names)
+        _aros_ahi_shell_quote("${_stage_linklibs}/${_name}" _quoted)
+        string(APPEND AROS_AHI_WRAPPER_DEFAULT_ARCHIVES " ${_quoted}")
+    endforeach()
     configure_file("${_cc_wrapper_template}" "${_cc_wrapper}" @ONLY)
     file(CHMOD "${_cc_wrapper}" PERMISSIONS
         OWNER_READ OWNER_WRITE OWNER_EXECUTE
@@ -696,6 +705,7 @@ function(aros_build_ahi)
     set(AHI_PRODUCT_KINDS "${_product_kinds}")
     set(AHI_INSTALL_PRODUCTS "${_install_outputs}")
     set(AHI_DEPENDENCY_PRODUCTS "${_dependency_products}")
+    set(AHI_DEPENDENCY_NAMES "${_dependency_names}")
     set(_contract "${CMAKE_CURRENT_BINARY_DIR}/.aros-${AB_MMAKE_ID}-ahi-contract.cmake")
     set(_content "")
     foreach(_var IN ITEMS
@@ -710,12 +720,12 @@ function(aros_build_ahi)
             AHI_BUILD_TRIPLET AHI_TARGET_TRIPLE AHI_ELF_CLASS AHI_ELF_MACHINE_HEX
             AHI_TARGET_CFLAGS AHI_TARGET_CPPFLAGS AHI_TARGET_ASFLAGS AHI_TARGET_LDFLAGS
             AHI_INPUT_RELATIVE AHI_INPUT_SHA256 AHI_PRODUCT_RELATIVE AHI_PRODUCT_KINDS
-            AHI_INSTALL_PRODUCTS AHI_DEPENDENCY_PRODUCTS)
+            AHI_INSTALL_PRODUCTS AHI_DEPENDENCY_PRODUCTS AHI_DEPENDENCY_NAMES)
         # List members were validated before collection.  CMake serializes a
         # list with semicolons, which are not unsafe here; applying the scalar
         # validator to that representation would reject every valid contract.
         if(NOT _var MATCHES
-                "^(AHI_TARGET_CFLAGS|AHI_TARGET_CPPFLAGS|AHI_TARGET_ASFLAGS|AHI_TARGET_LDFLAGS|AHI_INPUT_RELATIVE|AHI_INPUT_SHA256|AHI_PRODUCT_RELATIVE|AHI_PRODUCT_KINDS|AHI_INSTALL_PRODUCTS|AHI_DEPENDENCY_PRODUCTS|AHI_FEATURE_HEADERS)$")
+                "^(AHI_TARGET_CFLAGS|AHI_TARGET_CPPFLAGS|AHI_TARGET_ASFLAGS|AHI_TARGET_LDFLAGS|AHI_INPUT_RELATIVE|AHI_INPUT_SHA256|AHI_PRODUCT_RELATIVE|AHI_PRODUCT_KINDS|AHI_INSTALL_PRODUCTS|AHI_DEPENDENCY_PRODUCTS|AHI_DEPENDENCY_NAMES|AHI_FEATURE_HEADERS)$")
             _aros_ahi_safe_value("${_var}" "${${_var}}")
         endif()
         string(APPEND _content "set(${_var} [==[${${_var}}]==])\n")

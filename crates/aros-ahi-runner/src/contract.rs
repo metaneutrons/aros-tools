@@ -8,17 +8,6 @@ use crate::{AhiFailure, AhiResult};
 use aros_common::{Diagnostic, DiagnosticCode, DiagnosticStage, SourceLocation};
 
 const MMAKE_ID: &str = "workbench-devs-AHI-subsystem";
-pub(crate) const DEPENDENCY_ALIASES: &[&str] = &[
-    "libamiga.a",
-    "libm.a",
-    "libmui.a",
-    "libposixc.a",
-    "libstdcio.a",
-    "libstdc.a",
-    "libexec.a",
-    "liblibinit.a",
-    "libautoinit.a",
-];
 const REQUIRED_FIELDS: &[&str] = &[
     "AHI_MMAKE_ID",
     "AHI_MODE",
@@ -65,6 +54,7 @@ const REQUIRED_FIELDS: &[&str] = &[
     "AHI_PRODUCT_KINDS",
     "AHI_INSTALL_PRODUCTS",
     "AHI_DEPENDENCY_PRODUCTS",
+    "AHI_DEPENDENCY_NAMES",
 ];
 
 const ABSOLUTE_PATH_FIELDS: &[&str] = &[
@@ -203,6 +193,8 @@ pub struct Contract {
     pub product_kinds: Vec<ProductKind>,
     pub install_products: Vec<PathBuf>,
     pub dependency_products: Vec<PathBuf>,
+    /// The file name each dependency gets in the private link directory.
+    pub dependency_names: Vec<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -356,11 +348,14 @@ impl Contract {
         }
         let dependency_products =
             take_path_list(&mut values, "AHI_DEPENDENCY_PRODUCTS", source, false)?;
-        if dependency_products.len() != DEPENDENCY_ALIASES.len() {
+        let dependency_names = take_path_list(&mut values, "AHI_DEPENDENCY_NAMES", source, true)?;
+        if dependency_products.len() != dependency_names.len()
+            || !dependency_names.iter().all(|name| is_archive_name(name))
+        {
             return Err(identity_failure(
                 source,
                 None,
-                "AHI contract requires exactly nine link-library dependencies (including C/Exec and libinit/autoinit)",
+                "AHI contract requires one lib<name>.a file name per link-library dependency",
             ));
         }
 
@@ -409,6 +404,7 @@ impl Contract {
             product_kinds,
             install_products,
             dependency_products,
+            dependency_names,
         };
         if !values.is_empty() {
             return Err(AhiFailure::new(Diagnostic::error(
@@ -688,6 +684,15 @@ fn take_path(
     Ok(PathBuf::from(take_scalar(values, field, source)?.value))
 }
 
+fn is_archive_name(path: &Path) -> bool {
+    path.components().count() == 1
+        && path.to_str().is_some_and(|name| {
+            name.strip_prefix("lib")
+                .and_then(|name| name.strip_suffix(".a"))
+                .is_some_and(|name| !name.is_empty())
+        })
+}
+
 fn take_list(
     values: &mut BTreeMap<String, RawValue>,
     field: &str,
@@ -893,7 +898,11 @@ mod tests {
             ("AHI_INSTALL_PRODUCTS", install.join(";")),
             (
                 "AHI_DEPENDENCY_PRODUCTS",
-                "/build/libamiga.a;/build/libm.a;/build/libmui.a;/build/libposixc.a;/build/libstdcio.a;/build/libstdc.a;/build/libexec.a;/build/liblibinit.a;/build/libautoinit.a".to_owned(),
+                "/build/libm.a;/build/libdos.a;/build/libautoinit.a".to_owned(),
+            ),
+            (
+                "AHI_DEPENDENCY_NAMES",
+                "libm.a;libdos.a;libautoinit.a".to_owned(),
             ),
         ];
         fields
@@ -917,24 +926,22 @@ mod tests {
     }
 
     #[test]
-    fn incomplete_or_extended_runtime_closure_is_rejected() {
+    fn every_dependency_needs_its_own_archive_name() {
         let valid = valid_x86_64_contract();
-        let original = assignment(
-            "AHI_DEPENDENCY_PRODUCTS",
-            "/build/libamiga.a;/build/libm.a;/build/libmui.a;/build/libposixc.a;/build/libstdcio.a;/build/libstdc.a;/build/libexec.a;/build/liblibinit.a;/build/libautoinit.a",
-        );
-        for paths in [
-            "/build/libamiga.a;/build/libm.a;/build/libmui.a",
-            "/build/libamiga.a;/build/libm.a;/build/libmui.a;/build/libautoinit.a",
-            "/build/libamiga.a;/build/libm.a;/build/libmui.a;/build/liblibinit.a;/build/libautoinit.a;/build/extra.a",
-            "/build/libamiga.a;/build/libm.a;/build/libmui.a;/build/libposixc.a;/build/libstdcio.a;/build/libexec.a;/build/liblibinit.a;/build/libautoinit.a",
-            "/build/libamiga.a;/build/libm.a;/build/libmui.a;/build/libposixc.a;/build/libstdcio.a;/build/libstdc.a;/build/libexec.a;/build/liblibinit.a;/build/libautoinit.a;/build/extra.a",
+        let original = assignment("AHI_DEPENDENCY_NAMES", "libm.a;libdos.a;libautoinit.a");
+        assert_eq!(valid.matches(&original).count(), 1);
+        for names in [
+            "libm.a;libdos.a",
+            "libm.a;libdos.a;libautoinit.a;libextra.a",
+            "libm.a;libdos.a;sub/libautoinit.a",
+            "libm.a;libdos.a;autoinit.o",
+            "libm.a;libdos.a;libdos.a",
         ] {
-            assert_eq!(valid.matches(&original).count(), 1);
-            let text = valid.replacen(&original, &assignment("AHI_DEPENDENCY_PRODUCTS", paths), 1);
-            let error = Contract::parse(&text, Path::new("contract.cmake")).unwrap_err();
-            assert_eq!(error.diagnostic().code, DiagnosticCode::AhiContractIdentity);
-            assert!(error.diagnostic().message.contains("including C/Exec and libinit/autoinit"));
+            let text = valid.replacen(&original, &assignment("AHI_DEPENDENCY_NAMES", names), 1);
+            assert!(
+                Contract::parse(&text, Path::new("contract.cmake")).is_err(),
+                "{names}"
+            );
         }
     }
 

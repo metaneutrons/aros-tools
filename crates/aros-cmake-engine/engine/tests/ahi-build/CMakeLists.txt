@@ -64,15 +64,19 @@ file(CHMOD "${CMAKE_BINARY_DIR}/hosttools/flexcat" PERMISSIONS
 # fixture declares targets rather than only staging files. Imported archives
 # are the honest stand-in: this fixture's C compiler is a mock, so it cannot
 # build a real one.
-foreach(_name IN ITEMS amiga libm mui posixc stdcio stdc exec libinit autoinit)
+set(_default_link_set "")
+foreach(_name IN ITEMS libm mui amiga dos posixc stdcio stdc exec libinit autoinit)
     set(_target "linklibs-${_name}")
     if(_name MATCHES "^(posixc|stdcio|stdc)$")
         set(_target "compiler-${_name}-linklib")
         # Public aggregate names are not archive producers in the real tree.
         add_custom_target("linklibs-${_name}")
-    elseif(_name STREQUAL "exec")
-        set(_target "kernel-exec-linklib")
-        add_custom_target("linklibs-exec")
+    elseif(_name MATCHES "^(exec|dos)$")
+        set(_target "kernel-${_name}-linklib")
+        add_custom_target("linklibs-${_name}")
+    endif()
+    if(NOT _name STREQUAL "libm")
+        list(APPEND _default_link_set "${_name}|${_target}||")
     endif()
     if(AHI_FIXTURE_CASE STREQUAL "missing-${_name}")
         continue()
@@ -113,6 +117,10 @@ set(AROS_AHI_BUILD_TRIPLET "aarch64-apple-darwin")
 
 include("${AROS_TEST_ENGINE_DIR}/SfdHeaders.cmake")
 include("${AROS_TEST_ENGINE_DIR}/AhiBuild.cmake")
+if(NOT AHI_FIXTURE_CASE STREQUAL "missing-default-set")
+    # The compiler spec names libamiga twice.
+    aros_set_default_link_set(${_default_link_set} "amiga|linklibs-amiga||")
+endif()
 _aros_sfd_prepare_tool()
 aros_build_ahi(
     MMAKE_ID workbench-devs-AHI-subsystem
