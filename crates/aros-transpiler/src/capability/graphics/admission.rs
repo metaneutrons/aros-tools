@@ -2,9 +2,7 @@
 
 use super::mesa26;
 use crate::ast::{PythonOutputsDecl, TargetDefinition};
-use crate::dirs::DirVars;
 use crate::fetch::FetchDecl;
-use crate::make_vars::VarScope;
 use crate::parser::unique_mmake_owners;
 use crate::parser::TargetContext;
 use std::collections::BTreeMap;
@@ -12,9 +10,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy)]
 pub struct GeneratorContext<'a> {
-    pub port_scope: Option<(&'a VarScope, &'a str)>,
     pub root: &'a Path,
-    pub dirs: &'a DirVars,
     pub rel_dir: &'a Path,
     pub invocation_owners: &'a BTreeMap<String, usize>,
     pub targets: &'a [TargetDefinition],
@@ -60,9 +56,7 @@ pub fn excludes_directory(dir: &Path, target: Option<&TargetContext>) -> bool {
 /// The caller remains responsible for applying graph removals and diagnostics.
 pub fn admit_generators(context: GeneratorContext<'_>) -> StageResult {
     let GeneratorContext {
-        port_scope,
         root,
-        dirs,
         rel_dir,
         invocation_owners,
         targets,
@@ -88,27 +82,6 @@ pub fn admit_generators(context: GeneratorContext<'_>) -> StageResult {
             });
         }
         return result;
-    }
-
-    if let (Some((scope, joined)), Some(recipe)) = (port_scope, mesa26::vulkan::recipe(rel_dir)) {
-        let make_context =
-            crate::make_expr::MakeExprContext::new(scope, dirs, usize::MAX, root, rel_dir)
-                .without_filesystem();
-        match recipe.outputs(
-            &make_context,
-            joined,
-            root,
-            targets,
-            ownership_fetches,
-            target,
-        ) {
-            Ok(group) => result.outputs.push(group),
-            Err(reason) => result.failures.push(Failure {
-                owners: vec![recipe.consumer.to_owned()],
-                message: reason.clone(),
-                skipped_program: Some(format!("{}: {reason}", rel_dir.display())),
-            }),
-        }
     }
 
     match mesa26::parse_glapi(rel_dir, target, targets, ownership_fetches) {

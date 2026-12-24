@@ -617,6 +617,9 @@ pub struct PythonGeneratorJob {
     /// Earlier outputs of this owner needed before this job can run.
     #[serde(default)]
     pub depends_on_outputs: Vec<String>,
+    /// Further products of the same command, published together with `output`.
+    #[serde(default)]
+    pub siblings: Vec<String>,
 }
 
 /// One fetched pure-Python package made available to a generator group.
@@ -674,6 +677,17 @@ pub struct PythonOutputsDecl {
     pub consumers: Vec<String>,
     /// Source-root-relative directory of the declaring mmakefile.
     pub dir_path: PathBuf,
+}
+
+impl PythonOutputsDecl {
+    /// Every product of the group as a CMake path.
+    pub fn files(&self) -> impl Iterator<Item = String> + '_ {
+        self.jobs.iter().flat_map(|job| {
+            std::iter::once(&job.output)
+                .chain(&job.siblings)
+                .map(|file| format!("{}/{file}", self.build_root))
+        })
+    }
 }
 
 /// Result of parsing an mmakefile.src.

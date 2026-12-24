@@ -138,6 +138,15 @@ pub(super) fn verified_python_packages(
         .collect()
 }
 
+/// The pinned Python packages the source tree's fetches provide. AROS recipes
+/// expect them on the host, so no recipe names them.
+pub fn python_packages(fetches: &[FetchDecl]) -> Vec<PythonPackageDecl> {
+    [MAKO, MARKUPSAFE, PYYAML]
+        .iter()
+        .filter_map(|input| input.package(fetches).ok())
+        .collect()
+}
+
 pub(super) fn verified_pyyaml_package(fetches: &[FetchDecl]) -> Result<PythonPackageDecl, String> {
     PYYAML.package(fetches)
 }

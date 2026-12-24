@@ -1629,11 +1629,9 @@ pub(super) fn parse_mmakefile_impl(
             ));
         }
     }
-    let python_outputs =
+    let mut python_outputs =
         post_processing::collect_python_outputs(post_processing::PythonOutputContext {
-            port_scope: port_scope_adopted.then_some((&scope, joined.as_str())),
             root,
-            dirs,
             rel_dir: &rel_dir,
             relative_path: &relative_path,
             target,
@@ -1643,6 +1641,17 @@ pub(super) fn parse_mmakefile_impl(
             capability_errors: &mut capability_errors,
             skipped_programs: &mut skipped_programs,
         });
+
+    post_processing::adopt_recipe_groups(
+        inventory.groups,
+        &mut python_outputs,
+        &mut copy_scan.script_outputs,
+    );
+    capability_errors.extend(post_processing::unread_recipes(
+        inventory.rejected_recipes,
+        &relative_path,
+        &python_outputs,
+    ));
 
     // Paired FlexCat recipes are normal Make rules rather than a MetaMake
     // macro.  Parse them after all concrete source lists are known, so the

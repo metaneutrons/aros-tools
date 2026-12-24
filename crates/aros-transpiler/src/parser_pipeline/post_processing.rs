@@ -8,9 +8,7 @@ use crate::capability::graphics::{self, admission};
 use crate::parser::{join_mm_continuations, META_RULE_RE};
 
 pub(super) struct PythonOutputContext<'a> {
-    pub(super) port_scope: Option<(&'a crate::make_vars::VarScope, &'a str)>,
     pub(super) root: &'a Path,
-    pub(super) dirs: &'a crate::dirs::DirVars,
     pub(super) rel_dir: &'a Path,
     pub(super) relative_path: &'a Path,
     pub(super) target: Option<&'a TargetContext>,
@@ -25,9 +23,7 @@ pub(super) fn collect_python_outputs(
     context: PythonOutputContext<'_>,
 ) -> Vec<crate::ast::PythonOutputsDecl> {
     let PythonOutputContext {
-        port_scope,
         root,
-        dirs,
         rel_dir,
         relative_path,
         target,
@@ -38,9 +34,7 @@ pub(super) fn collect_python_outputs(
         skipped_programs,
     } = context;
     let admission = admission::admit_generators(admission::GeneratorContext {
-        port_scope,
         root,
-        dirs,
         rel_dir,
         invocation_owners,
         targets,
@@ -54,6 +48,69 @@ pub(super) fn collect_python_outputs(
         capability_errors,
         skipped_programs,
     )
+}
+
+/// Adds the generator groups read from the recipes. A group whose files all
+/// have an ordinary script rule stays with those rules. Otherwise the group
+/// is the only producer.
+pub(super) fn adopt_recipe_groups(
+    groups: Vec<crate::ast::PythonOutputsDecl>,
+    python_outputs: &mut Vec<crate::ast::PythonOutputsDecl>,
+    script_outputs: &mut Vec<crate::copy_includes::ScriptOutputDecl>,
+) {
+    for group in groups {
+        let files = group.files().collect::<std::collections::BTreeSet<_>>();
+        // A closed capability that already makes a file keeps the whole group.
+        if python_outputs
+            .iter()
+            .flat_map(crate::ast::PythonOutputsDecl::files)
+            .any(|file| files.contains(&file))
+        {
+            continue;
+        }
+        let made = |rule: &crate::copy_includes::ScriptOutputDecl| {
+            std::iter::once(&rule.output)
+                .chain(&rule.additional_outputs)
+                .filter(|file| {
+                    // Script rules name the build directory as CMake does.
+                    files.contains(&file.replace("${CMAKE_BINARY_DIR}", "${AROS_BUILD_DIR}"))
+                })
+                .count()
+        };
+        if script_outputs.iter().map(made).sum::<usize>() == files.len() {
+            continue;
+        }
+        script_outputs.retain(|rule| made(rule) == 0);
+        python_outputs.push(group);
+    }
+}
+
+/// Reports each consumer of a generator recipe that could not be read, unless
+/// a capability provides that metatarget.
+pub(super) fn unread_recipes(
+    rejected: Vec<crate::collector::port_inventory::RejectedRecipe>,
+    relative_path: &Path,
+    python_outputs: &[crate::ast::PythonOutputsDecl],
+) -> Vec<Diagnostic> {
+    rejected
+        .into_iter()
+        .filter(|recipe| {
+            !python_outputs
+                .iter()
+                .any(|group| group.owner == recipe.metatarget)
+        })
+        .flat_map(|recipe| {
+            capability_diagnostics_for_targets(
+                relative_path,
+                None,
+                vec![recipe.consumer],
+                format!(
+                    "generator recipe {} is not understood: {}",
+                    recipe.metatarget, recipe.reason
+                ),
+            )
+        })
+        .collect()
 }
 
 pub(super) fn apply_admission(

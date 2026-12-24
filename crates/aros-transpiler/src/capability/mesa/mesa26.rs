@@ -1,9 +1,7 @@
 //! Versioned Mesa 26.3 capability facade and profile policy.
 
 use super::inventory_stems;
-use crate::ast::{
-    ModuleType, PythonGeneratorJob, PythonOutputsDecl, PythonPackageDecl, TargetDefinition,
-};
+use crate::ast::{PythonPackageDecl, TargetDefinition};
 use crate::capability::profile::{describe, LlvmAbi};
 use crate::capability::{require_file_fingerprint, require_file_fingerprint_one_of};
 use crate::fetch::FetchDecl;
@@ -45,17 +43,14 @@ mod llvm_links;
 pub(crate) use llvm_links::apply_llvm_links;
 mod archive;
 mod generators;
-use generators::job;
 pub(crate) use generators::{
     parse_compiler, parse_core, parse_galliumaux, parse_glapi, parse_mesautil, parse_v3d,
     v3d_lane_is_absent, validate_empty_sse41,
 };
 mod sources;
-use fetches::{verified_python_packages, verify_mesa_fetch};
 pub(crate) use sources::{archive_sources, glapi_sources, module_sources, runtime_module_name};
 use sources::{has_archive_sources, LLVMPPIPE_SOURCE_NAMES};
 use sources::{target_identity, Mesa26Target};
-pub(crate) mod vulkan;
 
 pub(crate) const VERSION: &str = mesa_version!();
 pub(crate) const SOURCE_ROOT: &str = mesa_path!(source, "");
@@ -112,7 +107,7 @@ pub(crate) fn profile(target: Option<&TargetContext>) -> Result<Option<&'static 
     }
 }
 
-mod fetches;
+pub mod fetches;
 pub(crate) use fetches::reviewed_fetches;
 
 #[cfg(test)]

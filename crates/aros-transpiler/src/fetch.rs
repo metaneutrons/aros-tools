@@ -52,6 +52,21 @@ pub struct FetchDecl {
     pub dir: String,
 }
 
+impl FetchDecl {
+    /// The patches this fetch applies that are files of the source tree.
+    pub fn local_patches(&self, root: &Path) -> Vec<String> {
+        let Some(directory) = self.patch_origins.strip_prefix("${AROS_SOURCE_DIR}/") else {
+            return Vec::new();
+        };
+        self.patches
+            .split_whitespace()
+            .filter_map(|entry| entry.split(':').next())
+            .filter(|name| !name.is_empty() && root.join(directory).join(name).is_file())
+            .map(|name| format!("{}/{name}", self.patch_origins))
+            .collect()
+    }
+}
+
 /// Make variables that map onto a CMake location.
 fn map_var(name: &str) -> Option<&'static str> {
     match name {

@@ -71,6 +71,7 @@ pub fn parse_glapi(
                 output: HEADER.to_owned(),
                 arguments: vec!["header".to_owned()],
                 depends_on_outputs: Vec::new(),
+                siblings: Vec::new(),
             },
             PythonGeneratorJob {
                 script:
@@ -80,6 +81,7 @@ pub fn parse_glapi(
                 output: "src/mesa/glapi/shared-glapi/public_glapi_wrappers.c".to_owned(),
                 arguments: vec!["wrappers".to_owned()],
                 depends_on_outputs: vec![HEADER.to_owned()],
+                siblings: Vec::new(),
             },
         ],
         driver_script: Some("${AROS_CMAKE_ENGINE_DIR}/generators/glapi.py".to_owned()),
@@ -146,6 +148,7 @@ pub fn parse_mesautil(
         output: output.to_owned(),
         arguments,
         depends_on_outputs: Vec::new(),
+        siblings: Vec::new(),
     };
     Ok(Some(PythonOutputsDecl {
         owner: "mesa3d-linklib-mesautil-generated".to_owned(),
@@ -205,6 +208,7 @@ pub(super) fn job(script: &str, output: &str, arguments: &[&str]) -> PythonGener
         output: output.to_owned(),
         arguments: arguments.iter().map(|value| (*value).to_owned()).collect(),
         depends_on_outputs: Vec::new(),
+        siblings: Vec::new(),
     }
 }
 

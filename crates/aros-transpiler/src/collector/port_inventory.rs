@@ -2,11 +2,13 @@
 mod independent;
 use super::{owns_fetched_source, TargetContext};
 use crate::{
+    ast::PythonOutputsDecl,
     dirs::DirVars,
     fetch::FetchDecl,
     make_expr::{MakeExprContext, MAX_LIST_ITEMS, MAX_VALUE_BYTES},
     make_vars::{collect_port_scope, ConditionalTruth, VarScope},
     parser::{join_continuations, macro_arg, Invocation, META_RULE_RE},
+    recipe_generators::Recipes,
     sources::EvaluatedSources,
 };
 use regex::Regex;
@@ -164,6 +166,13 @@ pub fn rejected_inventory(
     Some(RejectedInventory::Cold(format!("{stem}.c")))
 }
 
+/// A metatarget whose recipe runs generators in a form that is not understood.
+pub struct RejectedRecipe {
+    pub metatarget: String,
+    pub consumer: String,
+    pub reason: String,
+}
+
 /// Native output declarations are inventory evidence, never authority to
 /// execute a recipe. The CMake producer gate remains independent.
 pub struct Inventory<'a> {
@@ -182,11 +191,57 @@ impl Inventory<'_> {
             .without_filesystem()
     }
 
+    /// Metatargets the active `#MM` lines of `owner` name.
+    fn prerequisites(&self, owner: &str) -> BTreeSet<&str> {
+        self.joined
+            .lines()
+            .zip(self.states)
+            .filter(|(_, state)| **state == ConditionalTruth::True)
+            .filter_map(|(line, _)| META_RULE_RE.captures(line))
+            .filter(|c| &c[1] == owner)
+            .flat_map(|c| c.get(2).unwrap().as_str().split_whitespace())
+            .collect()
+    }
+
+    /// The generator groups the metatarget of `inv` depends on, and why a
+    /// recipe that runs generators could not be read.
+    pub fn groups(
+        &self,
+        inv: &Invocation,
+        recipes: &Recipes<'_>,
+        rust: Option<&crate::rust_rules::Plan>,
+    ) -> (Vec<PythonOutputsDecl>, Vec<RejectedRecipe>) {
+        let mut groups = Vec::new();
+        let mut rejected = Vec::new();
+        let Some(owner) = macro_arg(&inv.args, "mmake") else {
+            return (groups, rejected);
+        };
+        for name in self.prerequisites(&owner) {
+            if rust.is_some_and(|plan| plan.aggregates.contains_key(name)) {
+                continue;
+            }
+            match recipes.group(name) {
+                Some(Ok(mut group)) => {
+                    group.consumers.push(owner.clone());
+                    groups.push(group);
+                }
+                Some(Err(reason)) => rejected.push(RejectedRecipe {
+                    metatarget: name.to_owned(),
+                    consumer: owner.clone(),
+                    reason,
+                }),
+                None => {}
+            }
+        }
+        (groups, rejected)
+    }
+
     pub fn generated(
         &self,
         inv: &Invocation,
         sources: &EvaluatedSources,
         rust: Option<&crate::rust_rules::Plan>,
+        groups: &[PythonOutputsDecl],
     ) -> Option<Vec<String>> {
         // A generated C++ source is published as `.cpp`, as Mesa's do.
         let required: Vec<_> = sources
@@ -231,15 +286,7 @@ impl Inventory<'_> {
             return None;
         }
         let owner = macro_arg(&inv.args, "mmake")?;
-        let deps: BTreeSet<_> = self
-            .joined
-            .lines()
-            .zip(self.states)
-            .filter(|(_, state)| **state == ConditionalTruth::True)
-            .filter_map(|(line, _)| META_RULE_RE.captures(line))
-            .filter(|c| c[1] == owner)
-            .flat_map(|c| c.get(2).unwrap().as_str().split_whitespace())
-            .collect();
+        let deps = self.prerequisites(&owner);
         let mut grouped = BTreeSet::new();
         // A generated-only archive needs a validated producer with an
         // actual fetched input and an active aggregate edge to this owner.
@@ -261,6 +308,14 @@ impl Inventory<'_> {
             }
         }
         let mut outputs = std::collections::BTreeMap::new();
+        for group in groups {
+            for file in group.files() {
+                if outputs.insert(file, group.owner.clone()).is_some() {
+                    return None;
+                }
+            }
+            fetched = true;
+        }
         let mut aggregate = Vec::new();
         let lines = self.joined.lines().collect::<Vec<_>>();
         for (index, line) in lines.iter().enumerate() {
@@ -272,7 +327,7 @@ impl Inventory<'_> {
             let Some((name, rhs)) = line.split_once(':') else {
                 continue;
             };
-            if rhs.starts_with('=') {
+            if rhs.starts_with('=') || rhs.trim().is_empty() {
                 continue;
             }
             let name = name.trim();
@@ -281,24 +336,12 @@ impl Inventory<'_> {
                 .copied()
                 .take_while(|s| s.starts_with('\t'))
                 .collect::<Vec<_>>();
-            let has_recipe = !recipe.is_empty();
-            if let Some(lhs) = name.strip_suffix('&') {
-                if !has_recipe || rhs.trim().is_empty() {
-                    continue;
-                }
-                self.grouped_outputs(index, lhs, rhs, &recipe, &mut grouped)?;
-            } else if has_recipe && !rhs.trim().is_empty() {
+            if !recipe.is_empty() {
                 self.independent_outputs(index, name, rhs, &recipe, &required, &mut grouped)?;
             } else if deps.contains(name) {
-                if has_recipe && rhs.trim().is_empty() {
-                    for cmd in recipe {
-                        self.named_outputs(cmd, name, &mut outputs)?;
-                    }
-                } else if !has_recipe {
-                    for file in crate::evaluate_make_list(rhs, &self.context(index)).ok()? {
-                        if file.strip_suffix(".c").is_some() {
-                            aggregate.push((file, name));
-                        }
+                for file in crate::evaluate_make_list(rhs, &self.context(index)).ok()? {
+                    if file.strip_suffix(".c").is_some() {
+                        aggregate.push((file, name));
                     }
                 }
             }
@@ -307,7 +350,11 @@ impl Inventory<'_> {
             return None;
         }
         for (file, provider) in aggregate {
-            if grouped.contains(&file) && outputs.insert(file, provider.to_owned()).is_some() {
+            if grouped.contains(&file)
+                && outputs
+                    .insert(file, provider.to_owned())
+                    .is_some_and(|previous| previous != provider)
+            {
                 return None;
             }
         }
@@ -320,64 +367,6 @@ impl Inventory<'_> {
                 ))
             })
             .collect()
-    }
-
-    fn grouped_outputs(
-        &self,
-        index: usize,
-        lhs: &str,
-        rhs: &str,
-        recipe: &[&str],
-        grouped: &mut BTreeSet<String>,
-    ) -> Option<()> {
-        let name = lhs.trim();
-        let files = crate::evaluate_make_list(name, &self.context(index)).ok()?;
-        let count = files.len();
-        let files = files.into_iter().collect::<BTreeSet<_>>();
-        if files.len() != count {
-            return None;
-        }
-        if !files.iter().any(|f| f.strip_suffix(".c").is_some()) {
-            return Some(());
-        }
-        let inputs = crate::evaluate_make_list(rhs, &self.context(index)).ok()?;
-        if !inputs.iter().all(|f| self.verify_input(f)) {
-            return None;
-        }
-        let mut declared = std::collections::BTreeMap::new();
-        for &cmd in recipe {
-            self.named_outputs(cmd, name, &mut declared)?;
-            if let Some(args) = cmd.trim().strip_prefix("$(Q)$(SHELL) ") {
-                let mut words = args.split_whitespace();
-                let ctx = self.context(usize::MAX);
-                let script = crate::evaluate_make_expr(words.next()?, &ctx).ok()?;
-                let src = crate::evaluate_make_expr(words.next()?, &ctx).ok()?;
-                let out = crate::evaluate_make_expr(words.next()?, &ctx).ok()?;
-                if script.strip_suffix(".sh").is_none()
-                    || !inputs.contains(&script)
-                    || !inputs.iter().any(|f| f.starts_with(&format!("{src}/")))
-                    || !is_generated(&out)
-                {
-                    return None;
-                }
-                for file in files.iter().filter(|f| f.strip_suffix(".c").is_some()) {
-                    if !file.starts_with(&format!("{out}/"))
-                        || !files.contains(&format!("{}.h", file.strip_suffix(".c")?))
-                        || declared.insert(file.clone(), name.to_owned()).is_some()
-                    {
-                        return None;
-                    }
-                }
-            }
-        }
-        for file in files {
-            if file.strip_suffix(".c").is_some()
-                && (!declared.contains_key(&file) || !grouped.insert(file))
-            {
-                return None;
-            }
-        }
-        Some(())
     }
 
     fn verify_c_stem(&self, stem: &str) -> bool {
@@ -403,80 +392,6 @@ impl Inventory<'_> {
         };
         path.split('/').all(crate::dirs::literal_path_component)
             && aros_common::open_regular_file_nofollow(&base.join(path)).is_ok()
-    }
-
-    // A named recipe may advertise paired C and header output arguments
-    // instead of listing them as grouped targets.
-    fn named_outputs(
-        &self,
-        cmd: &str,
-        owner: &str,
-        outputs: &mut std::collections::BTreeMap<String, String>,
-    ) -> Option<()> {
-        for command in crate::recipe_commands::split(cmd).ok()? {
-            let mut words = command.split_whitespace();
-            if !matches!(words.next(), Some("python3" | "$(PYTHON)")) {
-                continue;
-            }
-            let ctx = self.context(usize::MAX);
-            let script = crate::evaluate_make_expr(words.next()?, &ctx).ok()?;
-            if script.strip_suffix(".py").is_none()
-                || !owns_fetched_source(&script, self.fetches)
-                || !self.verify_input(&script)
-            {
-                return None;
-            }
-            let mut args = words.collect::<Vec<_>>();
-            // `> FILE` publishes the script's standard output as one product.
-            if let Some(position) = args.iter().position(|word| *word == ">") {
-                let [target] = &args[position + 1..] else {
-                    return None;
-                };
-                let file = crate::evaluate_make_expr(target.trim_matches('"'), &ctx).ok()?;
-                args.truncate(position);
-                if args.iter().any(|word| word.contains(['>', '<', '|'])) {
-                    return None;
-                }
-                if (file.strip_suffix(".c").is_some() || file.strip_suffix(".cpp").is_some())
-                    && outputs.insert(file, owner.to_owned()).is_some()
-                {
-                    return None;
-                }
-                continue;
-            }
-            for (index, pair) in args.windows(2).enumerate() {
-                let [c_opt, c] = pair else { continue };
-                let header_option = if *c_opt == "--out-c" {
-                    "--out-h".to_owned()
-                } else if let Some(key) = c_opt
-                    .strip_prefix("--")
-                    .and_then(|v| v.strip_suffix("-src"))
-                    .filter(|k| !k.is_empty())
-                {
-                    format!("--{key}-hdr")
-                } else {
-                    continue;
-                };
-                let expand = |s: &str| {
-                    crate::evaluate_make_expr(s.strip_prefix('"')?.strip_suffix('"')?, &ctx).ok()
-                };
-                let file = expand(c)?;
-                let stem = file.strip_suffix(".c")?;
-                if let Some(position) = args.iter().position(|v| *v == header_option) {
-                    if position != index + 2
-                        || expand(args.get(position + 1)?)?.strip_suffix(".h")? != stem
-                    {
-                        return None;
-                    }
-                } else if *c_opt != "--out-c" || args.iter().any(|a| a.ends_with(".h\"")) {
-                    return None;
-                }
-                if outputs.insert(file, owner.to_owned()).is_some() {
-                    return None;
-                }
-            }
-        }
-        Some(())
     }
 }
 

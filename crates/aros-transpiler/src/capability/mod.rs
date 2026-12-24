@@ -23,7 +23,7 @@ pub mod grub2;
 pub mod literal_defines;
 pub mod llvm;
 pub mod mesa;
-pub(crate) use mesa::mesa26::vulkan::nir_group as fetched_script_group;
+pub(crate) use mesa::mesa26::fetches::python_packages;
 pub(crate) mod profile;
 
 use crate::make_vars::{collect_vars, strip_make_comment};
