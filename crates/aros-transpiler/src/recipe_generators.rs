@@ -12,7 +12,10 @@ use crate::{
     make_vars::ConditionalTruth,
     MakeExprContext,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cell::Cell,
+    collections::{BTreeMap, BTreeSet},
+};
 
 #[path = "recipe_generators/text.rs"]
 mod text;
@@ -88,6 +91,8 @@ struct Group<'r, 'a> {
     visiting: BTreeSet<String>,
     /// A recipe read so far runs a generator program.
     generates: bool,
+    /// A missing input belongs to a port that is not unpacked yet.
+    awaits_port: Cell<bool>,
 }
 
 fn literal(path: &str) -> bool {
@@ -290,10 +295,12 @@ impl<'a> Recipes<'a> {
             directories: BTreeSet::new(),
             visiting: BTreeSet::new(),
             generates: false,
+            awaits_port: Cell::new(false),
         };
         let result = group.collect(&rules);
-        // A copy or archive rule is not generator work, however it reads.
-        if !group.generates {
+        // A copy or archive rule is not generator work, however it reads. A
+        // port that is not unpacked yet says nothing about its recipe.
+        if !group.generates || result.is_err() && group.awaits_port.get() {
             return None;
         }
         Some(result.and_then(|()| group.finish(owner)))
@@ -431,6 +438,7 @@ impl Group<'_, '_> {
     /// Checks one fetched or in-tree file and tracks it when it is in-tree.
     fn input(&mut self, file: &str) -> Result<(), String> {
         if !self.recipes.inv.verify_input(file) {
+            self.note_absent_port(file);
             return Err(format!("missing or unowned input {file}"));
         }
         if file.starts_with(SOURCE) {
@@ -942,7 +950,24 @@ impl Group<'_, '_> {
         } else if path.is_dir() {
             Ok(false)
         } else {
+            self.note_absent_port(clean);
             Err(format!("missing generator path {}", path.display()))
+        }
+    }
+
+    /// Remembers that a missing file belongs to a port that is not unpacked.
+    fn note_absent_port(&self, file: &str) {
+        let inv = self.recipes.inv;
+        let unpacked = || {
+            let ports = inv.dirs.materialized_path("AROS_PORTS_DIR")?;
+            let tail = file.strip_prefix(PORTS)?;
+            Some(crate::make_expr::is_inside_unpacked_port(
+                ports,
+                &ports.join(tail),
+            ))
+        };
+        if owns_fetched_source(file, inv.fetches) && unpacked() != Some(true) {
+            self.awaits_port.set(true);
         }
     }
 

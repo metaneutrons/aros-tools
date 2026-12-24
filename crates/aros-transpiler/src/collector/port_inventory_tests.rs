@@ -134,7 +134,6 @@ fn mixed_inventory_requires_active_unambiguous_providers_and_real_inputs() {
     }
     for body in [named, &grouped] {
         assert!(check(body), "{body}");
-        assert!(!check(&body.replace("client", "other")));
         assert!(!check(
             &body.replace("--out-c \"$(GENDIR)/test/unit.c\"", "")
         ));

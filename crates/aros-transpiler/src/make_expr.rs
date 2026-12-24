@@ -1512,7 +1512,10 @@ impl Evaluator<'_> {
             if matches.is_empty()
                 && backing.as_ref().is_some_and(|(physical, logical)| {
                     logical == "${AROS_PORTS_DIR}"
-                        && !is_inside_unpacked_port(physical, &materialized_pattern)
+                        && !is_inside_unpacked_port(
+                            Path::new(physical),
+                            Path::new(&materialized_pattern),
+                        )
                 })
             {
                 return Err(MakeExprError::DeferredWildcard {
@@ -1528,15 +1531,15 @@ impl Evaluator<'_> {
 
 /// Whether `pattern` looks below an unpacked source tree,
 /// `<ports>/<package>/<source tree>/...`.
-fn is_inside_unpacked_port(ports: &str, pattern: &str) -> bool {
-    let Ok(relative) = Path::new(pattern).strip_prefix(ports) else {
+pub(crate) fn is_inside_unpacked_port(ports: &Path, pattern: &Path) -> bool {
+    let Ok(relative) = pattern.strip_prefix(ports) else {
         return false;
     };
     let mut names = relative.components();
     let (Some(package), Some(tree), Some(_)) = (names.next(), names.next(), names.next()) else {
         return false;
     };
-    Path::new(ports).join(package).join(tree).is_dir()
+    ports.join(package).join(tree).is_dir()
 }
 
 fn concatenate_path_prefix(prefix: &str, suffix: &str) -> String {
