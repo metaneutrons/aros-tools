@@ -420,24 +420,12 @@ pub(super) fn emit_host_headers_and_objects(out: &mut String, graph: &Dependency
     }
 }
 
-/// Emits the default link set and the package declarations.
-pub(super) fn emit_link_set_and_packages(out: &mut String, graph: &DependencyGraph) {
-    for link in &graph.embedded_links {
-        for (role, value) in [
-            ("PACKAGE", &link.package),
-            ("OBJECT", &link.object),
-            ("FORMAT", &link.format),
-            ("ARCH", &link.architecture),
-            ("SECTION", &link.rename),
-        ] {
-            writeln!(out, "set(AROS_CORE_BINARY_{role} {})", cmake_arg(value)).unwrap();
-        }
-    }
+/// Emits the default link set of the target compiler.
+pub(super) fn emit_default_link_set(out: &mut String, graph: &DependencyGraph) {
     // The compiler spec's default link set, in spec order. Declared before the
-    // package section, because aros_link_kickstart resolves it while this file
-    // is being read: the kickstart link is one of its consumers, and with the
-    // declaration at the end it saw an empty set and linked no libraries at
-    // all. Applied to ordinary targets by CMakeLists.txt once every target
+    // AHI build and the package section, because aros_build_ahi and
+    // aros_link_kickstart resolve it while this file is being read: with the
+    // declaration behind them they saw an empty set and linked no libraries. Applied to ordinary targets by CMakeLists.txt once every target
     // exists.
     //
     // Each item is `<name>|<archive target>|<switches that must be absent>|
@@ -460,7 +448,21 @@ pub(super) fn emit_link_set_and_packages(out: &mut String, graph: &DependencyGra
         }
         writeln!(out, ")\n").unwrap();
     }
+}
 
+/// Emits the package declarations.
+pub(super) fn emit_packages(out: &mut String, graph: &DependencyGraph) {
+    for link in &graph.embedded_links {
+        for (role, value) in [
+            ("PACKAGE", &link.package),
+            ("OBJECT", &link.object),
+            ("FORMAT", &link.format),
+            ("ARCH", &link.architecture),
+            ("SECTION", &link.rename),
+        ] {
+            writeln!(out, "set(AROS_CORE_BINARY_{role} {})", cmake_arg(value)).unwrap();
+        }
+    }
     // Packages and the kickstart link, last: both check whether each member
     // is a configured target that produces a file, so the targets have to
     // exist by the time CMake reaches these calls.

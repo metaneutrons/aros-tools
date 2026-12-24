@@ -76,29 +76,20 @@ function(_aros_collect_targets directory out_var)
     set(${out_var} "${_targets}" PARENT_SCOPE)
 endfunction()
 
-# aros_default_link_set_files(<out-files> <out-deps> [<switch>...])
+# aros_select_default_link_set(<out-var> [<switch>...])
 #
-# The resolved set as archive paths, in spec order, for a link that is a custom
-# command rather than a target. The kickstart link needs exactly this: the
-# reference links it with $(TARGET_CC) (config/make.tmpl:3904), so the spec
-# applies there too, with -nosysbase among its LDFLAGS.
-#
-# Without it a kickstart image is left asking for LibNextTagItem (libamiga),
-# __includelibrarieshandling (libautoinit), set_call_libfuncs (liblibinit) and
-# the C runtime, because those archives are deliberately excluded from each
-# member's own object (config/make.tmpl:2752).
-function(aros_default_link_set_files out_files out_deps)
+# The records of the set which the given link switches leave in place, in spec
+# order with duplicates preserved.
+function(aros_select_default_link_set out_var)
     get_property(_set GLOBAL PROPERTY AROS_DEFAULT_LINK_SET)
     _aros_runtime_selection_switches(_selection_switches ${ARGN})
-    set(_files "")
-    set(_deps "")
+    set(_selected "")
     foreach(_spec IN LISTS _set)
         string(REPLACE "|" ";" _fields "${_spec}")
         list(LENGTH _fields _field_count)
         if(NOT _field_count EQUAL 4)
-            continue()
+            message(FATAL_ERROR "default link set: malformed item '${_spec}'")
         endif()
-        list(GET _fields 1 _archive)
         list(GET _fields 2 _absent)
         list(GET _fields 3 _present)
         # The switch lists are comma-separated inside the record, because the
@@ -118,7 +109,32 @@ function(aros_default_link_set_files out_files out_deps)
                 set(_wanted FALSE)
             endif()
         endforeach()
-        if(NOT _wanted OR NOT TARGET "${_archive}")
+        if(_wanted)
+            list(APPEND _selected "${_spec}")
+        endif()
+    endforeach()
+    set(${out_var} "${_selected}" PARENT_SCOPE)
+endfunction()
+
+# aros_default_link_set_files(<out-files> <out-deps> [<switch>...])
+#
+# The resolved set as archive paths, in spec order, for a link that is a custom
+# command rather than a target. The kickstart link needs exactly this: the
+# reference links it with $(TARGET_CC) (config/make.tmpl:3904), so the spec
+# applies there too, with -nosysbase among its LDFLAGS.
+#
+# Without it a kickstart image is left asking for LibNextTagItem (libamiga),
+# __includelibrarieshandling (libautoinit), set_call_libfuncs (liblibinit) and
+# the C runtime, because those archives are deliberately excluded from each
+# member's own object (config/make.tmpl:2752).
+function(aros_default_link_set_files out_files out_deps)
+    aros_select_default_link_set(_selected ${ARGN})
+    set(_files "")
+    set(_deps "")
+    foreach(_spec IN LISTS _selected)
+        string(REPLACE "|" ";" _fields "${_spec}")
+        list(GET _fields 1 _archive)
+        if(NOT TARGET "${_archive}")
             continue()
         endif()
         # Duplicates are kept in the file list, as the spec names -lamiga twice
@@ -279,38 +295,7 @@ function(aros_apply_default_link_set)
         endif()
         _aros_runtime_selection_switches(_selection_switches ${_switches})
 
-        set(_selected "")
-        foreach(_spec IN LISTS _set)
-            string(REPLACE "|" ";" _fields "${_spec}")
-            list(LENGTH _fields _field_count)
-            if(NOT _field_count EQUAL 4)
-                message(FATAL_ERROR
-                    "aros_apply_default_link_set: malformed item '${_spec}'")
-            endif()
-            list(GET _fields 0 _name)
-            list(GET _fields 1 _archive)
-            list(GET _fields 2 _absent)
-            list(GET _fields 3 _present)
-            # Comma-separated inside the record; see the note above.
-            string(REPLACE "," ";" _absent "${_absent}")
-            string(REPLACE "," ";" _present "${_present}")
-
-            set(_wanted TRUE)
-            foreach(_switch IN LISTS _absent)
-                if(_switch IN_LIST _selection_switches)
-                    set(_wanted FALSE)
-                endif()
-            endforeach()
-            foreach(_switch IN LISTS _present)
-                if(NOT _switch IN_LIST _selection_switches)
-                    set(_wanted FALSE)
-                endif()
-            endforeach()
-            if(NOT _wanted)
-                continue()
-            endif()
-            list(APPEND _selected "${_spec}")
-        endforeach()
+        aros_select_default_link_set(_selected ${_switches})
         set(_items "")
         set(_seen "")
         set(_group FALSE)
