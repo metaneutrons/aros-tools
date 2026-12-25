@@ -64,6 +64,7 @@ fn copy_decl(name: &str, source: &Path, destination: &str) -> CopyDirectoryDecl 
         line: 1,
         dependencies: Vec::new(),
         files: Vec::new(),
+        exclude_files: Vec::new(),
     }
 }
 

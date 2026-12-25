@@ -406,6 +406,7 @@ fn selected_recursive_copy_overlap_fails_without_guessing_its_payload() {
         line: 2,
         dependencies: Vec::new(),
         files: Vec::new(),
+        exclude_files: Vec::new(),
     });
     let selected = ["literal-owner".into(), "other-owner".into()].into();
     let error = graph

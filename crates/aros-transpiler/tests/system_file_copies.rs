@@ -203,6 +203,7 @@ fn declaration(files: &[&str]) -> CopyDirectoryDecl {
         line: 1,
         dependencies: Vec::new(),
         files: files.iter().map(|file| (*file).to_owned()).collect(),
+        exclude_files: Vec::new(),
     }
 }
 
@@ -227,6 +228,27 @@ fn a_whole_directory_copy_covers_a_list_of_the_same_directories() {
     let skipped = graph.add_copy_directories(vec![declaration(&["a.conf"]), declaration(&[])]);
     assert!(skipped.is_empty(), "{skipped:#?}");
     assert!(graph.copy_directories[0].files.is_empty());
+}
+
+#[test]
+fn counter_probe_a_directory_copy_that_excludes_a_listed_file_does_not_cover_it() {
+    let mut whole = declaration(&[]);
+    whole.exclude_files = vec![".conf".to_owned()];
+    for (first, second) in [
+        (declaration(&["a.conf"]), whole.clone()),
+        (whole.clone(), declaration(&["a.conf"])),
+        (whole.clone(), declaration(&[])),
+    ] {
+        let mut graph = DependencyGraph::new();
+        let skipped = graph.add_copy_directories(vec![first, second]);
+        assert_eq!(skipped.len(), 1, "{skipped:#?}");
+    }
+    let mut graph = DependencyGraph::new();
+    let skipped = graph.add_copy_directories(vec![declaration(&["a.txt"]), whole]);
+    assert!(skipped.is_empty(), "{skipped:#?}");
+    assert!(graph.copy_directories[0].files.is_empty());
+    assert_eq!(graph.copy_directories[0].exclude_files, [".conf"]);
+    assert!(generate_cmake(&graph).contains("    EXCLUDE_FILES\n"));
 }
 
 #[test]
@@ -258,7 +280,46 @@ fn the_generated_rule_names_the_files_and_a_whole_directory_names_none() {
     assert!(!whole.contains("    FILES"), "{whole}");
 }
 
+#[test]
+fn a_copy_that_shares_its_name_with_a_program_follows_the_program() {
+    // The shape of tools/archtools: one mmake= name for a program and its
+    // manual, with FILES reassigned between the two and used by default.
+    let root = tree(
+        &["tool.c", "tool.doc"],
+        "FILES := tool\n\
+         %build_prog mmake=fixture-tool progname=tool targetdir=$(AROS_SYSTEM) files=$(FILES)\n\
+         FILES := tool.doc\n\
+         %copy_files_q mmake=fixture-tool dst=$(AROS_SYSTEM)/Docs\n\
+         %copy_files_q mmake=fixture-docs dst=$(AROS_SYSTEM)/Other\n",
+    );
+    let parsed = parse(root.path());
+    let mut graph = DependencyGraph::new();
+    for target in parsed.targets {
+        graph.add_target(target);
+    }
+    assert!(graph
+        .add_copy_directories(parsed.copy_directories)
+        .is_empty());
+    let text = generate_cmake(&graph);
+    let program = text.find("aros_add_program(").expect("the program");
+    let shared = text
+        .find("aros_copy_dir_recursive(\n    NAME \"fixture-tool\"")
+        .or_else(|| text.find("aros_copy_dir_recursive(\n    NAME fixture-tool\n"))
+        .expect("the copy of the shared target");
+    assert!(program < shared, "{text}");
+    assert_eq!(text.matches("aros_copy_dir_recursive(").count(), 2);
+}
+
 fn run_copy_script(source: &Path, destination: &Path, files: &str) -> std::process::Output {
+    run_copy_script_without(source, destination, files, "")
+}
+
+fn run_copy_script_without(
+    source: &Path,
+    destination: &Path,
+    files: &str,
+    excluded: &str,
+) -> std::process::Output {
     let script = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../aros-cmake-engine/engine/CopyDirRecursive.cmake");
     Command::new("cmake")
@@ -272,6 +333,7 @@ fn run_copy_script(source: &Path, destination: &Path, files: &str) -> std::proce
             destination.with_extension("stamp").display()
         ))
         .arg(format!("-DAROS_COPY_DIR_FILES={files}"))
+        .arg(format!("-DAROS_COPY_DIR_EXCLUDE_FILES={excluded}"))
         .arg("-P")
         .arg(script)
         .output()
@@ -317,6 +379,45 @@ fn the_staging_script_without_a_list_still_copies_the_directory_but_not_its_reci
 }
 
 #[test]
+fn the_staging_script_leaves_out_files_by_suffix_but_no_directory() {
+    let root = tempfile::tempdir().unwrap();
+    // Characters with a meaning in a regular expression and a capital letter:
+    // file(COPY) on macOS matches its patterns against a lower-case path.
+    let source = root.path().join("So+u(r)ce.d");
+    fs::create_dir_all(source.join("sub")).unwrap();
+    fs::create_dir_all(source.join("tools.py")).unwrap();
+    for name in [
+        "keep.txt",
+        "gen.py",
+        "genXpy",
+        "sub/gen.py",
+        "sub/my-gen.py",
+        "sub/keep.txt",
+        "tools.py/keep.txt",
+        "sub/mmakefile.src",
+        ".gitignore",
+    ] {
+        fs::write(source.join(name), name).unwrap();
+    }
+    let destination = root.path().join("out");
+    let output = run_copy_script_without(&source, &destination, "", "gen.py;tools.py");
+    assert!(output.status.success(), "{output:?}");
+    for name in ["keep.txt", "genXpy", "sub/keep.txt", "tools.py/keep.txt"] {
+        assert!(destination.join(name).is_file(), "{name}");
+    }
+    // cpy-dir-rec.py compares the end of the path, below subdirectories too.
+    for name in [
+        "gen.py",
+        "sub/gen.py",
+        "sub/my-gen.py",
+        "sub/mmakefile.src",
+        ".gitignore",
+    ] {
+        assert!(!destination.join(name).exists(), "{name}");
+    }
+}
+
+#[test]
 fn counter_probe_the_staging_script_refuses_a_missing_file_and_a_path() {
     let root = tempfile::tempdir().unwrap();
     let source = root.path().join("source");
@@ -345,15 +446,141 @@ fn counter_probe_a_wildcard_does_not_stage_a_subdirectory_or_a_hidden_file() {
     let parsed = parse(root.path());
     assert_eq!(parsed.copy_directories[0].files, ["a.conf"]);
 
+    // The macro of config/make.cfg.in tests each name with `[ -f ]`, so Make
+    // leaves a subdirectory out as well.
     let root = tree(&["a.conf"], wildcard);
     fs::create_dir(root.path().join(RECIPE_DIR).join("sub")).unwrap();
     let parsed = parse(root.path());
-    assert!(parsed.copy_directories.is_empty());
+    assert_eq!(parsed.copy_directories[0].files, ["a.conf"]);
+}
+
+fn recipe(prefix: &str, arguments: &str) -> String {
+    format!(
+        "{prefix}#MM- parent : fixture-db\n\n\
+         %copy_files_q mmake=fixture-db {arguments} dst=$(AROS_SYSTEM)/Fixture\n"
+    )
+}
+
+#[test]
+fn wildcards_are_read_in_every_shape_that_the_recipes_use() {
+    let files = ["a.ttf", "b.ttf", "c.font", "d.txt"];
+    for (prefix, arguments, expected) in [
+        // One font directory.
+        (
+            "",
+            "files=\"$(call WILDCARD, *.ttf)\"",
+            &["a.ttf", "b.ttf"][..],
+        ),
+        // Several patterns in one call, and several calls in one list.
+        (
+            "",
+            "files=\"$(call WILDCARD, *.font *.txt)\"",
+            &["c.font", "d.txt"],
+        ),
+        (
+            "",
+            "files=\"$(call WILDCARD, *.txt) $(call WILDCARD, *.font)\"",
+            &["c.font", "d.txt"],
+        ),
+        // Through a variable, and a fixed name next to a pattern.
+        (
+            "LIST := $(call WILDCARD, *.ttf) d.txt\n",
+            "files=$(LIST)",
+            &["a.ttf", "b.ttf", "d.txt"],
+        ),
+        // The default of the macro.
+        ("FILES := c.font\n", "", &["c.font"]),
+    ] {
+        let root = tree(&files, &recipe(prefix, arguments));
+        let parsed = parse(root.path());
+        let [copy] = parsed.copy_directories.as_slice() else {
+            panic!("{arguments}: {:#?}", parsed.skipped_copy_directories);
+        };
+        let mut found = copy.files.clone();
+        found.sort();
+        assert_eq!(found, expected, "{arguments}");
+    }
+}
+
+#[test]
+fn a_wildcard_in_a_subdirectory_is_reduced_to_names_by_notdir() {
+    let text = recipe(
+        "FLAGS := $(notdir $(call WILDCARD, flags/*))\n",
+        "files=$(FLAGS) src=flags",
+    );
+    let root = tree(&[], &text);
+    let flags = root.path().join(RECIPE_DIR).join("flags");
+    fs::create_dir(&flags).unwrap();
+    // More names than the literal lists of the SDK copies may hold.
+    for index in 0..200 {
+        fs::write(flags.join(format!("flag{index:03}.png")), "x").unwrap();
+    }
+    let parsed = parse(root.path());
+    let [copy] = parsed.copy_directories.as_slice() else {
+        panic!("{:#?}", parsed.skipped_copy_directories);
+    };
+    assert_eq!(copy.files.len(), 200);
+    assert_eq!(
+        copy.source,
+        format!("${{AROS_SOURCE_DIR}}/{RECIPE_DIR}/flags")
+    );
+}
+
+#[test]
+fn counter_probe_an_uncertain_or_empty_list_is_reported() {
+    for (prefix, arguments, reason) in [
+        ("", "files=\"$(call WILDCARD, *.none)\"", "names no file"),
+        ("", "files=\"$(shell ls)\"", "unsupported Make function"),
+        (
+            "",
+            "files=\"$(call OTHER, *.ttf)\"",
+            "unsupported Make function",
+        ),
+        ("", "files=\"$(UNKNOWN)\"", "unresolved"),
+        ("", "files=\"$(notdir $(UNKNOWN))\"", "unresolved"),
+        ("A = $(B)\nB = $(A)\n", "files=$(A)", "cycle"),
+        // Without $(notdir ...) the names carry a directory.
+        (
+            "",
+            "files=\"$(call WILDCARD, ../db/*.ttf)\"",
+            "safe basename",
+        ),
+    ] {
+        let root = tree(&["a.ttf"], &recipe(prefix, arguments));
+        let parsed = parse(root.path());
+        assert!(parsed.copy_directories.is_empty(), "{arguments}");
+        assert!(
+            parsed.skipped_copy_directories[0].contains(reason),
+            "{arguments}: {:#?}",
+            parsed.skipped_copy_directories
+        );
+    }
+}
+
+#[test]
+fn excludefiles_of_a_directory_copy_is_evaluated() {
+    let root = tree(
+        &["a.txt", "gen.py", "other.py"],
+        "NOT := other.py \\\n    mmakefile.src\n\
+         %copy_dir_recursive mmake=by-list dst=$(AROS_SYSTEM)/A excludefiles=\"$(NOT)\"\n\
+         %copy_dir_recursive mmake=by-glob dst=$(AROS_SYSTEM)/B \\\n    excludefiles=\"$(call WILDCARD, *.py)\"\n",
+    );
+    let parsed = parse(root.path());
     assert!(
-        parsed.skipped_copy_directories[0].contains("`sub` is not a regular file"),
+        parsed.skipped_copy_directories.is_empty(),
         "{:#?}",
         parsed.skipped_copy_directories
     );
+    let excluded = |name: &str| {
+        &parsed
+            .copy_directories
+            .iter()
+            .find(|copy| copy.name == name)
+            .unwrap()
+            .exclude_files
+    };
+    assert_eq!(excluded("by-list"), &["other.py", "mmakefile.src"]);
+    assert_eq!(excluded("by-glob"), &["gen.py", "other.py"]);
 }
 
 /// Source-coupled: the unmodified upstream recipe that installs the AROSTCP
@@ -387,4 +614,38 @@ fn upstream_arostcp_db_recipe_stages_its_data_files() {
         copy.files
     );
     assert!(!copy.files.iter().any(|file| file.starts_with("mmakefile")));
+}
+
+/// Source-coupled: unmodified upstream recipes with wildcard lists and
+/// `excludefiles=` stage every file they name.
+#[test]
+fn upstream_wildcard_and_exclusion_recipes_are_staged() {
+    let root = std::env::var_os("AROS_TEST_SOURCE_ROOT")
+        .map(std::path::PathBuf::from)
+        .expect("AROS_TEST_SOURCE_ROOT must name an AROS checkout");
+    for (directory, copies) in [
+        ("workbench/fonts/truetype/opensans", 1),
+        ("workbench/locale/flags", 2),
+        ("workbench/fonts/AmigaPL", 1),
+        ("workbench/locale/help", 1),
+    ] {
+        let parsed = parse_mmakefile_with_dirs_and_context(
+            &root.join(directory).join("mmakefile.src"),
+            &root,
+            &DirVars::load(&root),
+            &context(),
+        )
+        .unwrap();
+        assert!(
+            parsed.copy_directories.len() >= copies,
+            "{directory}: {:#?}",
+            parsed.skipped_copy_directories
+        );
+        for copy in &parsed.copy_directories {
+            assert!(
+                copy.destination.starts_with("${AROS_BUILD_DIR}/SYS/"),
+                "{copy:#?}"
+            );
+        }
+    }
 }

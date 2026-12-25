@@ -1094,7 +1094,8 @@ endfunction()
 
 # aros_copy_dir_recursive(NAME <mmake-id> SOURCE <absolute-or-source-relative>
 #                         DESTINATION <build-tree-directory>
-#                         [DEPENDS <target>...] [FILES <basename>...])
+#                         [DEPENDS <target>...] [FILES <basename>...]
+#                         [EXCLUDE_FILES <suffix>...])
 #
 # Materialises the safe subset of MetaMake's %copy_dir_recursive.  A fetched
 # source tree does not exist while CMake configures, so the copy has one real
@@ -1105,10 +1106,12 @@ endfunction()
 # the build tree: this helper models staged build products, not arbitrary host
 # filesystem writes.  With FILES only those basenames of SOURCE are copied, as
 # MetaMake's %copy_files_q does; each must be a plain name without a separator
-# or a leading dot-dot, and a missing file stops the build.
+# or a leading dot-dot, and a missing file stops the build.  EXCLUDE_FILES is
+# excludefiles= of %copy_dir_recursive: files whose path ends with one of the
+# suffixes stay out of a whole-directory copy.
 function(aros_copy_dir_recursive)
     set(oneValueArgs NAME SOURCE DESTINATION)
-    set(multiValueArgs DEPENDS FILES)
+    set(multiValueArgs DEPENDS FILES EXCLUDE_FILES)
     cmake_parse_arguments(CDR "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
     if(CDR_UNPARSED_ARGUMENTS OR CDR_KEYWORDS_MISSING_VALUES OR
@@ -1235,6 +1238,10 @@ function(aros_copy_dir_recursive)
         string(JOIN ";" _copy_files ${CDR_FILES})
         string(APPEND _copy_hash_input "|${_copy_files}")
     endif()
+    string(JOIN ";" _copy_excludes ${CDR_EXCLUDE_FILES})
+    if(CDR_EXCLUDE_FILES)
+        string(APPEND _copy_hash_input "|without|${_copy_excludes}")
+    endif()
     string(SHA256 _copy_hash "${_copy_hash_input}")
     string(SUBSTRING "${_copy_hash}" 0 16 _copy_hash)
     set(_stamp
@@ -1248,6 +1255,7 @@ function(aros_copy_dir_recursive)
                 "-DAROS_COPY_DIR_DESTINATION=${_destination}"
                 "-DAROS_COPY_DIR_STAMP=${_stamp}"
                 "-DAROS_COPY_DIR_FILES=${_copy_files}"
+                "-DAROS_COPY_DIR_EXCLUDE_FILES=${_copy_excludes}"
                 -P "${AROS_CMAKE_ENGINE_DIR}/CopyDirRecursive.cmake"
             DEPENDS ${_dependencies}
             COMMENT "Staging recursive directory ${CDR_NAME}"

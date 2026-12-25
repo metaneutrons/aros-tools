@@ -1133,7 +1133,7 @@ fn safe_target_name(value: &str) -> bool {
         })
 }
 
-fn safe_basename(value: &str) -> bool {
+pub(crate) fn safe_basename(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 255
         && value.as_bytes()[0].is_ascii_alphanumeric()
@@ -1258,6 +1258,40 @@ pub(crate) fn evaluate_source_file_list(
     Ok(files)
 }
 
+/// The raw value of a plain variable reference inside a file list, provided the
+/// recipe settles it: assigned in the source, unconditionally, with a known
+/// flavor.
+pub(crate) fn certain_list_variable(
+    name: &str,
+    scope: &VarScope,
+    line: usize,
+    label: &str,
+) -> Result<String, String> {
+    if name.is_empty()
+        || !name.as_bytes()[0].is_ascii_alphabetic() && name.as_bytes()[0] != b'_'
+        || !name
+            .bytes()
+            .all(|character| character.is_ascii_alphanumeric() || character == b'_')
+    {
+        return Err(format!(
+            "{label} file list has unsupported Make reference `$({name})`"
+        ));
+    }
+    if scope.conditionally_assigned_before(name, line) {
+        return Err(format!(
+            "{label} file-list variable `{name}` has a conditional assignment"
+        ));
+    }
+    if let Some(reason) = scope.flavor_uncertainty_reason_at(name, line) {
+        return Err(format!(
+            "{label} file-list variable `{name}` has uncertain Make flavor: {reason}"
+        ));
+    }
+    scope.raw_at(name, line).ok_or_else(|| {
+        format!("{label} file-list variable `{name}` is unresolved or not source-owned")
+    })
+}
+
 fn validate_source_list_expression(
     raw: &str,
     scope: &VarScope,
@@ -1299,31 +1333,7 @@ fn validate_source_list_expression(
         };
         let end = start + end_offset;
         let name = &raw[start..end];
-        if name.is_empty()
-            || !name.as_bytes()[0].is_ascii_alphabetic() && name.as_bytes()[0] != b'_'
-            || !name
-                .bytes()
-                .all(|character| character.is_ascii_alphanumeric() || character == b'_')
-        {
-            return Err(format!(
-                "{label} file list has unsupported Make reference `$({name})`"
-            ));
-        }
-        if scope.conditionally_assigned_before(name, line) {
-            return Err(format!(
-                "{label} file-list variable `{name}` has a conditional assignment"
-            ));
-        }
-        if let Some(reason) = scope.flavor_uncertainty_reason_at(name, line) {
-            return Err(format!(
-                "{label} file-list variable `{name}` has uncertain Make flavor: {reason}"
-            ));
-        }
-        let Some(value) = scope.raw_at(name, line) else {
-            return Err(format!(
-                "{label} file-list variable `{name}` is unresolved or not source-owned"
-            ));
-        };
+        let value = certain_list_variable(name, scope, line, label)?;
         if !visiting.insert(name.to_owned()) {
             return Err(format!(
                 "{label} file-list variable cycle includes `{name}`"

@@ -171,6 +171,7 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
         return fatal;
     }
     targets::emit_concrete_targets(&mut out, graph, &kickstart_members);
+    generated::emit_directory_copies(&mut out, graph, generated::CopyPass::SharedTarget);
     targets::emit_post_target_bindings(&mut out, graph);
     meta::emit_default_link_set(&mut out, graph);
     targets::emit_late_helper_bindings(&mut out, graph);

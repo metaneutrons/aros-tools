@@ -329,6 +329,7 @@ mod tests {
             line: 1,
             dependencies: vec![],
             files: Vec::new(),
+            exclude_files: Vec::new(),
         });
         graph.icon_targets.insert(
             "icon-owner".into(),
