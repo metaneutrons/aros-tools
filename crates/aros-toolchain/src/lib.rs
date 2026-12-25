@@ -21,6 +21,7 @@ mod error;
 pub mod executor;
 #[cfg(unix)]
 mod filesystem;
+mod gnu_licenses;
 mod gnu_release_layout;
 mod gnu_zstd;
 #[cfg(unix)]

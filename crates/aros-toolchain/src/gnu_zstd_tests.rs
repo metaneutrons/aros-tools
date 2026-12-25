@@ -30,7 +30,7 @@ fn temp() -> tempfile::TempDir {
 }
 
 #[test]
-fn extraction_keeps_only_the_library_sources_and_license() {
+fn extraction_keeps_only_the_library_sources() {
     let dir = temp();
     let tarball = dir.path().join("zstd.tar.gz");
     archive(
@@ -59,7 +59,7 @@ fn extraction_keeps_only_the_library_sources_and_license() {
     );
     let source = dir.path().join("source");
     extract(&tarball, &source).unwrap();
-    assert_eq!(fs::read(source.join("LICENSE")).unwrap(), b"BSD");
+    assert!(!source.join("LICENSE").exists());
     assert!(source.join("lib/common/xxhash.c").is_file());
     assert!(!source.join("programs").exists());
     assert!(!source.join("tests").exists());
@@ -83,12 +83,12 @@ fn extraction_rejects_links_in_the_library_and_escaping_paths() {
     let mut top = None;
     assert!(kept_relative(Path::new("/zstd-1.5.7/lib/x.c"), &mut top).is_err());
     let mut top = None;
-    kept_relative(Path::new("zstd-1.5.7/LICENSE"), &mut top).unwrap();
+    kept_relative(Path::new("zstd-1.5.7/lib/x.c"), &mut top).unwrap();
     assert!(kept_relative(Path::new("other/lib/x.c"), &mut top).is_err());
 }
 
 #[test]
-fn extraction_requires_the_makefile_and_license() {
+fn extraction_requires_the_makefile() {
     let dir = temp();
     let tarball = dir.path().join("zstd.tar.gz");
     archive(

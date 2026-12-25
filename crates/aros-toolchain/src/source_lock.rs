@@ -36,6 +36,7 @@ pub struct SourceComponent<'a> {
     component: &'a str,
     version: &'a str,
     purpose: &'a SourcePurpose,
+    patches: &'a [String],
     payload: Payload<'a>,
 }
 
@@ -56,6 +57,12 @@ impl<'a> SourceComponent<'a> {
     #[must_use]
     pub const fn purpose(self) -> SourcePurpose {
         *self.purpose
+    }
+
+    /// Source-root-relative paths of the AROS patches for this source.
+    #[must_use]
+    pub const fn patches(self) -> &'a [String] {
+        self.patches
     }
 
     /// Exact downloaded source payload.
@@ -317,6 +324,7 @@ impl Source {
             component: &self.component,
             version: &self.version,
             purpose: &self.purpose,
+            patches: &self.patches,
             payload: self.payload(),
         }
     }

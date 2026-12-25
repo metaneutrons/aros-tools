@@ -3,6 +3,7 @@
 #![cfg(unix)]
 
 use std::fs;
+use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -44,6 +45,25 @@ printf '%s\n' "$@" > configure.args
 printf '%s\n' "$CMAKE_BUILD_PARALLEL_LEVEL" > configure-cmake-jobs
 printf 'crosstools:\n\t@test "$${CFLAGS+set}" = set\n\t@test "$${CXXFLAGS+set}" = set\n\t@$(FETCH) -a llvm-11.0.0.src -s tar.xz -l %s\n\t@printf "%%s\\n" "$${CMAKE_BUILD_PARALLEL_LEVEL}" > native-cmake-jobs\n\t@mkdir -p %s/bin %s/lib/cmake/llvm\n\t@printf compiler > %s/bin/clang\n\t@chmod 755 %s/bin/clang\n\t@printf producer-only > %s/bin/llvm-config\n' "$cache" "$prefix" "$prefix" "$prefix" "$prefix" "$prefix" > Makefile
 "#;
+
+const GNU_FIXTURE_PATCH: &str = "tools/crosstools/gnu/gcc-16.2.0-aros.diff";
+const GCC_LICENSES: &[&str] = &[
+    "COPYING",
+    "COPYING.LIB",
+    "COPYING.RUNTIME",
+    "COPYING3",
+    "COPYING3.LIB",
+    "libcody/LICENSE",
+    "libstdc++-v3/include/pstl/LICENSE.txt",
+    "zlib/LICENSE",
+];
+const BINUTILS_LICENSES: &[&str] = &[
+    "COPYING",
+    "COPYING.LIB",
+    "COPYING3",
+    "COPYING3.LIB",
+    "zlib/LICENSE",
+];
 
 const GNU_FIXTURE_CONFIGURE: &str = r#"#!/bin/sh
 set -eu
@@ -218,11 +238,14 @@ impl Fixture {
         let cache = root.join("cache");
         fs::create_dir(&cache).unwrap();
 
-        let patch_path = "tools/crosstools/llvm/llvm-11.0.0.src-aros.diff";
-        if !gnu {
-            fs::create_dir_all(root.join("source/tools/crosstools/llvm")).unwrap();
-            fs::write(root.join("source").join(patch_path), b"fixture patch\n").unwrap();
-        }
+        let patch_path = if gnu {
+            GNU_FIXTURE_PATCH
+        } else {
+            "tools/crosstools/llvm/llvm-11.0.0.src-aros.diff"
+        };
+        let patch = root.join("source").join(patch_path);
+        fs::create_dir_all(patch.parent().unwrap()).unwrap();
+        fs::write(patch, b"fixture patch\n").unwrap();
         fs::create_dir_all(root.join("source/scripts")).unwrap();
         write_executable(
             &root.join("source/configure"),
@@ -241,8 +264,16 @@ impl Fixture {
         if !gnu {
             fs::write(cache.join("llvm-11.0.0.src.tar.xz"), source_payload).unwrap();
         }
-        let gcc_payload = b"fixture gcc 16.2.0 source";
-        let binutils_payload = b"fixture binutils 2.47 source";
+        let gcc_payload = license_archive("gcc-16.2.0", GCC_LICENSES, |content| {
+            let mut encoder = xz2::write::XzEncoder::new(Vec::new(), 1);
+            encoder.write_all(content).unwrap();
+            encoder.finish().unwrap()
+        });
+        let binutils_payload = license_archive("binutils-2.47", BINUTILS_LICENSES, |content| {
+            let mut encoder = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::fast());
+            encoder.write_all(content).unwrap();
+            encoder.finish().unwrap()
+        });
         // The private zstd build runs the real host make on this Makefile.
         let zstd_payload = python_archive(
             "zstd-1.5.7",
@@ -256,8 +287,8 @@ impl Fixture {
             ],
         );
         if gnu {
-            fs::write(cache.join("gcc-16.2.0.tar.xz"), gcc_payload).unwrap();
-            fs::write(cache.join("binutils-2.47.tar.bz2"), binutils_payload).unwrap();
+            fs::write(cache.join("gcc-16.2.0.tar.xz"), &gcc_payload).unwrap();
+            fs::write(cache.join("binutils-2.47.tar.bz2"), &binutils_payload).unwrap();
             fs::write(cache.join("zstd-1.5.7.tar.gz"), &zstd_payload).unwrap();
         }
         let mako = python_archive(
@@ -305,6 +336,7 @@ impl Fixture {
 
         fs::create_dir_all(root.join("tools/contracts")).unwrap();
         fs::create_dir_all(root.join("tools/src")).unwrap();
+        fs::write(root.join("tools/LICENSE"), b"GPL fixture\n").unwrap();
         let contract = b"native lifecycle fixture contract\n";
         fs::write(
             root.join("tools/contracts/toolchain-producer-v1.toml"),
@@ -339,11 +371,11 @@ impl Fixture {
                 "schema": "aros-toolchain-source-lock-v3", "family": "gnu", "version": "16.2.0",
                 "sources": [
                     {"component": "gcc", "version": "16.2.0", "purpose": "toolchain-component",
-                     "filename": "gcc-16.2.0.tar.xz", "url": "https://example.invalid/gcc-16.2.0.tar.xz",
-                     "sha256": sha256_bytes(gcc_payload), "size": gcc_payload.len()},
+                     "patch": patch_path, "filename": "gcc-16.2.0.tar.xz", "url": "https://example.invalid/gcc-16.2.0.tar.xz",
+                     "sha256": sha256_bytes(&gcc_payload), "size": gcc_payload.len()},
                     {"component": "binutils", "version": "2.47", "purpose": "toolchain-component",
                      "filename": "binutils-2.47.tar.bz2", "url": "https://example.invalid/binutils-2.47.tar.bz2",
-                     "sha256": sha256_bytes(binutils_payload), "size": binutils_payload.len()},
+                     "sha256": sha256_bytes(&binutils_payload), "size": binutils_payload.len()},
                     {"component": "zstd", "version": "1.5.7", "purpose": "target-build-dependency",
                      "filename": "zstd-1.5.7.tar.gz", "url": "https://example.invalid/zstd-1.5.7.tar.gz",
                      "sha256": sha256_bytes(&zstd_payload), "size": zstd_payload.len()}
@@ -477,11 +509,7 @@ impl Fixture {
             "source_date_epoch": 0,
             "source_lock_sha256": sha256_bytes(&lock),
             "profiles_sha256": sha256_bytes(&profiles),
-            "patches": if gnu {
-                Vec::<serde_json::Value>::new()
-            } else {
-                vec![json!({"path": patch_path, "sha256": sha256_bytes(b"fixture patch\n")})]
-            }
+            "patches": [{"path": patch_path, "sha256": sha256_bytes(b"fixture patch\n")}]
         });
         recipe["recipe_sha256"] = json!(sha256_bytes(&canonical::bytes(&recipe).unwrap()));
         let recipe_path = root.join("recipe.json");
@@ -1269,10 +1297,32 @@ fn native_gnu_lifecycle_builds_locked_rv64_tools_and_binds_collector_layout() {
         usage,
         "zstd-1.5.7.tar.gz\ngcc-16.2.0.tar.xz\nbinutils-2.47.tar.bz2\n"
     );
-    assert_eq!(
-        fs::read(prefix.join("share/licenses/zstd/LICENSE")).unwrap(),
-        b"BSD fixture\n"
-    );
+    let licenses = prefix.join("share/licenses");
+    for (relative, content) in [
+        ("zstd/LICENSE", "BSD fixture\n"),
+        ("aros-tools/LICENSE", "GPL fixture\n"),
+    ] {
+        assert_eq!(
+            fs::read_to_string(licenses.join(relative)).unwrap(),
+            content
+        );
+    }
+    for (component, root, files) in [
+        ("gcc", "gcc-16.2.0", GCC_LICENSES),
+        ("binutils", "binutils-2.47", BINUTILS_LICENSES),
+    ] {
+        for file in files {
+            assert_eq!(
+                fs::read_to_string(licenses.join(component).join(file)).unwrap(),
+                format!("{root} {file}\n")
+            );
+        }
+    }
+    let notice = fs::read_to_string(licenses.join("MODIFIED-SOURCES.md")).unwrap();
+    let source = fixture.root.join("source");
+    let commit = git(&source, &["rev-parse", "HEAD"]);
+    assert!(notice.contains(&format!("`{commit}`, dated ")), "{notice}");
+    assert!(notice.contains(&format!("  - patch: `{GNU_FIXTURE_PATCH}`\n")));
     let zstd = fixture
         .root
         .join("work/native-lifecycle/gnu-builddeps/zstd");
@@ -2165,6 +2215,22 @@ fn native_deadline_cancels_a_running_phase_without_committing_it() {
 fn write_executable(path: &Path, contents: &str) {
     fs::write(path, contents).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// A compressed archive whose license files hold `<root> <file>`.
+fn license_archive(root: &str, files: &[&str], compress: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let mut archive = Builder::new(Vec::new());
+    for file in files {
+        let content = format!("{root} {file}\n");
+        let mut header = tar::Header::new_gnu();
+        header.set_size(content.len() as u64);
+        header.set_mode(0o644);
+        header.set_mtime(0);
+        archive
+            .append_data(&mut header, format!("{root}/{file}"), content.as_bytes())
+            .unwrap();
+    }
+    compress(&archive.into_inner().unwrap())
 }
 
 fn python_archive(root: &str, files: &[(&str, &[u8])]) -> Vec<u8> {

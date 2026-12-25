@@ -30,6 +30,7 @@ use crate::cargo_vendor::{
 };
 use crate::cargo_working_directory::CargoWorkingDirectory;
 use crate::executor::{BuildRequest, BuildResult, Evidence, Output, ResumePhase, ToolObservation};
+use crate::gnu_licenses::PackageNotices;
 use crate::gnu_release_layout::GnuReleaseLayout;
 use crate::gnu_zstd::ZstdBuild;
 use crate::metamake_fetch::SourceUseLedger;
@@ -412,9 +413,19 @@ fn run_owned(
         );
     run("compiler", &mut compiler)?;
     usage.verify_complete(bound.source_lock())?;
+    let notices = PackageNotices {
+        lock: bound.source_lock(),
+        recipe,
+        overlay: inputs.source_overlay.as_deref(),
+        cache_root: &request.cache_dir,
+        source_checkout: &request.source_dir,
+        tools_root: tools.root(),
+        deadline,
+        cancellation,
+    };
     let strip = gnu
         .as_ref()
-        .map(|layout| layout.finalize(&build, &environment));
+        .map(|layout| layout.finalize(&build, &environment, &notices));
     if let Some(mut strip) = strip.transpose()?.flatten() {
         run("compiler-strip", &mut strip)?;
     }
@@ -1957,41 +1968,5 @@ fn safe_segment(value: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::fs;
-    use std::os::unix::fs::symlink;
-
-    use super::{install_collector, remove_producer_only_llvm_inputs};
-
-    #[test]
-    fn collector_install_rejects_a_compiler_bin_symlink_before_writing() {
-        let temporary = tempfile::tempdir().unwrap();
-        let root = temporary.path();
-        let target = root.join("target/release");
-        let prefix = root.join("prefix");
-        let outside = root.join("outside");
-        fs::create_dir_all(&target).unwrap();
-        fs::create_dir(&prefix).unwrap();
-        fs::create_dir(&outside).unwrap();
-        fs::write(target.join("aros-collect"), b"collector").unwrap();
-        symlink(&outside, prefix.join("bin")).unwrap();
-
-        assert!(install_collector(&root.join("target"), &prefix, "pc-x86_64").is_err());
-        assert!(!outside.join("aros-collect").exists());
-    }
-
-    #[test]
-    fn llvm_cleanup_rejects_a_symlinked_parent_before_deletion() {
-        let temporary = tempfile::tempdir().unwrap();
-        let root = temporary.path();
-        let prefix = root.join("prefix");
-        let outside = root.join("outside");
-        fs::create_dir_all(prefix.join("bin")).unwrap();
-        fs::create_dir_all(outside.join("cmake/llvm")).unwrap();
-        fs::write(outside.join("cmake/llvm/sentinel"), b"keep").unwrap();
-        symlink(&outside, prefix.join("lib")).unwrap();
-
-        assert!(remove_producer_only_llvm_inputs(&prefix).is_err());
-        assert!(outside.join("cmake/llvm/sentinel").is_file());
-    }
-}
+#[path = "native_lifecycle_tests.rs"]
+mod tests;

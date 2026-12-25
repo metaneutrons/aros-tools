@@ -282,6 +282,7 @@ dependencies = [
  "aros-common",
  "aros-fetch",
  "aros-verify",
+ "bzip2",
  "flate2",
  "fs2",
  "rustix",
