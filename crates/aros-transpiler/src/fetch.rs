@@ -272,7 +272,7 @@ fn collect_fetches_with_lookup(
         let decl = FetchDecl {
             name,
             archive,
-            suffixes: get("suffixes").unwrap_or_else(|| "tar.bz2 tar.gz".to_owned()),
+            suffixes: get("suffixes").unwrap_or_default(),
             origins: get("archive_origins").unwrap_or_else(|| ".".to_owned()),
             checksums: get("checksums").unwrap_or_default(),
             normalization: get("normalization").unwrap_or_default(),
@@ -324,6 +324,7 @@ fn collect_fetches_with_lookup(
 /// argument.  A few legacy declarations intentionally rely on that behaviour
 /// (zlib supplies a broad destination first, then the concrete unpack path),
 /// so using the first whitespace token would silently change the recipe.
+/// `key=` without a value is an explicit empty argument.
 fn last_arg_value(body: &str, key: &str) -> Option<String> {
     let needle = format!("{key}=");
     let mut from = 0usize;
@@ -337,7 +338,7 @@ fn last_arg_value(body: &str, key: &str) -> Option<String> {
                 .next_back()
                 .is_some_and(char::is_whitespace);
         let start = hit + needle.len();
-        if boundary && start < body.len() {
+        if boundary {
             let rest = &body[start..];
             if let Some(quoted) = rest.strip_prefix('"') {
                 if let Some(end) = quoted.find('"') {
@@ -347,9 +348,7 @@ fn last_arg_value(body: &str, key: &str) -> Option<String> {
                 }
             } else {
                 let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-                if end > 0 {
-                    value = Some(rest[..end].to_owned());
-                }
+                value = Some(rest[..end].to_owned());
             }
         }
         from = hit + 1;
@@ -522,7 +521,22 @@ ACPICAPSPECS := $(ACPICAARCHBASE)-aros.diff:$(ACPICAARCHBASE):-f,-p1
     fn suffix_default_matches_the_macro() {
         let src = "%fetch mmake=y archive=pkg-1.0 destination=$(PORTSDIR)/y\n";
         let (decls, _) = collect_fetches(src, &PathBuf::from("d"));
-        assert_eq!(decls[0].suffixes, "tar.bz2 tar.gz");
+        assert_eq!(decls[0].suffixes, "");
+    }
+
+    #[test]
+    fn an_empty_argument_is_not_a_missing_one() {
+        for arguments in [
+            "suffixes= location=$(PORTSSOURCEDIR)/font",
+            "suffixes=\"\" location=$(PORTSSOURCEDIR)/font",
+            "suffixes=tar.gz location=$(PORTSSOURCEDIR)/font suffixes=",
+        ] {
+            let src = format!("%fetch mmake=font archive=Font%5Bwght%5D.ttf {arguments}\n");
+            let (decls, skipped) = collect_fetches(&src, &PathBuf::from("d"));
+            assert!(skipped.is_empty(), "{arguments}");
+            assert_eq!(decls[0].suffixes, "", "{arguments}");
+            assert_eq!(decls[0].archive, "Font%5Bwght%5D.ttf");
+        }
     }
 
     #[test]
