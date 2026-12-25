@@ -15,12 +15,15 @@ ROOT = Path(__file__).resolve().parents[1]
 # producer lifecycle/publication owners remain forbidden below. Native media
 # preparation reads the ESP image and partition-table verifiers of aros-verify,
 # a read-only library with no lifecycle or publication role.
+# The license texts of the GNU packages are read from locked archives, some of
+# them bzip2 archives, so that codec joins flate2 and xz2.
 ALLOWED = {
     "aros-cache",
     "aros-cmake-engine",
     "aros-common",
     "aros-fetch",
     "aros-verify",
+    "bzip2",
     "flate2",
     "fs2",
     "rustix",
