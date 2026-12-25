@@ -411,7 +411,7 @@ for workflow_name in ('publish-ecosystem.yml',):
             # The pinned token action revokes its short-lived installation token
             # in its post step. There is no plaintext key file or shell cleanup.
             if (step_domains == {'apt-archive-publication'} and
-                'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc' in step and
+                'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e' in step and
                 'repositories: apt-archive' in step and
                 'permission-actions: write' in step and
                 'permission-contents: read' in step and
@@ -489,7 +489,7 @@ if rp_path.exists():
     rp_job = rp_jobs.get('release-pr', '')
     required_rp = (
         "if: github.ref == 'refs/heads/main' && github.event_name != 'workflow_run'",
-        'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
+        'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e',
         'client-id: ${{ vars.RELEASE_PLEASE_CLIENT_ID }}',
         'private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}',
         'GH_TOKEN: ${{ steps.app-token.outputs.token }}',
@@ -569,7 +569,7 @@ if rp_path.exists():
         'python3 scripts/release/release-automation.py recheck',
         '--output "$RUNNER_TEMP/release-admission.json"',
         'id: candidate',
-        'googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759',
+        'googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc',
         'token: ${{ github.token }}',
         'skip-github-pull-request: true',
         'skip-github-release: false',
@@ -638,7 +638,7 @@ if homebrew_users:
     factory = homebrew_action.read_text() if homebrew_action.is_file() else ''
     required_factory = (
         'using: composite',
-        'uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
+        'uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e',
         'client-id: ${{ inputs.client-id }}', 'private-key: ${{ inputs.private-key }}',
         'owner: metaneutrons', 'repositories: homebrew-tap',
         'permission-contents: write', 'permission-pull-requests: write',
