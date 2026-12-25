@@ -6,21 +6,21 @@
 //! compile commands. Without one, its sources become members of the link
 //! library, compiled with the library's own flags. That is exactly what the
 //! batch does when it keeps the template defaults: `cppflags=$(CPPFLAGS)`,
-//! `cflags=$(CFLAGS)` and the target compiler, in the same recipe scope.
+//! `cflags=$(CFLAGS)` and the target compiler, in the same recipe scope. A
+//! batch may also name the library's flags, `$(<mmake>_CPPFLAGS)`, which the
+//! `%build_linklib` template defines.
 
-use super::{evaluate_make_expr, macro_arg, MakeExprContext};
-use crate::parser::Invocation;
-use crate::TargetContext;
+use crate::parser::{macro_arg, Invocation};
+use crate::{evaluate_make_expr, MakeExprContext, TargetContext};
 use std::path::Path;
 
 /// Complete a `%build_linklib`'s member list: root the listed files at
 /// `srcdir=`, then add the compile-multi sources behind `objs=` on a target
 /// without a native Make configuration. Returns the members it added: they
 /// are compiled by the recipe, not declared by `files=`.
-pub(super) fn complete_members(
+pub fn complete_members(
     sources: &mut crate::sources::EvaluatedSources,
     linklib: &Invocation,
-    planned_sources: bool,
     invocations: &[Invocation],
     target: Option<&TargetContext>,
     context: &MakeExprContext<'_>,
@@ -31,8 +31,7 @@ pub(super) fn complete_members(
     }
     // rule_compile_multi, rule_compile_cxx_multi and rule_compile_objc_multi
     // use srcdir as their source pattern. Assembly has a separate rule.
-    if let Some(raw) = macro_arg(&linklib.args, "srcdir")
-        .filter(|_| !planned_sources && sources.diagnostics.is_empty())
+    if let Some(raw) = macro_arg(&linklib.args, "srcdir").filter(|_| sources.diagnostics.is_empty())
     {
         let source_root = evaluate_make_expr(&raw, context)
             .map_err(|reason| format!("unresolved srcdir={raw}: {reason}"))?;
@@ -45,7 +44,7 @@ pub(super) fn complete_members(
                 .chain(&mut sources.objc)
             {
                 if !file.starts_with("${") && !file.starts_with('/') {
-                    *file = format!("{source_root}/{file}");
+                    *file = crate::sources::without_parent_parts(format!("{source_root}/{file}"));
                 }
             }
         }
@@ -88,12 +87,13 @@ pub(super) fn compiled_object_sources(
     if objects.is_empty() {
         return Ok(None);
     }
+    let library = macro_arg(&linklib.args, "mmake").unwrap_or_default();
     let mut produced = Vec::<(String, String)>::new();
     for batch in invocations
         .iter()
         .filter(|call| call.name == "rule_compile_multi")
     {
-        if !uses_template_defaults(&batch.args) {
+        if !uses_library_flags(&batch.args, &library) {
             continue;
         }
         let Some(target_dir) = macro_arg(&batch.args, "targetdir") else {
@@ -109,13 +109,27 @@ pub(super) fn compiled_object_sources(
             continue;
         };
         let target_dir = target_dir.trim_end_matches('/');
+        let source_dir = match macro_arg(&batch.args, "srcdir")
+            .map(|raw| evaluate_make_expr(&raw, context))
+            .transpose()
+        {
+            Ok(directory) => directory.unwrap_or_default(),
+            Err(_) => continue,
+        };
+        let tree = macro_arg(&batch.args, "usetree").is_some_and(|value| value == "yes");
         for basename in basenames.split_whitespace() {
-            let stem = basename.rsplit('/').next().unwrap_or(basename);
+            // `usetree=yes` keeps the directories below `srcdir=`.
+            let stem = if tree {
+                basename
+                    .strip_prefix(source_dir.as_str())
+                    .map_or(basename, |tail| tail.trim_start_matches('/'))
+            } else {
+                basename.rsplit('/').next().unwrap_or(basename)
+            };
             produced.push((format!("{target_dir}/{stem}.o"), basename.to_owned()));
         }
     }
-    // A list no default-flag batch produces belongs to another capability
-    // (Mesa compiles its generated members with flags of their own).
+    // A list no such batch produces belongs to another capability.
     if !objects
         .iter()
         .any(|object| produced.iter().any(|(output, _)| output == object))
@@ -136,18 +150,32 @@ pub(super) fn compiled_object_sources(
 }
 
 /// The batch compiles with exactly what a link-library member gets.
-fn uses_template_defaults(args: &str) -> bool {
-    let default = |key: &str, value: &str| macro_arg(args, key).is_none_or(|raw| raw == value);
-    default("cppflags", "$(CPPFLAGS)")
-        && default("cflags", "$(CFLAGS)")
-        && default("compiler", "target")
-        && default("usetree", "no")
-        && macro_arg(args, "srcdir").is_none()
+fn uses_library_flags(args: &str, library: &str) -> bool {
+    let flags = |key: &str, name: &str| {
+        macro_arg(args, key)
+            .is_none_or(|raw| raw == format!("$({name})") || raw == format!("$({library}_{name})"))
+    };
+    flags("cppflags", "CPPFLAGS")
+        && flags("cflags", "CFLAGS")
+        && macro_arg(args, "compiler").is_none_or(|raw| raw == "target")
 }
 
 /// A compile-multi basename (a source path without `.c`) as a link-library
-/// source: relative to the declaring directory, and present in the tree.
+/// source: a generated file, or a file of the declaring directory. The caller
+/// checks that a generated file has a producer.
 fn library_source(basename: &str, root: &Path, rel_dir: &Path) -> Result<String, String> {
+    if let Some(generated) = basename.strip_prefix("${AROS_BUILD_DIR}/gen/") {
+        return if generated
+            .split('/')
+            .all(crate::dirs::literal_path_component)
+        {
+            Ok(basename.to_owned())
+        } else {
+            Err(format!(
+                "compile-multi source {basename} is not a plain path"
+            ))
+        };
+    }
     let directory = rel_dir.to_string_lossy().replace('\\', "/");
     let relative = basename
         .strip_prefix("${AROS_SOURCE_DIR}/")

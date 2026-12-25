@@ -1,0 +1,6 @@
+# SHA-256 of downloads whose AROS recipe states none.
+#
+# The key is the archive's file name. A recipe which names a listed file gets
+# its digest and downloads only the listed forms. An archive which is not
+# listed is fetched as the recipe says, so a new version needs no entry here.
+mesa-26.3.0.tar.xz = 91d729aa68bb89e4ec857841300bbe922bcb3e52b1f97566ca83930d3b28343a

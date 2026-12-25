@@ -52,6 +52,22 @@ pub struct FetchDecl {
     pub dir: String,
 }
 
+impl FetchDecl {
+    /// The patches this fetch applies that are files of the source tree.
+    #[must_use]
+    pub fn local_patches(&self, root: &Path) -> Vec<String> {
+        let Some(directory) = self.patch_origins.strip_prefix("${AROS_SOURCE_DIR}/") else {
+            return Vec::new();
+        };
+        self.patches
+            .split_whitespace()
+            .filter_map(|entry| entry.split(':').next())
+            .filter(|name| !name.is_empty() && root.join(directory).join(name).is_file())
+            .map(|name| format!("{}/{name}", self.patch_origins))
+            .collect()
+    }
+}
+
 /// Make variables that map onto a CMake location.
 fn map_var(name: &str) -> Option<&'static str> {
     match name {
@@ -134,11 +150,7 @@ pub(crate) fn collect_source_fetches(
             Err(reason) => (Vec::new(), vec![reason], scope),
         };
     }
-    match crate::capability::graphics::reviewed_fetches(root, relative_dir, target) {
-        Ok(Some(locked)) => (locked, Vec::new(), scope),
-        Ok(None) => (fetches, skipped, scope),
-        Err(error) => (Vec::new(), vec![error], scope),
-    }
+    (fetches, skipped, scope)
 }
 
 /// Resolve an explicit target selector when Make has not assigned it locally.
@@ -163,6 +175,33 @@ fn collect_fetches_with_scope_and_context(
                 .or_else(|| target.and_then(|target| target.value_of(name)))
         }
     })
+}
+
+const KNOWN_ARCHIVES: &str = include_str!("../known-archives.pins");
+
+/// Pins a download whose recipe states no checksum but whose file is known.
+/// Only the known forms of the archive remain: the fetch tool wants a digest
+/// for each form it may download.
+fn with_known_digests(mut decl: FetchDecl) -> FetchDecl {
+    if !decl.checksums.is_empty() {
+        return decl;
+    }
+    let known = decl
+        .suffixes
+        .split_whitespace()
+        .filter_map(|suffix| {
+            let file = format!("{}.{suffix}", decl.archive);
+            aros_common::pins::try_pin(KNOWN_ARCHIVES, "aros-transpiler/known-archives.pins", &file)
+                .ok()
+                .map(|digest| (suffix.to_owned(), format!("{file}=sha256:{digest}")))
+        })
+        .collect::<Vec<_>>();
+    if !known.is_empty() {
+        let (suffixes, checksums): (Vec<_>, Vec<_>) = known.into_iter().unzip();
+        decl.suffixes = suffixes.join(" ");
+        decl.checksums = checksums.join(" ");
+    }
+    decl
 }
 
 fn collect_fetches_with_lookup(
@@ -246,6 +285,7 @@ fn collect_fetches_with_lookup(
             patches: get("patches_specs").unwrap_or_else(|| "::".to_owned()),
             dir: dir.clone(),
         };
+        let decl = with_known_digests(decl);
 
         // Every field has to be fully resolved. A leftover Make construct is not
         // just unusable: it would reach the generated build file verbatim and
@@ -345,6 +385,21 @@ ACPICAPSPECS := $(ACPICAARCHBASE)-aros.diff:$(ACPICAARCHBASE):-f,-p1
     archive_origins=$(ACPICAREPOSITORIES) \
     suffixes="tar.gz" patches_specs=$(ACPICAPSPECS)
 "#;
+
+    #[test]
+    fn a_known_archive_gets_its_digest_and_an_unknown_one_stays() {
+        let fetch = |archive: &str| {
+            collect_fetches(&format!(
+                "%fetch mmake=demo-fetch archive={archive} destination=$(PORTSDIR)/demo suffixes=\"tar.xz tar.gz\" archive_origins=https://example.invalid\n"
+            ), Path::new("demo")).0.remove(0)
+        };
+        let known = fetch("mesa-26.3.0");
+        assert_eq!(known.suffixes, "tar.xz");
+        assert!(known.checksums.starts_with("mesa-26.3.0.tar.xz=sha256:"));
+        let unknown = fetch("other-1.0");
+        assert_eq!(unknown.suffixes, "tar.xz tar.gz");
+        assert!(unknown.checksums.is_empty());
+    }
 
     #[test]
     fn resolves_the_acpica_declaration() {

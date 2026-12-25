@@ -65,7 +65,7 @@ foreach(_required IN ITEMS
     "--abi-files \"[$]{_source_patch}\""
     "3dfe0d28d5b60437e84dd93643d73444f39f8fe23af895d04c3e58d5f0197f98"
     "14e53322da6dcd184474a1b7377a8c1f6a5aecd1bcce3386594c2c2c1558fc05"
-    "gen/workbench/libs/mesa/26.3.0/galliumcoreapi"
+    "gen/workbench/libs/mesa/26.3.0/galliumglue"
     "gen/lib/mesa26.3.0"
     "--mesa-version 26.3.0")
     if(NOT _gca_module MATCHES "${_required}")

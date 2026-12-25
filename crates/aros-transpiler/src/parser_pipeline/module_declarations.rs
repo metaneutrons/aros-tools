@@ -12,7 +12,6 @@ use super::{
     GenmoduleConfigFacts, GenmoduleLinklibs, MakeExprContext, ModuleType, Path, TargetDefinition,
 };
 use crate::ast::ModuleMacroForm;
-use crate::capability::graphics;
 use crate::graph::{explicit_client_builder, supports_genmodule_client_archives};
 use crate::module_paths::implicit_module_header_meta_rules;
 
@@ -79,29 +78,20 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         );
         let driver_link_options =
             declaration_global_link_options("USER_LDFLAGS", scope, dirs, root, rel_dir, inv.line);
-        let mut declaration_flags =
-            flags.at(inv, rel_dir, flag_report, inputs.imported_paths, None);
-        let mut declaration_includes = inputs.includes_at(inv.line);
+        let (declaration_includes, owner_scope) = inputs.owner_scope_at(inv.line, rel_dir);
+        let declaration_flags = flags.at(
+            inv,
+            rel_dir,
+            flag_report,
+            inputs.imported_paths,
+            owner_scope,
+        );
         let mmake_name = sanitize_ident(&mmake_raw);
         let mmake_owner = exact_mmake_target(&mmake_raw);
-        let runtime = if inv.name == "build_module_abi" {
-            Ok(false)
+        let runtime = if inv.name == "build_module_abi" || target.is_none() {
+            Ok(())
         } else {
-            graphics::apply_module_contract(
-                root,
-                dirs,
-                rel_dir,
-                &mmake_name,
-                target,
-                &mut declaration_flags,
-                &mut declaration_includes,
-            )
-            .and_then(|bound| {
-                if !bound && target.is_some() {
-                    verify_local_runtime_inputs(parent_dir, &inv.args, joined, inputs.states)?;
-                }
-                Ok(bound)
-            })
+            verify_local_runtime_inputs(parent_dir, &inv.args, joined, inputs.states)
         };
         flag_report.check_projection(&declaration_flags);
         let headers_projection = if let Err(reason) = runtime {
@@ -127,20 +117,22 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         } else {
             false
         };
-        let mod_name =
-            match graphics::runtime_module_name(root, rel_dir, &mmake_name, &mod_raw, target) {
-                Ok(Some(name)) => name,
-                Ok(None) => sanitize_ident(&mod_raw),
+        let mod_name = if mod_raw.contains('$') {
+            match evaluate_name(&mod_raw, &expression_context) {
+                Ok(name) => name,
                 Err(reason) => {
-                    capability_errors.push(capability_diagnostic_with_owner(
-                        relative_path,
-                        Some(inv.line + 1),
-                        mmake_owner.as_deref(),
-                        format!("Mesa runtime identity: {reason}"),
+                    skipped_programs.push(format!(
+                        "{}:{}: %{} mmake={mmake_raw} modname={mod_raw} is unresolved: {reason}",
+                        rel_dir.display(),
+                        inv.line + 1,
+                        inv.name
                     ));
                     continue;
                 }
-            };
+            }
+        } else {
+            sanitize_ident(&mod_raw)
+        };
         let mod_type_owned = macro_arg(&inv.args, "modtype").unwrap_or_default();
         let mod_type_str = mod_type_owned.as_str();
         let rest = inv.args.as_str();
@@ -289,39 +281,19 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         let (sources, source_inventory_only) = if is_abi || genmodule_only || headers_projection {
             (EvaluatedSources::default(), false)
         } else {
-            let mut sources = match graphics::module_sources(root, rel_dir, &mmake_name, target) {
-                Ok(Some(sources)) => sources,
-                Ok(None) => {
-                    match inputs.evaluate_sources(rest, inv.line, &vars, &expression_context, None)
-                    {
-                        Ok(sources) => sources,
-                        Err(reason) => {
-                            skipped_programs.push(format!(
-                                "{}:{}: %{} mmake={mmake_raw} modname={mod_raw} {reason}",
-                                rel_dir.display(),
-                                inv.line + 1,
-                                inv.name
-                            ));
-                            continue;
-                        }
+            let mut sources =
+                match inputs.evaluate_sources(rest, inv.line, &vars, &expression_context, None) {
+                    Ok(sources) => sources,
+                    Err(reason) => {
+                        skipped_programs.push(format!(
+                            "{}:{}: %{} mmake={mmake_raw} modname={mod_raw} {reason}",
+                            rel_dir.display(),
+                            inv.line + 1,
+                            inv.name
+                        ));
+                        continue;
                     }
-                }
-                Err(reason) => {
-                    capability_errors.push(capability_diagnostic_with_owner(
-                        relative_path,
-                        Some(inv.line + 1),
-                        mmake_owner.as_deref(),
-                        format!("Mesa 26 module source closure: {reason}"),
-                    ));
-                    skipped_programs.push(format!(
-                        "{}:{}: %{} mmake={mmake_raw} Mesa 26 source closure rejected: {reason}",
-                        rel_dir.display(),
-                        inv.line + 1,
-                        inv.name
-                    ));
-                    continue;
-                }
-            };
+                };
             record_partial_source_lists(
                 partial_source_lists,
                 source_inventory_patterns,
@@ -763,7 +735,6 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             genmodule_linklibs,
             config_relative_libraries,
             canonical_linklib_output: false,
-            has_archive_compile_contract: false,
             canonical_linklib_eligible: false,
             linklib_output_dir,
             compiler_flags: Vec::new(),
@@ -772,7 +743,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
                 d.extend(opts_include_dirs.iter().cloned());
                 d
             },
-            arch_modules: declaration_includes.arch_modules.clone(),
+            arch_modules: declaration_includes.arch_modules,
             arch_includes: opts_arch_includes.clone(),
             defines: declaration_flags.defines,
             undefines: declaration_flags.undefines,

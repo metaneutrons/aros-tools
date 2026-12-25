@@ -71,6 +71,18 @@ impl FlagInputs {
     }
 }
 
+impl super::DirVars {
+    /// Whether no standard configuration template can supply `name`. Without
+    /// the complete set of templates nothing is known to be absent.
+    pub(crate) fn configuration_never_names(&self, name: &str) -> bool {
+        !self.has_configured_binding_or_uncertainty(name)
+            && self
+                .flag_inputs
+                .as_ref()
+                .is_some_and(|inputs| !inputs.mentioned.contains(name))
+    }
+}
+
 // The driver selects the static C++ runtime for both supported families.
 // Only the LLVM branch also requests the prefix library path and libc++.
 fn configured_static_cxx(text: &str) -> bool {

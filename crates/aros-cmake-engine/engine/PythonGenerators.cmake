@@ -62,6 +62,7 @@ endfunction()
 #       SCRIPT <source-relative-python-file-or-local-script>
 #       [LOCAL_SCRIPT]
 #       OUTPUT <build-relative-product>
+#       [SIBLINGS <further-build-relative-products-of-the-same-command...>]
 #       [DEPENDS_ON_OUTPUTS <earlier-build-relative-products...>]
 #       [ARGUMENTS <generator-arguments...>]
 #     [JOB ...])
@@ -129,8 +130,7 @@ function(aros_generate_python_outputs)
         file(REAL_PATH "${_driver}" _driver_real)
         cmake_path(IS_PREFIX _repository_real_root "${_driver_real}" NORMALIZE _driver_source_owned)
         set(_engine_drivers
-            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/generators/mesa.py"
-            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/generators/glapi.py")
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/generators/recipe.py")
         if(_driver IN_LIST _engine_drivers AND NOT IS_SYMLINK "${_driver}")
             file(REAL_PATH "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" _engine_root)
             cmake_path(IS_PREFIX _engine_root "${_driver_real}" NORMALIZE _driver_is_owned)
@@ -190,9 +190,9 @@ function(aros_generate_python_outputs)
         OUTPUT_VARIABLE _source_root)
     cmake_path(IS_PREFIX _fetch_destination "${_source_root}" NORMALIZE
         _source_is_fetched)
-    if(NOT _source_is_fetched OR _source_root STREQUAL _fetch_destination)
+    if(NOT _source_is_fetched)
         message(FATAL_ERROR
-            "${PG_OWNER}: SOURCE_ROOT must be a private child of the fetch destination: ${_source_root}")
+            "${PG_OWNER}: SOURCE_ROOT must lie in the fetch destination: ${_source_root}")
     endif()
 
     cmake_path(ABSOLUTE_PATH CMAKE_BINARY_DIR NORMALIZE
@@ -447,7 +447,7 @@ function(aros_generate_python_outputs)
         list(SUBLIST _raw_arguments ${_job_start} ${_job_length}
             _job_arguments)
         cmake_parse_arguments(PJ "LOCAL_SCRIPT" "SCRIPT;OUTPUT"
-            "ARGUMENTS;DEPENDS_ON_OUTPUTS"
+            "ARGUMENTS;DEPENDS_ON_OUTPUTS;SIBLINGS"
             ${_job_arguments})
         if(PJ_UNPARSED_ARGUMENTS OR PJ_KEYWORDS_MISSING_VALUES OR
            NOT PJ_SCRIPT OR NOT PJ_OUTPUT)
@@ -499,20 +499,45 @@ function(aros_generate_python_outputs)
             endif()
         endif()
 
-        set(_output "${PJ_OUTPUT}")
-        cmake_path(ABSOLUTE_PATH _output
-            BASE_DIRECTORY "${_build_root}" NORMALIZE
-            OUTPUT_VARIABLE _output)
-        cmake_path(IS_PREFIX _build_root "${_output}" NORMALIZE
-            _output_is_owned)
-        if(NOT _output_is_owned OR _output STREQUAL _build_root)
-            message(FATAL_ERROR
-                "${PG_OWNER}: generator OUTPUT escapes BUILD_ROOT: ${_output}")
+        # A command with siblings publishes all its products in one run, which
+        # only the recipe driver implements.
+        if(PJ_SIBLINGS)
+            cmake_path(GET _driver FILENAME _driver_name)
+            if(NOT _driver_name STREQUAL "recipe.py")
+                message(FATAL_ERROR
+                    "${PG_OWNER}: SIBLINGS requires the recipe driver")
+            endif()
         endif()
-        if(_output IN_LIST _outputs)
-            message(FATAL_ERROR
-                "${PG_OWNER}: duplicate Python-generator OUTPUT: ${_output}")
-        endif()
+        set(_job_outputs "")
+        foreach(_raw_output IN LISTS PJ_OUTPUT PJ_SIBLINGS)
+            if("${_raw_output}" MATCHES "[:;\"$\\\r\n]")
+                message(FATAL_ERROR
+                    "${PG_OWNER}: unsafe Python-generator output '${_raw_output}'")
+            endif()
+            cmake_path(ABSOLUTE_PATH _raw_output
+                BASE_DIRECTORY "${_build_root}" NORMALIZE
+                OUTPUT_VARIABLE _job_output)
+            cmake_path(IS_PREFIX _build_root "${_job_output}" NORMALIZE
+                _output_is_owned)
+            if(NOT _output_is_owned OR _job_output STREQUAL _build_root)
+                message(FATAL_ERROR
+                    "${PG_OWNER}: generator OUTPUT escapes BUILD_ROOT: ${_job_output}")
+            endif()
+            if(_job_output IN_LIST _outputs OR _job_output IN_LIST _job_outputs)
+                message(FATAL_ERROR
+                    "${PG_OWNER}: duplicate Python-generator OUTPUT: ${_job_output}")
+            endif()
+            string(SHA256 _output_key "${_job_output}")
+            get_property(_previous_owner GLOBAL PROPERTY
+                "AROS_PYTHON_OUTPUT_OWNER_${_output_key}")
+            if(_previous_owner)
+                message(FATAL_ERROR
+                    "${PG_OWNER}: ${_job_output} is already owned by ${_previous_owner}")
+            endif()
+            list(APPEND _job_outputs "${_job_output}")
+        endforeach()
+        list(GET _job_outputs 0 _output)
+        list(JOIN PJ_SIBLINGS ":" _siblings)
         set(_job_dependencies "")
         foreach(_raw_dependency IN LISTS PJ_DEPENDS_ON_OUTPUTS)
             if("${_raw_dependency}" MATCHES "[;\"$\\\r\n]")
@@ -541,18 +566,11 @@ function(aros_generate_python_outputs)
             list(APPEND _job_dependencies "${_dependency}")
         endforeach()
         list(REMOVE_DUPLICATES _job_dependencies)
-        string(SHA256 _output_key "${_output}")
-        get_property(_previous_owner GLOBAL PROPERTY
-            "AROS_PYTHON_OUTPUT_OWNER_${_output_key}")
-        if(_previous_owner)
-            message(FATAL_ERROR
-                "${PG_OWNER}: ${_output} is already owned by ${_previous_owner}")
-        endif()
         # SOURCE_ROOT is a private child of the fetch destination, so every
         # output is generated from fetched Port code and follows the Port
         # warning policy (_aros_relax_port_warning_policy). In-tree generators
         # use aros_generate_intree_script_outputs and stay strict.
-        set_property(GLOBAL APPEND PROPERTY AROS_PORT_GENERATED_SOURCES "${_output}")
+        set_property(GLOBAL APPEND PROPERTY AROS_PORT_GENERATED_SOURCES ${_job_outputs})
 
         foreach(_argument IN LISTS PJ_ARGUMENTS)
             if("${_argument}" MATCHES "[;$\\\r\n]")
@@ -575,7 +593,7 @@ function(aros_generate_python_outputs)
         endif()
 
         set(_host_generator "")
-        if(PJ_ARGUMENTS MATCHES "^cbindgen;")
+        if(PJ_ARGUMENTS MATCHES "(^|;)cbindgen;")
             find_program(AROS_CBINDGEN_EXECUTABLE NAMES cbindgen)
             if(AROS_CBINDGEN_EXECUTABLE)
                 set(_host_generator "${AROS_CBINDGEN_EXECUTABLE}")
@@ -583,7 +601,7 @@ function(aros_generate_python_outputs)
             endif()
         endif()
         add_custom_command(
-            OUTPUT "${_output}"
+            OUTPUT ${_job_outputs}
             COMMAND "${CMAKE_COMMAND}"
                 "-DOWNER=${PG_OWNER}"
                 "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
@@ -598,6 +616,7 @@ function(aros_generate_python_outputs)
                 "-DLOCAL_SCRIPT=${PJ_LOCAL_SCRIPT}"
                 "-DREPOSITORY_ROOT=${_repository_root}"
                 "-DOUTPUT=${_output}"
+                "-DSIBLINGS=${_siblings}"
                 ${_source_input_definitions}
                 ${_local_input_definitions}
                 ${_package_definitions}
@@ -610,9 +629,12 @@ function(aros_generate_python_outputs)
             COMMENT "Generating ${_output} with a capability-checked host generator"
             VERBATIM)
 
-        list(APPEND _outputs "${_output}")
-        set_property(GLOBAL PROPERTY
-            "AROS_PYTHON_OUTPUT_OWNER_${_output_key}" "${PG_OWNER}")
+        list(APPEND _outputs ${_job_outputs})
+        foreach(_job_output IN LISTS _job_outputs)
+            string(SHA256 _output_key "${_job_output}")
+            set_property(GLOBAL PROPERTY
+                "AROS_PYTHON_OUTPUT_OWNER_${_output_key}" "${PG_OWNER}")
+        endforeach()
         set(_job_marker ${_next_job})
     endwhile()
 

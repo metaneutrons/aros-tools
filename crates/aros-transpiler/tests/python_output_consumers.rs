@@ -42,6 +42,7 @@ fn python_outputs(consumers: &[&str]) -> PythonOutputsDecl {
             output: "generated.h".to_owned(),
             arguments: Vec::new(),
             depends_on_outputs: Vec::new(),
+            siblings: Vec::new(),
         }],
         driver_script: None,
         requires_flex_bison: false,

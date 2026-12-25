@@ -15,7 +15,7 @@ use aros_common::{
 };
 use sha2::{Digest, Sha256};
 
-use crate::contract::{Contract, Mode, DEPENDENCY_ALIASES};
+use crate::contract::{Contract, Mode};
 use crate::installation;
 use crate::observability::{LogLevel, Logger};
 use crate::{AhiFailure, AhiResult};
@@ -168,11 +168,15 @@ fn stage(contract: &Contract) -> AhiResult<()> {
         file.set_times(times)
             .map_err(|error| stage_failure(contract, format!("cannot touch {name}: {error}")))?;
     }
-    for (dependency, alias) in contract.dependency_products.iter().zip(DEPENDENCY_ALIASES) {
-        fs::copy(dependency, contract.stage_linklibs.join(alias)).map_err(|error| {
+    for (dependency, name) in contract
+        .dependency_products
+        .iter()
+        .zip(&contract.dependency_names)
+    {
+        fs::copy(dependency, contract.stage_linklibs.join(name)).map_err(|error| {
             stage_failure(
                 contract,
-                format!("cannot stage dependency {alias}: {error}"),
+                format!("cannot stage dependency {}: {error}", name.display()),
             )
         })?;
     }

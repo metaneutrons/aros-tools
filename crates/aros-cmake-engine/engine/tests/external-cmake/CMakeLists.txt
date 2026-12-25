@@ -214,6 +214,15 @@ if(EXTERNAL_CMAKE_CASE MATCHES "^component-")
         if(NOT _ordered STREQUAL "-lbefore;${_expected_component_libraries};-lafter")
             message(FATAL_ERROR "explicit archive group moved: ${_ordered}")
         endif()
+        # A recipe may open the group itself. Linkers reject a nested one.
+        add_executable(recipe-group-probe EXCLUDE_FROM_ALL components/link-consumer.c)
+        aros_apply_link_options(recipe-group-probe --start-group -lbefore
+            fixture-components-external-components --end-group
+            fixture-components-external-components)
+        get_target_property(_ordered recipe-group-probe LINK_LIBRARIES)
+        if(NOT _ordered STREQUAL "${_group_start};-lbefore;${_left_library};${_right_library};${_group_end};${_expected_component_libraries}")
+            message(FATAL_ERROR "archives nest a group in the recipe's group: ${_ordered}")
+        endif()
         # Keep this shared probe free of host-default link flags: its direct
         # collector mode invokes ELF LLD, not the host platform's linker.
         set(CMAKE_C_LINK_FLAGS "")
@@ -274,10 +283,16 @@ endif()
 
 if(EXTERNAL_CMAKE_CASE STREQUAL "success")
     # Reverse declaration order, a diamond and a non-library barrier.
-    foreach(_name IN ITEMS leaf left right isolated)
+    foreach(_name IN ITEMS leaf left right isolated aliased)
         add_library(${_name} STATIC EXCLUDE_FROM_ALL consumer.c)
     endforeach()
     add_custom_target(barrier)
+    # An alias names only the provider; the barrier also orders something else.
+    add_custom_target(unrelated)
+    aros_add_target_dependency(barrier unrelated)
+    add_custom_target(provider-alias)
+    aros_add_target_dependency(aliased provider-alias)
+    aros_add_target_dependency(provider-alias fixture-external)
     aros_add_target_dependency(leaf left)
     aros_add_target_dependency(leaf right)
     aros_add_target_dependency(isolated barrier)
@@ -288,11 +303,12 @@ if(EXTERNAL_CMAKE_CASE STREQUAL "success")
         get_target_property(_paths leaf INCLUDE_DIRECTORIES)
         get_target_property(_links leaf LINK_LIBRARIES)
         get_target_property(_other isolated INCLUDE_DIRECTORIES)
+        get_target_property(_aliased aliased INCLUDE_DIRECTORIES)
         get_target_property(_order leaf MANUALLY_ADDED_DEPENDENCIES)
         set(_public "${CMAKE_BINARY_DIR}/install/include")
-        if(_public IN_LIST _other OR NOT _paths STREQUAL "${_other};${_public}" OR
+        if(NOT _public IN_LIST _aliased OR _public IN_LIST _other OR NOT _paths STREQUAL "${_other};${_public}" OR
            _links OR NOT "fixture-external" IN_LIST _order)
-            message(FATAL_ERROR "Unexpected header propagation: ${_paths}, ${_links}, ${_other}, ${_order}")
+            message(FATAL_ERROR "Unexpected header propagation: ${_paths}, ${_links}, ${_other}, ${_aliased}, ${_order}")
         endif()
     endfunction()
     cmake_language(DEFER CALL _check_header_edges)

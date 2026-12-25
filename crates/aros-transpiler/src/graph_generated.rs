@@ -426,7 +426,6 @@ impl DependencyGraph {
                 // root, so a declaration that spells `-lhiddstubs` as a raw
                 // link option cannot see it.
                 canonical_linklib_output: true,
-                has_archive_compile_contract: false,
                 canonical_linklib_eligible: true,
                 compiler_flags: Vec::new(),
                 include_dirs: Vec::new(),

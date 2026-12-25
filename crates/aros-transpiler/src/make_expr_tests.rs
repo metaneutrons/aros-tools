@@ -541,6 +541,14 @@ fn fetched_port_wildcards_use_physical_files_but_keep_logical_paths() {
         ]
     );
 
+    // The unpacked port has no such directory: Make's empty result.
+    assert!(evaluate_make_list(
+        "$(wildcard ${AROS_PORTS_DIR}/acpica/source/tools/*.c)",
+        &context
+    )
+    .unwrap()
+    .is_empty());
+
     assert!(matches!(
         evaluate_make_expr(
             "$(wildcard ${AROS_PORTS_DIR}/missing/components/*.c)",

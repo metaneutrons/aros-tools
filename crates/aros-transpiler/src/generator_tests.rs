@@ -658,6 +658,7 @@ fn python_generator_emits_ordered_output_dependencies() {
                 output: "generated/first.h".to_owned(),
                 arguments: Vec::new(),
                 depends_on_outputs: Vec::new(),
+                siblings: Vec::new(),
             },
             PythonGeneratorJob {
                 script: "second.py".to_owned(),
@@ -665,6 +666,7 @@ fn python_generator_emits_ordered_output_dependencies() {
                 output: "generated/second.c".to_owned(),
                 arguments: Vec::new(),
                 depends_on_outputs: vec!["generated/first.h".to_owned()],
+                siblings: Vec::new(),
             },
         ],
         driver_script: None,
