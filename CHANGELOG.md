@@ -24,6 +24,12 @@ maintained by Release Please from Conventional Commit history.
 * **transpiler:** read the Mesa compiler flags from the recipes ([#647](https://github.com/metaneutrons/aros-tools/issues/647)) ([8a30c39](https://github.com/metaneutrons/aros-tools/commit/8a30c39f1aecad87fd58260494bc6f88f0d1f60f))
 * **transpiler:** read the nvgfx DRM archive from its recipe ([#641](https://github.com/metaneutrons/aros-tools/issues/641)) ([c28db98](https://github.com/metaneutrons/aros-tools/commit/c28db98c2ed213c585ea2d28f92aae7b40c4c256))
 
+
+### Known Limitations
+
+* **PC build of AROS `next`:** the build reports success, but about 1,400 files outside `Developer/` are missing from the system image or land in the wrong place, compared with the AROS build system. This affects mainly icons, fonts, help files and datatype descriptors ([#656](https://github.com/metaneutrons/aros-tools/issues/656))
+* **`boot-iso`:** this target has not been run with a published toolchain. The image that was tested in QEMU was packed by hand
+
 ## [0.6.25](https://github.com/metaneutrons/aros-tools/compare/v0.6.24...v0.6.25) (2026-12-22)
 
 
