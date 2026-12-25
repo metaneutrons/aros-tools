@@ -11,6 +11,10 @@
 //! sources: the patches the source lock declares, with the AROS commit that
 //! carries them and its date, and the producer's source overlays.
 //!
+//! `share/licenses/aros-tools/` holds this repository's license and the
+//! notices of the Rust crates in `aros-collect`; see
+//! [`crate::collector_notices`].
+//!
 //! Every value is taken from the source lock, the recipe, the overlay and
 //! the archives, so two hosts write the same bytes.
 
@@ -28,6 +32,7 @@ use flate2::read::MultiGzDecoder;
 use tar::Archive;
 use xz2::read::XzDecoder;
 
+use crate::collector_notices::collector_notices;
 use crate::package::rfc3339;
 use crate::source_lock::{SourceComponent, SourceLock, SourcePurpose};
 use crate::source_overlay::SourceOverlay;
@@ -38,6 +43,7 @@ const LICENSES: &str = "share/licenses";
 const CHANGE_NOTICE: &str = "MODIFIED-SOURCES.md";
 /// License directory of this repository's own `aros-collect`.
 const TOOLS_COMPONENT: &str = "aros-tools";
+const CRATE_NOTICES: &str = "RUST-CRATES.txt";
 const MAX_LICENSE_BYTES: u64 = 1024 * 1024;
 const MAX_ENTRIES: usize = 1_000_000;
 
@@ -92,6 +98,8 @@ pub struct PackageNotices<'a> {
     pub source_checkout: &'a Path,
     /// Root of the aros-tools source snapshot.
     pub tools_root: &'a Path,
+    /// Verified vendor tree `aros-collect` is built from.
+    pub vendor: &'a Path,
     pub deadline: Instant,
     pub cancellation: &'a CancellationToken,
 }
@@ -111,7 +119,10 @@ impl PackageNotices<'_> {
         }
         let own = fs::read(self.tools_root.join("LICENSE"))
             .map_err(|_| ContractError::collector("aros-tools has no readable LICENSE file"))?;
-        write_file(&licenses.join(TOOLS_COMPONENT).join("LICENSE"), &own)?;
+        let tools = licenses.join(TOOLS_COMPONENT);
+        write_file(&tools.join("LICENSE"), &own)?;
+        let crates = collector_notices(&self.tools_root.join("Cargo.lock"), self.vendor)?;
+        write_file(&tools.join(CRATE_NOTICES), crates.as_bytes())?;
 
         let overlay = self.overlay.map(SourceOverlay::parse).transpose()?;
         let sources = packaged.iter().map(|(source, _)| *source);

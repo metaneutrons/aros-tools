@@ -420,6 +420,7 @@ fn run_owned(
         cache_root: &request.cache_dir,
         source_checkout: &request.source_dir,
         tools_root: tools.root(),
+        vendor: cargo.vendor(),
         deadline,
         cancellation,
     };

@@ -311,7 +311,7 @@ impl Fixture {
         if !cold_vendor_generation {
             let vendor = cache.join("cargo-vendor/fixture-dependency-1.0.0");
             fs::create_dir_all(vendor.join("src")).unwrap();
-            let vendor_manifest = b"[package]\nname = \"fixture-dependency\"\nversion = \"1.0.0\"\nedition = \"2021\"\n";
+            let vendor_manifest = b"[package]\nname = \"fixture-dependency\"\nversion = \"1.0.0\"\nedition = \"2021\"\nlicense = \"MIT\"\n";
             let vendor_source = b"pub fn answer() -> u8 { 42 }\n";
             fs::write(vendor.join("Cargo.toml"), vendor_manifest).unwrap();
             fs::write(vendor.join("src/lib.rs"), vendor_source).unwrap();
@@ -1318,6 +1318,11 @@ fn native_gnu_lifecycle_builds_locked_rv64_tools_and_binds_collector_layout() {
             );
         }
     }
+    let crates = fs::read_to_string(licenses.join("aros-tools/RUST-CRATES.txt")).unwrap();
+    assert!(
+        crates.contains("- fixture-dependency 1.0.0: MIT"),
+        "{crates}"
+    );
     let notice = fs::read_to_string(licenses.join("MODIFIED-SOURCES.md")).unwrap();
     let source = fixture.root.join("source");
     let commit = git(&source, &["rev-parse", "HEAD"]);
@@ -1843,7 +1848,7 @@ fn native_lifecycle_cargo_commands_ignore_poisoned_ancestor_configuration() {
 
 fn cold_vendor_cargo_wrapper(real_cargo: &Path, poison: &Path, trace: &Path) -> String {
     let package_manifest =
-        b"[package]\nname = \"fixture-dependency\"\nversion = \"1.0.0\"\nedition = \"2021\"\n";
+        b"[package]\nname = \"fixture-dependency\"\nversion = \"1.0.0\"\nedition = \"2021\"\nlicense = \"MIT\"\n";
     let package_source = b"pub fn answer() -> u8 { 42 }\n";
     let real_cargo = shell_quote(real_cargo);
     let poison = shell_quote(poison);
@@ -1866,6 +1871,7 @@ case "$1" in
 name = "fixture-dependency"
 version = "1.0.0"
 edition = "2021"
+license = "MIT"
 ' > "$vendor/fixture-dependency-1.0.0/Cargo.toml"
     printf '%s' 'pub fn answer() -> u8 {{ 42 }}
 ' > "$vendor/fixture-dependency-1.0.0/src/lib.rs"
