@@ -26,8 +26,8 @@ configured bounds; missing history, failed API reads, ambiguous inventory,
 identity mismatches and explicit baseline/version overrides stop preparation.
 Metadata selection does not replace release asset qualification.
 
-The dependency is exactly 17.13.1. The pinned release-start action (v5.0.3)
-bundles 17.12.0; it only creates the release for an already merged version PR
+The dependency is exactly 17.13.1. The pinned release-start action (v5.0.4)
+bundles 17.13.1; it only creates the release for an already merged version PR
 and does not calculate versions. `Version` and `DefaultVersioningStrategy`
 require internal module imports in that version. The frozen lock, runtime
 version assertion and real library tests make this an explicit API contract. An

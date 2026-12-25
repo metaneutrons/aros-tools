@@ -6,8 +6,8 @@
 //! machine and two hosts would build different tools. The engine therefore
 //! builds the source lock's `zstd` archive as a static library in the
 //! private work root, outside the candidate, and points both builds at it
-//! (see [`crate::gnu_release_layout`]). Only zstd's license file enters the
-//! candidate.
+//! (see [`crate::gnu_release_layout`]). [`crate::gnu_licenses`] puts zstd's
+//! license file into the candidate.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read};
@@ -50,11 +50,6 @@ impl PrivateZstd {
     /// Install prefix holding `include/` and `lib/libzstd.a`.
     pub fn prefix(&self) -> &Path {
         &self.prefix
-    }
-
-    /// zstd's license, copied into the candidate.
-    pub fn license(&self) -> PathBuf {
-        self.source.join("LICENSE")
     }
 
     /// Extract the locked zstd archive from the verified cache, record its
@@ -170,7 +165,7 @@ fn copy_regular(from: &Path, to: &Path) -> Result<(), ContractError> {
     }
 }
 
-/// Extract `lib/` and `LICENSE` of the archive's single top directory.
+/// Extract `lib/` of the archive's single top directory.
 ///
 /// Everything else (programs, tests, their symbolic links) is skipped. The
 /// kept part must hold only directories and regular files.
@@ -245,16 +240,13 @@ fn extract(archive: &Path, destination: &Path) -> Result<(), ContractError> {
             }
         }
     }
-    if !destination.join("lib/Makefile").is_file() || !destination.join("LICENSE").is_file() {
-        return Err(ContractError::source_use(
-            "zstd archive lacks lib/Makefile or LICENSE",
-        ));
+    if !destination.join("lib/Makefile").is_file() {
+        return Err(ContractError::source_use("zstd archive lacks lib/Makefile"));
     }
     Ok(())
 }
 
-/// The path below the single top directory if it lies in `lib/` or is
-/// `LICENSE`; `None` for every other entry.
+/// The path below the single top directory if it lies in `lib/`; `None` for every other entry.
 fn kept_relative(path: &Path, top: &mut Option<String>) -> Result<Option<PathBuf>, ContractError> {
     let mut components = Vec::new();
     for component in path.components() {
@@ -279,7 +271,7 @@ fn kept_relative(path: &Path, top: &mut Option<String>) -> Result<Option<PathBuf
         Some(_) => {}
         None => *top = Some((*first).to_owned()),
     }
-    let kept = matches!(rest, ["LICENSE"]) || rest.first() == Some(&"lib");
+    let kept = rest.first() == Some(&"lib");
     Ok(kept.then(|| rest.iter().collect()))
 }
 

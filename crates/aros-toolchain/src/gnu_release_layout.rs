@@ -60,6 +60,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::gnu_licenses::PackageNotices;
 use crate::gnu_zstd::{PrivateZstd, ZstdBuild};
 use crate::metamake_fetch::SourceUseLedger;
 use crate::producer_environment::ProducerEnvironment;
@@ -202,18 +203,17 @@ impl GnuReleaseLayout {
     ///
     /// # Errors
     ///
-    /// Fails when the build SDK is ambiguous or finalization fails.
+    /// Fails when the build SDK is ambiguous, finalization fails or a license
+    /// file is missing.
     pub fn finalize(
         &self,
         build: &Path,
         environment: &ProducerEnvironment,
+        notices: &PackageNotices<'_>,
     ) -> Result<Option<Command>, ContractError> {
         verify_checksum_options(build)?;
         finalize_candidate(&self.candidate, build_sdk_include(build)?.as_deref())?;
-        let licenses = self.candidate.join("share/licenses/zstd");
-        fs::create_dir_all(&licenses)
-            .and_then(|()| fs::copy(self.zstd.license(), licenses.join("LICENSE")))
-            .map_err(|_| ContractError::collector("cannot copy the zstd license"))?;
+        notices.install(&self.candidate)?;
         let files = host_binaries(&self.candidate)?;
         Ok((!files.is_empty()).then(|| {
             let mut strip = Command::new("strip");

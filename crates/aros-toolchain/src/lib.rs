@@ -11,6 +11,7 @@ pub mod canonical;
 pub mod cargo_vendor;
 mod cargo_vendor_generation;
 mod cargo_working_directory;
+mod collector_notices;
 #[cfg(unix)]
 pub mod compatibility;
 #[cfg(unix)]
@@ -21,6 +22,7 @@ mod error;
 pub mod executor;
 #[cfg(unix)]
 mod filesystem;
+mod gnu_licenses;
 mod gnu_release_layout;
 mod gnu_zstd;
 #[cfg(unix)]
