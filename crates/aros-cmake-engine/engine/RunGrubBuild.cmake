@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 include("${CMAKE_CURRENT_LIST_DIR}/GrubSourceLock.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/GrubPython.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/GrubHostTools.cmake")
 
 function(_gb_real_path path output)
     set(_candidate "${path}")
@@ -76,6 +77,7 @@ function(_gb_run_in directory description)
     endif()
 endfunction()
 
+# file(1) spells EM_386 as "Intel 80386" or, in newer releases, "Intel i386".
 function(_gb_file_matches label path)
     execute_process(
         COMMAND "${GB_FILE}" -b "${path}"
@@ -115,6 +117,10 @@ function(_gb_manifest_sha256 root pattern output_count output_sha256)
 endfunction()
 
 function(_gb_lane_contract mode)
+    set(_host_suffix "")
+    if(_AROS_GRUB_HOST_ID)
+        set(_host_suffix ".${_AROS_GRUB_HOST_ID}")
+    endif()
     if(mode STREQUAL "pc")
         set(_id "grub2-host")
         set(_lane "pc")
@@ -129,7 +135,7 @@ function(_gb_lane_contract mode)
         else()
             set(_file_count 615)
         endif()
-        set(_manifest_relative "manifests/grub-${GB_VERSION}-pc.install")
+        set(_manifest_relative "manifests/grub-${GB_VERSION}-pc${_host_suffix}.install")
         set(_private_relative
             "build/grub-mkimage"
             "build/grub-core/boot.img"
@@ -158,7 +164,7 @@ function(_gb_lane_contract mode)
         else()
             set(_file_count 591)
         endif()
-        set(_manifest_relative "manifests/grub-${GB_VERSION}-efi64.install")
+        set(_manifest_relative "manifests/grub-${GB_VERSION}-efi64${_host_suffix}.install")
         set(_private_relative
             "build/grub-mkimage"
             "build/grub-core/kernel.img"
@@ -184,7 +190,7 @@ function(_gb_lane_contract mode)
         else()
             set(_file_count 593)
         endif()
-        set(_manifest_relative "manifests/grub-${GB_VERSION}-efi32.install")
+        set(_manifest_relative "manifests/grub-${GB_VERSION}-efi32${_host_suffix}.install")
         set(_private_relative
             "build/grub-mkimage"
             "build/grub-core/kernel.img"
@@ -199,6 +205,7 @@ function(_gb_lane_contract mode)
     else()
         message(FATAL_ERROR "GRUB2 runner received unsupported mode ${mode}")
     endif()
+    math(EXPR _file_count "${_file_count} + ${_AROS_GRUB_HOST_EXTRA_FILES}")
     set(GB_EXPECTED_id "${_id}" PARENT_SCOPE)
     set(GB_EXPECTED_lane "${_lane}" PARENT_SCOPE)
     set(GB_EXPECTED_configure_target "${_configure_target}" PARENT_SCOPE)
@@ -231,11 +238,14 @@ execute_process(
     ERROR_VARIABLE _host_machine_error)
 string(STRIP "${_host_system}" _host_system)
 string(STRIP "${_host_machine}" _host_machine)
-if(NOT _host_system_result EQUAL 0 OR NOT _host_machine_result EQUAL 0 OR
-   NOT "${_host_system}" STREQUAL "Darwin" OR
-   NOT "${_host_machine}" MATCHES "^(arm64|aarch64)$")
+if(_host_system_result EQUAL 0 AND _host_machine_result EQUAL 0)
+    _aros_grub_host_profile("${_host_system}" "${_host_machine}")
+else()
+    set(_AROS_GRUB_HOST_SUPPORTED FALSE)
+endif()
+if(NOT _AROS_GRUB_HOST_SUPPORTED)
     message(FATAL_ERROR
-        "GRUB2 runner requires the audited arm64 Darwin host "
+        "GRUB2 runner does not support this host "
         "(${_host_system}/${_host_machine}; ${_host_system_error}${_host_machine_error})")
 endif()
 include("${CONTRACT}")
@@ -463,58 +473,29 @@ if(NOT _actual_patch_sha256 STREQUAL GB_PATCH_SHA256 OR
 endif()
 
 if(NOT EXISTS "${GB_XZ_PREFIX}" OR NOT IS_DIRECTORY "${GB_XZ_PREFIX}")
-    message(FATAL_ERROR "GRUB2 runner Homebrew xz dependency is unavailable")
+    message(FATAL_ERROR "GRUB2 runner host xz dependency is unavailable")
 endif()
 _gb_real_path("${GB_XZ_PREFIX}" _xz_prefix)
-_gb_real_path("/opt/homebrew/opt/xz" _expected_xz_prefix)
-if(NOT _xz_prefix STREQUAL _expected_xz_prefix OR
-   NOT EXISTS "${_xz_prefix}/include/lzma.h" OR
-   NOT EXISTS "${_xz_prefix}/lib/liblzma.dylib" OR
-   NOT EXISTS "${_xz_prefix}/lib/pkgconfig/liblzma.pc")
-    message(FATAL_ERROR "GRUB2 runner Homebrew xz dependency is incomplete or substituted")
+_gb_real_path("${_AROS_GRUB_HOST_XZ_PREFIX}" _expected_xz_prefix)
+if(NOT _xz_prefix STREQUAL _expected_xz_prefix)
+    message(FATAL_ERROR "GRUB2 runner host xz dependency was substituted")
 endif()
-set(_expected_host_path
-    "/opt/homebrew/opt/gettext/bin:/opt/homebrew/opt/texinfo/bin:/opt/homebrew/opt/gawk/bin:/opt/homebrew/opt/pkgconf/bin:/opt/homebrew/opt/gnu-sed/bin:/opt/homebrew/opt/coreutils/bin:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+foreach(_xz_file IN LISTS _AROS_GRUB_HOST_XZ_FILES)
+    if(NOT EXISTS "${_xz_prefix}/${_xz_file}")
+        message(FATAL_ERROR "GRUB2 runner host xz dependency has no ${_xz_file}")
+    endif()
+endforeach()
+list(JOIN _AROS_GRUB_HOST_PATH_ENTRIES ":" _expected_host_path)
 if(NOT GB_HOST_PATH STREQUAL _expected_host_path)
     message(FATAL_ERROR "GRUB2 runner host PATH contract was substituted")
 endif()
-string(REPLACE ":" ";" _host_path_entries "${GB_HOST_PATH}")
-foreach(_path_entry IN LISTS _host_path_entries)
+foreach(_path_entry IN LISTS _AROS_GRUB_HOST_PATH_ENTRIES)
     if(NOT EXISTS "${_path_entry}" OR NOT IS_DIRECTORY "${_path_entry}")
         message(FATAL_ERROR "GRUB2 runner host PATH entry is unavailable: ${_path_entry}")
     endif()
 endforeach()
 
-set(_host_tool_contract
-    "GB_HOST_CC|/usr/bin/cc"
-    "GB_HOST_CXX|/usr/bin/c++"
-    "GB_PATCH_TOOL|/usr/bin/patch"
-    "GB_MAKE|/usr/bin/make"
-    "GB_FILE|/usr/bin/file"
-    "GB_OTOOL|/usr/bin/otool"
-    "GB_INSTALL_TOOL|/opt/homebrew/opt/coreutils/bin/ginstall"
-    "GB_MKDIR_TOOL|/opt/homebrew/opt/coreutils/bin/gmkdir"
-    "GB_AWK|/opt/homebrew/opt/gawk/bin/gawk"
-    "GB_PKG_CONFIG|/opt/homebrew/opt/pkgconf/bin/pkg-config"
-    "GB_YACC|/usr/bin/bison"
-    "GB_LEX|/usr/bin/flex"
-    "GB_MAKEINFO|/opt/homebrew/opt/texinfo/bin/makeinfo"
-    "GB_SED|/opt/homebrew/opt/gnu-sed/bin/gsed"
-    "GB_MSGFMT|/opt/homebrew/opt/gettext/bin/msgfmt"
-    "GB_MSGMERGE|/opt/homebrew/opt/gettext/bin/msgmerge"
-    "GB_XGETTEXT|/opt/homebrew/opt/gettext/bin/xgettext"
-    "GB_AR|/usr/bin/ar"
-    "GB_RANLIB|/usr/bin/ranlib"
-    "GB_NM|/usr/bin/nm"
-    "GB_CMP|/usr/bin/cmp"
-    "GB_GREP|/usr/bin/grep"
-    "GB_TARGET_CLANG|/opt/homebrew/opt/llvm/bin/clang"
-    "GB_TARGET_LD|/opt/homebrew/opt/lld/bin/ld.lld"
-    "GB_TARGET_OBJCOPY|/opt/homebrew/opt/llvm/bin/llvm-objcopy"
-    "GB_TARGET_RANLIB|/opt/homebrew/opt/llvm/bin/llvm-ranlib"
-    "GB_TARGET_NM|/opt/homebrew/opt/llvm/bin/llvm-nm"
-    "GB_TARGET_STRIP|/opt/homebrew/opt/llvm/bin/llvm-strip")
-foreach(_tool_pair IN LISTS _host_tool_contract)
+foreach(_tool_pair IN LISTS _AROS_GRUB_HOST_TOOLS)
     string(REPLACE "|" ";" _tool_parts "${_tool_pair}")
     list(GET _tool_parts 0 _contract_variable)
     list(GET _tool_parts 1 _expected_tool)
@@ -653,10 +634,10 @@ set(_build_environment
     "GMSGFMT=${GB_MSGFMT}"
     "MSGMERGE=${GB_MSGMERGE}"
     "XGETTEXT=${GB_XGETTEXT}"
-    "CPPFLAGS=-I${GB_XZ_PREFIX}/include"
-    "LDFLAGS=-L${GB_XZ_PREFIX}/lib"
+    "CPPFLAGS=${_AROS_GRUB_HOST_CPPFLAGS}"
+    "LDFLAGS=${_AROS_GRUB_HOST_LDFLAGS}"
     "PKG_CONFIG_PATH="
-    "PKG_CONFIG_LIBDIR=${GB_XZ_PREFIX}/lib/pkgconfig"
+    "PKG_CONFIG_LIBDIR=${_AROS_GRUB_HOST_XZ_PKGCONFIG}"
     "PKG_CONFIG_SYSROOT_DIR="
     "TARGET_CC=${GB_TARGET_CLANG}"
     "TARGET_CPP=${GB_TARGET_CLANG} -E"
@@ -672,8 +653,8 @@ set(_build_environment
     "TARGET_LDFLAGS=${_target_link_flags}"
     "grub_cv_target_cc_link_format=${GB_LINK_FORMAT}")
 set(_configure_args
-    "--build=arm64-apple-darwin"
-    "--host=arm64-apple-darwin"
+    "--build=${_AROS_GRUB_HOST_TRIPLE}"
+    "--host=${_AROS_GRUB_HOST_TRIPLE}"
     "--target=${GB_CONFIGURE_TARGET}"
     "--with-platform=${GB_PLATFORM}"
     "--prefix=${_install_prefix}"
@@ -686,7 +667,8 @@ set(_configure_args
     "--disable-grub-mkfont"
     "--disable-werror"
     "--program-prefix="
-    "--enable-liblzma")
+    "--enable-liblzma"
+    ${_AROS_GRUB_HOST_CONFIGURE_ARGS})
 if(GB_VERSION STREQUAL "2.16")
     list(APPEND _configure_args "LIBS=-lpthread")
 endif()
@@ -703,10 +685,11 @@ _gb_run_in("${_build_dir}" "installing GRUB2 ${GB_MODE}"
 foreach(_product IN LISTS GB_PRIVATE_PRODUCTS GB_INSTALL_PRODUCTS)
     _gb_require_regular_file("${_product}" "declared GRUB2 product")
 endforeach()
-_gb_file_matches("native grub-mkimage" "${_build_dir}/grub-mkimage" "Mach-O" "arm64")
+_gb_file_matches("native grub-mkimage" "${_build_dir}/grub-mkimage"
+    ${_AROS_GRUB_HOST_BINARY_FORMAT})
 if(GB_MODE STREQUAL "pc")
     _gb_file_matches("PC boot.img" "${_build_dir}/grub-core/boot.img" "DOS/MBR boot sector")
-    _gb_file_matches("PC kernel.img" "${_build_dir}/grub-core/kernel.img" "ELF 32-bit" "Intel 80386")
+    _gb_file_matches("PC kernel.img" "${_build_dir}/grub-core/kernel.img" "ELF 32-bit" "Intel (80386|i386)")
     get_filename_component(_llvm_dir "${GB_TARGET_CLANG}" DIRECTORY)
     set(_readelf "${_llvm_dir}/llvm-readelf")
     _gb_require_executable("${_readelf}" "target llvm-readelf")
@@ -720,14 +703,14 @@ if(GB_MODE STREQUAL "pc")
         message(FATAL_ERROR
             "PC GRUB kernel must be static without an ELF interpreter\n${_readelf_output}${_readelf_error}")
     endif()
-    _gb_file_matches("PC normal.mod" "${_build_dir}/grub-core/normal.mod" "ELF 32-bit" "Intel 80386" "relocatable")
+    _gb_file_matches("PC normal.mod" "${_build_dir}/grub-core/normal.mod" "ELF 32-bit" "Intel (80386|i386)" "relocatable")
 else()
     if(GB_MODE STREQUAL "efi64")
         set(_elf_bits "ELF 64-bit")
         set(_elf_arch "x86-64")
     else()
         set(_elf_bits "ELF 32-bit")
-        set(_elf_arch "Intel 80386")
+        set(_elf_arch "Intel (80386|i386)")
     endif()
     _gb_file_matches("EFI kernel.img" "${_build_dir}/grub-core/kernel.img"
         "${_elf_bits}" "${_elf_arch}" "relocatable")
@@ -735,14 +718,14 @@ else()
         "${_elf_bits}" "${_elf_arch}" "relocatable")
 endif()
 execute_process(
-    COMMAND "${GB_OTOOL}" -L "${_build_dir}/grub-mkimage"
+    COMMAND "${GB_OTOOL}" ${_AROS_GRUB_HOST_LINKAGE_ARGS} "${_build_dir}/grub-mkimage"
     RESULT_VARIABLE _otool_result
     OUTPUT_VARIABLE _otool_output
     ERROR_VARIABLE _otool_error)
 if(NOT _otool_result EQUAL 0 OR
-   NOT _otool_output MATCHES "/opt/homebrew/opt/xz/lib/liblzma")
+   NOT _otool_output MATCHES "${_AROS_GRUB_HOST_LINKAGE_PATTERN}")
     message(FATAL_ERROR
-        "native grub-mkimage did not link the audited Homebrew liblzma\n${_otool_output}${_otool_error}")
+        "native grub-mkimage did not link the audited host liblzma\n${_otool_output}${_otool_error}")
 endif()
 
 _gb_manifest_sha256("${_install_prefix}" "*" _installed_count _installed_sha256)
