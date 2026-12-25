@@ -181,7 +181,7 @@ impl FetchRequest {
     /// Returns a stable contract diagnostic for malformed names, paths,
     /// patch options, origins, or incomplete checksum declarations.
     pub fn from_cli(cli: &Cli) -> FetchResult<Self> {
-        validate_basename(&cli.archive, "archive")?;
+        validate_payload_name(&cli.archive, "archive")?;
         let suffixes = words(&cli.suffixes);
         for suffix in &suffixes {
             validate_suffix(suffix)?;
@@ -442,7 +442,7 @@ fn parse_checksums(value: &str) -> FetchResult<BTreeMap<String, Sha256Digest>> {
                     .with_hint("expected filename=sha256:<64 hexadecimal digits>"),
             );
         };
-        validate_basename(name, "checksum payload")?;
+        validate_payload_name(name, "checksum payload")?;
         let digest = Sha256Digest::parse(digest)
             .map_err(|error| contract_failure(format!("invalid SHA-256 for '{name}': {error}")))?;
         if result.insert(name.to_owned(), digest).is_some() {
@@ -452,6 +452,29 @@ fn parse_checksums(value: &str) -> FetchResult<BTreeMap<String, Sha256Digest>> {
         }
     }
     Ok(result)
+}
+
+/// A payload name is also the last URL segment, so it may hold URL escapes,
+/// for example `Font%5Bwght%5D.ttf`. The name stays escaped on disk. Escapes
+/// for separators, dots, percent signs and control characters are refused:
+/// a server or a later decoder could read a different path from them.
+fn validate_payload_name(value: &str, role: &str) -> FetchResult<()> {
+    let mut parts = value.split('%');
+    let mut plain = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let escaped = part
+            .get(..2)
+            .filter(|hex| hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok())
+            .filter(|byte| !byte.is_ascii_control() && !b"/\\.%".contains(byte));
+        if escaped.is_none() {
+            return Err(contract_failure(format!(
+                "invalid {role} name '{value}'; it contains an unsupported URL escape"
+            )));
+        }
+        plain.push_str(&part[2..]);
+    }
+    validate_basename(&plain, role)
 }
 
 fn validate_basename(value: &str, role: &str) -> FetchResult<()> {
@@ -607,6 +630,20 @@ mod tests {
         assert_eq!(normalized[1], "--archive-origins");
         assert_eq!(normalized[3], "--archive");
         assert_eq!(normalized[5], "--force");
+    }
+
+    #[test]
+    fn payload_names_accept_only_harmless_url_escapes() {
+        for name in ["pci.ids", "LICENSE", "NotoEmoji%5Bwght%5D.ttf", "a%20b.txt"] {
+            validate_payload_name(name, "archive").unwrap();
+        }
+        for name in [
+            "a%2Fb", "a%2fb", "a%5Cb", "%2E%2E", "a%00", "a%0A", "a%7F", "a%25", "a%5", "a%",
+            "a%zz", "a%+1", "%5B", "a%é", "a[b]", "..", "a/b",
+        ] {
+            assert!(validate_payload_name(name, "archive").is_err(), "{name}");
+        }
+        assert!(validate_basename("a%5Bb", "patch").is_err());
     }
 
     #[test]
