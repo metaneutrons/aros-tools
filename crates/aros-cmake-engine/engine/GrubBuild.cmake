@@ -3,17 +3,28 @@ include_guard(GLOBAL)
 include(CMakeParseArguments)
 include("${CMAKE_CURRENT_LIST_DIR}/GrubSourceLock.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/GrubPython.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/GrubHostTools.cmake")
 
 set(_AROS_GRUB_BUILD_MODULE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
-# The GRUB host-tool contracts are audited specifically for a
-# native Apple-Silicon Homebrew host.  Keep this capability separate from the
-# x86_64-pc *target* profile: a Linux host can build that target's ordinary
-# tree, but must not be offered an unaudited GRUB/ISO lane.
+# GRUB is built by the host, so its lanes depend on the build machine and not on
+# the x86_64-pc *target* profile. GrubHostTools.cmake describes the supported
+# hosts. The Darwin lane requires its Homebrew packages and fails without them;
+# on Linux a tree without a boot medium stays buildable, so missing packages
+# only take the lanes out of the build and are named here.
 set(AROS_GRUB2_HOST_LANES_AVAILABLE FALSE)
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND
-   CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
+_aros_grub_host_profile("${CMAKE_HOST_SYSTEM_NAME}" "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+if(_AROS_GRUB_HOST_SUPPORTED)
     set(AROS_GRUB2_HOST_LANES_AVAILABLE TRUE)
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+        _aros_grub_host_missing(_aros_grub_host_missing_files)
+        if(_aros_grub_host_missing_files)
+            set(AROS_GRUB2_HOST_LANES_AVAILABLE FALSE)
+            list(JOIN _aros_grub_host_missing_files ", " _aros_grub_host_missing_files)
+            message(STATUS
+                "GRUB2 host lanes unavailable; not installed: ${_aros_grub_host_missing_files}")
+        endif()
+    endif()
 endif()
 
 # Closed GRUB host-tool builder.  The legacy declarations all consume the
@@ -185,6 +196,18 @@ function(aros_build_grub2)
     endif()
     _aros_grub2_source_lock("${GB_VERSION}")
 
+    _aros_grub_host_profile("${CMAKE_HOST_SYSTEM_NAME}" "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+    if(NOT _AROS_GRUB_HOST_SUPPORTED)
+        message(FATAL_ERROR
+            "${GB_MMAKE_ID}: GRUB2 host lanes do not support "
+            "${CMAKE_HOST_SYSTEM_NAME}/${CMAKE_HOST_SYSTEM_PROCESSOR}")
+    endif()
+    # GRUB installs different configuration helpers per host system.
+    set(_host_suffix "")
+    if(_AROS_GRUB_HOST_ID)
+        set(_host_suffix ".${_AROS_GRUB_HOST_ID}")
+    endif()
+
     if(GB_MODE STREQUAL "pc")
         set(_expected_id "grub2-host")
         set(_lane "pc")
@@ -198,7 +221,7 @@ function(aros_build_grub2)
         else()
             set(_expected_file_count 615)
         endif()
-        set(_install_manifest_relative "manifests/grub-${GB_VERSION}-pc.install")
+        set(_install_manifest_relative "manifests/grub-${GB_VERSION}-pc${_host_suffix}.install")
         set(_platform_dir "i386-pc")
     elseif(GB_MODE STREQUAL "efi64")
         set(_expected_id "grub2-efi-host")
@@ -213,7 +236,7 @@ function(aros_build_grub2)
         else()
             set(_expected_file_count 591)
         endif()
-        set(_install_manifest_relative "manifests/grub-${GB_VERSION}-efi64.install")
+        set(_install_manifest_relative "manifests/grub-${GB_VERSION}-efi64${_host_suffix}.install")
         set(_platform_dir "x86_64-efi")
     elseif(GB_MODE STREQUAL "efi32")
         set(_expected_id "grub2-efi32-host")
@@ -228,20 +251,16 @@ function(aros_build_grub2)
         else()
             set(_expected_file_count 593)
         endif()
-        set(_install_manifest_relative "manifests/grub-${GB_VERSION}-efi32.install")
+        set(_install_manifest_relative "manifests/grub-${GB_VERSION}-efi32${_host_suffix}.install")
         set(_platform_dir "i386-efi")
     else()
         message(FATAL_ERROR "${GB_MMAKE_ID}: unsupported GRUB2 mode ${GB_MODE}")
     endif()
+    math(EXPR _expected_file_count
+        "${_expected_file_count} + ${_AROS_GRUB_HOST_EXTRA_FILES}")
     if(NOT GB_MMAKE_ID STREQUAL _expected_id)
         message(FATAL_ERROR
             "${GB_MMAKE_ID}: target identity differs from the audited ${GB_MODE} capability")
-    endif()
-
-    if(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" OR
-       NOT CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
-        message(FATAL_ERROR
-            "${GB_MMAKE_ID}: audited GRUB2 host lanes require an arm64 Darwin host")
     endif()
 
     foreach(_name IN ITEMS BINARY_DIR INSTALL_PREFIX)
@@ -389,104 +408,44 @@ function(aros_build_grub2)
     _aros_grub_reject_symlink_components("${_build_root}" "${_archive}"
         "${GB_MMAKE_ID}: archive path")
 
+    set(_xz_prefix_logical "${_AROS_GRUB_HOST_XZ_PREFIX}")
     if(DEFINED AROS_GRUB2_XZ_PREFIX)
         set(_xz_prefix_logical "${AROS_GRUB2_XZ_PREFIX}")
-    else()
-        set(_xz_prefix_logical "/opt/homebrew/opt/xz")
     endif()
     _aros_grub_safe_value("${GB_MMAKE_ID}: xz prefix" "${_xz_prefix_logical}")
     if(NOT EXISTS "${_xz_prefix_logical}" OR NOT IS_DIRECTORY "${_xz_prefix_logical}")
-        message(FATAL_ERROR "${GB_MMAKE_ID}: audited Homebrew xz dependency is unavailable")
+        message(FATAL_ERROR "${GB_MMAKE_ID}: audited host xz dependency is unavailable")
     endif()
     _aros_grub_real_path("${_xz_prefix_logical}" _xz_prefix)
-    _aros_grub_real_path("/opt/homebrew/opt/xz" _expected_xz_prefix)
-    if(NOT _xz_prefix STREQUAL _expected_xz_prefix OR
-       NOT EXISTS "${_xz_prefix}/include/lzma.h" OR
-       NOT EXISTS "${_xz_prefix}/lib/liblzma.dylib" OR
-       NOT EXISTS "${_xz_prefix}/lib/pkgconfig/liblzma.pc")
-        message(FATAL_ERROR
-            "${GB_MMAKE_ID}: audited Homebrew xz dependency is incomplete or substituted")
+    _aros_grub_real_path("${_AROS_GRUB_HOST_XZ_PREFIX}" _expected_xz_prefix)
+    if(NOT _xz_prefix STREQUAL _expected_xz_prefix)
+        message(FATAL_ERROR "${GB_MMAKE_ID}: audited host xz dependency was substituted")
     endif()
+    foreach(_xz_file IN LISTS _AROS_GRUB_HOST_XZ_FILES)
+        if(NOT EXISTS "${_xz_prefix}/${_xz_file}")
+            message(FATAL_ERROR
+                "${GB_MMAKE_ID}: audited host xz dependency has no ${_xz_file}")
+        endif()
+    endforeach()
 
-    if(DEFINED AROS_GRUB2_LLVM_PREFIX)
-        set(_llvm_prefix_logical "${AROS_GRUB2_LLVM_PREFIX}")
-    else()
-        set(_llvm_prefix_logical "/opt/homebrew/opt/llvm")
-    endif()
-    _aros_grub_safe_value("${GB_MMAKE_ID}: llvm prefix" "${_llvm_prefix_logical}")
-    if(NOT EXISTS "${_llvm_prefix_logical}" OR NOT IS_DIRECTORY "${_llvm_prefix_logical}")
-        message(FATAL_ERROR "${GB_MMAKE_ID}: audited Homebrew LLVM dependency is unavailable")
-    endif()
-    _aros_grub_real_path("${_llvm_prefix_logical}" _llvm_prefix)
-    _aros_grub_real_path("/opt/homebrew/opt/llvm" _expected_llvm_prefix)
-    if(NOT _llvm_prefix STREQUAL _expected_llvm_prefix)
-        message(FATAL_ERROR "${GB_MMAKE_ID}: audited Homebrew LLVM dependency was substituted")
-    endif()
-    set(_host_cc "/usr/bin/cc")
-    set(_host_cxx "/usr/bin/c++")
-    set(_patch_tool "/usr/bin/patch")
-    set(_make_tool "/usr/bin/make")
-    set(_file_tool "/usr/bin/file")
-    set(_otool_tool "/usr/bin/otool")
-    set(_install_tool "/opt/homebrew/opt/coreutils/bin/ginstall")
-    set(_mkdir_tool "/opt/homebrew/opt/coreutils/bin/gmkdir")
-    set(_awk_tool "/opt/homebrew/opt/gawk/bin/gawk")
-    set(_pkg_config_tool "/opt/homebrew/opt/pkgconf/bin/pkg-config")
-    set(_yacc_tool "/usr/bin/bison")
-    set(_lex_tool "/usr/bin/flex")
-    set(_makeinfo_tool "/opt/homebrew/opt/texinfo/bin/makeinfo")
+    foreach(_tool_pair IN LISTS _AROS_GRUB_HOST_TOOLS)
+        string(REGEX REPLACE "^[^|]*\\|" "" _tool "${_tool_pair}")
+        _aros_grub_require_executable("${_tool}"
+            "${GB_MMAKE_ID}: audited host tool ${_tool}")
+    endforeach()
     _aros_grub_python_select(_python_tool _python_selection)
     _aros_grub_python_probe("${_python_tool}" _python_version _python_real _python_sha256)
     _aros_grub_python_check_selection_version("${_python_selection}" "${_python_version}")
     _aros_grub_python_notice("${_python_tool}" "${_python_version}" "${_python_selection}")
-    set(_sed_tool "/opt/homebrew/opt/gnu-sed/bin/gsed")
-    set(_msgfmt_tool "/opt/homebrew/opt/gettext/bin/msgfmt")
-    set(_msgmerge_tool "/opt/homebrew/opt/gettext/bin/msgmerge")
-    set(_xgettext_tool "/opt/homebrew/opt/gettext/bin/xgettext")
-    set(_ar_tool "/usr/bin/ar")
-    set(_ranlib_tool "/usr/bin/ranlib")
-    set(_nm_tool "/usr/bin/nm")
-    set(_cmp_tool "/usr/bin/cmp")
-    set(_grep_tool "/usr/bin/grep")
-    set(_target_clang "/opt/homebrew/opt/llvm/bin/clang")
-    set(_target_ld "/opt/homebrew/opt/lld/bin/ld.lld")
-    set(_target_objcopy "/opt/homebrew/opt/llvm/bin/llvm-objcopy")
-    set(_target_ranlib "/opt/homebrew/opt/llvm/bin/llvm-ranlib")
-    set(_target_nm "/opt/homebrew/opt/llvm/bin/llvm-nm")
-    set(_target_strip "/opt/homebrew/opt/llvm/bin/llvm-strip")
-    set(_host_tools
-        "${_host_cc}" "${_host_cxx}" "${_patch_tool}" "${_make_tool}"
-        "${_file_tool}" "${_otool_tool}" "${_install_tool}" "${_mkdir_tool}"
-        "${_awk_tool}" "${_pkg_config_tool}" "${_yacc_tool}" "${_lex_tool}"
-        "${_makeinfo_tool}" "${_python_tool}" "${_sed_tool}" "${_msgfmt_tool}"
-        "${_msgmerge_tool}" "${_xgettext_tool}" "${_ar_tool}" "${_ranlib_tool}"
-        "${_nm_tool}" "${_cmp_tool}" "${_grep_tool}" "${_target_clang}"
-        "${_target_ld}" "${_target_objcopy}" "${_target_ranlib}" "${_target_nm}"
-        "${_target_strip}")
-    foreach(_tool IN LISTS _host_tools)
-        _aros_grub_require_executable("${_tool}"
-            "${GB_MMAKE_ID}: audited host tool ${_tool}")
-    endforeach()
-    set(_host_path_entries
-        "/opt/homebrew/opt/gettext/bin"
-        "/opt/homebrew/opt/texinfo/bin"
-        "/opt/homebrew/opt/gawk/bin"
-        "/opt/homebrew/opt/pkgconf/bin"
-        "/opt/homebrew/opt/gnu-sed/bin"
-        "/opt/homebrew/opt/coreutils/bin"
-        "/opt/homebrew/opt/llvm/bin"
-        "/opt/homebrew/opt/lld/bin"
-        "/usr/bin"
-        "/bin"
-        "/usr/sbin"
-        "/sbin")
-    foreach(_path_entry IN LISTS _host_path_entries)
+    _aros_grub_require_executable("${_python_tool}"
+        "${GB_MMAKE_ID}: audited host tool ${_python_tool}")
+    foreach(_path_entry IN LISTS _AROS_GRUB_HOST_PATH_ENTRIES)
         if(NOT EXISTS "${_path_entry}" OR NOT IS_DIRECTORY "${_path_entry}")
             message(FATAL_ERROR
                 "${GB_MMAKE_ID}: audited host PATH entry ${_path_entry} is unavailable")
         endif()
     endforeach()
-    list(JOIN _host_path_entries ":" _host_path)
+    list(JOIN _AROS_GRUB_HOST_PATH_ENTRIES ":" _host_path)
 
     _aros_grub_product_paths("${GB_MODE}" "${_binary_logical}" "${_prefix_logical}"
         "${_install_relative}" _products_logical)
@@ -587,45 +546,23 @@ function(aros_build_grub2)
         "${_AROS_GRUB2_SOURCE_URL_FALLBACK}")
     _aros_grub_contract_set(GB_ARCHIVE_SHA256 "${_AROS_GRUB2_ARCHIVE_SHA256}")
     _aros_grub_contract_set(GB_PATCH_SHA256 "${_actual_patch_sha256}")
-    # Keep the audited /opt/homebrew/opt spellings in the environment and
+    # Keep the profile's spellings (/opt/homebrew/opt, /usr) in the environment and
     # tool commands.  Their physical resolutions are used above only for
     # containment/identity validation, just as CMake's logical OUTPUT paths
     # remain the names Ninja owns.
-    _aros_grub_contract_set(GB_XZ_PREFIX "/opt/homebrew/opt/xz")
+    _aros_grub_contract_set(GB_XZ_PREFIX "${_AROS_GRUB_HOST_XZ_PREFIX}")
     _aros_grub_contract_set(GB_HOST_PATH "${_host_path}")
-    _aros_grub_contract_set(GB_HOST_CC "${_host_cc}")
-    _aros_grub_contract_set(GB_HOST_CXX "${_host_cxx}")
-    _aros_grub_contract_set(GB_PATCH_TOOL "${_patch_tool}")
-    _aros_grub_contract_set(GB_MAKE "${_make_tool}")
-    _aros_grub_contract_set(GB_FILE "${_file_tool}")
-    _aros_grub_contract_set(GB_OTOOL "${_otool_tool}")
-    _aros_grub_contract_set(GB_INSTALL_TOOL "${_install_tool}")
-    _aros_grub_contract_set(GB_MKDIR_TOOL "${_mkdir_tool}")
-    _aros_grub_contract_set(GB_AWK "${_awk_tool}")
-    _aros_grub_contract_set(GB_PKG_CONFIG "${_pkg_config_tool}")
-    _aros_grub_contract_set(GB_YACC "${_yacc_tool}")
-    _aros_grub_contract_set(GB_LEX "${_lex_tool}")
-    _aros_grub_contract_set(GB_MAKEINFO "${_makeinfo_tool}")
+    foreach(_tool_pair IN LISTS _AROS_GRUB_HOST_TOOLS)
+        string(REPLACE "|" ";" _tool_parts "${_tool_pair}")
+        list(GET _tool_parts 0 _tool_name)
+        list(GET _tool_parts 1 _tool)
+        _aros_grub_contract_set("${_tool_name}" "${_tool}")
+    endforeach()
     _aros_grub_contract_set(GB_PYTHON "${_python_tool}")
     _aros_grub_contract_set(GB_PYTHON_SELECTION "${_python_selection}")
     _aros_grub_contract_set(GB_PYTHON_VERSION "${_python_version}")
     _aros_grub_contract_set(GB_PYTHON_REALPATH "${_python_real}")
     _aros_grub_contract_set(GB_PYTHON_SHA256 "${_python_sha256}")
-    _aros_grub_contract_set(GB_SED "${_sed_tool}")
-    _aros_grub_contract_set(GB_MSGFMT "${_msgfmt_tool}")
-    _aros_grub_contract_set(GB_MSGMERGE "${_msgmerge_tool}")
-    _aros_grub_contract_set(GB_XGETTEXT "${_xgettext_tool}")
-    _aros_grub_contract_set(GB_AR "${_ar_tool}")
-    _aros_grub_contract_set(GB_RANLIB "${_ranlib_tool}")
-    _aros_grub_contract_set(GB_NM "${_nm_tool}")
-    _aros_grub_contract_set(GB_CMP "${_cmp_tool}")
-    _aros_grub_contract_set(GB_GREP "${_grep_tool}")
-    _aros_grub_contract_set(GB_TARGET_CLANG "${_target_clang}")
-    _aros_grub_contract_set(GB_TARGET_LD "${_target_ld}")
-    _aros_grub_contract_set(GB_TARGET_OBJCOPY "${_target_objcopy}")
-    _aros_grub_contract_set(GB_TARGET_RANLIB "${_target_ranlib}")
-    _aros_grub_contract_set(GB_TARGET_NM "${_target_nm}")
-    _aros_grub_contract_set(GB_TARGET_STRIP "${_target_strip}")
     _aros_grub_contract_set(GB_CONFIGURE_TARGET "${_configure_target}")
     _aros_grub_contract_set(GB_PLATFORM "${_platform}")
     _aros_grub_contract_set(GB_TARGET_TRIPLE "${_target_triple}")
@@ -655,6 +592,7 @@ function(aros_build_grub2)
         DEPENDS "${_archive_logical}" "${_patch_logical}"
             "${_install_manifest_logical}" "${_contract_logical}"
             "${_python_real}" "${_AROS_GRUB_BUILD_MODULE_DIR}/GrubPython.cmake"
+            "${_AROS_GRUB_BUILD_MODULE_DIR}/GrubHostTools.cmake"
             "${_AROS_GRUB_BUILD_MODULE_DIR}/RunGrubBuild.cmake"
         COMMENT "Building audited GRUB2 ${GB_MODE} host lane"
         VERBATIM)

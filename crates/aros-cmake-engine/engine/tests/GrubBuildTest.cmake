@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 include("${CMAKE_CURRENT_LIST_DIR}/EngineTestTree.cmake")
+include("${AROS_TEST_ENGINE_DIR}/GrubHostTools.cmake")
+execute_process(COMMAND uname -s OUTPUT_VARIABLE _host_system OUTPUT_STRIP_TRAILING_WHITESPACE)
+execute_process(COMMAND uname -m OUTPUT_VARIABLE _host_machine OUTPUT_STRIP_TRAILING_WHITESPACE)
+_aros_grub_host_profile("${_host_system}" "${_host_machine}")
+if(NOT _AROS_GRUB_HOST_SUPPORTED)
+    message(FATAL_ERROR "GRUB2 host build test needs a supported host, not ${_host_system}/${_host_machine}")
+endif()
 
 set(_repo "${AROS_TEST_TREE}")
 set(_fixture "${CMAKE_CURRENT_LIST_DIR}/grub-build")
@@ -189,8 +196,7 @@ file(SHA256 "${_repo}/arch/all-pc/boot/grub2-host/mmakefile.src" _host_mmake_bef
 
 _grub_configure("" TRUE "")
 set(_build "${CONFIGURED_BUILD}")
-set(_closed_host_path
-    "/opt/homebrew/opt/gettext/bin:/opt/homebrew/opt/texinfo/bin:/opt/homebrew/opt/gawk/bin:/opt/homebrew/opt/pkgconf/bin:/opt/homebrew/opt/gnu-sed/bin:/opt/homebrew/opt/coreutils/bin:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+list(JOIN _AROS_GRUB_HOST_PATH_ENTRIES ":" _closed_host_path)
 foreach(_contract_spec IN ITEMS
         "grub2-host|${_pc_count}"
         "grub2-efi-host|${_efi64_count}"
