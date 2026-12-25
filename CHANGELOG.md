@@ -4,6 +4,26 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.26](https://github.com/metaneutrons/aros-tools/compare/v0.6.25...v0.6.26) (2026-12-25)
+
+
+### Features
+
+* **engine:** build the GRUB host lanes on Linux ([#655](https://github.com/metaneutrons/aros-tools/issues/655)) ([80842ba](https://github.com/metaneutrons/aros-tools/commit/80842ba3e972d85308de4f3b665cb87b4fbc6c3b))
+* **toolchain:** add license texts and a change notice to GNU packages ([#653](https://github.com/metaneutrons/aros-tools/issues/653)) ([aeeaf03](https://github.com/metaneutrons/aros-tools/commit/aeeaf0398c8e275cbd3afe3c96d356613838b44c))
+
+
+### Bug Fixes
+
+* **deps:** update vulnerable packages and dependencies ([#646](https://github.com/metaneutrons/aros-tools/issues/646)) ([23aa0f7](https://github.com/metaneutrons/aros-tools/commit/23aa0f7ac9cbae98d66351a5382377145dedaa9c))
+* **docs:** read the v0.2.0 toolchain index and update vulnerable packages ([#642](https://github.com/metaneutrons/aros-tools/issues/642)) ([9bc0857](https://github.com/metaneutrons/aros-tools/commit/9bc0857031e4ecbc78cc04c135ecd7efba70d5be))
+* **engine:** link the AHI programs with the default library set ([#650](https://github.com/metaneutrons/aros-tools/issues/650)) ([b090c3e](https://github.com/metaneutrons/aros-tools/commit/b090c3e89690d69bcad9cc68d442da7cff3e1870))
+* **engine:** resolve the undefined symbols of the AROS next PC build ([#644](https://github.com/metaneutrons/aros-tools/issues/644)) ([e389bab](https://github.com/metaneutrons/aros-tools/commit/e389babd73e8cb8e72ceac00bad498a24182c0f6))
+* **engine:** use a version stub in the external CMake host tool test ([#645](https://github.com/metaneutrons/aros-tools/issues/645)) ([ef515ed](https://github.com/metaneutrons/aros-tools/commit/ef515ed213bad53667b0a63be8b9f65bdc68554a))
+* **transpiler:** fetch plain files with an empty suffix list ([#654](https://github.com/metaneutrons/aros-tools/issues/654)) ([4f1de10](https://github.com/metaneutrons/aros-tools/commit/4f1de10a8e84f2e73164a0a4516a2eaf1d09aff4))
+* **transpiler:** read the Mesa compiler flags from the recipes ([#647](https://github.com/metaneutrons/aros-tools/issues/647)) ([8a30c39](https://github.com/metaneutrons/aros-tools/commit/8a30c39f1aecad87fd58260494bc6f88f0d1f60f))
+* **transpiler:** read the nvgfx DRM archive from its recipe ([#641](https://github.com/metaneutrons/aros-tools/issues/641)) ([c28db98](https://github.com/metaneutrons/aros-tools/commit/c28db98c2ed213c585ea2d28f92aae7b40c4c256))
+
 ## [0.6.25](https://github.com/metaneutrons/aros-tools/compare/v0.6.24...v0.6.25) (2026-12-22)
 
 
