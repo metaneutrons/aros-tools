@@ -169,82 +169,13 @@ pub(crate) fn all_sources_are_fetch_owned(
             .all(|source| owns_fetched_source(source, fetches))
 }
 
-/// Replay a single literal owner in the bounded variable-only projection.
-/// The caller separately verifies the archive recipe and its source inventory.
-pub(crate) fn port_declaration_flags(
-    root: &Path,
-    dirs: &crate::dirs::DirVars,
-    rel_dir: &Path,
-    owner: &str,
-    target: &TargetContext,
-) -> Result<crate::flags::FlagSet, String> {
-    use crate::local_make_includes::{
-        inline_make_includes, LocalMakeFragmentPolicy, LocalMakeIncludeLimits,
-    };
-    let relative = rel_dir.join("mmakefile.src");
-    let text = read_source(&root.join(&relative)).map_err(|error| error.to_string())?;
-    let scan = inline_make_includes(
-        &text,
-        root,
-        &relative,
-        LocalMakeIncludeLimits::default(),
-        LocalMakeFragmentPolicy::SafeVariableScopes,
-        &std::collections::BTreeMap::new(),
-        &std::collections::BTreeMap::new(),
-        Some(target),
-    );
-    if let Some(issue) = scan.issues.first() {
-        return Err(issue.to_string());
-    }
-    let joined = join_continuations(&scan.expanded);
-    let (scope, states) = crate::make_vars::collect_port_scope(&joined, target, dirs);
-    let mut skipped = Vec::new();
-    let mut declarations = select_target_invocations(&joined, Some(&states), rel_dir, &mut skipped)
-        .into_iter()
-        .filter(|inv| {
-            is_concrete_build_invocation(&inv.name)
-                && crate::parser::macro_arg(&inv.args, "mmake").as_deref() == Some(owner)
-        });
-    let declaration = declarations
-        .next()
-        .ok_or_else(|| format!("no active declaration for {owner}"))?;
-    if declarations.next().is_some() {
-        return Err(format!("ambiguous flag owner {owner}"));
-    }
-    let mut flags = crate::flags::collect_flags_at(&scope, declaration.line);
-    // Only supplement an audited command with warning probes from complete
-    // imported groups. Unrelated local and inherited options stay separate.
-    let original = join_continuations(&text);
-    let (plain, states) = crate::make_vars::collect_port_scope(&original, target, dirs);
-    let local = select_target_invocations(&original, Some(&states), rel_dir, &mut skipped)
-        .into_iter()
-        .filter(|inv| inv.name == declaration.name && inv.args == declaration.args)
-        .collect::<Vec<_>>();
-    let mut probes = std::collections::BTreeSet::new();
-    if let [owner] = local.as_slice() {
-        for token in crate::flags::collect_flags_at(&plain, owner.line).skipped {
-            if let Some(group) = crate::flags::declarations::selected_group(
-                &token,
-                &plain,
-                owner.line,
-                &scope,
-                declaration.line,
-            ) {
-                probes.extend(group.compile_options);
-            }
-        }
-    }
-    flags
-        .compile_options
-        .retain(|v| !crate::flags::declarations::is_warning_probe(v) || probes.contains(v));
-    Ok(flags)
-}
-
 #[derive(Default)]
 pub(crate) struct PortScope {
     pub rules: Vec<String>,
     pub rust: Option<crate::rust_rules::Plan>,
     pub from_manifest: bool,
+    /// Generator groups the recipes of this file declare.
+    pub groups: Vec<crate::ast::PythonOutputsDecl>,
 }
 
 pub(crate) fn declaration_owned_port_scope(
@@ -252,9 +183,9 @@ pub(crate) fn declaration_owned_port_scope(
     candidate: &mut LocalMakeIncludeScan,
     target: Option<&TargetContext>,
     dirs: &crate::dirs::DirVars,
-    root: &Path,
-    rel_dir: &Path,
+    (root, rel_dir): (&Path, &Path),
     fetches: &[crate::fetch::FetchDecl],
+    rejected_recipes: &mut Vec<port_inventory::RejectedRecipe>,
 ) -> Option<PortScope> {
     let target = target?;
     if candidate.expanded == plain.expanded
@@ -285,15 +216,16 @@ pub(crate) fn declaration_owned_port_scope(
             .filter(|invocation| is_concrete_build_invocation(&invocation.name))
             .collect::<Vec<_>>();
     ignored.clear();
-    let candidate_invocations = select_target_invocations(
+    let candidate_calls = select_target_invocations(
         &candidate_joined,
         Some(&candidate_states),
         rel_dir,
         &mut ignored,
-    )
-    .into_iter()
-    .filter(|invocation| is_concrete_build_invocation(&invocation.name))
-    .collect::<Vec<_>>();
+    );
+    let candidate_invocations = candidate_calls
+        .iter()
+        .filter(|invocation| is_concrete_build_invocation(&invocation.name))
+        .collect::<Vec<_>>();
 
     if candidate_invocations.is_empty()
         || candidate_invocations.len() != plain_invocations.len()
@@ -325,6 +257,8 @@ pub(crate) fn declaration_owned_port_scope(
             return None;
         }
     };
+    let recipes = crate::recipe_generators::Recipes::new(&inventory);
+    let mut groups: Vec<crate::ast::PythonOutputsDecl> = Vec::new();
     let mut newly_resolved = false;
     for (candidate_invocation, plain_invocation) in
         candidate_invocations.iter().zip(&plain_invocations)
@@ -337,21 +271,62 @@ pub(crate) fn declaration_owned_port_scope(
             root,
             rel_dir,
         );
-        let candidate_sources = evaluate_macro_sources(
+        let mut candidate_sources = evaluate_macro_sources(
             &candidate_invocation.args,
             &candidate_vars,
             &candidate_context,
         )
         .ok()?;
-        if !candidate_sources.declared || candidate_sources.is_empty() {
+        crate::parser::complete_linklib_members(
+            &mut candidate_sources,
+            candidate_invocation,
+            &candidate_calls,
+            Some(target),
+            &candidate_context,
+            (root, rel_dir),
+        )
+        .ok()?;
+        if !candidate_sources.declared {
             return None;
         }
-        let rules = inventory.generated(candidate_invocation, &candidate_sources, rust.as_ref())?;
+        let (own, rejected) = inventory.groups(
+            candidate_invocation,
+            &candidate_sources,
+            &recipes,
+            rust.as_ref(),
+        );
+        rejected_recipes.extend(rejected);
+        let rules = inventory.generated(
+            candidate_invocation,
+            &candidate_sources,
+            rust.as_ref(),
+            &own,
+        )?;
+        for group in own {
+            match groups.iter_mut().find(|known| known.owner == group.owner) {
+                Some(known) => known.consumers.extend(group.consumers),
+                None => groups.push(group),
+            }
+        }
         let plain_vars = plain_scope.snapshot(plain_invocation.line);
         let plain_context =
             MakeExprContext::new(&plain_scope, dirs, plain_invocation.line, root, rel_dir);
+        // Both lists must name their files the same way to be comparable.
         let plain_sources =
-            evaluate_macro_sources(&plain_invocation.args, &plain_vars, &plain_context).ok();
+            evaluate_macro_sources(&plain_invocation.args, &plain_vars, &plain_context)
+                .ok()
+                .and_then(|mut sources| {
+                    crate::parser::complete_linklib_members(
+                        &mut sources,
+                        plain_invocation,
+                        &candidate_calls,
+                        Some(target),
+                        &plain_context,
+                        (root, rel_dir),
+                    )
+                    .ok()?;
+                    Some(sources)
+                });
         for source in candidate_sources
             .c
             .iter()
@@ -410,6 +385,7 @@ pub(crate) fn declaration_owned_port_scope(
         rules: generated_rules,
         rust,
         from_manifest,
+        groups,
     })
 }
 

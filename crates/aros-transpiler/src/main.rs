@@ -961,6 +961,10 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         return Err(diagnostics_error(capability_errors));
     }
 
+    graph.share_equal_generator_jobs();
+    graph.add_fetches(aros_transpiler::python_packages::fetches(
+        &graph.python_outputs,
+    ));
     if !args.source_inventory_only && native_contract.is_none() {
         if let Err(errors) = graph.validate_python_output_consumers() {
             let diagnostics = errors

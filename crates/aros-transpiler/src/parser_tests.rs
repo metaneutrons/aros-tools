@@ -4,7 +4,7 @@ use super::{
     implicit_module_meta_rules, is_explicit_genmodule_only, join_continuations,
     join_mm_continuations, macro_arg, macro_argument_names, macro_invocations, render_meta_token,
     render_meta_token_with, resolve_module_suffix, resolve_module_target_dir, sanitize_ident,
-    select_target_invocations, unique_mmake_owners, MakeExprContext, TargetContext, META_RULE_RE,
+    select_target_invocations, MakeExprContext, TargetContext, META_RULE_RE,
 };
 use crate::ast::{ModuleMacroForm, ModuleType};
 use crate::capability::external_cmake;
@@ -160,65 +160,6 @@ fn capability_diagnostic_records_only_a_concrete_mmake_owner() {
     );
     assert_eq!(no_concrete_owners.len(), 1);
     assert!(no_concrete_owners[0].context.is_none());
-}
-
-#[test]
-fn invocation_owner_registry_survives_rejection_and_fails_closed_on_ambiguity() {
-    let root = Path::new(".");
-    let dirs = DirVars::load(root);
-    let registry_for = |source: &str| {
-        let joined = join_continuations(source);
-        let scope = collect_vars(&joined);
-        let invocations = macro_invocations(&joined);
-        super::pipeline::invocation_owner_registry(
-            &invocations,
-            &scope,
-            &dirs,
-            root,
-            Path::new("workbench/libs/mesa/libglapi"),
-        )
-    };
-
-    let registry = registry_for(
-        "OWNER := mesa3d-linklib-glapi\n%build_linklib mmake=$(OWNER) libname=glapi files=glapi.c\n",
-    );
-    assert_eq!(registry.get("mesa3d-linklib-glapi"), Some(&1));
-
-    // Simulate capability admission having rejected and removed its target;
-    // ownership still comes from the earlier concrete source invocation.
-    let parsed_targets_after_rejection: Vec<String> = Vec::new();
-    assert!(parsed_targets_after_rejection.is_empty());
-    let owners = unique_mmake_owners(&registry, &["mesa3d-linklib-glapi"]).unwrap();
-    let diagnostics = capability_diagnostics_for_targets(
-        Path::new("workbench/libs/mesa/libglapi/mmakefile.src"),
-        None,
-        owners,
-        "generator rejected after module admission",
-    );
-    assert_eq!(
-        diagnostics[0]
-            .context
-            .as_ref()
-            .and_then(|context| context.target.as_deref()),
-        Some("mesa3d-linklib-glapi")
-    );
-
-    let unresolved =
-        registry_for("%build_linklib mmake=$(MISSING_OWNER) libname=glapi files=glapi.c\n");
-    assert!(unique_mmake_owners(&unresolved, &["mesa3d-linklib-glapi"]).is_none());
-
-    let ambiguous = registry_for(
-        "%build_linklib mmake=mesa3d-linklib-glapi libname=glapi files=one.c\n%build_linklib mmake=mesa3d-linklib-glapi libname=glapi files=two.c\n",
-    );
-    assert_eq!(ambiguous.get("mesa3d-linklib-glapi"), Some(&2));
-    assert!(unique_mmake_owners(&ambiguous, &["mesa3d-linklib-glapi"]).is_none());
-    let unowned = capability_diagnostics_for_targets(
-        Path::new("workbench/libs/mesa/libglapi/mmakefile.src"),
-        None,
-        unique_mmake_owners(&ambiguous, &["mesa3d-linklib-glapi"]).unwrap_or_default(),
-        "ambiguous declarations are unowned",
-    );
-    assert!(unowned[0].context.is_none());
 }
 
 #[test]
@@ -1615,8 +1556,9 @@ fn mesa_included_config_resolves_fetch_and_public_headers_for_all_profiles() {
         };
         assert_eq!(fetch.name, "mesa3d-fetch");
         assert_eq!(fetch.archive, "mesa-26.3.0");
-        assert_eq!(fetch.suffixes, "tar.xz tar.gz");
-        assert!(fetch.checksums.is_empty());
+        // The recipe states no digest; `known-archives.pins` has the file.
+        assert_eq!(fetch.suffixes, "tar.xz");
+        assert!(fetch.checksums.starts_with("mesa-26.3.0.tar.xz=sha256:"));
         assert_eq!(fetch.destination, "${AROS_PORTS_DIR}/mesa");
         assert_eq!(fetch.location, "${AROS_PORTS_SOURCE_DIR}");
         assert!(fetch.origins.ends_with("older-versions/26.x"));
@@ -3994,31 +3936,6 @@ fn explicit_module_include_directory_is_private_or_rejected() {
             .skipped_programs
             .iter()
             .any(|message| message.contains("includedir=")));
-    }
-}
-
-#[test]
-fn excluded_archives_keep_checked_inventories_and_module_metadata() {
-    let source = root();
-    let dir = "arch/arm-native/soc/broadcom/2708/hidd/v3d";
-    for (cpu, platform, abi) in [("arm", "raspi", "hard"), ("x86_64", "pc", "")] {
-        let mut target = target_context(cpu, platform, abi);
-        target.mesa_version = Some("26.3.0".into());
-        let parse = |context: &TargetContext| {
-            super::parse_mmakefile_with_dirs_and_context(
-                &source.join(dir).join("mmakefile.src"),
-                &source,
-                &dirs(),
-                context,
-            )
-            .unwrap()
-        };
-        let parsed = parse(&target);
-        assert!(parsed.targets.is_empty());
-        assert!(parsed.partial_source_lists.is_empty());
-        assert!(!parsed.meta_rules.is_empty());
-        target.mesa_version = None;
-        assert!(!parse(&target).partial_source_lists.is_empty());
     }
 }
 

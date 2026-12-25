@@ -1,9 +1,8 @@
 //! Source-location, rejection and native-scope helpers for the MetaMake pipeline.
 
 use super::{
-    capability_diagnostic, capability_diagnostic_for_target, collect_vars_impl, evaluate_name,
-    exact_mmake_target, is_concrete_build_invocation, join_continuations, macro_arg, Diagnostic,
-    Invocation, MakeExprContext, Path, Regex, TargetContext,
+    capability_diagnostic, capability_diagnostic_for_target, collect_vars_impl, exact_mmake_target,
+    join_continuations, Diagnostic, Path, Regex, TargetContext,
 };
 
 pub(super) fn capability_diagnostic_with_owner(
@@ -439,31 +438,4 @@ pub(super) fn reconstruct_literal_source(
         return None;
     }
     Some(reconstructed)
-}
-
-pub(in crate::parser) fn invocation_owner_registry(
-    invocations: &[Invocation],
-    scope: &crate::make_vars::VarScope,
-    dirs: &crate::dirs::DirVars,
-    root: &Path,
-    rel_dir: &Path,
-) -> std::collections::BTreeMap<String, usize> {
-    let mut owners = std::collections::BTreeMap::new();
-    for invocation in invocations
-        .iter()
-        .filter(|invocation| is_concrete_build_invocation(&invocation.name))
-    {
-        let Some(raw) = macro_arg(&invocation.args, "mmake") else {
-            continue;
-        };
-        let expression_context = MakeExprContext::new(scope, dirs, invocation.line, root, rel_dir);
-        let Some(owner) = evaluate_name(&raw, &expression_context)
-            .ok()
-            .and_then(|name| exact_mmake_target(&name))
-        else {
-            continue;
-        };
-        *owners.entry(owner).or_insert(0) += 1;
-    }
-    owners
 }

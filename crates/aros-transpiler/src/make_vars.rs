@@ -127,6 +127,8 @@ pub struct VarScope {
     /// that are absent from this positional scope. They block empty-value
     /// inference until an owning collector expands them.
     unresolved_include_imports: Vec<usize>,
+    /// Referenced names which no configuration template can supply.
+    unconfigured_names: HashSet<String>,
 }
 
 impl VarScope {
@@ -510,6 +512,12 @@ impl VarScope {
             (None, Some(_)) => false,
             (None, None) => self.configuration.contains_key(name),
         }
+    }
+
+    /// Whether Make expands `name` to nothing here: neither this file, its
+    /// inlined fragments nor any configuration template assigns it.
+    pub(crate) fn expands_to_nothing(&self, name: &str, line: usize) -> bool {
+        self.unconfigured_names.contains(name) && self.proves_make_undefined_before(name, line)
     }
 
     /// Whether an absent name is explicitly undefined or is absent from a
@@ -1400,13 +1408,26 @@ pub(crate) fn collect_port_scope(
     target: &TargetContext,
     dirs: &crate::dirs::DirVars,
 ) -> (VarScope, Vec<ConditionalTruth>) {
-    collect_vars_in_scope(
+    let (mut scope, states) = collect_vars_in_scope(
         joined,
         Some(target),
         true,
         None,
         dirs.materialized_path("AROS_PORTS_DIR"),
-    )
+    );
+    scope.unconfigured_names = joined
+        .lines()
+        .flat_map(scoped_variable_references)
+        .filter(|name| dirs.configuration_never_names(name))
+        .collect();
+    (scope, states)
+}
+
+/// `-include $(GENDIR)/...` reads a file an earlier build left behind. Make
+/// goes on without it, and in a clean build it does not exist.
+fn is_optional_build_include(line: &str) -> bool {
+    line.strip_prefix("-include")
+        .is_some_and(|path| path.trim_start().starts_with("$(GENDIR)/"))
 }
 
 fn collect_vars_in_scope(
@@ -1439,6 +1460,7 @@ fn collect_vars_in_scope(
         flag_resets: HashMap::new(),
         configuration_imports: Vec::new(),
         unresolved_include_imports: Vec::new(),
+        unconfigured_names: HashSet::new(),
     };
     let lines = joined.lines().collect::<Vec<_>>();
     let define_scan = scan_define_bodies(&lines);
@@ -1542,7 +1564,7 @@ fn collect_vars_in_scope(
                     && is_standard_configuration_include(include_path)
                 {
                     scope.configuration_imports.push(line_no);
-                } else {
+                } else if ports.is_none() || !is_optional_build_include(trimmed) {
                     scope.unresolved_include_imports.push(line_no);
                 }
             }

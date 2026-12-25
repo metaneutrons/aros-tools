@@ -1,90 +1,70 @@
 //! Closed source-generator admission and final target adjustments.
 
 use super::{
-    capability_diagnostics_for_targets, render_meta_token, Diagnostic, FetchDecl, MetaTargetRule,
-    Path, TargetContext, TargetDefinition,
+    capability_diagnostics_for_targets, render_meta_token, Diagnostic, MetaTargetRule, Path,
+    TargetContext, TargetDefinition,
 };
-use crate::capability::graphics::{self, admission};
 use crate::parser::{join_mm_continuations, META_RULE_RE};
 
-pub(super) struct PythonOutputContext<'a> {
-    pub(super) port_scope: Option<(&'a crate::make_vars::VarScope, &'a str)>,
-    pub(super) root: &'a Path,
-    pub(super) dirs: &'a crate::dirs::DirVars,
-    pub(super) rel_dir: &'a Path,
-    pub(super) relative_path: &'a Path,
-    pub(super) target: Option<&'a TargetContext>,
-    pub(super) invocation_owners: &'a std::collections::BTreeMap<String, usize>,
-    pub(super) targets: &'a mut Vec<TargetDefinition>,
-    pub(super) ownership_fetches: &'a [FetchDecl],
-    pub(super) capability_errors: &'a mut Vec<Diagnostic>,
-    pub(super) skipped_programs: &'a mut Vec<String>,
-}
-
-pub(super) fn collect_python_outputs(
-    context: PythonOutputContext<'_>,
-) -> Vec<crate::ast::PythonOutputsDecl> {
-    let PythonOutputContext {
-        port_scope,
-        root,
-        dirs,
-        rel_dir,
-        relative_path,
-        target,
-        invocation_owners,
-        targets,
-        ownership_fetches,
-        capability_errors,
-        skipped_programs,
-    } = context;
-    let admission = admission::admit_generators(admission::GeneratorContext {
-        port_scope,
-        root,
-        dirs,
-        rel_dir,
-        invocation_owners,
-        targets,
-        ownership_fetches,
-        target,
-    });
-    apply_admission(
-        admission,
-        relative_path,
-        targets,
-        capability_errors,
-        skipped_programs,
-    )
-}
-
-pub(super) fn apply_admission(
-    admission: admission::StageResult,
+/// Adds the generator groups read from the recipes. A group whose files all
+/// have an ordinary script rule stays with those rules. Otherwise the group
+/// is the only producer. Returns a diagnostic for each consumer of a recipe
+/// that could not be read.
+pub(super) fn adopt_recipe_groups(
+    (groups, rejected): (
+        Vec<crate::ast::PythonOutputsDecl>,
+        Vec<crate::collector::port_inventory::RejectedRecipe>,
+    ),
     relative_path: &Path,
-    targets: &mut Vec<TargetDefinition>,
-    capability_errors: &mut Vec<Diagnostic>,
-    skipped_programs: &mut Vec<String>,
-) -> Vec<crate::ast::PythonOutputsDecl> {
-    for removal in admission.removals {
-        match removal {
-            admission::TargetRemoval::Mmake(mmake) => {
-                targets.retain(|candidate| candidate.mmake_name != mmake);
-            }
-            admission::TargetRemoval::Directory(directory) => {
-                targets.retain(|candidate| candidate.dir_path != directory);
-            }
+    python_outputs: &mut Vec<crate::ast::PythonOutputsDecl>,
+    script_outputs: &mut Vec<crate::copy_includes::ScriptOutputDecl>,
+) -> Vec<Diagnostic> {
+    for group in groups {
+        let files = group.files().collect::<std::collections::BTreeSet<_>>();
+        let made = |rule: &crate::copy_includes::ScriptOutputDecl| {
+            std::iter::once(&rule.output)
+                .chain(&rule.additional_outputs)
+                .filter(|file| {
+                    // Script rules name the build directory as CMake does.
+                    files.contains(&file.replace("${CMAKE_BINARY_DIR}", "${AROS_BUILD_DIR}"))
+                })
+                .count()
+        };
+        if script_outputs.iter().map(made).sum::<usize>() == files.len() {
+            continue;
         }
+        script_outputs.retain(|rule| made(rule) == 0);
+        python_outputs.push(group);
     }
-    for failure in admission.failures {
-        capability_errors.extend(capability_diagnostics_for_targets(
-            relative_path,
-            None,
-            failure.owners,
-            failure.message,
-        ));
-        if let Some(skipped) = failure.skipped_program {
-            skipped_programs.push(skipped);
-        }
-    }
-    admission.outputs
+    unread_recipes(rejected, relative_path, python_outputs)
+}
+
+/// Reports each consumer of a generator recipe that could not be read, unless
+/// a capability provides that metatarget.
+fn unread_recipes(
+    rejected: Vec<crate::collector::port_inventory::RejectedRecipe>,
+    relative_path: &Path,
+    python_outputs: &[crate::ast::PythonOutputsDecl],
+) -> Vec<Diagnostic> {
+    rejected
+        .into_iter()
+        .filter(|recipe| {
+            !python_outputs
+                .iter()
+                .any(|group| group.owner == recipe.metatarget)
+        })
+        .flat_map(|recipe| {
+            capability_diagnostics_for_targets(
+                relative_path,
+                None,
+                vec![recipe.consumer],
+                format!(
+                    "generator recipe {} is not understood: {}",
+                    recipe.metatarget, recipe.reason
+                ),
+            )
+        })
+        .collect()
 }
 
 /// A sealed MetaMake project owns its entire namespace. For standalone
@@ -118,11 +98,11 @@ fn meta_globals(
     std::borrow::Cow::Owned(globals)
 }
 
-pub(super) fn collect_meta_rules_and_apply_llvm(
+pub(super) fn collect_meta_rules(
     content: &str,
     rel_dir: &Path,
     target: Option<&TargetContext>,
-    targets: &mut [TargetDefinition],
+    targets: &[TargetDefinition],
     meta_rules: &mut Vec<MetaTargetRule>,
     skipped_meta_rules: &mut Vec<String>,
     make_meta_providers: &mut Vec<String>,
@@ -243,8 +223,6 @@ pub(super) fn collect_meta_rules_and_apply_llvm(
         marker = line.trim() == "#MM";
     }
 
-    graphics::apply_llvm_links(rel_dir, target, targets);
-
     unresolved_rules
 }
 
@@ -332,11 +310,11 @@ mod tests {
         let mut rules = Vec::new();
         let mut skipped = Vec::new();
         let mut providers = Vec::new();
-        let failures = collect_meta_rules_and_apply_llvm(
+        let failures = collect_meta_rules(
             "#MM- workbench-linux-$(CPU) : known $(UNKNOWN_DEPENDENCY)\n",
             Path::new("arch/all-linux"),
             None,
-            &mut [],
+            &[],
             &mut rules,
             &mut skipped,
             &mut providers,
@@ -356,9 +334,9 @@ mod tests {
     fn standalone_meta_selectors_distinguish_empty_missing_and_disabled() {
         let project = |ctx: &TargetContext| {
             let mut rules = Vec::new();
-            let errors = collect_meta_rules_and_apply_llvm(
+            let errors = collect_meta_rules(
                 "#MM- root : api-$(OPT_MESAGL) driver-$(EXAMPLE_TOOLCHAINSUPPORT)$(CPU) optional-$(TARGET_RUST)\n",
-                Path::new("fixture"), Some(ctx), &mut [], &mut rules, &mut Vec::new(), &mut Vec::new(),
+                Path::new("fixture"), Some(ctx), &[], &mut rules, &mut Vec::new(), &mut Vec::new(),
             );
             if errors.is_empty() {
                 assert_eq!(rules.len(), 1);
@@ -415,11 +393,11 @@ mod tests {
         let mut rules = Vec::new();
         let mut skipped = Vec::new();
         let mut providers = Vec::new();
-        let failures = collect_meta_rules_and_apply_llvm(
+        let failures = collect_meta_rules(
             source,
             Path::new("compiler/x"),
             Some(&context),
-            &mut [],
+            &[],
             &mut rules,
             &mut skipped,
             &mut providers,
@@ -441,11 +419,11 @@ mod tests {
 
         // Without a native policy nothing changes: both rules are unresolved.
         let mut rules = Vec::new();
-        let failures = collect_meta_rules_and_apply_llvm(
+        let failures = collect_meta_rules(
             source,
             Path::new("compiler/x"),
             None,
-            &mut [],
+            &[],
             &mut rules,
             &mut Vec::new(),
             &mut Vec::new(),

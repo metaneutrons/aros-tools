@@ -611,6 +611,8 @@ fn substitute_inline_scoped_impl(
         } else if path_argument && scope.is_known_local(name) {
             // A local assigned only in a proven-false branch has Make's empty
             // value. Unresolved branches were rejected above.
+        } else if scope.expands_to_nothing(name, line) {
+            // The path keeps its remaining components, as in Make.
         } else {
             output.push_str(verbatim);
         }

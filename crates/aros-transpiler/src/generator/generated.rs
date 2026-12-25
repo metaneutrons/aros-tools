@@ -14,15 +14,6 @@ pub(super) fn emit_script_outputs(out: &mut String, graph: &DependencyGraph) {
         let mut declarations: Vec<_> = graph.script_outputs.iter().collect();
         declarations.sort_by(|left, right| left.owner.cmp(&right.owner));
         for decl in declarations {
-            if let Some(group) = crate::capability::fetched_script_group(decl, &graph.fetches) {
-                match group {
-                    Ok(group) => emit_python_group(out, &group),
-                    Err(message) => {
-                        writeln!(out, "message(FATAL_ERROR {})", cmake_arg(&message)).unwrap();
-                    }
-                }
-                continue;
-            }
             writeln!(out, "aros_generate_intree_script_outputs(").unwrap();
             writeln!(out, "    OWNER {}", cmake_arg(&decl.owner)).unwrap();
             writeln!(out, "    SCRIPT {}", cmake_arg(&decl.script)).unwrap();
@@ -155,6 +146,14 @@ fn emit_python_group(out: &mut String, declaration: &crate::ast::PythonOutputsDe
         }
         writeln!(out, "        SCRIPT {}", cmake_arg(&job.script)).unwrap();
         writeln!(out, "        OUTPUT {}", cmake_arg(&job.output)).unwrap();
+        if !job.siblings.is_empty() {
+            let siblings = job
+                .siblings
+                .iter()
+                .map(|s| cmake_arg(s))
+                .collect::<Vec<_>>();
+            writeln!(out, "        SIBLINGS {}", siblings.join(" ")).unwrap();
+        }
         if !job.depends_on_outputs.is_empty() {
             let dependencies = job
                 .depends_on_outputs

@@ -684,8 +684,10 @@ impl Evaluator<'_> {
                     self.budget
                         .charge_scanned(raw.len().saturating_sub(dollar))?;
                     let end = reference_end(raw, dollar)?;
-                    let expanded = self.evaluate_reference(&raw[dollar + 2..end], depth - 1)?;
-                    self.append_output(&mut out, &expanded)?;
+                    if !self.is_absent_list_word(raw, dollar, end) {
+                        let expanded = self.evaluate_reference(&raw[dollar + 2..end], depth - 1)?;
+                        self.append_output(&mut out, &expanded)?;
+                    }
                     cursor = end + 1;
                 }
                 Some(b'{') => {
@@ -916,6 +918,23 @@ impl Evaluator<'_> {
             }
             result => result,
         }
+    }
+
+    /// Whether `raw[start..=end]` is a whole word of a source list naming a
+    /// variable which nothing assigns. A reference which is alone or part of a
+    /// longer word may be a path, so it stays an error.
+    fn is_absent_list_word(&self, raw: &str, start: usize, end: usize) -> bool {
+        let (before, after) = (&raw[..start], &raw[end + 1..]);
+        self.source_inventory
+            && before.chars().next_back().is_none_or(char::is_whitespace)
+            && after.chars().next().is_none_or(char::is_whitespace)
+            && !(before.trim().is_empty() && after.trim().is_empty())
+            && simple_make_variable_reference(&raw[start..=end]).is_some_and(|name| {
+                self.scope.expands_to_nothing(name, self.line)
+                    && self.loop_vars.iter().all(|(bound, _)| bound != name)
+                    && self.context_value(name).is_none()
+                    && self.lookup.and_then(|lookup| lookup(name)).is_none()
+            })
     }
 
     fn evaluate_function(
@@ -1485,15 +1504,19 @@ impl Evaluator<'_> {
                     .ok_or_else(|| Self::resource_limit("work units", MAX_WORK_UNITS))?,
             )?;
             matches.sort();
-            // An empty source-tree wildcard is ordinary Make behaviour. An
-            // empty wildcard below a fetched Ports root, however, means the
-            // configure-time source inventory is not present yet. Preserve
-            // that distinction so the graph can order the fetch and rerun
-            // CMake instead of silently linking a partial module.
+            // An empty source-tree wildcard is ordinary Make behaviour, and so
+            // is one inside an unpacked port. Before the port is unpacked it
+            // means the configure-time source inventory is not present yet.
+            // Preserve that distinction so the graph can order the fetch and
+            // rerun CMake instead of silently linking a partial module.
             if matches.is_empty()
-                && backing
-                    .as_ref()
-                    .is_some_and(|(_, logical)| logical == "${AROS_PORTS_DIR}")
+                && backing.as_ref().is_some_and(|(physical, logical)| {
+                    logical == "${AROS_PORTS_DIR}"
+                        && !is_inside_unpacked_port(
+                            Path::new(physical),
+                            Path::new(&materialized_pattern),
+                        )
+                })
             {
                 return Err(MakeExprError::DeferredWildcard {
                     pattern: bounded_preview(&original_pattern),
@@ -1504,6 +1527,19 @@ impl Evaluator<'_> {
         }
         Ok(output)
     }
+}
+
+/// Whether `pattern` looks below an unpacked source tree,
+/// `<ports>/<package>/<source tree>/...`.
+pub(crate) fn is_inside_unpacked_port(ports: &Path, pattern: &Path) -> bool {
+    let Ok(relative) = pattern.strip_prefix(ports) else {
+        return false;
+    };
+    let mut names = relative.components();
+    let (Some(package), Some(tree), Some(_)) = (names.next(), names.next(), names.next()) else {
+        return false;
+    };
+    ports.join(package).join(tree).is_dir()
 }
 
 fn concatenate_path_prefix(prefix: &str, suffix: &str) -> String {
