@@ -576,6 +576,16 @@ pub(super) fn parse_mmakefile_impl(
         &rel_dir,
         &mut skipped_programs,
     );
+    let recipe_source = crate::system_files::Source {
+        joined: &joined,
+        states: conditional_line_states.as_deref(),
+        scope: &scope,
+        dirs,
+        root,
+        rel_dir: &rel_dir,
+        file: &relative_path,
+    };
+    let invocations = crate::linked_objects::expand(invocations, &recipe_source);
     // Preserve source-declared owners before capability checks can reject and
     // remove their TargetDefinition from the translated graph.
     // `%copy_dir_recursive` owns filesystem output, so unlike a generic
@@ -1900,16 +1910,7 @@ pub(super) fn parse_mmakefile_impl(
         }
     }
     let mut missing = crate::native_meta_providers::validate(&parsed, target);
-    let source = crate::system_files::Source {
-        joined: &joined,
-        states: copy_directory_line_states,
-        scope: &scope,
-        dirs,
-        root,
-        rel_dir: &rel_dir,
-        file: &relative_path,
-    };
-    crate::system_files::adopt(&mut parsed, &mut missing, &source);
+    crate::system_files::adopt(&mut parsed, &mut missing, &recipe_source);
     for rejection in missing {
         parsed
             .native_graph_errors

@@ -240,9 +240,12 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         native_kernel_sources_in_target_role: false,
         native_metamake_globals: std::collections::BTreeMap::new(),
         host_file_generators: Vec::new(),
-        // The standalone CMake host uses configure.in's AROS_PROG(ECHO,[echo]).
         // A selected native contract replaces the whole host map below.
-        make_variables: std::collections::BTreeMap::from([("ECHO".into(), "echo".into())]),
+        make_variables: aros_transpiler::configure_defaults(
+            args.cpu.as_deref(),
+            args.platform.as_deref(),
+            args.variant.as_deref(),
+        ),
         make_include_bindings: std::collections::BTreeMap::new(),
         native_producer_dir: None,
         native_link_contract: None,

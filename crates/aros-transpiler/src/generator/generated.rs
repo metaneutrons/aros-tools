@@ -249,10 +249,45 @@ pub(super) fn emit_directory_copies(out: &mut String, graph: &DependencyGraph, p
 /// Emits include and directory copies and ad-hoc header rules.
 /// Writes the copies of hand-written rules. They may read a linked program, so
 /// they follow the targets.
+/// `@` starts the working directory and `:` a word, so that no word is taken for a
+/// keyword of the function.
+fn emit_system_generator(out: &mut String, owner: &str, generator: &crate::ast::SystemGenerator) {
+    writeln!(out, "aros_generate_system_files(").unwrap();
+    writeln!(out, "    OWNER {}", cmake_arg(owner)).unwrap();
+    if let Some(output) = &generator.output {
+        writeln!(out, "    OUTPUT {}", cmake_arg(output)).unwrap();
+    }
+    for (keyword, values) in [
+        ("DIRECTORIES", &generator.directories),
+        ("CREATE", &generator.created),
+        ("INPUTS", &generator.inputs),
+    ] {
+        if !values.is_empty() {
+            writeln!(out, "    {keyword}").unwrap();
+            for value in values {
+                writeln!(out, "        {}", cmake_arg(value)).unwrap();
+            }
+        }
+    }
+    writeln!(out, "    COMMANDS").unwrap();
+    for (directory, words) in &generator.commands {
+        write!(out, "        {}", cmake_arg(&format!("@{directory}"))).unwrap();
+        for word in words {
+            let word = word.replace("@PYTHON@", "${Python3_EXECUTABLE}");
+            write!(out, " {}", cmake_arg(&format!(":{word}"))).unwrap();
+        }
+        writeln!(out).unwrap();
+    }
+    writeln!(out, ")\n").unwrap();
+}
+
 pub(super) fn emit_system_files(out: &mut String, graph: &DependencyGraph) {
     let mut declarations = graph.system_files.iter().collect::<Vec<_>>();
     declarations.sort_by(|left, right| left.owner.cmp(&right.owner));
     for declaration in declarations {
+        for generator in &declaration.generated {
+            emit_system_generator(out, &declaration.owner, generator);
+        }
         writeln!(out, "aros_copy_system_files(").unwrap();
         writeln!(out, "    NAME {}", cmake_arg(&declaration.owner)).unwrap();
         for (keyword, values) in [

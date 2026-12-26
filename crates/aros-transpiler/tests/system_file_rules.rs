@@ -249,3 +249,207 @@ fn two_mmakefiles_can_add_to_one_metatarget() {
     };
     assert_eq!(rule.copies.len(), 2);
 }
+
+/// The program and arguments of each command of the only generator.
+fn commands(parsed: &ParsedMmakefile) -> (Option<String>, Vec<String>, Vec<Vec<String>>) {
+    assert!(
+        parsed.skipped_copy_directories.is_empty(),
+        "{:#?}",
+        parsed.skipped_copy_directories
+    );
+    let [rule] = parsed.system_files.as_slice() else {
+        panic!("{:#?}", parsed.system_files);
+    };
+    let [generator] = rule.generated.as_slice() else {
+        panic!("{:#?}", rule.generated);
+    };
+    let commands = generator
+        .commands
+        .iter()
+        .map(|(directory, words)| {
+            let mut line = vec![directory.clone()];
+            line.extend(words.iter().cloned());
+            line
+        })
+        .collect();
+    (generator.output.clone(), generator.inputs.clone(), commands)
+}
+
+#[test]
+fn a_host_tool_generates_the_file_of_the_rule() {
+    let parsed = parse(
+        &["one.dtd"],
+        "TOOL := $(TOOLDIR)/makedesc\n\
+         #MM\nfixture : $(AROS_DEVS)/Types/one\n\n\
+         $(AROS_DEVS)/Types :\n\t@%mkdirs_q $@\n\n\
+         $(AROS_DEVS)/Types/% : $(SRCDIR)/$(CURDIR)/%.dtd $(TOOL)\n\
+         \t$(Q)$(ECHO) \"Making $(if $(filter /%,$@),$(abspath $@),$@)\"\n\
+         \t$(Q)cd $(AROS_DEVS)/Types && $(TOOL) $<\n",
+    );
+    let tool = "${AROS_BUILD_DIR}/hosttools/makedesc";
+    let source = format!("${{AROS_SOURCE_DIR}}/{RECIPE_DIR}/one.dtd");
+    assert_eq!(
+        commands(&parsed),
+        (
+            Some("${AROS_BUILD_DIR}/SYS/Devs/Types/one".to_owned()),
+            vec![tool.to_owned(), source.clone()],
+            vec![vec![
+                "${AROS_BUILD_DIR}/SYS/Devs/Types".to_owned(),
+                tool.to_owned(),
+                source
+            ]],
+        )
+    );
+    let mut graph = DependencyGraph::new();
+    graph.add_system_files(parsed.system_files);
+    let cmake = generate_cmake(&graph);
+    assert!(cmake.contains("aros_generate_system_files("), "{cmake}");
+    assert!(
+        cmake.contains("\":${AROS_BUILD_DIR}/hosttools/makedesc\""),
+        "{cmake}"
+    );
+}
+
+#[test]
+fn a_script_of_a_metatarget_fills_the_directories_it_names() {
+    let parsed = parse(
+        &["gen.py", "text/a", "text/b"],
+        "#MM\nfixture :\n\t@$(ECHO) \"Generating ...\"\n\t#FIXME: later\n\
+         \t@$(PYTHON) $(SRCDIR)/$(CURDIR)/gen.py $(SRCDIR)/$(CURDIR)/text $(AROS_FONTS)/Help\n",
+    );
+    let root = format!("${{AROS_SOURCE_DIR}}/{RECIPE_DIR}");
+    let (output, inputs, commands) = commands(&parsed);
+    assert_eq!(output, None);
+    assert_eq!(
+        inputs,
+        vec![format!("{root}/gen.py"), format!("{root}/text")]
+    );
+    assert_eq!(commands[0][1], "@PYTHON@");
+    assert_eq!(
+        parsed.system_files[0].generated[0].directories,
+        vec!["${AROS_BUILD_DIR}/SYS/Fonts/Help".to_owned()]
+    );
+}
+
+#[test]
+fn a_generator_that_hides_what_it_does_is_refused() {
+    let rule = |command: &str| format!("#MM\nfixture : one\n\t@{command}\n");
+    let files = &["one", "gen.py"];
+    refused(
+        files,
+        &format!(
+            "#MM\nfixture : $(AROS_DEVS)/one\n\n$(AROS_DEVS)/one : one\n\t@$(CP) $< $@\n\t@{}\n",
+            "$(PYTHON) gen.py $@"
+        ),
+        "both copies files and runs a program",
+    );
+    for command in [
+        "$(PYTHON) missing.py $(AROS_DEVS)/one",
+        "$(PYTHON) gen.py one",
+        "$(PYTHON) gen.py $(GENDIR)/one",
+    ] {
+        let parsed = parse(files, &rule(command));
+        assert!(parsed.system_files.is_empty(), "{command}");
+    }
+}
+
+#[test]
+fn a_list_only_assigned_in_the_other_branch_is_empty() {
+    let parsed = parse(
+        &["one"],
+        "include $(SRCDIR)/config/aros.cfg\n\
+         ifeq ($(AROS_TARGET_CPU),m68k)\nSTORED = one\nendif\n\
+         STORAGE := $(foreach f, $(STORED), $(AROS_FONTS)/$(f))\n\
+         #MM\nfixture : $(AROS_DEVS)/one $(STORAGE)\n\n\
+         $(AROS_DEVS)/% : %\n\t@$(CP) $< $@\n",
+    );
+    assert_eq!(copies(&parsed), pairs(&[("one", "Devs/one")]));
+}
+
+#[test]
+fn a_linked_module_is_built_from_the_objects_of_the_compile_macro() {
+    let parsed = parse(
+        &["albanian.c", "basque.c"],
+        "OBJDIR := $(GENDIR)/$(CURDIR)\nNAMES := albanian basque\n\
+         MODULES := $(foreach f,$(NAMES),$(AROS_DEVS)/Languages/$(f).language)\n\
+         #MM fixture : includes\n\
+         fixture : $(MODULES)\n\n\
+         $(MODULES) : | $(AROS_DEVS)/Languages\n\n\
+         $(AROS_DEVS)/Languages/%.language : $(OBJDIR)/%.o\n\
+         \t%link_module_q err=$(OBJDIR)/$*.err objs=$< module=$@\n\n\
+         %rule_compile_multi basenames=$(NAMES) targetdir=$(OBJDIR)\n",
+    );
+    let names = parsed
+        .targets
+        .iter()
+        .map(|target| {
+            (
+                target.mmake_name.as_str(),
+                target.declared_mod_type.as_deref(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            ("fixture-albanian.language", Some("language")),
+            ("fixture-basque.language", Some("language")),
+        ]
+    );
+    let [rule] = parsed.system_files.as_slice() else {
+        panic!("{:#?}", parsed.skipped_copy_directories);
+    };
+    assert_eq!(
+        rule.producers,
+        ["fixture-albanian.language", "fixture-basque.language"]
+    );
+    // MetaMake builds the headers before Make compiles the modules.
+    assert!(parsed.meta_rules.iter().any(|rule| {
+        rule.name == "fixture-basque.language" && rule.dependencies == ["includes"]
+    }));
+}
+
+#[test]
+fn a_linked_host_program_generates_files() {
+    let mmakefile = |link: &str| {
+        format!(
+            "OBJDIR := $(GENDIR)/$(CURDIR)\nTOOL := $(OBJDIR)/maker\n\
+             #MM\nfixture : $(TOOL) $(AROS_DEVS)/Countries\n\
+             \t@cd $(SRCDIR)/$(CURDIR); $(TOOL) $(AROS_DEVS)/Countries/ --all\n\n\
+             %rule_makedirs dirs=$(AROS_DEVS)/Countries\n\n\
+             $(TOOL) : $(OBJDIR)/part.o $(OBJDIR)/maker.o\n\
+             \t@$(ECHO) \"Making $(@F)\"\n\t@{link}\n\n\
+             %rule_compile basename=maker/maker targetdir=$(OBJDIR) compiler=host\n\
+             %rule_compile_multi basenames=\"maker/part\" targetdir=$(OBJDIR) compiler=host\n"
+        )
+    };
+    let files = &["maker/maker.c", "maker/part.c"];
+    let parsed = parse(files, &mmakefile("$(HOST_CC) $(HOST_LDFLAGS) $^ -o $@"));
+    let [program] = parsed.targets.as_slice() else {
+        panic!("{:#?}", parsed.targets);
+    };
+    assert_eq!(program.mmake_name, "fixture-maker");
+    assert!(program.host_compiler);
+    let (output, inputs, commands) = commands(&parsed);
+    assert_eq!(output, None);
+    assert_eq!(
+        inputs,
+        [format!("${{AROS_BUILD_DIR}}/gen/{RECIPE_DIR}/maker")]
+    );
+    assert_eq!(commands[0].last().map(String::as_str), Some("--all"));
+    // The program expects the directory that another rule makes.
+    let generator = &parsed.system_files[0].generated[0];
+    assert_eq!(
+        generator.created,
+        ["${AROS_BUILD_DIR}/SYS/Devs/Countries".to_owned()]
+    );
+
+    // A link step that does more is no plain program.
+    for link in [
+        "$(HOST_CC) $^ -o $@ && strip $@",
+        "$(HOST_CC) $< -o $@",
+        "$(HOST_CC) $^ -o $@ > log",
+    ] {
+        assert!(parse(files, &mmakefile(link)).targets.is_empty(), "{link}");
+    }
+}

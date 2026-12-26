@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 
 # Builds a project with aros_copy_system_files: local, fetched and linked
-# sources, a file two metatargets share, a target name that is taken, and the
-# refusals.
+# sources, a file two metatargets share, a target name that is taken, programs
+# that generate files, and the refusals.
 set(_module "${CMAKE_CURRENT_LIST_DIR}/../SystemFiles.cmake")
 find_program(_ninja NAMES ninja REQUIRED)
 string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef _suffix)
@@ -19,6 +19,14 @@ function(_configure case body expected_error)
     file(MAKE_DIRECTORY "${_dir}/src")
     file(WRITE "${_dir}/src/Open Sans.font" "font")
     file(WRITE "${_dir}/src/other" "other")
+    file(WRITE "${_dir}/src/texts/a" "a")
+    # Counts its first argument and the files below it. The second argument
+    # names the result, relative to the working directory.
+    file(WRITE "${_dir}/src/count.cmake" [=[
+file(GLOB _files "${CMAKE_ARGV3}" "${CMAKE_ARGV3}/*")
+list(LENGTH _files _count)
+file(WRITE "${CMAKE_ARGV4}" "${_count}")
+]=])
     file(WRITE "${_dir}/src/CMakeLists.txt"
         "cmake_minimum_required(VERSION 3.22)\nproject(fixture NONE)\n"
         "set(AROS_BUILD_DIR \"\${CMAKE_BINARY_DIR}\")\n"
@@ -86,18 +94,50 @@ aros_copy_system_files(NAME licence PRODUCERS port-fetch
 aros_copy_system_files(NAME handler PRODUCERS handler
     COPIES "${O}/L/handler" "${O}/L/Alias")
 aros_copy_system_files(NAME setup DIRECTORIES "${O}/Storage")
+aros_generate_system_files(OWNER types OUTPUT "${O}/Types/one"
+    INPUTS "${S}/other" "${S}/count.cmake"
+    COMMANDS "@${O}/Types" ":${CMAKE_COMMAND}" ":-P" ":${S}/count.cmake" ":${S}/other" ":one")
+aros_generate_system_files(OWNER types-quick OUTPUT "${O}/Types/one"
+    INPUTS "${S}/other" "${S}/count.cmake"
+    COMMANDS "@${O}/Types" ":${CMAKE_COMMAND}" ":-P" ":${S}/count.cmake" ":${S}/other" ":one")
+aros_copy_system_files(NAME types)
+aros_copy_system_files(NAME types-quick)
+aros_generate_system_files(OWNER guide DIRECTORIES "${O}/Help/English"
+    CREATE "${O}/Help/Empty"
+    INPUTS "${S}/texts" "${S}/count.cmake"
+    COMMANDS "@${S}" ":${CMAKE_COMMAND}" ":-P" ":${S}/count.cmake" ":${S}/texts" ":${O}/Help/English/count")
+aros_copy_system_files(NAME guide)
+aros_generate_system_files(OWNER broken OUTPUT "${O}/Types/two"
+    COMMANDS "@${O}" ":${CMAKE_COMMAND}" ":-E" ":true")
+aros_copy_system_files(NAME broken)
 ]=] "")
-foreach(_target IN ITEMS fonts fonts-quick licence handler setup)
+foreach(_target IN ITEMS fonts fonts-quick licence handler setup types types-quick guide)
     _build(${_target})
 endforeach()
 _expect("Fonts/Open Sans.font" "font")
 _expect("LICENSE.txt" "other")
 _expect("L/Alias" "other")
-foreach(_directory IN ITEMS Fonts/Empty Storage)
+foreach(_directory IN ITEMS Fonts/Empty Storage Help/Empty)
     if(NOT IS_DIRECTORY "${_root}/good/build/SYS/${_directory}")
         message(FATAL_ERROR "${_directory} was not created")
     endif()
 endforeach()
+
+_expect("Types/one" "1")
+_expect("Help/English/count" "2")
+
+# A program that does not make its file is an error.
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" --build "${_root}/good/build" --target broken
+    RESULT_VARIABLE _result OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
+if(_result EQUAL 0 OR NOT "${_out}${_err}" MATCHES "did not make")
+    message(FATAL_ERROR "a missing output went unnoticed\n${_out}\n${_err}")
+endif()
+
+# A new file in a source directory runs its generator again.
+file(WRITE "${_root}/good/src/texts/b" "b")
+_build(guide)
+_expect("Help/English/count" "3")
 
 # Nothing to do without a change, and a changed source is copied again.
 _build(fonts-quick)
@@ -115,6 +155,17 @@ aros_copy_system_files(NAME x COPIES "${S}/other" "${O}/../escape")
 _configure(directory [=[
 aros_copy_system_files(NAME x DIRECTORIES "${CMAKE_BINARY_DIR}/gen")
 ]=] "outside the system image")
+_configure(generated [=[
+aros_generate_system_files(OWNER x OUTPUT "${CMAKE_BINARY_DIR}/gen/x"
+    COMMANDS "@${O}" ":${CMAKE_COMMAND}")
+]=] "outside the system image")
+_configure(recipes [=[
+aros_generate_system_files(OWNER x OUTPUT "${O}/x" COMMANDS "@${O}" ":a")
+aros_generate_system_files(OWNER y OUTPUT "${O}/x" COMMANDS "@${O}" ":b")
+]=] "already has another recipe")
+_configure(word [=[
+aros_generate_system_files(OWNER x OUTPUT "${O}/x" COMMANDS "@${O}" ":")
+]=] "has an empty word")
 _configure(conflict [=[
 aros_copy_system_files(NAME x COPIES "${S}/other" "${O}/file")
 aros_copy_system_files(NAME y COPIES "${S}/Open Sans.font" "${O}/file")

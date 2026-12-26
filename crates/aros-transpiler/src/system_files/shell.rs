@@ -40,10 +40,37 @@ fn tool(name: &str) -> Option<String> {
         "IF" => "if",
         "FOR" => "for",
         "NOP" => ":",
+        "PYTHON" => "@PYTHON@",
         "Q" => "",
         _ => return None,
     };
     Some(tool.to_owned())
+}
+
+/// Whether a line only prints. The Make functions in the text do not matter
+/// then, as long as nothing outside them and outside quotes is an operator.
+fn is_message(text: &str) -> bool {
+    let Some(text) = text.strip_prefix("$(ECHO) ") else {
+        return false;
+    };
+    let mut depth = 0_usize;
+    let mut quote = None;
+    let mut previous = ' ';
+    for character in text.chars() {
+        match character {
+            '(' if previous == '$' || depth > 0 => depth += 1,
+            ')' if depth > 0 => depth -= 1,
+            _ if depth > 0 => {}
+            '\\' | '`' => return false,
+            _ if quote == Some(character) => quote = None,
+            _ if quote.is_some() => {}
+            '"' | '\'' => quote = Some(character),
+            '>' | '<' | '|' | '&' | ';' => return false,
+            _ => {}
+        }
+        previous = character;
+    }
+    true
 }
 
 /// Evaluates one recipe line of the rule at `line`.
@@ -55,6 +82,10 @@ pub(super) fn run(
     let mut text = text.trim();
     while let Some(rest) = ["@", "+", "$(Q)"].iter().find_map(|p| text.strip_prefix(p)) {
         text = rest.trim_start();
+    }
+    // A comment for the shell, or a message of whatever content.
+    if text.starts_with('#') || is_message(text) {
+        return Ok(());
     }
     let text = if let Some(call) = text.strip_prefix('%') {
         let (name, arguments) = call.split_once(char::is_whitespace).unwrap_or((call, ""));
@@ -371,7 +402,7 @@ impl Shell<'_, '_, '_, '_> {
                     return Err("`cd` without one directory".to_owned());
                 };
                 let path = resolve(&self.text(word)?, &self.directory)?;
-                if !self.collector.is_source(&path, true) {
+                if !self.collector.is_source(&path, true) && !is_system(&path) {
                     return Err(format!("{path} is not a source directory"));
                 }
                 self.directory = path;
@@ -383,7 +414,18 @@ impl Shell<'_, '_, '_, '_> {
             },
             "test" => self.test(arguments),
             "cp" => self.copy(arguments).map(|()| true),
-            other => Err(format!("command `{other}` is not understood")),
+            other => {
+                let words = words
+                    .iter()
+                    .map(|word| self.text(word))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if !self.collector.runs_program(&words) {
+                    return Err(format!("command `{other}` is not understood"));
+                }
+                self.collector
+                    .command(&self.directory, words)
+                    .map(|()| true)
+            }
         }
     }
 
@@ -399,7 +441,7 @@ impl Shell<'_, '_, '_, '_> {
                 let path = resolve(path, &self.directory)?;
                 let collector = &*self.collector;
                 let file = collector.is_source(&path, false)
-                    || collector.copies.contains_key(&path)
+                    || collector.has(&path)
                     // A built file is there when the copy runs.
                     || collector.builders(&path).next().is_some()
                     || collector.fetches(&path).next().is_some();

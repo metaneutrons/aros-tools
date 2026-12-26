@@ -7334,6 +7334,18 @@ function(_aros_add_host_target)
         foreach(_library IN LISTS HP_HOST_LIBS)
             list(APPEND _host_link_flags "-l${_library}")
         endforeach()
+        # Upstream leaves it to the makefile to know which build machines have
+        # iconv outside the C library. HostTools.cmake has asked the compiler.
+        if(_host_iconv_ldflags)
+            foreach(_source IN LISTS _resolved_sources)
+                file(STRINGS "${_source}" _iconv LIMIT_COUNT 1
+                    REGEX "^[ \t]*#[ \t]*include[ \t]*<iconv\\.h>")
+                if(_iconv)
+                    list(APPEND _host_link_flags ${_host_iconv_ldflags})
+                    break()
+                endif()
+            endforeach()
+        endif()
         add_custom_command(
             OUTPUT "${_program_output}"
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${_program_output_dir}"
