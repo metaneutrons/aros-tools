@@ -524,7 +524,9 @@ pub(super) fn emit_post_target_bindings(out: &mut String, graph: &DependencyGrap
         graph
             .configure_builds
             .iter()
-            .filter(|declaration| !declaration.dependency_targets.is_empty())
+            .filter(|declaration| {
+                !declaration.dependency_targets.is_empty() && declaration.package.is_none()
+            })
             .collect(),
         "Configure-style builds that consume a link library",
     );

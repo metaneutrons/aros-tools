@@ -613,8 +613,32 @@ pub struct ConfigureBuildDecl {
     /// Distinct linkable interface target for `provided_library`.
     #[serde(default)]
     pub provider_target: Option<String>,
+    /// Set when the macro itself describes the build. The fields for a
+    /// closed product contract stay empty then.
+    #[serde(default)]
+    pub package: Option<ConfigurePackage>,
     /// Source-root-relative directory of the declaring mmakefile.
     pub dir_path: PathBuf,
+}
+
+/// The evaluated steps of a `%build_with_configure` package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConfigurePackage {
+    /// Fetches that unpack the source.
+    pub fetch_targets: Vec<String>,
+    pub configure_options: Vec<String>,
+    /// `NAME=value` entries for the configure script.
+    pub environment: Vec<String>,
+    /// `use_build_env=yes`: the environment also applies to the build.
+    pub build_environment: bool,
+    /// Variables of the install call, for example `bindir=`.
+    pub install_options: Vec<String>,
+    /// The `PROGDIR` of the install call.
+    pub install_prog_dir: String,
+    /// Empty when nothing is installed.
+    pub install_target: String,
+    /// `touch=yes`: all sources take the time stamp of `configure`.
+    pub touch: bool,
 }
 
 /// One strictly capability-checked, versioned GRUB host-tool lane.
