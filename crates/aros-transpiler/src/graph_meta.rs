@@ -96,24 +96,20 @@ impl DependencyGraph {
         skipped
     }
 
-    /// Adds the copies of hand-written rules and their edges to other
-    /// metatargets. Two rules may copy the same file, as a target and its
+    /// Adds the files of hand-written rules and their edges to other
+    /// metatargets. Two rules may make the same file, as a target and its
     /// `-quick` variant do. A second source for a file is reported. Make runs
     /// the recipes of all mmakefiles that name one metatarget, so those join.
     pub fn add_system_files(&mut self, decls: Vec<crate::ast::SystemFilesDecl>) -> Vec<String> {
         let mut skipped = Vec::new();
         for declaration in decls {
             let conflict = self.system_files.iter().find_map(|known| {
-                known.copies.iter().find_map(|(source, destination)| {
+                known.sources().find_map(|(file, source)| {
                     declaration
-                        .copies
-                        .iter()
-                        .any(|(other, file)| file == destination && other != source)
+                        .sources()
+                        .any(|(other, from)| other == file && from != source)
                         .then(|| {
-                            format!(
-                                "{}:{} copies {destination} from {source}",
-                                known.file, known.line
-                            )
+                            format!("{}:{} makes {file} from {source}", known.file, known.line)
                         })
                 })
             });
@@ -135,6 +131,11 @@ impl DependencyGraph {
             if let Some(known) = same_owner {
                 known.copies.extend(declaration.copies);
                 known.directories.extend(declaration.directories);
+                for generator in declaration.generated {
+                    if !known.generated.contains(&generator) {
+                        known.generated.push(generator);
+                    }
+                }
                 known.producers.extend(declaration.producers);
                 known.copies.sort();
                 known.copies.dedup();

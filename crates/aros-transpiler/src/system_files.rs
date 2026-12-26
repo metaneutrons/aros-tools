@@ -1,24 +1,25 @@
-//! Hand-written rules that copy files into the system image.
+//! Hand-written rules that put files into the system image.
 //!
 //! Many recipes install data without a macro: a rule per file, a pattern rule
 //! such as `$(FONTSDIR)/% : %`, or a shell loop in the recipe of the
-//! metatarget itself. All of them end in `$(CP)`. This module follows the
-//! prerequisites of a metatarget the way Make does and works out which file
-//! each recipe copies where. No recipe text is executed: the shell subset in
+//! metatarget itself. They end in `$(CP)` or run a [generator](generators).
+//! This module follows the prerequisites of a metatarget the way Make does and
+//! works out which file each recipe makes from what. No recipe text is executed: the shell subset in
 //! [`shell`] is evaluated against the source tree, and a recipe with any other
 //! command is reported and left out as a whole.
 //!
 //! Only metatargets that nothing else produces are read, so a recipe with a
 //! dedicated model keeps it.
 
-use crate::ast::{ParsedMmakefile, SystemFilesDecl};
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
+use crate::ast::{MetaTargetRule, ParsedMmakefile, SystemFilesDecl, SystemGenerator};
+use crate::make_expr::{evaluate_make_expr, evaluate_source_list, MakeExprContext};
 use crate::make_vars::{ConditionalTruth, VarScope};
 use crate::native_meta_providers::RejectedProvider;
 use crate::recipe_generators::{split_rule, stem, target_variable};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+mod generators;
 mod shell;
 
 const SOURCE: &str = "${AROS_SOURCE_DIR}";
@@ -41,11 +42,11 @@ pub struct Source<'a> {
 }
 
 impl Source<'_> {
-    const fn context(&self, line: usize) -> MakeExprContext<'_> {
+    pub const fn context(&self, line: usize) -> MakeExprContext<'_> {
         MakeExprContext::new(self.scope, self.dirs, line, self.root, self.rel_dir)
     }
 
-    fn directory(&self) -> String {
+    pub fn directory(&self) -> String {
         format!(
             "{SOURCE}/{}",
             self.rel_dir.to_string_lossy().replace('\\', "/")
@@ -65,7 +66,7 @@ fn is_system(path: &str) -> bool {
 }
 
 /// Makes `path` absolute and removes `.` and `..`.
-fn resolve(path: &str, directory: &str) -> Result<String, String> {
+pub fn resolve(path: &str, directory: &str) -> Result<String, String> {
     if path.starts_with('/') {
         return Err(format!("{path} is an absolute host path"));
     }
@@ -91,19 +92,19 @@ fn resolve(path: &str, directory: &str) -> Result<String, String> {
     Ok(parts.join("/"))
 }
 
-struct Rule<'a> {
+pub struct Rule<'a> {
     /// The metatarget or the evaluated files, possibly with one `%`.
-    targets: Vec<String>,
+    pub targets: Vec<String>,
     /// The target pattern of a static pattern rule.
-    pattern: Option<String>,
-    prerequisites: &'a str,
-    line: usize,
+    pub pattern: Option<String>,
+    pub prerequisites: &'a str,
+    pub line: usize,
     /// Active recipe lines, `None` when a Make conditional is undecided.
-    recipe: Option<Vec<&'a str>>,
+    pub recipe: Option<Vec<&'a str>>,
 }
 
 /// Reads all active rules and their recipes.
-fn rules<'a>(source: &Source<'a>) -> Vec<Rule<'a>> {
+pub fn rules<'a>(source: &Source<'a>) -> Vec<Rule<'a>> {
     let lines = source.joined.lines().collect::<Vec<_>>();
     let state = |line: usize| {
         source.states.map_or(ConditionalTruth::True, |states| {
@@ -129,7 +130,7 @@ fn rules<'a>(source: &Source<'a>) -> Vec<Rule<'a>> {
             None => (None, rest),
         };
         let context = source.context(line);
-        let Ok(targets) = evaluate_make_list(targets, &context) else {
+        let Ok(targets) = evaluate_source_list(targets, &context) else {
             continue;
         };
         let pattern = match pattern.map(|pattern| evaluate_make_expr(pattern, &context)) {
@@ -209,6 +210,12 @@ struct Collector<'s, 'a> {
     /// Destination to source.
     copies: BTreeMap<String, String>,
     directories: BTreeSet<String>,
+    /// Directories that `%rule_makedirs` creates.
+    made: &'s BTreeSet<String>,
+    /// Commands of the recipe that is being read, with their directory.
+    commands: Vec<(String, Vec<String>)>,
+    /// Per file or metatarget, how its recipe generates it.
+    generated: BTreeMap<String, SystemGenerator>,
     /// Targets that build or fetch an input.
     producers: BTreeSet<String>,
     /// Other metatargets named as prerequisites.
@@ -266,7 +273,7 @@ impl<'a> Collector<'_, 'a> {
             .unwrap_or((rule.prerequisites, ""));
         let context = self.source.context(rule.line);
         let list = |text: &str| -> Result<Vec<String>, String> {
-            evaluate_make_list(text, &context)
+            evaluate_source_list(text, &context)
                 .map_err(|error| format!("prerequisites `{}`: {error}", text.trim()))?
                 .into_iter()
                 .map(|file| {
@@ -317,6 +324,9 @@ impl<'a> Collector<'_, 'a> {
         if !is_system(file) {
             return self.input(file);
         }
+        if self.made.contains(file) {
+            self.directories.insert(file.to_owned());
+        }
         if self.directories.contains(file) || !self.done.insert(file.to_owned()) {
             return Ok(());
         }
@@ -338,7 +348,7 @@ impl<'a> Collector<'_, 'a> {
         let skipped = inputs
             .first()
             .is_some_and(|input| self.is_source(input, true));
-        if self.copies.contains_key(file) || self.directories.contains(file) || skipped {
+        if self.has(file) || self.directories.contains(file) || skipped {
             Ok(())
         } else {
             Err(format!("the recipe of {file} does not write it"))
@@ -357,8 +367,10 @@ impl<'a> Collector<'_, 'a> {
                     explicit = Some((index, Some(stem.to_owned())));
                 }
             } else if rule.targets.iter().any(|target| target == file) {
+                // It only adds prerequisites. Make looks for the recipe in
+                // another rule.
                 if rule.recipe.as_ref().is_some_and(Vec::is_empty) {
-                    return Err(format!("{file} has a rule without a recipe"));
+                    continue;
                 }
                 if explicit.replace((index, None)).is_some() {
                     return Err(format!("{file} has more than one rule"));
@@ -379,6 +391,7 @@ impl<'a> Collector<'_, 'a> {
                                 self.is_source(input, false)
                                     || self.is_source(input, true)
                                     || self.fetches(input).next().is_some()
+                                    || self.is_tool(input)
                             })
                         })
                     {
@@ -431,7 +444,7 @@ impl<'a> Collector<'_, 'a> {
         if self.is_source(file, false) || self.is_source(file, true) {
             return Ok(());
         }
-        if self.copies.contains_key(file) {
+        if self.has(file) {
             return Ok(());
         }
         let producers = if PORTS.iter().any(|root| is_below(file, root)) {
@@ -439,11 +452,16 @@ impl<'a> Collector<'_, 'a> {
         } else {
             self.builders(file).map(str::to_owned).collect()
         };
-        if producers.is_empty() {
+        if producers.is_empty() && !self.is_tool(file) {
             return Err(format!("nothing provides {file}"));
         }
         self.producers.extend(producers);
         Ok(())
+    }
+
+    /// Whether a recipe read so far makes `file`.
+    fn has(&self, file: &str) -> bool {
+        self.copies.contains_key(file) || self.generated.contains_key(file)
     }
 
     fn is_directory(&self, path: &str) -> bool {
@@ -464,10 +482,14 @@ impl<'a> Collector<'_, 'a> {
             .recipe
             .as_ref()
             .ok_or("a Make conditional in the recipe is undecided")?;
+        let copies = self.copies.len();
         for line in recipe {
             shell::run(self, &automatic.replace(line), rule.line)?;
         }
-        Ok(())
+        if !self.commands.is_empty() && self.copies.len() != copies {
+            return Err("a recipe both copies files and runs a program".to_owned());
+        }
+        self.generate(automatic)
     }
 
     fn copy(&mut self, source: &str, destination: &str) -> Result<(), String> {
@@ -490,7 +512,50 @@ impl<'a> Collector<'_, 'a> {
     }
 }
 
-/// Collects the copies of the metatargets in `missing` and removes those that
+/// The directories that `%rule_makedirs` creates in the system image.
+fn made_directories(source: &Source<'_>) -> BTreeSet<String> {
+    crate::parser::macro_invocations(source.joined)
+        .iter()
+        .filter(|call| {
+            call.name == "rule_makedirs"
+                && source.states.is_none_or(|states| {
+                    states.get(call.line).copied() == Some(ConditionalTruth::True)
+                })
+        })
+        .filter_map(|call| {
+            let list = crate::parser::macro_arg(&call.args, "dirs")?;
+            evaluate_source_list(&list, &source.context(call.line)).ok()
+        })
+        .flatten()
+        .filter_map(|directory| resolve(&directory, &source.directory()).ok())
+        .filter(|directory| is_system(directory))
+        .collect()
+}
+
+/// The `#MM` dependencies of the metatargets whose rules name `owner`.
+///
+/// `MetaMake` builds them before it starts Make for the outer metatarget, so
+/// they are ready when Make reaches `owner`.
+fn outer_dependencies(parsed: &ParsedMmakefile, rules: &[Rule<'_>], owner: &str) -> Vec<String> {
+    rules
+        .iter()
+        .filter(|rule| {
+            rule.prerequisites
+                .split_whitespace()
+                .any(|word| word == owner)
+        })
+        .flat_map(|rule| &rule.targets)
+        .flat_map(|outer| {
+            parsed
+                .meta_rules
+                .iter()
+                .filter(move |rule| rule.name == *outer)
+        })
+        .flat_map(|rule| rule.dependencies.iter().cloned())
+        .collect()
+}
+
+/// Collects the files of the metatargets in `missing` and removes those that
 /// now have a producer.
 pub fn adopt(
     parsed: &mut ParsedMmakefile,
@@ -501,8 +566,10 @@ pub fn adopt(
         return;
     }
     let rules = rules(source);
+    let made = made_directories(source);
     let mut found = Vec::new();
     let mut skipped = Vec::new();
+    let mut linked = Vec::new();
     missing.retain(|provider| {
         let owner = &provider.owner;
         let Some(rule) = rules.iter().find(|rule| rule.targets == [owner.as_str()]) else {
@@ -514,14 +581,27 @@ pub fn adopt(
             rules: &rules,
             copies: BTreeMap::new(),
             directories: BTreeSet::new(),
+            made: &made,
+            commands: Vec::new(),
+            generated: BTreeMap::new(),
             producers: BTreeSet::new(),
             metas: BTreeSet::new(),
             done: BTreeSet::new(),
         };
         let line = rule.line + 1;
         match collector.owner(owner) {
-            Ok(()) if collector.copies.is_empty() && collector.directories.is_empty() => true,
+            Ok(())
+                if collector.copies.is_empty()
+                    && collector.directories.is_empty()
+                    && collector.generated.is_empty()
+                    && collector.producers.is_empty() =>
+            {
+                true
+            }
             Ok(()) => {
+                collector
+                    .metas
+                    .extend(outer_dependencies(parsed, &rules, owner));
                 collector.metas.remove(owner);
                 found.push(SystemFilesDecl {
                     owner: owner.clone(),
@@ -533,6 +613,7 @@ pub fn adopt(
                         .map(|(destination, source)| (source, destination))
                         .collect(),
                     directories: collector.directories.into_iter().collect(),
+                    generated: collector.generated.into_values().collect(),
                     producers: collector.producers.into_iter().collect(),
                     dependencies: collector.metas.into_iter().collect(),
                 });
@@ -550,6 +631,27 @@ pub fn adopt(
             }
         }
     });
+    for declaration in &found {
+        // A linked program or module has no `#MM` line of its own.
+        let prefix = format!("{}-", declaration.owner);
+        for producer in declaration.producers.iter().filter(|name| {
+            name.starts_with(&prefix) && !parsed.meta_rules.iter().any(|rule| rule.name == **name)
+        }) {
+            let mut dependencies = declaration.dependencies.clone();
+            dependencies.extend(
+                parsed
+                    .meta_rules
+                    .iter()
+                    .filter(|rule| rule.name == declaration.owner)
+                    .flat_map(|rule| rule.dependencies.iter().cloned()),
+            );
+            linked.push(MetaTargetRule {
+                name: producer.clone(),
+                dependencies,
+            });
+        }
+    }
+    parsed.meta_rules.extend(linked);
     parsed.system_files = found;
     parsed.skipped_copy_directories.extend(skipped);
 }

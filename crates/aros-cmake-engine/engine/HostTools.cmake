@@ -139,15 +139,15 @@ foreach(f IN LISTS _flexcat_all)
 endforeach()
 list(APPEND _flexcat_srcs "${AROS_CMAKE_ENGINE_DIR}/hosttools/flexcat_getft.c")
 
-# FlexCat is a host executable, so probe iconv with exactly the compiler that
+# FlexCat and other host programs convert text, so probe iconv with exactly the compiler that
 # will build it rather than using CMake's target-side checks.  glibc supplies
 # iconv from libc, while Apple's SDK requires an explicit -liconv.  Trying the
 # unadorned host link first also keeps standalone libiconv hosts supported.
-set(_flexcat_iconv_probe_source
-    "${AROS_HOST_TOOL_DIR}/flexcat-iconv-probe.c")
-set(_flexcat_iconv_probe_binary
-    "${AROS_HOST_TOOL_DIR}/flexcat-iconv-probe")
-file(WRITE "${_flexcat_iconv_probe_source}" [=[
+set(_host_iconv_probe_source
+    "${AROS_HOST_TOOL_DIR}/iconv-probe.c")
+set(_host_iconv_probe_binary
+    "${AROS_HOST_TOOL_DIR}/iconv-probe")
+file(WRITE "${_host_iconv_probe_source}" [=[
 #include <iconv.h>
 
 int main(void)
@@ -156,27 +156,27 @@ int main(void)
 }
 ]=])
 execute_process(
-    COMMAND "${AROS_HOST_CC}" "${_flexcat_iconv_probe_source}"
-            -o "${_flexcat_iconv_probe_binary}"
-    RESULT_VARIABLE _flexcat_iconv_without_library_result
-    ERROR_VARIABLE _flexcat_iconv_without_library_error
+    COMMAND "${AROS_HOST_CC}" "${_host_iconv_probe_source}"
+            -o "${_host_iconv_probe_binary}"
+    RESULT_VARIABLE _host_iconv_without_library_result
+    ERROR_VARIABLE _host_iconv_without_library_error
     OUTPUT_QUIET)
-set(_flexcat_iconv_ldflags "")
-if(NOT _flexcat_iconv_without_library_result EQUAL 0)
+set(_host_iconv_ldflags "")
+if(NOT _host_iconv_without_library_result EQUAL 0)
     execute_process(
-        COMMAND "${AROS_HOST_CC}" "${_flexcat_iconv_probe_source}"
-                -liconv -o "${_flexcat_iconv_probe_binary}"
-        RESULT_VARIABLE _flexcat_iconv_with_library_result
-        ERROR_VARIABLE _flexcat_iconv_with_library_error
+        COMMAND "${AROS_HOST_CC}" "${_host_iconv_probe_source}"
+                -liconv -o "${_host_iconv_probe_binary}"
+        RESULT_VARIABLE _host_iconv_with_library_result
+        ERROR_VARIABLE _host_iconv_with_library_error
         OUTPUT_QUIET)
-    if(NOT _flexcat_iconv_with_library_result EQUAL 0)
+    if(NOT _host_iconv_with_library_result EQUAL 0)
         message(FATAL_ERROR
-            "AROS-NX: host FlexCat requires iconv, but ${AROS_HOST_CC} could "
+            "AROS-NX: host programs require iconv, but ${AROS_HOST_CC} could "
             "not link it either from the default host runtime or with -liconv.\n"
-            "Without -liconv:\n${_flexcat_iconv_without_library_error}\n"
-            "With -liconv:\n${_flexcat_iconv_with_library_error}")
+            "Without -liconv:\n${_host_iconv_without_library_error}\n"
+            "With -liconv:\n${_host_iconv_with_library_error}")
     endif()
-    set(_flexcat_iconv_ldflags -liconv)
+    set(_host_iconv_ldflags -liconv)
 endif()
 
 aros_host_tool(NAME flexcat
@@ -184,7 +184,24 @@ aros_host_tool(NAME flexcat
     # The fallback assignment in vasprintf.c is invalid for array-valued va_list.
     DEFINES _GNU_SOURCE NO_INLINE_STDARG VA_COPY=va_copy
     INCLUDES "${AROS_SOURCE_DIR}/tools/flexcat/src"
-    RAW_LDFLAGS ${_flexcat_iconv_ldflags})
+    RAW_LDFLAGS ${_host_iconv_ldflags})
+
+# -----------------------------------------------------------------------------
+# createdtdesc
+# -----------------------------------------------------------------------------
+#
+# tools/dtdesc/Makefile.aros links it with the c_iff library beside it.
+file(GLOB _createdtdesc_srcs "${AROS_SOURCE_DIR}/tools/dtdesc/c_iff/*.c")
+list(FILTER _createdtdesc_srcs EXCLUDE REGEX "/example\\.c$")
+file(GLOB _createdtdesc_headers
+    "${AROS_SOURCE_DIR}/tools/dtdesc/*.h" "${AROS_SOURCE_DIR}/tools/dtdesc/c_iff/*.h")
+if(EXISTS "${AROS_SOURCE_DIR}/tools/dtdesc/createdtdesc.c")
+    aros_host_tool(NAME createdtdesc
+        SOURCES "${AROS_SOURCE_DIR}/tools/dtdesc/createdtdesc.c" ${_createdtdesc_srcs}
+        DEPENDS ${_createdtdesc_headers}
+        DEFINES HAVE_VSNPRINTF
+        INCLUDES "${AROS_SOURCE_DIR}/tools/dtdesc" "${AROS_SOURCE_DIR}/tools/dtdesc/c_iff")
+endif()
 
 # aros_build_catalogs(
 #     MMAKE_ID <id> NAME <catalog-name> SUBDIR <installed-subdirectory>

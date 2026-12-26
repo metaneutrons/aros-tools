@@ -1,7 +1,18 @@
 cmake_minimum_required(VERSION 3.22)
 include_guard(GLOBAL)
 
-# Files that hand-written Make rules copy into the system image.
+set(_AROS_SYSTEM_FILES_CHECK "${CMAKE_CURRENT_LIST_DIR}/CheckSystemFiles.cmake")
+
+# Files that hand-written Make rules put into the system image.
+#
+# aros_generate_system_files(OWNER <metatarget>
+#                            [OUTPUT <file>] [DIRECTORIES <directory>...]
+#                            [INPUTS <file or source directory>...]
+#                            COMMANDS @<working directory> :<word>... ...)
+#
+# Runs the commands of one recipe. OUTPUT is the file they make. Without it
+# they fill DIRECTORIES with files whose names only the program knows. Call it
+# before aros_copy_system_files for the same metatarget.
 #
 # aros_copy_system_files(NAME <metatarget>
 #                        [PRODUCERS <target>...]
@@ -10,6 +21,99 @@ include_guard(GLOBAL)
 #
 # PRODUCERS fetch or link a source file. Two metatargets may copy the same
 # file. They then share one command.
+function(aros_generate_system_files)
+    cmake_parse_arguments(PARSE_ARGV 0 SG "" "OWNER;OUTPUT" "DIRECTORIES;INPUTS;COMMANDS")
+    if(SG_UNPARSED_ARGUMENTS OR NOT SG_OWNER OR NOT SG_COMMANDS)
+        message(FATAL_ERROR "aros_generate_system_files: OWNER and COMMANDS are required")
+    endif()
+    if(NOT SG_OUTPUT AND NOT SG_DIRECTORIES)
+        message(FATAL_ERROR "${SG_OWNER}: a generator needs an output")
+    endif()
+    set(_system "${AROS_BUILD_DIR}/SYS")
+    set(_parents "")
+    foreach(_path IN LISTS SG_OUTPUT SG_DIRECTORIES)
+        cmake_path(IS_PREFIX _system "${_path}" NORMALIZE _inside)
+        if(NOT _inside)
+            message(FATAL_ERROR
+                "${SG_OWNER}: generated file is outside the system image: ${_path}")
+        endif()
+        cmake_path(GET _path PARENT_PATH _parent)
+        list(APPEND _parents "${_parent}")
+    endforeach()
+
+    # The same recipe may serve two metatargets.
+    string(SHA256 _recipe "${SG_OUTPUT}|${SG_DIRECTORIES}|${SG_COMMANDS}")
+    if(SG_OUTPUT)
+        set(_result "${SG_OUTPUT}")
+        string(SHA256 _key "${SG_OUTPUT}")
+        get_property(_known GLOBAL PROPERTY "AROS_SYSTEM_FILE_${_key}")
+        if(_known AND NOT _known STREQUAL _recipe)
+            message(FATAL_ERROR "${SG_OWNER}: ${SG_OUTPUT} already has another recipe")
+        endif()
+        set_property(GLOBAL PROPERTY "AROS_SYSTEM_FILE_${_key}" "${_recipe}")
+    else()
+        set(_result "${CMAKE_BINARY_DIR}/gen/system-files/${_recipe}.stamp")
+        get_property(_known GLOBAL PROPERTY "AROS_SYSTEM_RECIPE_${_recipe}")
+        set_property(GLOBAL PROPERTY "AROS_SYSTEM_RECIPE_${_recipe}" TRUE)
+    endif()
+    set_property(GLOBAL APPEND PROPERTY
+        "AROS_SYSTEM_GENERATED_${SG_OWNER}" "${_result}")
+    if(_known)
+        return()
+    endif()
+
+    set(_depends "")
+    foreach(_input IN LISTS SG_INPUTS)
+        if(IS_DIRECTORY "${_input}")
+            file(GLOB_RECURSE _files CONFIGURE_DEPENDS LIST_DIRECTORIES false
+                "${_input}/*")
+            list(APPEND _depends ${_files})
+        else()
+            list(APPEND _depends "${_input}")
+        endif()
+    endforeach()
+
+    set(_commands "")
+    foreach(_word IN LISTS SG_COMMANDS)
+        string(SUBSTRING "${_word}" 0 1 _kind)
+        string(SUBSTRING "${_word}" 1 -1 _word)
+        if(_kind STREQUAL "@")
+            cmake_path(IS_PREFIX _system "${_word}" NORMALIZE _inside)
+            if(_inside)
+                list(APPEND _parents "${_word}")
+            endif()
+            list(APPEND _commands COMMAND "${CMAKE_COMMAND}" -E chdir "${_word}")
+        elseif(_word STREQUAL "")
+            message(FATAL_ERROR
+                "${SG_OWNER}: a command has an empty word; is Python 3 installed?")
+        else()
+            list(APPEND _commands "${_word}")
+        endif()
+    endforeach()
+
+    set(_finish "")
+    if(NOT SG_OUTPUT)
+        cmake_path(GET _result PARENT_PATH _parent)
+        list(APPEND _parents "${_parent}")
+        set(_finish COMMAND "${CMAKE_COMMAND}" -E touch "${_result}")
+    endif()
+    list(REMOVE_DUPLICATES _parents)
+    set(_expected ${SG_OUTPUT} ${SG_DIRECTORIES})
+    list(JOIN _expected ", " _what)
+    list(JOIN _expected "|" _expected)
+    # A program that writes elsewhere would otherwise go unnoticed.
+    add_custom_command(
+        OUTPUT "${_result}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory ${_parents}
+        ${_commands}
+        COMMAND "${CMAKE_COMMAND}" "-DPATHS=${_expected}"
+            -P "${_AROS_SYSTEM_FILES_CHECK}"
+        ${_finish}
+        DEPENDS ${_depends}
+        COMMENT "Generating ${_what}"
+        VERBATIM)
+endfunction()
+
 function(aros_copy_system_files)
     cmake_parse_arguments(PARSE_ARGV 0 SF "" "NAME" "PRODUCERS;DIRECTORIES;COPIES")
     if(SF_UNPARSED_ARGUMENTS OR SF_KEYWORDS_MISSING_VALUES OR NOT SF_NAME)
@@ -48,7 +152,7 @@ function(aros_copy_system_files)
         endif()
     endforeach()
 
-    set(_outputs "")
+    get_property(_outputs GLOBAL PROPERTY "AROS_SYSTEM_GENERATED_${SF_NAME}")
     while(SF_COPIES)
         list(POP_FRONT SF_COPIES _source _destination)
         cmake_path(IS_PREFIX _system "${_destination}" NORMALIZE _inside)
@@ -103,6 +207,9 @@ function(aros_copy_system_files)
         set(_target "${SF_NAME}-system-files")
     endif()
     add_custom_target("${_target}" ${_commands} DEPENDS ${_outputs} VERBATIM)
+    if(_targets)
+        add_dependencies("${_target}" ${_targets})
+    endif()
     if(NOT _target STREQUAL SF_NAME)
         add_dependencies("${SF_NAME}" "${_target}")
     endif()

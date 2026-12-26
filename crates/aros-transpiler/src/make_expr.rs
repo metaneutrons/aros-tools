@@ -963,7 +963,7 @@ impl Evaluator<'_> {
                         detail: "foreach has an empty loop variable name".to_owned(),
                     });
                 }
-                let expanded_list = self.expand_text(args[1].trim(), depth)?;
+                let expanded_list = self.expand_words_input(args[1].trim(), depth)?;
                 let list = self.make_words(&expanded_list)?;
                 let mut output = String::new();
                 for (index, word) in list.into_iter().enumerate() {

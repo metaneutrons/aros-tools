@@ -8,6 +8,7 @@ pub mod capability;
 pub mod catalogs;
 pub mod collector;
 mod compile_multi;
+mod configure_defaults;
 pub mod copy_directories;
 pub mod copy_includes;
 pub mod default_link_set;
@@ -33,6 +34,7 @@ pub mod ilbm;
 pub mod includes;
 pub mod kobj_scoped_inputs;
 pub mod layered_header_copies;
+mod linked_objects;
 mod literal_additional_outputs;
 mod literal_header_copies;
 mod literal_icon_condition;
@@ -85,6 +87,7 @@ pub use ast::{
     TargetDefinition,
 };
 pub use catalogs::CatalogDecl;
+pub use configure_defaults::configure_defaults;
 pub use copy_includes::CopyIncludesDecl;
 pub use default_link_set::{
     default_link_set_available, read_default_link_set, DefaultLinkItem, DefaultLinkSet,
