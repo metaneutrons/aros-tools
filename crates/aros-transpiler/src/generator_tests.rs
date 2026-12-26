@@ -259,8 +259,7 @@ fn host_program_compiler_role_and_dependencies_survive_cmake_generation() {
     let file = module.join("mmakefile.src");
     fs::write(
         &file,
-        "AROSDIR := $(TARGETDIR)/$(AROS_DIR_AROS)\n\
-         USER_INCLUDES := -I$(GENINCDIR)\n\
+        "USER_INCLUDES := -I$(GENINCDIR)\n\
          USER_CPPFLAGS := -DDECLARED_CPP_FLAG=1\n\
          USER_CFLAGS := -DDECLARED_C_FLAG=1\n\
          USER_LDFLAGS := -Wl,--declared-link-flag\n\
@@ -902,6 +901,7 @@ fn recursive_directory_copy_emits_concrete_target_and_fetch_dependency() {
             line: 27,
             dependencies: Vec::new(),
             files: Vec::new(),
+            exclude_files: Vec::new(),
         }])
         .is_empty());
     assert!(graph.resolve_copy_directories().is_empty());

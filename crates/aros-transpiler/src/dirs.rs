@@ -134,12 +134,12 @@ const SEEDS: &[(&str, &str)] = &[
     // `${AROS_BUILD_DIR}/Ports` and diverge from `-DAROS_PORTS_DIR=...`.
     ("PORTSDIR", "${AROS_PORTS_DIR}"),
     ("PORTSSOURCEDIR", "${AROS_PORTS_SOURCE_DIR}"),
-    // The system directory. The historic tree calls it AROS/
-    // (config/make.cfg.in:51); this build calls it SYS/, after the volume it
-    // becomes at runtime, and cmake/AROS.cmake:52-55 and the boot-iso target
-    // both spell it that way. Overriding this one leaf is what makes every
-    // AROS_* path below derive correctly.
-    ("AROS_DIR_AROS", "SYS"),
+    // The system directory. The historic tree calls it AROS/; this build calls
+    // it SYS/, after the volume it becomes at runtime, and AROS.cmake and the
+    // boot-iso target both spell it that way. Only the root is redirected.
+    // `AROS_DIR_AROS` keeps its source value: the icon sets use it as a plain
+    // directory name below `Presets/Icons/<set>/<variant>`.
+    ("AROSDIR", "${AROS_BUILD_DIR}/SYS"),
     // Target parameters. The historic AROS_TARGET_ARCH names the machine, which
     // is AROS_TARGET_PLATFORM here; see the note in CMakeLists.txt.
     ("AROS_TARGET_CPU", "${AROS_TARGET_CPU}"),
@@ -1709,8 +1709,8 @@ mod tests {
     #[test]
     fn the_system_directory_is_named_sys_here() {
         let d = from_text("AROSDIR := $(TARGETDIR)/$(AROS_DIR_AROS)\n");
-        // config/make.cfg.in:51 says AROS; this build says SYS, and the seed is
-        // what decides it.
+        // config/make.cfg.in says AROS; this build says SYS, and the seed of
+        // the root is what decides it.
         assert_eq!(d.expand("$(AROSDIR)").unwrap(), "${AROS_BUILD_DIR}/SYS");
     }
 
@@ -1833,8 +1833,24 @@ mod tests {
 
     #[test]
     fn a_seed_is_not_overwritten_by_the_file() {
-        let d = from_text("AROS_DIR_AROS := AROS\n");
-        assert_eq!(d.expand("$(AROS_DIR_AROS)").unwrap(), "SYS");
+        let d = from_text("AROSDIR := $(TARGETDIR)/elsewhere\n");
+        assert_eq!(d.expand("$(AROSDIR)").unwrap(), "${AROS_BUILD_DIR}/SYS");
+    }
+
+    #[test]
+    fn the_directory_name_below_the_root_keeps_its_source_value() {
+        // The icon sets: the root is SYS here, the directory inside the presets
+        // is still the one that the source names.
+        let d = from_text(
+            "AROS_DIR_AROS := AROS\n\
+             AROSDIR := $(TARGETDIR)/$(AROS_DIR_AROS)\n\
+             AROS_PRESETS := $(AROSDIR)/Prefs/Presets\n",
+        );
+        assert_eq!(
+            d.expand("$(AROS_PRESETS)/Icons/Mason/Default/$(AROS_DIR_AROS)")
+                .unwrap(),
+            "${AROS_BUILD_DIR}/SYS/Prefs/Presets/Icons/Mason/Default/AROS"
+        );
     }
 
     #[test]

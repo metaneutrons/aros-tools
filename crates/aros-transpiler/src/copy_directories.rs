@@ -8,9 +8,12 @@
 //! reported and staged by nobody.
 
 use crate::ast::CopyDirectoryDecl;
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
+use crate::make_expr::{
+    evaluate_make_expr, evaluate_make_list, MakeExprContext, MAX_EXPANSION_DEPTH,
+};
 use crate::make_vars::{ConditionalTruth, VarScope};
 use crate::parser::{macro_arg, macro_argument_names, Invocation};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path};
 
@@ -274,16 +277,6 @@ pub(crate) fn collect(
             ));
             continue;
         }
-        if macro_arg(&invocation.args, "excludefiles").is_some_and(|value| !value.trim().is_empty())
-        {
-            skipped.push(format!(
-                "{}:{}: %copy_dir_recursive mmake={name} uses excludefiles=, which has no audited CMake equivalent",
-                file,
-                invocation.line + 1
-            ));
-            continue;
-        }
-
         let source_raw = macro_arg(&invocation.args, "src").unwrap_or_else(|| ".".to_owned());
         let Some(destination_raw) = macro_arg(&invocation.args, "dst") else {
             skipped.push(format!(
@@ -294,6 +287,19 @@ pub(crate) fn collect(
             continue;
         };
         let context = MakeExprContext::new(scope, dirs, invocation.line, root, relative_dir);
+        let excluded_raw = macro_arg(&invocation.args, "excludefiles").unwrap_or_default();
+        let exclude_files =
+            match evaluate_data_file_list(&excluded_raw, &context, scope, invocation.line) {
+                Ok(files) => files,
+                Err(reason) => {
+                    skipped.push(format!(
+                    "{}:{}: %copy_dir_recursive mmake={name} excludefiles={excluded_raw}: {reason}",
+                    file,
+                    invocation.line + 1
+                ));
+                    continue;
+                }
+            };
         let source = match render_copy_directory_path(&source_raw, &context, relative_dir) {
             Ok(value) if !copy_directory_source_is_owned_path(&value) => {
                 skipped.push(format!(
@@ -350,6 +356,7 @@ pub(crate) fn collect(
             line: invocation.line + 1,
             dependencies: Vec::new(),
             files: Vec::new(),
+            exclude_files,
         });
     }
 
@@ -486,23 +493,17 @@ fn system_file_copy(
             "destination {destination} is not below the system image"
         ));
     }
-    let raw_files =
-        macro_arg(&invocation.args, "files").ok_or_else(|| "it has no file list".to_owned())?;
+    // The macro itself declares `files="$(FILES)"` as its default.
+    let raw_files = macro_arg(&invocation.args, "files").unwrap_or_else(|| "$(FILES)".to_owned());
     let directory = root.join(
         source
             .trim_start_matches("${AROS_SOURCE_DIR}")
             .trim_start_matches('/'),
     );
-    let files = match wildcard_without(&raw_files, &directory)? {
-        Some(files) => files,
-        None => crate::sdk_file_copies::evaluate_source_file_list(
-            &raw_files,
-            context,
-            scope,
-            invocation.line,
-            "system file copy",
-        )?,
-    };
+    let files = evaluate_data_file_list(&raw_files, context, scope, invocation.line)?;
+    if files.is_empty() {
+        return Err(format!("its file list `{raw_files}` names no file"));
+    }
     for entry in &files {
         let is_regular = fs::symlink_metadata(directory.join(entry))
             .is_ok_and(|metadata| metadata.file_type().is_file());
@@ -518,65 +519,121 @@ fn system_file_copy(
         line: invocation.line + 1,
         dependencies: Vec::new(),
         files,
+        exclude_files: Vec::new(),
     })
 }
 
-/// `$(filter-out <names>, $(call WILDCARD, *))`: every visible file of the
-/// recipe directory except the named ones, as AROSTCP lists its `db` files.
-/// Returns `Ok(None)` when `raw` has another shape. Only plain files are
-/// admitted; a subdirectory would need a recursive copy, so it is reported.
-fn wildcard_without(raw: &str, directory: &Path) -> Result<Option<Vec<String>>, String> {
-    let compact = raw.trim();
-    let Some(inner) = compact
-        .strip_prefix("$(filter-out")
-        .filter(|rest| rest.starts_with(char::is_whitespace))
-        .and_then(|rest| rest.trim_end().strip_suffix(')'))
-    else {
-        return Ok(None);
-    };
-    let Some((excluded, pattern)) = inner.split_once(',') else {
-        return Ok(None);
-    };
-    let pattern = pattern.split_whitespace().collect::<Vec<_>>().join(" ");
-    if pattern != "$(call WILDCARD, *)" {
-        return Ok(None);
-    }
-    let excluded = excluded.split_whitespace().collect::<Vec<_>>();
-    if excluded.is_empty()
-        || !excluded.iter().all(|name| {
-            name.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b'+')
-            })
-        })
+/// How many files one data copy may name. The largest list upstream, the
+/// country flags, has about 200.
+const MAX_DATA_FILES: usize = 1024;
+
+/// The list functions of Make that only rearrange names. `call` is admitted
+/// for the `WILDCARD` macro of `config/make.cfg.in` alone.
+const DATA_LIST_FUNCTIONS: &[&str] = &[
+    "addprefix",
+    "addsuffix",
+    "basename",
+    "filter",
+    "filter-out",
+    "notdir",
+    "patsubst",
+    "sort",
+    "strip",
+    "wildcard",
+];
+
+/// Evaluates the file list of a data copy as Make does, wildcards included.
+///
+/// Every variable it reads must have one certain value in the recipe, and
+/// every resulting name must be a plain basename. An empty list is returned as
+/// such, because it means something different for each argument.
+fn evaluate_data_file_list(
+    raw: &str,
+    context: &MakeExprContext<'_>,
+    scope: &VarScope,
+    line: usize,
+) -> Result<Vec<String>, String> {
+    prove_data_list(raw, scope, line, &mut Vec::new())?;
+    let mut files: Vec<String> = Vec::new();
+    let mut seen = BTreeSet::new();
+    for file in evaluate_make_list(raw, context)
+        .map_err(|error| format!("cannot resolve the file list: {error}"))?
     {
-        return Ok(None);
-    }
-    let mut files = Vec::new();
-    let entries = fs::read_dir(directory)
-        .map_err(|error| format!("cannot list {}: {error}", directory.display()))?;
-    for entry in entries {
-        let entry =
-            entry.map_err(|error| format!("cannot list {}: {error}", directory.display()))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || excluded.contains(&name.as_str()) {
+        if files.contains(&file) {
             continue;
         }
-        let kind = entry
-            .file_type()
-            .map_err(|error| format!("cannot inspect `{name}`: {error}"))?;
-        if !kind.is_file() {
-            return Err(format!(
-                "`{name}` is not a regular file, a wildcard copy cannot stage it"
-            ));
+        if !crate::sdk_file_copies::safe_basename(&file) || !seen.insert(file.to_ascii_lowercase())
+        {
+            return Err(format!("`{file}` is not a unique safe basename"));
         }
-        files.push(name);
+        files.push(file);
     }
-    files.sort();
-    if files.is_empty() {
-        return Err("the wildcard names no file".to_owned());
+    if files.len() > MAX_DATA_FILES {
+        return Err(format!("the list names more than {MAX_DATA_FILES} files"));
     }
-    if files.len() > 128 {
-        return Err("the wildcard names more than 128 files".to_owned());
+    Ok(files)
+}
+
+/// Refuses a list whose value depends on something the recipe does not settle.
+/// `visiting` holds the variables being expanded, against a cycle.
+fn prove_data_list(
+    raw: &str,
+    scope: &VarScope,
+    line: usize,
+    visiting: &mut Vec<String>,
+) -> Result<(), String> {
+    let mut rest = raw;
+    while let Some(at) = rest.find('$') {
+        let reference = &rest[at..];
+        let (inner, length) = balanced_reference(reference)
+            .ok_or_else(|| format!("unsupported Make reference near `{reference}`"))?;
+        rest = &reference[length..];
+        if let Some((function, arguments)) = inner.split_once(char::is_whitespace) {
+            let arguments = if function == "call" {
+                arguments
+                    .trim_start()
+                    .strip_prefix("WILDCARD")
+                    .and_then(|tail| tail.trim_start().strip_prefix(','))
+            } else if DATA_LIST_FUNCTIONS.contains(&function) {
+                Some(arguments)
+            } else {
+                None
+            };
+            let arguments = arguments
+                .ok_or_else(|| format!("unsupported Make function in the list: `$({inner})`"))?;
+            prove_data_list(arguments, scope, line, visiting)?;
+            continue;
+        }
+        if visiting.iter().any(|name| name == inner) || visiting.len() >= MAX_EXPANSION_DEPTH {
+            return Err(format!("variable `{inner}` is part of a cycle"));
+        }
+        let value = crate::sdk_file_copies::certain_list_variable(inner, scope, line, "data copy")?;
+        visiting.push(inner.to_owned());
+        prove_data_list(&value, scope, line, visiting)?;
+        visiting.pop();
     }
-    Ok(Some(files))
+    Ok(())
+}
+
+/// The text inside the `$(...)` or `${...}` that `text` starts with, and the
+/// length of the whole reference.
+fn balanced_reference(text: &str) -> Option<(&str, usize)> {
+    let bytes = text.as_bytes();
+    let (open, close) = match bytes.get(1)? {
+        b'(' => (b'(', b')'),
+        b'{' => (b'{', b'}'),
+        _ => return None,
+    };
+    let mut depth = 0usize;
+    for (at, byte) in bytes.iter().enumerate().skip(1) {
+        if *byte == open {
+            depth += 1;
+        } else if *byte == close {
+            depth -= 1;
+            if depth == 0 {
+                return Some((&text[2..at], at + 1));
+            }
+        }
+    }
+    None
 }

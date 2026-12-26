@@ -407,6 +407,10 @@ pub struct CopyDirectoryDecl {
     /// (`%copy_dir_recursive`); a non-empty list comes from `%copy_files_q`.
     #[serde(default)]
     pub files: Vec<String>,
+    /// `excludefiles=` of `%copy_dir_recursive`: a file whose path ends with
+    /// one of these is left out of a whole-directory copy.
+    #[serde(default)]
+    pub exclude_files: Vec<String>,
 }
 
 /// A generated header whose complete contents are proven literal `#define`

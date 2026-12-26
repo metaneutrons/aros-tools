@@ -174,6 +174,78 @@ fn emit_python_group(out: &mut String, declaration: &crate::ast::PythonOutputsDe
     writeln!(out, ")\n").unwrap();
 }
 
+/// Which directory copies to write.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CopyPass {
+    /// The copy is all that its MetaMake target does.
+    OwnTarget,
+    /// The recipe also builds something under the same `mmake=` name, as
+    /// `tools/archtools` does with its program and its manual. Make runs both
+    /// recipes of a target. `CMake` allows one target per name, so the copy
+    /// has to follow the program and attach itself to it.
+    SharedTarget,
+}
+
+pub(super) fn emit_directory_copies(out: &mut String, graph: &DependencyGraph, pass: CopyPass) {
+    // Recursive directory staging.  Unlike source lists, these are real
+    // output-producing MetaMake targets.  Emit them before the #MM fallback
+    // pass so their legacy identity receives a CMake custom target rather
+    // than an empty phony placeholder.
+    let mut declarations: Vec<_> = graph
+        .copy_directories
+        .iter()
+        .filter(|declaration| {
+            graph.targets.contains_key(&declaration.name) == (pass == CopyPass::SharedTarget)
+        })
+        .collect();
+    if !declarations.is_empty() {
+        writeln!(
+            out,
+            "# =============================================================================\n\
+             # Recursive directory staging (from %copy_dir_recursive)\n\
+             # ============================================================================="
+        )
+        .unwrap();
+        declarations.sort_by(|left, right| {
+            left.name
+                .cmp(&right.name)
+                .then_with(|| left.source.cmp(&right.source))
+        });
+        for declaration in declarations {
+            writeln!(out, "aros_copy_dir_recursive(").unwrap();
+            writeln!(out, "    NAME {}", cmake_arg(&declaration.name)).unwrap();
+            writeln!(out, "    SOURCE {}", cmake_arg(&declaration.source)).unwrap();
+            writeln!(
+                out,
+                "    DESTINATION {}",
+                cmake_arg(&declaration.destination)
+            )
+            .unwrap();
+            if !declaration.dependencies.is_empty() {
+                let dependencies = declaration
+                    .dependencies
+                    .iter()
+                    .map(|dependency| cmake_arg(dependency))
+                    .collect::<Vec<_>>();
+                writeln!(out, "    DEPENDS {}", dependencies.join(" ")).unwrap();
+            }
+            if !declaration.files.is_empty() {
+                writeln!(out, "    FILES").unwrap();
+                for file in &declaration.files {
+                    writeln!(out, "        {}", cmake_arg(file)).unwrap();
+                }
+            }
+            if !declaration.exclude_files.is_empty() {
+                writeln!(out, "    EXCLUDE_FILES").unwrap();
+                for file in &declaration.exclude_files {
+                    writeln!(out, "        {}", cmake_arg(file)).unwrap();
+                }
+            }
+            writeln!(out, ")\n").unwrap();
+        }
+    }
+}
+
 /// Emits include and directory copies and ad-hoc header rules.
 pub(super) fn emit_include_copies(out: &mut String, graph: &DependencyGraph) {
     // SDK header staging.  In-tree sources are copied at configure time;
@@ -227,51 +299,7 @@ pub(super) fn emit_include_copies(out: &mut String, graph: &DependencyGraph) {
         writeln!(out).unwrap();
     }
 
-    // Recursive directory staging.  Unlike source lists, these are real
-    // output-producing MetaMake targets.  Emit them before the #MM fallback
-    // pass so their legacy identity receives a CMake custom target rather
-    // than an empty phony placeholder.
-    if !graph.copy_directories.is_empty() {
-        writeln!(
-            out,
-            "# =============================================================================\n\
-             # Recursive directory staging (from %copy_dir_recursive)\n\
-             # ============================================================================="
-        )
-        .unwrap();
-        let mut declarations: Vec<_> = graph.copy_directories.iter().collect();
-        declarations.sort_by(|left, right| {
-            left.name
-                .cmp(&right.name)
-                .then_with(|| left.source.cmp(&right.source))
-        });
-        for declaration in declarations {
-            writeln!(out, "aros_copy_dir_recursive(").unwrap();
-            writeln!(out, "    NAME {}", cmake_arg(&declaration.name)).unwrap();
-            writeln!(out, "    SOURCE {}", cmake_arg(&declaration.source)).unwrap();
-            writeln!(
-                out,
-                "    DESTINATION {}",
-                cmake_arg(&declaration.destination)
-            )
-            .unwrap();
-            if !declaration.dependencies.is_empty() {
-                let dependencies = declaration
-                    .dependencies
-                    .iter()
-                    .map(|dependency| cmake_arg(dependency))
-                    .collect::<Vec<_>>();
-                writeln!(out, "    DEPENDS {}", dependencies.join(" ")).unwrap();
-            }
-            if !declaration.files.is_empty() {
-                writeln!(out, "    FILES").unwrap();
-                for file in &declaration.files {
-                    writeln!(out, "        {}", cmake_arg(file)).unwrap();
-                }
-            }
-            writeln!(out, ")\n").unwrap();
-        }
-    }
+    emit_directory_copies(out, graph, CopyPass::OwnTarget);
 
     // Hand-written Make rules that stage headers. These cannot be transpiled,
     // so they are declared for CMake to check against its list of rules that

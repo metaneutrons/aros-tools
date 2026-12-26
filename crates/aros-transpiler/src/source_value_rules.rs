@@ -265,7 +265,7 @@ pub(crate) fn collect_source_value_rules_with_context(
             ));
             continue;
         }
-        if dirs.expand("$(AROS_DIR_AROS)").as_deref() != Some("SYS")
+        if dirs.expand("$(AROSDIR)").as_deref() != Some("${AROS_BUILD_DIR}/SYS")
             || dirs.expand("$(AROS_DIR_PREFS)").as_deref() != Some("Prefs")
             || dirs.expand("$(AROS_PREFS)").as_deref() != Some(BUILD_PREFS)
         {

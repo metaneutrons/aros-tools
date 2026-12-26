@@ -64,6 +64,7 @@ fn port_directory_copy_binds_its_unique_fetch_owner() {
             line: 27,
             dependencies: Vec::new(),
             files: Vec::new(),
+            exclude_files: Vec::new(),
         }])
         .is_empty());
 
@@ -1593,6 +1594,7 @@ fn cyclic_directory_copy_graph() -> DependencyGraph {
             line: 9,
             dependencies: vec!["source-fetch".into()],
             files: Vec::new(),
+            exclude_files: Vec::new(),
         }])
         .is_empty());
     graph

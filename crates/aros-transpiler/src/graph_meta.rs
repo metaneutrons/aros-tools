@@ -57,17 +57,28 @@ impl DependencyGraph {
                 }
                 continue;
             }
-            // A whole-directory copy covers any list of the same directories.
-            if existing.source == declaration.source
-                && existing.destination == declaration.destination
-                && declaration.files.is_empty()
-            {
+            // A whole-directory copy covers any list of the same directories,
+            // unless its `excludefiles=` would leave out a listed file.
+            let same_directories = existing.source == declaration.source
+                && existing.destination == declaration.destination;
+            let excluded = if existing.files.is_empty() {
+                &existing.exclude_files
+            } else {
+                &declaration.exclude_files
+            };
+            let covered = if existing.files.is_empty() && declaration.files.is_empty() {
+                existing.exclude_files == declaration.exclude_files
+            } else {
+                !existing.files.iter().chain(&declaration.files).any(|file| {
+                    excluded
+                        .iter()
+                        .any(|suffix| file.ends_with(suffix.as_str()))
+                })
+            };
+            if same_directories && covered {
+                existing.exclude_files = excluded.clone();
                 existing.files.clear();
-                continue;
-            }
-            if existing.source != declaration.source
-                || existing.destination != declaration.destination
-            {
+            } else {
                 skipped.push(format!(
                     "{}:{}: %copy_dir_recursive {} conflicts with {}:{} ({} -> {} versus {} -> {})",
                     declaration.file,
