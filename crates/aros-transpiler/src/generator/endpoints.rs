@@ -196,15 +196,6 @@ pub(super) fn collect_endpoint_names(graph: &DependencyGraph) -> HashSet<String>
         all_targets.insert(header.aggregate_owner.clone());
     }
 
-    // The closed GRUB2 helper creates one shared source-fetch endpoint and
-    // exposes the legacy alias itself.  Keep both names in the endpoint
-    // registry so #MM edges retain their original ordering rather than being
-    // silently filtered as unknown meta dependencies.
-    if !graph.grub_builds.is_empty() {
-        all_targets.insert("grub2-aros--fetch".to_owned());
-        all_targets.insert("grub2-aros-fetch".to_owned());
-    }
-
     // AHI invokes the explicitly materialised host `sfdc` tool through its
     // closed helper.  It has no legacy #MM declaration of its own, but keeping
     // the endpoint visible prevents an explicit future meta edge from being

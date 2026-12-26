@@ -54,6 +54,7 @@ Target-specific AROS dependencies are additional to these host tools.
 
 | Task | Additional tools |
 | --- | --- |
+| Complete PC distribution (it contains GRUB for AROS) | GNU Make, bash, bison, flex |
 | PC boot check with `aros test` | `qemu-system-x86_64` (Homebrew `qemu`; Debian `qemu-system-x86`) |
 | Compiler caching | `sccache` or `ccache` on `PATH`, plus an explicit `aros cache compiler prepare` local namespace |
 | Serial board console | `picocom`, `screen` or `minicom`; inspect `aros board console --help` |

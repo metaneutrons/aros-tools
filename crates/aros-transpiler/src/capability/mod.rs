@@ -17,6 +17,7 @@
 pub(crate) mod adflib;
 pub mod ahi;
 pub mod configure;
+pub(crate) mod configure_package;
 pub mod external_cmake;
 pub mod grub2;
 pub mod literal_defines;

@@ -483,7 +483,7 @@ function(aros_build_grub2)
     # the runner's containment checks.
     get_property(_fetch_declared GLOBAL PROPERTY AROS_GRUB2_FETCH_DECLARED)
     if(NOT _fetch_declared)
-        if(TARGET grub2-aros--fetch OR TARGET grub2-aros-fetch)
+        if(TARGET aros-grub2-host-source)
             message(FATAL_ERROR "GRUB2 fetch target name is already owned")
         endif()
         set(_fetch_contract_logical "${_build_root_logical}/.aros-grub2-fetch-contract.cmake")
@@ -506,8 +506,9 @@ function(aros_build_grub2)
                 "${_AROS_GRUB_BUILD_MODULE_DIR}/RunGrubBuild.cmake"
             COMMENT "Fetching audited GRUB ${GB_VERSION} source"
             VERBATIM)
-        add_custom_target(grub2-aros--fetch DEPENDS "${_archive_logical}")
-        add_custom_target(grub2-aros-fetch DEPENDS grub2-aros--fetch)
+        # Not named after the recipe's own fetch, which unpacks the archive
+        # for the target package.
+        add_custom_target(aros-grub2-host-source DEPENDS "${_archive_logical}")
         set_property(GLOBAL PROPERTY AROS_GRUB2_FETCH_DECLARED TRUE)
         set_property(GLOBAL PROPERTY AROS_GRUB2_FETCH_BUILD_ROOT "${_build_root}")
         set_property(GLOBAL PROPERTY AROS_GRUB2_FETCH_ARCHIVE "${_archive}")
@@ -597,5 +598,5 @@ function(aros_build_grub2)
         COMMENT "Building audited GRUB2 ${GB_MODE} host lane"
         VERBATIM)
     add_custom_target("${GB_MMAKE_ID}" DEPENDS ${_products_logical})
-    add_dependencies("${GB_MMAKE_ID}" grub2-aros--fetch)
+    add_dependencies("${GB_MMAKE_ID}" aros-grub2-host-source)
 endfunction()

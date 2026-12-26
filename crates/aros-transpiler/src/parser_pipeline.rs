@@ -65,6 +65,7 @@ pub(super) fn parse_mmakefile_impl(
     known_fetches: &[FetchDecl],
 ) -> Result<ParsedMmakefile> {
     let (content, source_sha256) = aros_common::text::read_source_with_sha256(path)?;
+    let content = crate::composite_macros::inline(&content, path, root);
     let disabled_meta_owners = crate::native_meta_providers::disabled_owners(&content);
     let parent_dir = path.parent().unwrap_or_else(|| Path::new("."));
     let rel_dir = parent_dir
@@ -1383,6 +1384,14 @@ pub(super) fn parse_mmakefile_impl(
     let mut configure_builds = Vec::new();
     let mut grub_builds = Vec::new();
     let mut ahi_builds = Vec::new();
+    let recipe = crate::capability::configure_package::Recipe {
+        root,
+        relative_dir: &rel_dir,
+        text: &joined,
+        dirs,
+        target,
+        fetches: &fetches,
+    };
     for invocation in invocations
         .iter()
         .filter(|invocation| invocation.name == "build_with_configure")
@@ -1393,10 +1402,10 @@ pub(super) fn parse_mmakefile_impl(
             .as_deref()
             .and_then(|raw| evaluate_name(raw, &expression_context).ok())
             .and_then(|name| exact_mmake_target(&name));
-        match configure::resolve(root, invocation, &rel_dir, target) {
+        match configure::resolve(invocation, &recipe) {
             Ok(Product::Subsystem(decl)) => ahi_builds.push(decl),
             Ok(Product::HostTools(decl)) => grub_builds.push(decl),
-            Ok(Product::Configure(decl)) => configure_builds.push(decl),
+            Ok(Product::Configure(decl)) => configure_builds.push(*decl),
             Err(rejection) => {
                 let mmake = macro_arg(&invocation.args, "mmake")
                     .map_or_else(String::new, |name| format!(" mmake={name}"));
@@ -1637,6 +1646,9 @@ pub(super) fn parse_mmakefile_impl(
     let ilbm_scan = collect_ilbm_sources(&content, root, &rel_dir, &scope, dirs);
 
     let mut make_meta_providers = Vec::new();
+    meta_rules.extend(crate::capability::configure_package::meta_rules(
+        &configure_builds,
+    ));
     let implicit_meta_rule_count = meta_rules.len();
     native_graph_errors.extend(post_processing::collect_meta_rules(
         &content,

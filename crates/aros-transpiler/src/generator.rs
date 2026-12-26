@@ -120,6 +120,54 @@ fn emit_configure_builds(
     }
 }
 
+/// Writes the packages whose macro describes the build. They link the default
+/// libraries, so they follow the declaration of that set.
+fn emit_configure_packages(out: &mut String, graph: &DependencyGraph) {
+    let mut packages: Vec<_> = graph
+        .configure_builds
+        .iter()
+        .filter_map(|declaration| Some((declaration, declaration.package.as_ref()?)))
+        .collect();
+    packages.sort_by(|(left, _), (right, _)| left.mmake_name.cmp(&right.mmake_name));
+    for (declaration, package) in packages {
+        writeln!(out, "aros_configure_package(").unwrap();
+        writeln!(out, "    MMAKE_ID {}", declaration.mmake_name).unwrap();
+        for (keyword, enabled) in [
+            ("TOUCH", package.touch),
+            ("BUILD_ENVIRONMENT", package.build_environment),
+        ] {
+            if enabled {
+                writeln!(out, "    {keyword}").unwrap();
+            }
+        }
+        for (keyword, value) in [
+            ("SOURCE_DIR", &declaration.source_dir),
+            ("BINARY_DIR", &declaration.binary_dir),
+            ("INSTALL_PROGDIR", &package.install_prog_dir),
+            ("INSTALL_TARGET", &package.install_target),
+        ] {
+            if !value.is_empty() {
+                writeln!(out, "    {keyword} {}", cmake_arg(value)).unwrap();
+            }
+        }
+        for (keyword, values) in [
+            ("CONFIGURE_OPTIONS", &package.configure_options),
+            ("ENVIRONMENT", &package.environment),
+            ("INSTALL_OPTIONS", &package.install_options),
+            ("FETCH_TARGETS", &package.fetch_targets),
+            ("DEPENDENCY_TARGETS", &declaration.dependency_targets),
+        ] {
+            if !values.is_empty() {
+                writeln!(out, "    {keyword}").unwrap();
+                for value in values {
+                    writeln!(out, "        {}", cmake_arg(value)).unwrap();
+                }
+            }
+        }
+        writeln!(out, ")\n").unwrap();
+    }
+}
+
 /// Generates modern CMake code from the parsed dependency graph.
 ///
 /// # Panics
@@ -174,6 +222,7 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
     generated::emit_directory_copies(&mut out, graph, generated::CopyPass::SharedTarget);
     targets::emit_post_target_bindings(&mut out, graph);
     meta::emit_default_link_set(&mut out, graph);
+    emit_configure_packages(&mut out, graph);
     targets::emit_late_helper_bindings(&mut out, graph);
     rules::emit_define_and_setup_rules(&mut out, graph);
     rules::emit_genmodule_and_sfd_rules(&mut out, graph);
