@@ -2448,7 +2448,9 @@ function(aros_bind_cxx_startup_target target_name)
         message(FATAL_ERROR
             "Locked AROS C++ consumer has no cxx-startup producer target")
     endif()
-    aros_add_target_dependency("${target_name}" "${AROS_CXX_STARTUP_TARGET}")
+    # A plain edge: the aggregate may own these objects itself, and an edge
+    # mirrored to its compile targets would close a cycle.
+    add_dependencies("${target_name}" "${AROS_CXX_STARTUP_TARGET}")
 endfunction()
 
 function(aros_bind_c_startup_target target_name)
@@ -2475,10 +2477,10 @@ function(aros_bind_c_startup_target target_name)
         aros_add_target_dependency(aros-c-startup-objects "${_include_target}")
         aros_add_target_dependency(aros-c-detach-objects "${_include_target}")
     endforeach()
-    aros_add_target_dependency("${target_name}" "${AROS_C_STARTUP_TARGET}")
+    add_dependencies("${target_name}" "${AROS_C_STARTUP_TARGET}")
     # The startup aggregate publishes detach.o even for builds without
     # detached programs. Only detached programs link this object.
-    aros_add_target_dependency("${target_name}" "${AROS_C_DETACH_TARGET}")
+    add_dependencies("${target_name}" "${AROS_C_DETACH_TARGET}")
 endfunction()
 
 function(aros_attach_program_startup target_name no_startup)
@@ -4679,13 +4681,20 @@ set(AROS_GENMODULE_MODTYPES
 # every module builder's argument list: the two places that need it both have
 # the id, and eight builder signatures do not have to learn a field they only
 # forward.
-function(aros_set_module_include_directory owner directory)
-    cmake_path(IS_PREFIX AROS_GEN_DIR "${directory}" NORMALIZE _inside)
-    if(NOT _inside OR "${directory}" STREQUAL "${AROS_GEN_DIR}")
-        message(FATAL_ERROR "${owner} declares an unsafe module header directory")
-    endif()
+#
+# The two directories receive the generated headers and the function
+# description of a module that does not publish into the SDK.
+function(aros_set_module_include_directory owner directory fd_directory)
+    foreach(_directory IN ITEMS "${directory}" "${fd_directory}")
+        cmake_path(IS_PREFIX CMAKE_BINARY_DIR "${_directory}" NORMALIZE _inside)
+        if(NOT _inside OR "${_directory}" STREQUAL "${CMAKE_BINARY_DIR}" OR
+           "${_directory}" STREQUAL "${AROS_GEN_DIR}")
+            message(FATAL_ERROR "${owner} declares an unsafe module header directory")
+        endif()
+    endforeach()
     string(SHA256 _id "${owner}")
     set_property(GLOBAL PROPERTY "AROS_MODULE_INCLUDE_${_id}" "${directory}")
+    set_property(GLOBAL PROPERTY "AROS_MODULE_FD_${_id}" "${fd_directory}")
 endfunction()
 
 # aros_publish_module_headers(<owner>)
@@ -5024,12 +5033,16 @@ function(_aros_generate_module_support out_prefix)
     # of rescanning the base config, which misses override-supplied functions.
     if(GM_ABI AND _manifest_HAS_FUNCTIONS AND _manifest_HAS_INCLUDES)
         set(_private_fd "${_fd_dir}/${_manifest_INCLUDE_NAME}_lib.fd")
-        set(_fd "${AROS_DEVELOPER_FD_DIR}/${_manifest_INCLUDE_NAME}_lib.fd")
+        get_property(_public_fd_dir GLOBAL PROPERTY "AROS_MODULE_FD_${_include_key}")
+        if(NOT _public_fd_dir)
+            set(_public_fd_dir "${AROS_DEVELOPER_FD_DIR}")
+        endif()
+        set(_fd "${_public_fd_dir}/${_manifest_INCLUDE_NAME}_lib.fd")
         file(REMOVE "${_fd}")
         add_custom_command(
             OUTPUT "${_private_fd}" "${_fd}"
             COMMAND "${CMAKE_COMMAND}" -E make_directory
-                "${_fd_dir}" "${AROS_DEVELOPER_FD_DIR}"
+                "${_fd_dir}" "${_public_fd_dir}"
             COMMAND "${AROS_HOST_GENMODULE}" ${_opts} -d "${_fd_dir}"
                 writefd "${GM_TARGET}" "${GM_MODTYPE}"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different

@@ -599,3 +599,52 @@ fn a_fetched_plain_file_is_copied_after_its_fetch() {
     assert!(skipped[0].contains("no %fetch provides"), "{skipped:#?}");
     assert!(unknown.copy_directories.is_empty());
 }
+
+#[test]
+fn tests_below_the_sdk_directory_belong_to_the_image() {
+    let recipe = |directory: &str| {
+        format!(
+            "OUT := $(AROSDIR)/{directory}\n#MM\nfixture : $(OUT)/one.rexx\n\n\
+             $(OUT)/one.rexx : one.rexx\n\t@$(CP) $< $@\n"
+        )
+    };
+    let parsed = parse(&["one.rexx"], &recipe("Developer/Debug/Tests/rexx"));
+    assert_eq!(
+        copies(&parsed),
+        pairs(&[("one.rexx", "Developer/Debug/Tests/rexx/one.rexx")])
+    );
+    // The SDK itself has models of its own.
+    let parsed = parse(&["one.rexx"], &recipe("Developer/lib"));
+    assert!(parsed.system_files.is_empty(), "{:#?}", parsed.system_files);
+}
+
+#[test]
+fn newer_inputs_are_all_inputs_of_a_missing_file() {
+    let parsed = parse(
+        &["test.script"],
+        "OUT := $(AROSDIR)/Installer\nSCRIPT := test.script\n#MM\nfixture : $(OUT)/$(SCRIPT)\n\n\
+         $(OUT)/$(SCRIPT) : $(SCRIPT)\n\t@$(MKDIR) $(OUT)\n\t@$(CP) $? $@\n",
+    );
+    assert_eq!(
+        copies(&parsed),
+        pairs(&[("test.script", "Installer/test.script")])
+    );
+}
+
+#[test]
+fn a_rule_that_only_names_another_metatarget_reaches_its_files() {
+    let parsed = parse(
+        &["one"],
+        "#MM\nouter : inner\n\n#MM\ninner : $(AROS_DEVS)/one\n\n\
+         $(AROS_DEVS)/one : one\n\t@$(CP) $< $@\n",
+    );
+    assert_eq!(copies(&parsed), pairs(&[("one", "Devs/one")]));
+    assert!(
+        parsed
+            .meta_rules
+            .iter()
+            .any(|rule| rule.name == "outer" && rule.dependencies == ["inner"]),
+        "{:#?}",
+        parsed.meta_rules
+    );
+}

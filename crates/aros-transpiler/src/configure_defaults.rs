@@ -67,6 +67,8 @@ pub fn configure_defaults(
     // The build always uses a complete AROS toolchain, as with
     // --with-aros-toolchain.
     set("AROS_TARGET_TOOLCHAIN", "yes");
+    // Its C++ library has all of C++17, which configure probes.
+    set("CXX17_STDLIB", "yes");
     // --with-logresource
     let log = pc && cpu == Some("x86_64");
     set("TARGET_USELOGRES", if log { "yes" } else { "no" });

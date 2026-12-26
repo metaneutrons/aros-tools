@@ -156,6 +156,22 @@ _configure(output-option FALSE "unsafe compile option")
 _configure(invalid-define FALSE "unsafe preprocessor value")
 _configure(optional-program-roles TRUE "")
 
+# The 32-bit companion of a build without a native contract.
+_configure(engine-companion-other-cpu FALSE "arm is not the 32-bit companion CPU")
+_configure(engine-companion TRUE "")
+file(READ "${_SDK_OBJECT_BUILD}/build.ninja" _ninja_text)
+string(REGEX MATCHALL "DEFINES = [^\n]*SDK_COMPANION_ISA=32" _isa_uses "${_ninja_text}")
+list(LENGTH _isa_uses _isa_count)
+if(NOT _isa_count EQUAL 1)
+    message(FATAL_ERROR "The 32-bit flags reached ${_isa_count} objects instead of one")
+endif()
+_build_group("${_SDK_OBJECT_BUILD}" engine-companion TRUE "")
+foreach(_path IN ITEMS lib/plain-choice.o lib/xopen-choice.o lib32/plain-choice.o)
+    if(NOT EXISTS "${_SDK_OBJECT_BUILD}/SYS/Developer/${_path}")
+        message(FATAL_ERROR "engine-companion: ${_path} is missing")
+    endif()
+endforeach()
+
 # Compile all three explicit host projections: plain C, XOPEN C, and plain C++.
 _configure(success TRUE "")
 set(_build "${_SDK_OBJECT_BUILD}")

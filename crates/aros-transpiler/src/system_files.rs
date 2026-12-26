@@ -28,6 +28,8 @@ const SOURCE: &str = "${AROS_SOURCE_DIR}";
 const SYSTEM: &str = "${AROS_BUILD_DIR}/SYS";
 /// The SDK has models of its own.
 const DEVELOPER: &str = "${AROS_BUILD_DIR}/SYS/Developer";
+/// Tests and debugging aids, which only lie in the same directory.
+const DEBUG: &str = "${AROS_BUILD_DIR}/SYS/Developer/Debug";
 const PORTS: [&str; 2] = ["${AROS_PORTS_DIR}", "${AROS_PORTS_SOURCE_DIR}"];
 const MAX_FILES: usize = 4096;
 
@@ -64,7 +66,7 @@ fn is_below(path: &str, directory: &str) -> bool {
 
 /// Whether `path` belongs to the system image without its SDK.
 fn is_system(path: &str) -> bool {
-    is_below(path, SYSTEM) && !is_below(path, DEVELOPER)
+    is_below(path, SYSTEM) && (!is_below(path, DEVELOPER) || is_below(path, DEBUG))
 }
 
 /// Makes `path` absolute and removes `.` and `..`.
@@ -170,7 +172,7 @@ pub fn rules<'a>(source: &Source<'a>) -> Vec<Rule<'a>> {
     rules
 }
 
-/// The values of `$@`, `$<`, `$^` and `$*` in one recipe.
+/// The values of `$@`, `$<`, `$^`, `$?` and `$*` in one recipe.
 #[derive(Default)]
 struct Automatic<'a> {
     target: &'a str,
@@ -195,6 +197,8 @@ impl Automatic<'_> {
             ("$@", self.target),
             ("$<", first),
             ("$^", &self.inputs.join(" ")),
+            // A file that does not exist yet is older than every input.
+            ("$?", &self.inputs.join(" ")),
             ("$*", self.stem.unwrap_or_default()),
         ]
         .into_iter()
@@ -661,10 +665,22 @@ pub fn adopt(
     let mut found = Vec::new();
     let mut skipped = Vec::new();
     let mut linked = Vec::new();
+    let mut aliases = Vec::new();
     let mut adopt = |owner: &str, rule: &Rule<'_>, mut collector: Collector<'_, '_>, result| {
         let line = rule.line + 1;
         match result {
-            Ok(()) if collector.is_empty() => false,
+            Ok(()) if collector.is_empty() => {
+                // `outer : inner` without files of its own only orders `inner`.
+                collector.metas.remove(owner);
+                if collector.metas.is_empty() {
+                    return false;
+                }
+                aliases.push(MetaTargetRule {
+                    name: owner.to_owned(),
+                    dependencies: collector.metas.into_iter().collect(),
+                });
+                true
+            }
             Ok(()) => {
                 collector
                     .metas
@@ -718,6 +734,7 @@ pub fn adopt(
         }
     }
     parsed.meta_rules.extend(linked);
+    parsed.meta_rules.extend(aliases);
     parsed.system_files = found;
     parsed.skipped_copy_directories.extend(skipped);
 }

@@ -253,7 +253,7 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             linklib_name: None,
             config_file: None,
             config_override_file: None,
-            module_include_dir: None,
+            private_sdk: None,
             genmodule_linklibs: None,
             config_relative_libraries: Vec::new(),
             canonical_linklib_output: false,

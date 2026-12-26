@@ -19,6 +19,7 @@ use aros_common::read_source;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
+mod companion;
 mod flag_inputs;
 mod source_conditions;
 
@@ -162,6 +163,8 @@ pub struct DirVars {
     flag_inputs: Option<flag_inputs::FlagInputs>,
     /// Explicit SDK companion roles from the independently validated source contract.
     sdk_companion_roles: Vec<aros_common::SdkCompanionRole>,
+    /// The 32-bit CPU of a build whose engine supplies the compiler flags.
+    engine_companion_cpu: Option<String>,
     resolved: HashMap<String, String>,
     /// Make-flavoured source values: recursive assignments retain their text,
     /// while simple assignments capture the expansion available at that line.
@@ -215,21 +218,6 @@ impl DirVars {
             || self.sticky_unproven_variables.contains(name)
     }
 
-    /// Bind source-declared companion ABIs; absence never infers a 32-bit role.
-    pub fn bind_sdk_companion_roles(&mut self, roles: &[aros_common::SdkCompanionRole]) {
-        self.sdk_companion_roles = roles.to_vec();
-        if let [role] = roles {
-            let value = role.compiler_options.join(" ");
-            self.resolved
-                .insert("NATIVE_TARGET_32_CFLAGS".into(), value.clone());
-            self.source_proven_resolved
-                .insert("NATIVE_TARGET_32_CFLAGS".into(), value);
-        }
-    }
-
-    pub(crate) fn sdk_companion_roles(&self) -> &[aros_common::SdkCompanionRole] {
-        &self.sdk_companion_roles
-    }
     /// Makes admitted target-tool roles available to an explicitly bound
     /// native Make configuration. These are not ambient Make defaults and
     /// must never be enabled for an ordinary unqualified tree export.
@@ -279,6 +267,7 @@ impl DirVars {
         let mut me = Self {
             flag_inputs: None,
             sdk_companion_roles: Vec::new(),
+            engine_companion_cpu: None,
             resolved: seeds.clone(),
             source_proven_resolved: seeds,
             unproven_variables: BTreeSet::new(),
@@ -1671,6 +1660,7 @@ mod tests {
         let mut d = DirVars {
             flag_inputs: None,
             sdk_companion_roles: Vec::new(),
+            engine_companion_cpu: None,
             resolved: resolved.clone(),
             source_proven_resolved: resolved,
             unproven_variables: std::collections::BTreeSet::new(),

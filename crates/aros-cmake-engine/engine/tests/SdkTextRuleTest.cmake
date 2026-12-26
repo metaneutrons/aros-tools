@@ -78,9 +78,29 @@ if(NOT _zstd_sed_result EQUAL 0)
     message(FATAL_ERROR "reference zstd sed failed: ${_zstd_sed_error}")
 endif()
 
+# The recipe reads the version with sed and tr, as the runner has to.
+set(_valued_expected "${_root}/valued.expected")
+find_program(_shell NAMES sh REQUIRED)
+execute_process(
+    COMMAND "${_shell}" -c [=[
+v=`sed -n "s|^version_info='\([0-9:]*\)'.*|\1|p" "$1/configure.raw" | tr ':' '.'`
+sed -e 's|%libdir%|${prefix}/lib|' -e "s|%version%|$v|" \
+    -e 's|%libs%|-L${libdir} -lvalued|' "$1/valued.pc.in"
+]=] sh "${_build}/Ports/zstd"
+    OUTPUT_FILE "${_valued_expected}" RESULT_VARIABLE _valued_result)
+if(NOT _valued_result EQUAL 0)
+    message(FATAL_ERROR "reference valued recipe failed")
+endif()
+set(_valued_output "${_build}/SYS/Developer/lib/pkgconfig/valued.pc")
+file(READ "${_valued_output}" _valued_text)
+if(NOT _valued_text MATCHES "Version: 26[.]4[.]20\n")
+    message(FATAL_ERROR "SDK text value was not read: ${_valued_text}")
+endif()
+
 set(_zlib_output "${_build}/SYS/Developer/lib/pkgconfig/zlib.pc")
 set(_zstd_output "${_build}/SYS/Developer/lib/pkgconfig/libzstd.pc")
 foreach(_pair IN ITEMS "${_zlib_output}|${_zlib_expected}"
+                       "${_valued_output}|${_valued_expected}"
                        "${_zstd_output}|${_zstd_expected}")
     string(REPLACE "|" ";" _paths "${_pair}")
     list(GET _paths 0 _actual)
@@ -124,6 +144,33 @@ execute_process(
 if(NOT _repair_compare_result EQUAL 0)
     message(FATAL_ERROR "regenerated zstd SDK text differs from reference sed")
 endif()
+
+# No line, two lines, an empty value and a file elsewhere are errors.
+foreach(_case IN ITEMS "none|other" "twice|version_info='1'\nversion_info='2'"
+                       "empty|version_info=''" "outside|version_info='1'")
+    string(REGEX MATCH "^([a-z]+)[|](.*)$" _matched "${_case}")
+    set(_label "${CMAKE_MATCH_1}")
+    set(_value_file "${_build}/Ports/zstd/${_label}.raw")
+    if(_label STREQUAL "outside")
+        set(_value_file "${_build}/Ports/outside.raw")
+    endif()
+    file(WRITE "${_value_file}" "${CMAKE_MATCH_2}\n")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}"
+            "-DINPUT=${_build}/Ports/zstd/valued.pc.in"
+            "-DOUTPUT=${_build}/SYS/Developer/lib/pkgconfig/${_label}.pc"
+            "-DINPUT_ROOT=${_build}/Ports/zstd"
+            "-DOUTPUT_ROOT=${_build}/SYS/Developer/lib"
+            "-DBINARY_ROOT=${_build}"
+            "-DVALUES=version|${_value_file}|version_info='|0-9:|'|:|."
+            "-DOPERATIONS=REPLACE_ALL|%version%|@{version}"
+            -P "${_engine_dir}/RunSdkTextRule.cmake"
+        RESULT_VARIABLE _result ERROR_VARIABLE _stderr OUTPUT_QUIET)
+    if(_result EQUAL 0 OR NOT _stderr MATCHES "SDK text value" OR
+       EXISTS "${_build}/SYS/Developer/lib/pkgconfig/${_label}.pc")
+        message(FATAL_ERROR "SDK text value case ${_label} was accepted: ${_stderr}")
+    endif()
+endforeach()
 
 function(_expect_runner_failure label build input output input_root output_root operation message_text)
     execute_process(

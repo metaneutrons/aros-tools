@@ -173,6 +173,14 @@ pub(super) fn emit_sdk_text_rules(out: &mut String, graph: &DependencyGraph) {
         ] {
             writeln!(out, "    {key} {}", cmake_arg(value)).unwrap();
         }
+        if !declaration.values.is_empty() {
+            writeln!(out, "    VALUES").unwrap();
+            for value in &declaration.values {
+                let argument = cmake_literal_arg(&value.cmake_argument())
+                    .replace("\\${AROS_PORTS_DIR}", "${AROS_PORTS_DIR}");
+                writeln!(out, "        {argument}").unwrap();
+            }
+        }
         writeln!(out, "    OPERATIONS").unwrap();
         for operation in operations {
             writeln!(

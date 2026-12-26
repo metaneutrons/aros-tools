@@ -11,7 +11,7 @@ use super::{
     safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, EvaluatedSources,
     GenmoduleConfigFacts, GenmoduleLinklibs, MakeExprContext, ModuleType, Path, TargetDefinition,
 };
-use crate::ast::ModuleMacroForm;
+use crate::ast::{ModuleMacroForm, PrivateSdk};
 use crate::graph::{explicit_client_builder, supports_genmodule_client_archives};
 use crate::module_paths::implicit_module_header_meta_rules;
 
@@ -347,15 +347,35 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         // generates no scaffolding at all -- silently, because a module with no
         // config is a legitimate hand-written one.
         let config_arg = macro_arg(&inv.args, "conffile");
-        let module_include_dir = match macro_arg(&inv.args, "includedir") {
-            None => None,
+        let own_developer = match own_developer_directory(&inv.args, &expression_context) {
+            Ok(directory) => directory,
+            Err(reason) => {
+                skipped_programs.push(format!(
+                    "{}:{}: %{} mmake={mmake_raw} {reason}",
+                    rel_dir.display(),
+                    inv.line + 1,
+                    inv.name
+                ));
+                continue;
+            }
+        };
+        let private_sdk = match macro_arg(&inv.args, "includedir") {
+            None => own_developer.as_ref().map(|developer| PrivateSdk {
+                include_dir: format!("{developer}/include"),
+                fd_dir: format!("{developer}/SDK/fd"),
+            }),
             Some(raw) => match evaluate_make_expr(raw.trim_matches('"'), &expression_context) {
                 Ok(path) if path == "${AROS_SDK_INCLUDE_DIR}" => None,
                 Ok(path)
                     if path.starts_with("${AROS_BUILD_DIR}/gen/")
                         && safe_build_tree_output_directory(&path) =>
                 {
-                    Some(path)
+                    // make.tmpl puts the description into `includedir/../fd`.
+                    let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
+                    Some(PrivateSdk {
+                        fd_dir: format!("{parent}/fd"),
+                        include_dir: path,
+                    })
                 }
                 _ => {
                     skipped_programs.push(format!("{}:{}: %{} mmake={mmake_raw} includedir={raw} lacks a safe generated directory",rel_dir.display(),inv.line+1,inv.name));
@@ -552,9 +572,10 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             let requested = match macro_arg(rest, "libdir") {
                 Some(raw) if !raw.is_empty() => Some(raw),
                 _ if module_type != ModuleType::Library => Some("$(GENDIR)/$(CURDIR)".to_owned()),
-                _ => mod_suffix
+                _ if mod_suffix.is_some() => Some("$(GENDIR)/$(CURDIR)".to_owned()),
+                _ => own_developer
                     .as_ref()
-                    .map(|_| "$(GENDIR)/$(CURDIR)".to_owned()),
+                    .map(|developer| format!("{developer}/lib")),
             };
             requested.and_then(|raw| match evaluate_make_expr(&raw, &expression_context) {
                 Ok(directory) if safe_build_tree_output_directory(&directory) => Some(directory),
@@ -733,7 +754,7 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
             linklib_name,
             config_file,
             config_override_file,
-            module_include_dir,
+            private_sdk,
             genmodule_linklibs,
             config_relative_libraries,
             canonical_linklib_output: false,
@@ -844,4 +865,29 @@ fn runtime_source_requires_an_active_exact_rule() {
     }
     assert!(check("sample.c:", False).is_err());
     assert!(check("other.c ./sample.c: input", True).is_ok());
+}
+
+/// The `Developer` directory below a `prefix=` that is not the system itself.
+fn own_developer_directory(
+    args: &str,
+    context: &MakeExprContext<'_>,
+) -> Result<Option<String>, String> {
+    let Some(raw) = macro_arg(args, "prefix").filter(|raw| !raw.is_empty()) else {
+        return Ok(None);
+    };
+    let raw = raw.trim_matches('"');
+    let evaluate = |text: &str| {
+        evaluate_make_expr(text, context)
+            .map_err(|reason| format!("prefix={raw} is unresolved: {reason}"))
+    };
+    let own = evaluate(&format!("{raw}/$(AROS_DIR_DEVELOPER)"))?;
+    if own == evaluate("$(AROS_DEVELOPER)")? {
+        return Ok(None);
+    }
+    if !safe_build_tree_output_directory(&own) {
+        return Err(format!(
+            "prefix={raw} resolves outside the build tree ({own})"
+        ));
+    }
+    Ok(Some(own))
 }

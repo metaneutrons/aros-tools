@@ -46,14 +46,24 @@ impl Fixture {
         Vec<super::SdkObjectGroupDecl>,
         Vec<super::SdkObjectRejection>,
     ) {
+        self.collect_with(source, &DirVars::load(&self.root))
+    }
+
+    fn collect_with(
+        &self,
+        source: &str,
+        dirs: &DirVars,
+    ) -> (
+        Vec<super::SdkObjectGroupDecl>,
+        Vec<super::SdkObjectRejection>,
+    ) {
         let joined = join_continuations(source);
         let (scope, states) = collect_vars_impl(&joined, None);
         let invocations = macro_invocations(&joined);
-        let dirs = DirVars::load(&self.root);
         collect_from_snapshot(
             &invocations,
             &scope,
-            &dirs,
+            dirs,
             &self.root,
             &self.relative,
             Some(&states),
@@ -425,4 +435,38 @@ fn sdk_objects_reject_unsafe_codegen_flag_macros() {
     assert!(rejected.iter().any(|item| item
         .reason
         .contains("unsupported or unsafe user compile flag")));
+}
+
+#[test]
+fn sdk_objects_of_the_32_bit_companion_need_an_admitted_cpu() {
+    let fixture = Fixture::new();
+    fixture.source("plain", "c");
+    let source = "startup: $(AROS_LIB)/plain.o $(AROS_LIB32)/plain.o\n\
+        $(AROS_LIB)/%.o : $(GENDIR)/$(CURDIR)/%.o\n\t@$(CP) $< $@\n\
+        %rule_compile basename=% targetdir=$(GENDIR)/$(CURDIR)\n\
+        $(AROS_LIB32)/%.o : $(GENDIR)/$(CURDIR)/32bit/%.o\n\t@$(CP) $< $@\n\
+        %rule_compile mmake=startup-32bit basename=% targetdir=$(GENDIR)/$(CURDIR)/32bit \
+        cflags=\"$(strip $(TARGET_ISA_32_CFLAGS) $(TARGET_CFLAGS))\"\n";
+    let mut dirs = DirVars::load(&fixture.root);
+    let (_, rejected) = fixture.collect_with(source, &dirs);
+    assert!(!rejected.is_empty());
+
+    dirs.bind_engine_companion("i386");
+    let (groups, rejected) = fixture.collect_with(source, &dirs);
+    assert!(rejected.is_empty(), "{rejected:#?}");
+    let objects: Vec<_> = groups[0]
+        .objects
+        .iter()
+        .map(|object| (object.output.as_str(), object.companion_cpu.as_deref()))
+        .collect();
+    assert_eq!(
+        objects,
+        [
+            ("${AROS_BUILD_DIR}/SYS/Developer/lib/plain.o", None),
+            (
+                "${AROS_BUILD_DIR}/SYS/Developer/lib32/plain.o",
+                Some("i386")
+            ),
+        ]
+    );
 }

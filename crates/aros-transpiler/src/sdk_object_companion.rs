@@ -24,6 +24,11 @@ pub(super) fn companion_compile_role(
     if !safe_target_name(namespace) {
         return Err("SDK companion compiler namespace is unsafe".into());
     }
+    // Without a native contract the engine adds the flags of the 32-bit CPU,
+    // as it adds the ordinary target flags.
+    if let Some(cpu) = dirs.engine_companion_cpu() {
+        return Ok(Some((cpu.to_owned(), CompileFlags::default())));
+    }
     let [role] = dirs.sdk_companion_roles() else {
         return Err("SDK companion requires one explicitly admitted source ABI role".into());
     };

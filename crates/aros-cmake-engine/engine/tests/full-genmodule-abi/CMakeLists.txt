@@ -192,9 +192,9 @@ void Probe(ULONG value) (D0)
 
     if(AROS_ARCHIVE_PROBE STREQUAL "private-header")
         set(_headers "${AROS_GEN_DIR}/private/include")
-        aros_set_module_include_directory(private-header "${_headers}")
+        aros_set_module_include_directory(private-header "${_headers}" "${AROS_GEN_DIR}/private/fd")
         _aros_generate_module_support(_private TARGET tiff
-            MMAKE_ID private-header DIRECTORY "${_tiff_dir}" MODTYPE library)
+            MMAKE_ID private-header DIRECTORY "${_tiff_dir}" MODTYPE library ABI)
         list(LENGTH _private_HEADERS _count)
         if(NOT _count EQUAL 5)
             message(FATAL_ERROR "Expected one private set of five published headers")
@@ -205,6 +205,13 @@ void Probe(ULONG value) (D0)
                 message(FATAL_ERROR "Explicit includedir escaped into the SDK")
             endif()
         endforeach()
+        get_source_file_property(_private_fd
+            "${AROS_GEN_DIR}/private/fd/tiff_lib.fd" GENERATED)
+        get_source_file_property(_public_fd
+            "${AROS_DEVELOPER_FD_DIR}/tiff_lib.fd" GENERATED)
+        if(NOT _private_fd OR _public_fd)
+            message(FATAL_ERROR "The function description escaped into the SDK")
+        endif()
         return()
     endif()
 

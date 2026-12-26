@@ -1,5 +1,6 @@
 //! Recipe parsing for SDK text rules.
 
+use super::captured_values::{split_captured_value, SdkTextValue};
 use super::{safe_cmake_path, LogicalLine, Rule, SdkTextOperation, SDK_TEXT_OUTPUT_PATH_ROOTS};
 use crate::dirs::DirVars;
 use crate::make_expr::{evaluate_make_expr, MakeExprContext};
@@ -13,7 +14,7 @@ pub(super) fn parse_sdk_text_recipe(
     rel_dir: &Path,
     scope: &VarScope,
     dirs: &DirVars,
-) -> Option<Vec<SdkTextOperation>> {
+) -> Option<(Vec<SdkTextOperation>, Vec<SdkTextValue>)> {
     if rule
         .recipes
         .iter()
@@ -35,7 +36,16 @@ pub(super) fn parse_sdk_text_recipe(
         }
         _ => return None,
     };
-    parse_sed_recipe(&sed_command.text, &context)
+    if let Some((value, sed)) = split_captured_value(&sed_command.text, &context) {
+        return Some((
+            parse_sed_recipe(&sed, Some(&value.name), &context)?,
+            vec![value],
+        ));
+    }
+    Some((
+        parse_sed_recipe(&sed_command.text, None, &context)?,
+        Vec::new(),
+    ))
 }
 
 fn parse_exact_directory_guard(
@@ -112,8 +122,12 @@ fn parse_mkdir_q(command: &str, output_parent: &str, context: &MakeExprContext<'
     })
 }
 
-fn parse_sed_recipe(command: &str, context: &MakeExprContext<'_>) -> Option<Vec<SdkTextOperation>> {
-    let words = shell_words(command)?;
+fn parse_sed_recipe(
+    command: &str,
+    value: Option<&str>,
+    context: &MakeExprContext<'_>,
+) -> Option<Vec<SdkTextOperation>> {
+    let words = shell_words(&single_quoted(command, value)?)?;
     if words.first().map(String::as_str) != Some("@$(SED)") || words.len() < 5 {
         return None;
     }
@@ -143,10 +157,56 @@ fn parse_sed_recipe(command: &str, context: &MakeExprContext<'_>) -> Option<Vec<
             return None;
         }
         let expression = words.get(cursor + 1)?;
-        operations.push(parse_sed_expression(expression, context)?);
+        let operation = parse_sed_expression(expression, context)?;
+        // Only the value this recipe reads may be named in a replacement.
+        let encoded = operation.cmake_argument();
+        let known = value.map(|name| format!("@{{{name}}}"));
+        if known
+            .map_or_else(|| encoded.clone(), |known| encoded.replace(&known, ""))
+            .contains("@{")
+        {
+            return None;
+        }
+        operations.push(operation);
         cursor += 2;
     }
     (cursor == redirect && !operations.is_empty()).then_some(operations)
+}
+
+/// Rewrites double-quoted words as single-quoted ones. Inside them the shell
+/// expands only `$$VALUE`, which becomes the reference `@{VALUE}`.
+fn single_quoted(command: &str, value: Option<&str>) -> Option<String> {
+    let mut rewritten = String::with_capacity(command.len());
+    let mut double = false;
+    let mut single = false;
+    let mut rest = command;
+    while let Some(character) = rest.chars().next() {
+        let mut length = character.len_utf8();
+        match character {
+            '"' if !single => {
+                double = !double;
+                rewritten.push('\'');
+            }
+            '\'' | '\\' | '`' if double => return None,
+            '$' if double && rest.starts_with("$$") => {
+                let name = value?;
+                let tail = rest[2..].strip_prefix(name)?;
+                if tail.starts_with(|next: char| next.is_ascii_alphanumeric() || next == '_') {
+                    return None;
+                }
+                rewritten.push_str("@{");
+                rewritten.push_str(name);
+                rewritten.push('}');
+                length = 2 + name.len();
+            }
+            _ => {
+                single ^= character == '\'';
+                rewritten.push(character);
+            }
+        }
+        rest = &rest[length..];
+    }
+    (!double && !single).then_some(rewritten)
 }
 
 fn parse_sed_expression(
@@ -247,7 +307,7 @@ fn decode_make_sed_literal(value: &str) -> Option<String> {
             at = end + 1;
             continue;
         }
-        if !(byte.is_ascii_alphanumeric() || b"_@:/- ".contains(&byte)) {
+        if !(byte.is_ascii_alphanumeric() || b"_@%}:/- ".contains(&byte)) {
             return None;
         }
         output.push(byte as char);
@@ -263,10 +323,13 @@ fn safe_line_prefix(value: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || "_+-=".contains(ch))
 }
 
+/// A replacement may name the usual pkg-config directories.
 fn safe_sed_replacement(value: &str) -> bool {
-    !value.contains(['|', ';', '\n', '\r', '\\', '&', '\t'])
-        && value.matches("${prefix}").count() <= 1
-        && value.replace("${prefix}", "").find('$').is_none()
+    let mut text = value.to_owned();
+    for name in ["prefix", "exec_prefix", "libdir", "includedir"] {
+        text = text.replace(&format!("${{{name}}}"), "");
+    }
+    !text.contains(['|', ';', '\n', '\r', '\\', '&', '\t', '$'])
 }
 
 fn shell_words(command: &str) -> Option<Vec<String>> {

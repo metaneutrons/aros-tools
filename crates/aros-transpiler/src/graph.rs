@@ -539,9 +539,14 @@ fn has_matching_private_link_archive(
 ) -> bool {
     provider.linklib_output_dir.as_ref().is_some_and(|output| {
         consumer.link_options.iter().any(|option| {
-            option
-                .strip_prefix("-L")
-                .is_some_and(|directory| directory == output)
+            option.strip_prefix("-L").is_some_and(|directory| {
+                directory == output
+                    || directory
+                        .strip_prefix("${AROS_DEVELOPER_DIR}")
+                        .is_some_and(|below| {
+                            output.strip_prefix("${AROS_BUILD_DIR}/SYS/Developer") == Some(below)
+                        })
+            })
         })
     })
 }

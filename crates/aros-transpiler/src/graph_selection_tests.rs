@@ -814,7 +814,7 @@ fn target(name: &str, module_type: ModuleType) -> TargetDefinition {
         linklib_name: None,
         config_file: None,
         config_override_file: None,
-        module_include_dir: None,
+        private_sdk: None,
         genmodule_linklibs: None,
         config_relative_libraries: Vec::new(),
         linklib_output_dir: None,

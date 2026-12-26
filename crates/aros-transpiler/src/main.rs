@@ -269,6 +269,11 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     });
     let native_contract =
         load_native_selection(args, target.as_ref()).map_err(native_selection_input_error)?;
+    if native_contract.is_none() {
+        if let Some(cpu32) = args.cpu32.as_deref().filter(|cpu| !cpu.is_empty()) {
+            dirs.bind_engine_companion(cpu32);
+        }
+    }
     if let (Some(contract), Some(target)) = (&native_contract, &mut target) {
         dirs.bind_native_target_tool_roles();
         target.native_link_contract = contract.build_contract().cloned().map(std::sync::Arc::new);
@@ -803,6 +808,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
                 .host_header_aggregates
                 .extend(parsed.host_header_aggregates);
         }
+        graph.sdk_object_groups.extend(parsed.sdk_object_groups);
         graph.archive_guards.extend(parsed.archive_guards);
         graph.sdk_text_rules.extend(parsed.sdk_text_rules);
         graph.sfd_header_rules.extend(parsed.sfd_header_rules);
@@ -841,7 +847,6 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
             graph
                 .arch_endpoint_effects
                 .extend(parsed.arch_endpoint_effects);
-            graph.sdk_object_groups.extend(parsed.sdk_object_groups);
             graph
                 .source_archive_projections
                 .extend(parsed.source_archive_projections);

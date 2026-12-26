@@ -83,6 +83,19 @@ pub struct GenmoduleLinklibs {
     pub inputs_exact: bool,
 }
 
+/// The own directories of a module that does not publish into the SDK.
+///
+/// `includedir=` names the header directory. `prefix=` moves the whole
+/// `Developer` tree of the module, so a test library does not appear in the
+/// SDK of the system.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PrivateSdk {
+    /// Directory of the generated headers.
+    pub include_dir: String,
+    /// Directory of the generated function description.
+    pub fd_dir: String,
+}
+
 /// A parsed build target definition from an mmakefile.src.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 // These booleans are independent facts from the legacy declarations and build
@@ -200,9 +213,9 @@ pub struct TargetDefinition {
     /// The declaration's `confoverride=` file, applied after `config_file`.
     #[serde(default)]
     pub config_override_file: Option<String>,
-    /// Explicit private genmodule header publication directory.
+    /// Where the generated client files go instead of the SDK.
     #[serde(default)]
-    pub module_include_dir: Option<String>,
+    pub private_sdk: Option<PrivateSdk>,
     /// Full-module normal/relative client archive composition.
     #[serde(default)]
     pub genmodule_linklibs: Option<GenmoduleLinklibs>,
