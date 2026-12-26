@@ -5,6 +5,15 @@ use super::{
     DependencyGraph, HashMap, HashSet, MetaTargetRule, Result,
 };
 
+/// Whether a copy names files of the source tree one by one.
+fn is_source_list(declaration: &CopyDirectoryDecl) -> bool {
+    !declaration.files.is_empty()
+        && declaration.source.starts_with("${AROS_SOURCE_DIR}/")
+        && declaration
+            .destination
+            .starts_with("${AROS_BUILD_DIR}/SYS/")
+}
+
 impl DependencyGraph {
     pub fn add_adhoc_header_rules(&mut self, rules: Vec<AdhocHeaderRule>) {
         self.adhoc_header_rules.extend(rules);
@@ -34,6 +43,7 @@ impl DependencyGraph {
     /// to the caller and neither guessed copy is introduced.
     pub fn add_copy_directories(&mut self, decls: Vec<CopyDirectoryDecl>) -> Vec<String> {
         let mut skipped = Vec::new();
+        let mut lists = Vec::new();
         for declaration in decls {
             let Some(existing) = self
                 .copy_directories
@@ -78,6 +88,28 @@ impl DependencyGraph {
             if same_directories && covered {
                 existing.exclude_files = excluded.clone();
                 existing.files.clear();
+            } else if is_source_list(existing)
+                && is_source_list(&declaration)
+                && (existing.destination != declaration.destination
+                    || declaration
+                        .files
+                        .iter()
+                        .all(|f| !existing.files.contains(f)))
+            {
+                // Lists of other directories join as single files.
+                let copies = declaration.files.iter().map(|file| {
+                    (
+                        format!("{}/{file}", declaration.source),
+                        format!("{}/{file}", declaration.destination),
+                    )
+                });
+                lists.push(crate::ast::SystemFilesDecl {
+                    owner: declaration.name.clone(),
+                    copies: copies.collect(),
+                    file: declaration.file,
+                    line: declaration.line,
+                    ..Default::default()
+                });
             } else {
                 skipped.push(format!(
                     "{}:{}: %copy_dir_recursive {} conflicts with {}:{} ({} -> {} versus {} -> {})",
@@ -93,6 +125,7 @@ impl DependencyGraph {
                 ));
             }
         }
+        skipped.extend(self.add_system_files(lists));
         skipped
     }
 
@@ -137,6 +170,9 @@ impl DependencyGraph {
                     }
                 }
                 known.producers.extend(declaration.producers);
+                known.texts.extend(declaration.texts);
+                known.texts.sort();
+                known.texts.dedup();
                 known.copies.sort();
                 known.copies.dedup();
                 for list in [&mut known.directories, &mut known.producers] {
@@ -379,7 +415,8 @@ impl DependencyGraph {
         }
 
         components.sort();
-        let mut occupied = crate::generator::concrete_endpoint_names(self);
+        let concrete = crate::generator::concrete_endpoint_names(self);
+        let mut occupied = concrete.clone();
         occupied.extend(self.meta_targets.keys().cloned());
         // Missing source prerequisites also reserve their spelling. Creating
         // a private action must not turn such a reference into a valid edge.
@@ -456,10 +493,20 @@ impl DependencyGraph {
                     .insert(action.clone(), external.iter().cloned().collect());
             }
             external.extend(lifted.iter().map(|(_, _, action)| action.clone()));
+            // MetaMake builds the whole component for each of its names. An
+            // alias can say so, a member with an action cannot wait for others.
+            let is_product = |name: &String| {
+                concrete.contains(name) && !lifted.iter().any(|(_, owner, _)| owner == name)
+            };
+            let products = component.iter().filter(|name| is_product(name));
+            let products = products.cloned().collect::<Vec<_>>();
             for name in &component {
                 if let Some(deps) = self.meta_targets.get_mut(name) {
                     deps.retain(|dep| !members.contains(bound(dep, &aliases)));
                     deps.extend(external.iter().cloned());
+                    if !is_product(name) {
+                        deps.extend(products.iter().cloned());
+                    }
                 }
             }
             let kind = if !lifted.is_empty()

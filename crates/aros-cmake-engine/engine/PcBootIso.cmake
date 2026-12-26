@@ -123,6 +123,10 @@ function(aros_add_pc_boot_iso)
         COMMENT "Packaging native AROS SYS tree as BIOS-bootable PC ISO -> ${AROS_BOOT_ISO}"
         VERBATIM)
     add_dependencies(boot-iso AROS aros-grub2-iso-assets)
+    # What the source adds to the image for a CD only, such as its disk.info.
+    if(TARGET bootiso-native)
+        add_dependencies(boot-iso bootiso-native)
+    endif()
     if(AROS_LLVMPIPE_RUNTIME_PROBE)
         add_dependencies(boot-iso tools-test-llvmpipe-jit-runner)
     endif()

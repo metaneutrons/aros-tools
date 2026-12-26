@@ -1544,6 +1544,30 @@ fn a_meta_cycle_becomes_one_shared_external_dependency_closure() {
 }
 
 #[test]
+fn an_alias_in_a_cycle_still_builds_the_products_of_the_cycle() {
+    // The shape of workbench/classes/zune/nlist: the group names a class that
+    // names the group.
+    let mut graph = DependencyGraph::new();
+    for (name, dependencies) in [("group", ["class", "x"]), ("class", ["group", "y"])] {
+        graph.add_meta_rule(MetaTargetRule {
+            name: name.to_owned(),
+            dependencies: dependencies.map(str::to_owned).to_vec(),
+        });
+    }
+    let icons = crate::icons::IconTarget {
+        mmake: "class".to_owned(),
+        directory: "workbench/class".to_owned(),
+    };
+    graph.icon_targets.insert("class".to_owned(), icons);
+
+    assert_eq!(graph.flatten_meta_cycles().unwrap().len(), 1);
+    let set = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    let expected: [HashSet<String>; 2] = [set(&["class", "x", "y"]), set(&["x", "y"])];
+    assert_eq!(graph.meta_targets["group"], expected[0]);
+    assert_eq!(graph.meta_targets["class"], expected[1]);
+}
+
+#[test]
 fn an_acyclic_meta_graph_is_unchanged() {
     let mut graph = DependencyGraph::new();
     graph.add_meta_rule(MetaTargetRule {

@@ -42,6 +42,10 @@ if(NOT MESA26_RUNTIME_CASE STREQUAL "missing-provider" AND
     set_target_properties(mesa3dgl-library PROPERTIES OUTPUT_NAME "${MESA26_PROVIDER_NAME}")
 endif()
 
+if(NOT MESA26_RUNTIME_CASE STREQUAL "missing-selection")
+    add_custom_target(mesa3dgl-library-env)
+endif()
+
 set(_engine_dir "${CMAKE_CURRENT_LIST_DIR}/../..")
 include("${_engine_dir}/NativeConsumerContract.cmake")
 
@@ -115,21 +119,12 @@ include("${MESA26_RUNTIME_MODULE}")
 aros_configure_mesa26_runtime()
 
 if(MESA26_RUNTIME_CASE STREQUAL "positive")
-    if(NOT TARGET mesa26-runtime-selection)
-        message(FATAL_ERROR "Mesa26 runtime selection target was not created")
-    endif()
     get_target_property(_loader_dependencies
         workbench-libs-gl MANUALLY_ADDED_DEPENDENCIES)
-    foreach(_expected IN ITEMS mesa3dgl-library mesa26-runtime-selection)
-        if(NOT _expected IN_LIST _loader_dependencies)
-            message(FATAL_ERROR
-                "workbench-libs-gl is missing runtime dependency ${_expected}")
-        endif()
-    endforeach()
-elseif(MESA26_RUNTIME_CASE STREQUAL "non26")
-    if(TARGET mesa26-runtime-selection)
-        message(FATAL_ERROR "non26 Mesa configuration created a Mesa26 target")
+    if(NOT "mesa3dgl-library" IN_LIST _loader_dependencies)
+        message(FATAL_ERROR "workbench-libs-gl does not depend on its implementation")
     endif()
+elseif(MESA26_RUNTIME_CASE STREQUAL "non26")
     get_target_property(_loader_dependencies
         workbench-libs-gl MANUALLY_ADDED_DEPENDENCIES)
     if(_loader_dependencies AND NOT _loader_dependencies STREQUAL "_loader_dependencies-NOTFOUND")
@@ -137,9 +132,6 @@ elseif(MESA26_RUNTIME_CASE STREQUAL "non26")
             "non26 Mesa configuration added loader dependencies: ${_loader_dependencies}")
     endif()
 elseif(MESA26_RUNTIME_CASE MATCHES "^consumer-")
-    if(TARGET mesa26-runtime-selection)
-        message(FATAL_ERROR "Mesa26 consumer configuration created a runtime target")
-    endif()
     get_target_property(_loader_dependencies
         workbench-libs-gl MANUALLY_ADDED_DEPENDENCIES)
     if(_loader_dependencies AND NOT _loader_dependencies STREQUAL "_loader_dependencies-NOTFOUND")

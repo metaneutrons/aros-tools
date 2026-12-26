@@ -64,7 +64,6 @@ endfunction()
 
 function(_assert_consumer_loader_build case)
     set(_build "${_root}/${case}")
-    set(_sys_dir "${_build}/SYS")
     execute_process(
         COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target workbench-libs-gl
         RESULT_VARIABLE _result
@@ -75,56 +74,23 @@ function(_assert_consumer_loader_build case)
             "Mesa26 consumer loader ${case} build failed (${_result})\n"
             "${_stdout}\n${_stderr}")
     endif()
-    if(EXISTS "${_build}/gen/mesa26-runtime/GL.default" OR
-       EXISTS "${_sys_dir}/Prefs/Env-Archive/SYS/GL.default")
-        message(FATAL_ERROR
-            "Mesa26 consumer loader ${case} published GL.default")
-    endif()
 endfunction()
 
 _source_inventory("${_source}" _source_before)
 
 _configure(positive 26.3.0 gl.library mesa3dgl26-3.library TRUE "")
-set(_positive_build "${_build}")
-set(_positive_sys_dir "${_sys_dir}")
 execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${_positive_build}"
-        --target mesa26-runtime-selection
+    COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target workbench-libs-gl
     RESULT_VARIABLE _build_result
     OUTPUT_VARIABLE _build_stdout
     ERROR_VARIABLE _build_stderr)
 if(NOT _build_result EQUAL 0)
     message(FATAL_ERROR
-        "Mesa26 runtime selection build failed (${_build_result})\n"
+        "Mesa26 loader build failed (${_build_result})\n"
         "${_build_stdout}\n${_build_stderr}")
 endif()
-set(_selection "${_positive_sys_dir}/Prefs/Env-Archive/SYS/GL.default")
-if(NOT EXISTS "${_selection}")
-    message(FATAL_ERROR "Mesa26 runtime selection was not materialized at ${_selection}")
-endif()
-file(READ "${_selection}" _selection_content)
-if(NOT _selection_content STREQUAL "mesa3dgl26-3\n")
-    message(FATAL_ERROR "Mesa26 runtime selection has wrong bytes: '${_selection_content}'")
-endif()
-file(REMOVE "${_selection}")
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${_positive_build}"
-        --target mesa26-runtime-selection
-    RESULT_VARIABLE _repair_result
-    OUTPUT_VARIABLE _repair_stdout
-    ERROR_VARIABLE _repair_stderr)
-if(NOT _repair_result EQUAL 0)
-    message(FATAL_ERROR
-        "Mesa26 runtime selection repair failed (${_repair_result})\n"
-        "${_repair_stdout}\n${_repair_stderr}")
-endif()
-if(NOT EXISTS "${_selection}")
-    message(FATAL_ERROR "Mesa26 runtime selection deletion was not repaired")
-endif()
-file(READ "${_selection}" _repaired_content)
-if(NOT _repaired_content STREQUAL "mesa3dgl26-3\n")
-    message(FATAL_ERROR "Repaired Mesa26 runtime selection has wrong bytes")
-endif()
+_configure(missing-selection 26.3.0 gl.library mesa3dgl26-3.library TRUE
+    "No recipe selects the Mesa26 implementation")
 
 _configure(wrong-loader 26.3.0 not-gl.library mesa3dgl26-3.library FALSE
     "Mesa26 runtime identity mismatch: not-gl.library, mesa3dgl26-3.library")
@@ -156,7 +122,6 @@ _configure(consumer-and-build-contract 26.3.0 gl.library mesa3dgl26-3.library FA
 
 _configure(non26 25.3.0 gl.library mesa3dgl26-3.library TRUE "")
 set(_non26_build "${_build}")
-set(_non26_sys_dir "${_sys_dir}")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" --build "${_non26_build}"
     RESULT_VARIABLE _non26_result
@@ -167,11 +132,6 @@ if(NOT _non26_result EQUAL 0)
         "non26 Mesa configure build failed (${_non26_result})\n"
         "${_non26_stdout}\n${_non26_stderr}")
 endif()
-if(EXISTS "${_non26_build}/gen/mesa26-runtime/GL.default" OR
-   EXISTS "${_non26_sys_dir}/Prefs/Env-Archive/SYS/GL.default")
-    message(FATAL_ERROR "non26 Mesa configuration materialized Mesa26 runtime files")
-endif()
-
 _assert_source_unchanged("${_source_before}")
 file(REMOVE_RECURSE "${_root}")
 message(STATUS "Mesa26 runtime dependency and selection tests passed")

@@ -83,6 +83,10 @@ pub struct Args {
     #[arg(long)]
     pub variant: Option<String>,
 
+    /// Boot loader of the target; pass an empty value for none
+    #[arg(long)]
+    pub bootloader: Option<String>,
+
     /// Toolchain family (gnu or llvm)
     #[arg(long)]
     pub toolchain: Option<String>,

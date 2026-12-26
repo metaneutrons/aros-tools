@@ -716,6 +716,42 @@ impl DependencyGraph {
         let mut resolved = Vec::with_capacity(self.copy_directories.len());
 
         for mut declaration in std::mem::take(&mut self.copy_directories) {
+            // A list of files below `$(GENDIR)`: each one is a `%fetch` without a
+            // suffix, which leaves the plain file in its location.
+            if let Some(source) = declaration.source.strip_prefix("${AROS_BUILD_DIR}/gen/") {
+                let owner = |file: &String| {
+                    self.fetches.iter().find(|fetch| {
+                        fetch.archive == *file
+                            && fetch.suffixes.trim().is_empty()
+                            && ["${AROS_BUILD_DIR}/gen/", "${CMAKE_BINARY_DIR}/gen/"]
+                                .iter()
+                                .find_map(|root| fetch.location.strip_prefix(root))
+                                .is_some_and(|location| location.trim_end_matches('/') == source)
+                    })
+                };
+                match declaration
+                    .files
+                    .iter()
+                    .map(|file| owner(file).map(|fetch| fetch.name.clone()).ok_or(file))
+                    .collect::<Result<BTreeSet<_>, _>>()
+                {
+                    Ok(owners) if !owners.is_empty() => {
+                        declaration.dependencies = owners.into_iter().collect();
+                        resolved.push(declaration);
+                    }
+                    Ok(_) => resolved.push(declaration),
+                    Err(file) => {
+                        unresolved.insert(format!(
+                            "{}:{}: {} is not staged: no %fetch provides {}/{file}",
+                            declaration.file,
+                            declaration.line,
+                            declaration.name,
+                            declaration.source
+                        ));
+                    }
+                }
+                continue;
+            }
             let source_is_port = declaration.source == PORTS_ROOT
                 || declaration.source.starts_with("${AROS_PORTS_DIR}/");
             if !source_is_port {

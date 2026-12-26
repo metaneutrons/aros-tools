@@ -1342,6 +1342,16 @@ fn a_native_policy_global_keeps_the_literal_toolchain_in_meta_targets() {
 }
 
 #[test]
+fn a_disabled_line_is_skipped_inside_a_continued_list() {
+    assert_eq!(
+        join_mm_continuations(
+            "#MM- all : \\\n#MM  one \\\n##MM  off \\\n#MM  two\n\n#MM- end : \\\n#MM  one \\\n##MM  off\nrule:\n"
+        ),
+        "#MM- all : one two\n\n#MM- end : one\nrule:\n"
+    );
+}
+
+#[test]
 fn an_empty_meta_rule_does_not_consume_the_next_make_rule() {
     let source = "#MM setup-ppc :\nsetup-ppc : preplink\n";
     let joined = join_mm_continuations(source);

@@ -1210,7 +1210,10 @@ function(aros_copy_dir_recursive)
         # Concrete in-tree assets should retrigger the staging rule when any
         # payload changes.  Fetched ports are immutable after their completion
         # stamp, so their stamp is the correct dependency instead.
-        if(CDR_FILES)
+        if(CDR_FILES AND CDR_DEPENDS)
+            # Fetched files in a directory that other recipes use as well.
+            set(_source_inputs "")
+        elseif(CDR_FILES)
             set(_source_inputs "")
             foreach(_cdr_file IN LISTS CDR_FILES)
                 if(NOT EXISTS "${_source}/${_cdr_file}" OR

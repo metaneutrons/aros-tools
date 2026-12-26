@@ -25,6 +25,7 @@ fn parse(files: &[&str], mmakefile: &str) -> ParsedMmakefile {
     )
     .unwrap();
     let directory = root.join(RECIPE_DIR);
+    fs::create_dir_all(&directory).unwrap();
     for file in files {
         let file = directory.join(file);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -194,7 +195,7 @@ fn a_recipe_with_another_command_is_refused_as_a_whole() {
         )
     };
     refused(&["one"], &rule("strip $@"), "command `strip`");
-    refused(&["one"], &rule("$(ECHO) x > $@"), "`>` in a recipe line");
+    refused(&["one"], &rule("$(ECHO) x > $@"), "is written twice");
     refused(&["one"], &rule("cat `ls`"), "command substitution");
     refused(&["one"], &rule("$(CP) -r one $@"), "`cp -r`");
     refused(&["one"], &rule("$(CP) one /etc/one"), "absolute host path");
@@ -452,4 +453,149 @@ fn a_linked_host_program_generates_files() {
     ] {
         assert!(parse(files, &mmakefile(link)).targets.is_empty(), "{link}");
     }
+}
+
+/// The texts of the only declaration, without the root directory.
+fn texts(parsed: &ParsedMmakefile) -> Vec<(String, String)> {
+    assert!(
+        parsed.skipped_copy_directories.is_empty(),
+        "{:#?}",
+        parsed.skipped_copy_directories
+    );
+    let [rule] = parsed.system_files.as_slice() else {
+        panic!("{:#?}", parsed.system_files);
+    };
+    rule.texts
+        .iter()
+        .map(|(file, text)| (file.replace("${AROS_BUILD_DIR}/SYS/", ""), text.clone()))
+        .collect()
+}
+
+#[test]
+fn a_recipe_writes_a_text_line_by_line() {
+    let parsed = parse(
+        &[],
+        "#MM\nfixture : $(AROS_DEVS)/AUX\n\n\
+         $(AROS_DEVS)/AUX : | $(AROS_DEVS)\n\
+         \t@$(ECHO) \"Generating $@...\"\n\
+         \t@$(ECHO) '/* A -- \"8N1\" > *' > $@\n\
+         \t@$(ECHO) '' >> $@\n\
+         \t@$(ECHO) 'Unit      = 0' >>$@\n",
+    );
+    assert_eq!(
+        texts(&parsed),
+        pairs(&[("Devs/AUX", "/* A -- \"8N1\" > *\n\nUnit      = 0\n")])
+    );
+}
+
+#[test]
+fn a_recipe_may_write_other_files_than_its_target() {
+    let parsed = parse(
+        &["one"],
+        "#MM\nfixture : $(AROS_DEVS)/theme.default\n\n\
+         $(AROS_DEVS)/theme.default : one\n\
+         \t@if [ ! \"\" = \"classic\" ]; then $(ECHO) \"T:Ice\" > $(AROS_DEVS)/theme.var ; fi\n\
+         \t@if [ \"\" = \"classic\" ]; then $(ECHO) \"no\" > $(AROS_DEVS)/classic ; fi\n\
+         \t@$(ECHO) \"T:Ice\" > $(AROS_FONTS)/theme.default\n",
+    );
+    assert_eq!(
+        texts(&parsed),
+        pairs(&[
+            ("Devs/theme.var", "T:Ice\n"),
+            ("Fonts/theme.default", "T:Ice\n"),
+        ])
+    );
+}
+
+#[test]
+fn outputs_that_are_not_plain_text_are_refused() {
+    for (line, reason) in [
+        ("$(CP) one > $@", "after a command other than `echo`"),
+        ("$(ECHO) -n x > $@", "`echo -n` is not plain text"),
+        ("$(ECHO) 'a\\nb' > $@", "is not plain text"),
+        ("$(ECHO) x 2> $@", "numbered file"),
+        ("$(ECHO) * > $@", "the pattern * in a text"),
+        ("$(ECHO) x > a > $@", "two outputs"),
+        ("$(ECHO) x >", "a redirection without a file"),
+        ("$(ECHO) x > one", "is not a file of the system image"),
+    ] {
+        refused(
+            &["one"],
+            &format!("#MM\nfixture : $(AROS_DEVS)/x\n\n$(AROS_DEVS)/x : one\n\t@{line}\n"),
+            reason,
+        );
+    }
+}
+
+#[test]
+fn a_rule_without_a_recipe_adds_files_to_a_macro_target() {
+    let parsed = parse(
+        &["one", "two"],
+        "#MM- workbench : fixture\n\
+         %copy_files_q mmake=fixture files=\"one\" dst=$(AROS_DEVS)\n\n\
+         fixture : $(AROS_DEVS)/sub/two\n\n\
+         $(AROS_DEVS)/sub/two : two\n\t@$(CP) $< $@\n",
+    );
+    assert_eq!(copies(&parsed), pairs(&[("two", "Devs/sub/two")]));
+    assert_eq!(parsed.copy_directories.len(), 1);
+    let mut graph = DependencyGraph::new();
+    graph.add_copy_directories(parsed.copy_directories);
+    assert!(graph.add_system_files(parsed.system_files).is_empty());
+    let cmake = generate_cmake(&graph);
+    // The engine attaches the files to the target of the macro.
+    let list = cmake.find("aros_copy_dir_recursive(").unwrap();
+    assert!(list < cmake.find("aros_copy_system_files(").unwrap());
+}
+
+#[test]
+fn file_lists_of_two_directories_join_in_one_metatarget() {
+    let lists = |name: &str| {
+        parse(
+            &["one", "two"],
+            &format!(
+                "%copy_files_q mmake=fixture files=\"{name}\" dst=$(AROS_DEVS)/{name}-directory\n"
+            ),
+        )
+        .copy_directories
+    };
+    let mut graph = DependencyGraph::new();
+    assert!(graph.add_copy_directories(lists("one")).is_empty());
+    assert!(graph.add_copy_directories(lists("two")).is_empty());
+    assert_eq!(graph.copy_directories.len(), 1);
+    let [rule] = graph.system_files.as_slice() else {
+        panic!("{:#?}", graph.system_files);
+    };
+    assert_eq!(rule.owner, "fixture");
+    assert_eq!(
+        rule.copies[0].1,
+        "${AROS_BUILD_DIR}/SYS/Devs/two-directory/two"
+    );
+}
+
+#[test]
+fn a_fetched_plain_file_is_copied_after_its_fetch() {
+    let graph = |archive: &str| {
+        let parsed = parse(
+            &[],
+            &format!(
+                "%fetch mmake=ids-fetch archive_origins=\"https://example.org/\" \\\n    \
+                 archive=\"{archive}\" suffixes=\"\" location=$(GENDIR)/$(CURDIR)\n\n\
+                 %copy_files_q mmake=ids files=\"pci.ids\" src=$(GENDIR)/$(CURDIR) \
+                 dst=$(AROS_DEVS)\n"
+            ),
+        );
+        assert!(parsed.skipped_copy_directories.is_empty());
+        let mut graph = DependencyGraph::new();
+        graph.fetches = parsed.fetches;
+        graph.add_copy_directories(parsed.copy_directories);
+        graph
+    };
+    let mut known = graph("pci.ids");
+    assert!(known.resolve_copy_directories().is_empty());
+    assert_eq!(known.copy_directories[0].dependencies, ["ids-fetch"]);
+
+    let mut unknown = graph("usb.ids");
+    let skipped = unknown.resolve_copy_directories();
+    assert!(skipped[0].contains("no %fetch provides"), "{skipped:#?}");
+    assert!(unknown.copy_directories.is_empty());
 }
