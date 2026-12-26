@@ -5,6 +5,8 @@
 //! `%build_prog compiler=host` and `%build_module_simple` do the same two
 //! steps, so such a rule is read as one of these declarations.
 
+use std::fmt::Write as _;
+
 use crate::make_expr::evaluate_make_list;
 use crate::parser::{macro_arg, macro_argument_names, Invocation};
 use crate::recipe_generators::stem;
@@ -207,21 +209,23 @@ fn declaration(
     let mut args = format!("mmake={owner}-{file} files=\"{sources}\"");
     for key in ["cflags", "cppflags"] {
         if let Some(value) = argument(first, key).filter(|value| !value.is_empty()) {
-            args.push_str(&format!(" {key}=\"{value}\""));
+            let _ = write!(args, " {key}=\"{value}\"");
         }
     }
     let name = match (link, compiler.as_str()) {
         (Link::HostProgram(options), "host") => {
-            args.push_str(&format!(
+            let _ = write!(
+                args,
                 " progname={file} targetdir=\"{directory}\" compiler=host ldflags=\"{options}\""
-            ));
+            );
             "build_prog"
         }
         (Link::Module, "target") => {
             let (name, kind) = file.rsplit_once('.')?;
-            args.push_str(&format!(
+            let _ = write!(
+                args,
                 " modname={name} modtype={kind} moduledir=\"{directory}\""
-            ));
+            );
             "build_module_simple"
         }
         _ => return None,

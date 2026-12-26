@@ -76,10 +76,9 @@ impl Collector<'_, '_> {
                         _ => continue,
                     },
                 };
-                if is_below(&named, SOURCE) || PORTS.iter().any(|root| is_below(&named, root)) {
-                    self.input(&named)?;
-                    inputs.push(named);
-                } else if self.is_tool(&named) {
+                let source =
+                    is_below(&named, SOURCE) || PORTS.iter().any(|root| is_below(&named, root));
+                if source || self.is_tool(&named) {
                     self.input(&named)?;
                     inputs.push(named);
                 } else if !is_system(&named) {
