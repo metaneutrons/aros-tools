@@ -148,7 +148,7 @@ fn configure_profile_is_supported(
 /// The engine gives these products different execution contracts. Keep
 /// profile exclusions, unsupported macros and invalid recipes distinct.
 pub(crate) enum Product {
-    Configure(ConfigureBuildDecl),
+    Configure(Box<ConfigureBuildDecl>),
     HostTools(crate::ast::GrubBuildDecl),
     Subsystem(crate::ast::AhiBuildDecl),
 }
@@ -158,12 +158,11 @@ pub(crate) enum Rejection {
     Invalid(String),
 }
 pub(crate) fn resolve(
-    root: &Path,
     invocation: &Invocation,
-    relative: &Path,
-    target: Option<&TargetContext>,
+    recipe: &super::configure_package::Recipe<'_>,
 ) -> Result<Product, Rejection> {
     use super::profile::LlvmAbi;
+    let (root, relative, target) = (recipe.root, recipe.relative_dir, recipe.target);
     let abi = target.and_then(LlvmAbi::selected);
     if let Some(decl) = super::ahi::parse(root, invocation, relative, target).map_err(|reason| {
         if abi == Some(LlvmAbi::Riscv64) {
@@ -185,18 +184,15 @@ pub(crate) fn resolve(
     {
         return Ok(Product::HostTools(decl));
     }
-    parse(root, invocation, relative, target)
-        .map(Product::Configure)
-        .map_err(|reason| {
-            if [ADFLIB_CONFIGURE_DIR, WIRELESS_CONFIGURE_DIR]
-                .iter()
-                .any(|dir| relative == Path::new(dir))
-            {
-                Rejection::Invalid(reason)
-            } else {
-                Rejection::Unmodelled(reason)
-            }
-        })
+    if [ADFLIB_CONFIGURE_DIR, WIRELESS_CONFIGURE_DIR]
+        .iter()
+        .any(|dir| relative == Path::new(dir))
+    {
+        parse(root, invocation, relative, target).map_err(Rejection::Invalid)
+    } else {
+        super::configure_package::parse(invocation, recipe).map_err(Rejection::Unmodelled)
+    }
+    .map(|build| Product::Configure(Box::new(build)))
 }
 
 /// Parses the deliberately small, local-source subset of
@@ -268,6 +264,7 @@ pub(crate) fn parse(
             input_manifest: format!("${{AROS_SOURCE_DIR}}/{ADFLIB_CONFIGURE_MANIFEST}"),
             install_products,
             dependency_targets: Vec::new(),
+            package: None,
             dir_path: relative_dir.to_path_buf(),
         });
     }
@@ -298,6 +295,7 @@ pub(crate) fn parse(
             dependency_targets: vec!["linklibs-mui".to_owned()],
             provided_library: None,
             provider_target: None,
+            package: None,
             dir_path: relative_dir.to_path_buf(),
         });
     }

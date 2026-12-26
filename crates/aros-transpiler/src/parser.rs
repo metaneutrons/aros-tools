@@ -946,6 +946,7 @@ pub fn collect_mmakefile_fetches_with_context(
     target: &TargetContext,
 ) -> Result<Vec<FetchDecl>> {
     let content = read_source(path)?;
+    let content = crate::composite_macros::inline(&content, path, root);
     let parent_dir = path.parent().unwrap_or_else(|| Path::new("."));
     let rel_dir = parent_dir
         .strip_prefix(root)

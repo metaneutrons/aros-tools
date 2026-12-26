@@ -201,3 +201,59 @@ fn configure_contracts_fail_closed_for_an_unapproved_profile() {
         );
     }
 }
+
+/// The recipe only calls `%fetch_and_build`. Its options come from the
+/// templates, its version from the file that `configure.in` reads.
+#[test]
+fn a_package_of_the_target_system_is_read_from_the_templates() {
+    let root = root();
+    let dirs = DirVars::load(&root);
+    let context = TargetContext {
+        make_variables: aros_transpiler::configure_defaults(
+            Some("x86_64"),
+            Some("pc"),
+            None,
+            None,
+            &root,
+        ),
+        ..target_context("x86_64", "pc", "")
+    };
+    let parsed = parse_mmakefile_with_dirs_and_context(
+        &root.join("arch/all-pc/boot/grub2-aros/mmakefile.src"),
+        &root,
+        &dirs,
+        &context,
+    )
+    .unwrap();
+    let [build] = &parsed.configure_builds[..] else {
+        panic!("{:?}", parsed.skipped_programs);
+    };
+    let version = std::fs::read_to_string(root.join("arch/all-pc/boot/grub2_def")).unwrap();
+    assert_eq!(
+        build.source_dir,
+        format!("${{AROS_PORTS_DIR}}/grub/grub-{}", version.trim())
+    );
+    let package = build.package.as_ref().unwrap();
+    for option in ["--host=x86_64-aros", "--with-platform=pc", "LIBS=-lpthread"] {
+        assert!(
+            package.configure_options.iter().any(|o| o == option),
+            "{package:#?}"
+        );
+    }
+    assert!(package
+        .environment
+        .contains(&"CC=${AROS_CONFIGURE_CC}".to_owned()));
+    assert!(package
+        .install_options
+        .contains(&"bindir=${AROS_BUILD_DIR}/SYS/Extras/GNU".to_owned()));
+
+    let mut graph = DependencyGraph::new();
+    for rule in parsed.meta_rules {
+        graph.add_meta_rule(rule);
+    }
+    graph.configure_builds = parsed.configure_builds;
+    let cmake = generate_cmake(&graph);
+    assert!(cmake
+        .contains("aros_configure_package(\n    MMAKE_ID grub2-aros--build_and_install-quick\n"));
+    assert!(cmake.contains("foreach(dep IN ITEMS \"grub2-aros--build_and_install-quick\""));
+}

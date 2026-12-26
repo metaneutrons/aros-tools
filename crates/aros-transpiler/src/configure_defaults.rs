@@ -1,6 +1,8 @@
 //! Values that `configure` substitutes when the user passes no option.
 
+use aros_common::read_source;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// The defaults that upstream also writes into names of metatargets.
 pub const METATARGET_SELECTORS: [&str; 5] = [
@@ -11,6 +13,30 @@ pub const METATARGET_SELECTORS: [&str; 5] = [
     "TARGET_USELOGRES",
 ];
 
+/// Versions that `configure.in` reads from a file of the source tree and
+/// `config/build.cfg.in` passes on. The versions in `target.cfg.in` belong to
+/// the toolchain and have options of their own.
+fn version_defaults(source: &Path) -> BTreeMap<String, String> {
+    let read = |path: &str| read_source(&source.join(path)).unwrap_or_default();
+    let configure = read("configure.in");
+    let default = |name: &str| {
+        let start = format!("default_{name}=`cat ${{srcdir}}/");
+        let line = configure
+            .lines()
+            .find_map(|line| line.strip_prefix(&start))?;
+        let version = read(line.strip_suffix('`')?).trim().to_owned();
+        (!version.is_empty()).then_some(version)
+    };
+    read("config/build.cfg.in")
+        .lines()
+        .filter_map(|line| {
+            let (name, value) = line.split_once(":=")?;
+            let version = value.trim().strip_prefix("@target_")?.strip_suffix('@')?;
+            Some((name.trim().to_owned(), default(version)?))
+        })
+        .collect()
+}
+
 /// The Make variables of the standalone build which come from `configure.in`.
 #[must_use]
 pub fn configure_defaults(
@@ -18,9 +44,11 @@ pub fn configure_defaults(
     platform: Option<&str>,
     variant: Option<&str>,
     bootloader: Option<&str>,
+    source: &Path,
 ) -> BTreeMap<String, String> {
+    let mut values = version_defaults(source);
     // AROS_PROG(ECHO,[echo])
-    let mut values = BTreeMap::from([("ECHO".to_owned(), "echo".to_owned())]);
+    values.insert("ECHO".to_owned(), "echo".to_owned());
     // --with-aros-prefs: empty, or `classic` for the weaker systems.
     let classic = variant == Some("classic") || (platform, cpu) == (Some("amiga"), Some("m68k"));
     values.insert(
@@ -65,11 +93,40 @@ pub fn configure_defaults(
 #[cfg(test)]
 mod tests {
     use super::configure_defaults;
+    use std::path::Path;
+
+    #[test]
+    fn versions_come_from_the_files_configure_reads() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("config")).unwrap();
+        for (path, text) in [
+            ("tool_def", "2.16\n"),
+            (
+                "configure.in",
+                "default_tool_version=`cat ${srcdir}/tool_def`\n",
+            ),
+            (
+                "config/build.cfg.in",
+                "TOOL_VERSION := @target_tool_version@\nOTHER := @target_other@\n",
+            ),
+        ] {
+            std::fs::write(root.path().join(path), text).unwrap();
+        }
+        let values = configure_defaults(None, None, None, None, root.path());
+        assert_eq!(values["TOOL_VERSION"], "2.16");
+        assert!(!values.contains_key("OTHER"));
+    }
 
     #[test]
     fn preference_set_follows_the_target() {
         let set = |cpu, platform, variant| {
-            configure_defaults(Some(cpu), Some(platform), Some(variant), None)["AROS_PREFS_SET"]
+            configure_defaults(
+                Some(cpu),
+                Some(platform),
+                Some(variant),
+                None,
+                Path::new(""),
+            )["AROS_PREFS_SET"]
                 .clone()
         };
         assert_eq!(set("x86_64", "pc", ""), "");
@@ -80,7 +137,8 @@ mod tests {
     #[test]
     fn bootloader_and_log_follow_the_target() {
         let values = |cpu, platform, bootloader| {
-            let values = configure_defaults(Some(cpu), Some(platform), None, bootloader);
+            let values =
+                configure_defaults(Some(cpu), Some(platform), None, bootloader, Path::new(""));
             ["AROS_TARGET_BOOTLOADER", "TARGET_USELOGRES"].map(|name| values[name].clone())
         };
         assert_eq!(values("x86_64", "pc", None), ["grub2gfx", "yes"]);
@@ -92,7 +150,7 @@ mod tests {
     #[test]
     fn only_a_known_platform_has_a_flavour() {
         let flavour = |cpu, platform| {
-            configure_defaults(Some(cpu), Some(platform), None, None)
+            configure_defaults(Some(cpu), Some(platform), None, None, Path::new(""))
                 .get("FLAVOUR")
                 .cloned()
         };

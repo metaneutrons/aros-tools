@@ -93,16 +93,12 @@ fn grub2_contract_selects_the_three_exact_x86_host_lanes() {
 }
 
 #[test]
-fn grub2_contract_emits_real_lanes_and_preserves_the_fetch_alias_edge() {
+fn grub2_contract_emits_real_lanes() {
     let declarations = declarations_for(&target_context("x86_64", "pc", ""));
     let mut graph = DependencyGraph::new();
     for declaration in declarations {
         graph.add_grub_build(declaration);
     }
-    graph.add_meta_rule(aros_transpiler::ast::MetaTargetRule {
-        name: "grub2-host".to_owned(),
-        dependencies: vec!["grub2-aros-fetch".to_owned()],
-    });
 
     let cmake = generate_cmake(&graph);
     assert_eq!(cmake.matches("aros_build_grub2(").count(), 3, "{cmake}");
@@ -124,7 +120,6 @@ fn grub2_contract_emits_real_lanes_and_preserves_the_fetch_alias_edge() {
     assert!(cmake.contains(
         "BINARY_DIR \"${AROS_BUILD_DIR}/gen/configure/arch/all-pc/boot/grub2-host/efi-i386\""
     ));
-    assert!(cmake.contains("foreach(dep IN ITEMS \"grub2-aros-fetch\")"));
     assert!(!cmake.contains("add_custom_target(\"grub2-host\")"));
 }
 

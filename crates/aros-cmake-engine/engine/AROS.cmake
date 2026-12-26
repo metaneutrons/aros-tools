@@ -673,6 +673,9 @@ _aros_configure_default_sdk_header_context()
 # serves focused repair/no-op regression fixtures.
 include("${CMAKE_CURRENT_LIST_DIR}/ConfigureBuild.cmake")
 
+# Packages of the target system that bring their own configure script.
+include("${CMAKE_CURRENT_LIST_DIR}/ConfigurePackage.cmake")
+
 # Closed, versioned GRUB host-tool lanes selected by the transpiler. Like the
 # configure helper, its implementation carries the complete audited runner
 # contract and is also exercised by focused repair/no-op fixtures.

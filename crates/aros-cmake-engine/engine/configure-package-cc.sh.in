@@ -1,0 +1,70 @@
+#!@_AROS_CONFIGURE_BASH@
+# Generated C compiler for configure packages of the target system.
+#
+# A configure script calls one command for everything. Compiling goes to
+# Clang. A link has to pass through aros-collect with the startup object and
+# the default libraries, which no driver adds in this build.
+compiler=@_AROS_CONFIGURE_QUOTED_COMPILER@
+collector=@_AROS_CONFIGURE_QUOTED_COLLECTOR@
+linker=@_AROS_CONFIGURE_QUOTED_LINKER@
+libraries=@_AROS_CONFIGURE_QUOTED_LIBRARIES@
+library_dir=@_AROS_CONFIGURE_QUOTED_LIBRARY_DIR@
+base=(@_AROS_CONFIGURE_QUOTED_FLAGS@)
+
+link=1
+for argument; do
+    case $argument in
+        -c|-S|-E|-M|-MM|--version|-v|-V|-version|-qversion|-dump*|-print-*) link= ;;
+        # The package builds a part for another system, for example boot code.
+        --target=*) exec "$compiler" "$@" ;;
+    esac
+done
+[ -n "$link" ] || exec "$compiler" "${base[@]}" "$@"
+
+temporary=$(mktemp -d) || exit 1
+trap 'rm -rf "$temporary"' EXIT
+output=a.out
+startup=1
+defaults=1
+inputs=() options=() sources=() pending=
+for argument; do
+    case $pending in
+        output) output=$argument; pending=; continue ;;
+        input) inputs+=("$argument"); pending=; continue ;;
+        option) options+=("$argument"); pending=; continue ;;
+    esac
+    case $argument in
+        -o) pending=output ;;
+        -o*) output=${argument#-o} ;;
+        -L|-l|-u) inputs+=("$argument"); pending=input ;;
+        -Xlinker) pending=input ;;
+        -I|-D|-U|-isystem|-idirafter|-iquote|-include|-MF|-MT|-MQ|-x)
+            options+=("$argument"); pending=option ;;
+        -Wl,*) IFS=, read -r -a words <<<"${argument#-Wl,}"; inputs+=("${words[@]}") ;;
+        -L*|-l*|*.o|*.a|*.lo) inputs+=("$argument") ;;
+        -nostartfiles) startup= ;;
+        -nodefaultlibs) defaults= ;;
+        -nostdlib) startup=; defaults= ;;
+        -shared) echo "${0##*/}: AROS has no shared objects" >&2; exit 1 ;;
+        -*) options+=("$argument") ;;
+        *)
+            sources+=("$argument")
+            inputs+=("$temporary/${#sources[@]}.o") ;;
+    esac
+done
+number=0
+for source in "${sources[@]}"; do
+    number=$((number + 1))
+    "$compiler" "${base[@]}" "${options[@]}" -c "$source" -o "$temporary/$number.o" || exit 1
+done
+if [ -n "$startup" ]; then
+    inputs=("$library_dir/startup.o" "${inputs[@]}")
+fi
+if [ -n "$defaults" ]; then
+    inputs+=(--start-group)
+    while IFS= read -r library; do inputs+=("$library"); done <"$libraries"
+    inputs+=(--end-group)
+fi
+# A probe for a missing function has to fail, whatever the build profile says.
+"$collector" --ld "$linker" --undefined-symbols error -- \
+    -r "-L$library_dir" "${inputs[@]}" -o "$output"
