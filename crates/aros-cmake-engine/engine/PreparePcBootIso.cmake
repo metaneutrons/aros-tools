@@ -118,6 +118,14 @@ execute_process(
 if(NOT _stage_result EQUAL 0)
     message(FATAL_ERROR "boot-iso could not isolate the SYS tree")
 endif()
+# Publishing a package leaves its lock file next to it. The name is that of
+# is_publication_journal_lock_name() in aros-common.
+file(GLOB_RECURSE _locks LIST_DIRECTORIES false "${STAGE_DIR}/.aros-lock-*")
+foreach(_lock IN LISTS _locks)
+    if(_lock MATCHES "/\\.aros-lock-[0-9a-f]+-0000000000000000$")
+        file(REMOVE "${_lock}")
+    endif()
+endforeach()
 # MetaMake's `boot` target writes `$(CPU)\n` as AROS.boot. Without this
 # signature, DOS correctly rejects even a present, mountable CD as unbootable.
 set(_boot_signature "${STAGE_DIR}/AROS.boot")
