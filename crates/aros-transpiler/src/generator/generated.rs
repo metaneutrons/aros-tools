@@ -259,6 +259,7 @@ fn emit_system_generator(out: &mut String, owner: &str, generator: &crate::ast::
     }
     for (keyword, values) in [
         ("DIRECTORIES", &generator.directories),
+        ("CREATE", &generator.created),
         ("INPUTS", &generator.inputs),
     ] {
         if !values.is_empty() {

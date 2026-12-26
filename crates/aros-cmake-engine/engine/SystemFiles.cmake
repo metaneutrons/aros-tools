@@ -7,12 +7,14 @@ set(_AROS_SYSTEM_FILES_CHECK "${CMAKE_CURRENT_LIST_DIR}/CheckSystemFiles.cmake")
 #
 # aros_generate_system_files(OWNER <metatarget>
 #                            [OUTPUT <file>] [DIRECTORIES <directory>...]
+#                            [CREATE <directory>...]
 #                            [INPUTS <file or source directory>...]
 #                            COMMANDS @<working directory> :<word>... ...)
 #
 # Runs the commands of one recipe. OUTPUT is the file they make. Without it
-# they fill DIRECTORIES with files whose names only the program knows. Call it
-# before aros_copy_system_files for the same metatarget.
+# they fill DIRECTORIES with files whose names only the program knows. CREATE
+# names directories that must exist first; a program may insist on making the
+# others itself. Call it before aros_copy_system_files for the same metatarget.
 #
 # aros_copy_system_files(NAME <metatarget>
 #                        [PRODUCERS <target>...]
@@ -22,7 +24,7 @@ set(_AROS_SYSTEM_FILES_CHECK "${CMAKE_CURRENT_LIST_DIR}/CheckSystemFiles.cmake")
 # PRODUCERS fetch or link a source file. Two metatargets may copy the same
 # file. They then share one command.
 function(aros_generate_system_files)
-    cmake_parse_arguments(PARSE_ARGV 0 SG "" "OWNER;OUTPUT" "DIRECTORIES;INPUTS;COMMANDS")
+    cmake_parse_arguments(PARSE_ARGV 0 SG "" "OWNER;OUTPUT" "DIRECTORIES;CREATE;INPUTS;COMMANDS")
     if(SG_UNPARSED_ARGUMENTS OR NOT SG_OWNER OR NOT SG_COMMANDS)
         message(FATAL_ERROR "aros_generate_system_files: OWNER and COMMANDS are required")
     endif()
@@ -30,8 +32,8 @@ function(aros_generate_system_files)
         message(FATAL_ERROR "${SG_OWNER}: a generator needs an output")
     endif()
     set(_system "${AROS_BUILD_DIR}/SYS")
-    set(_parents "")
-    foreach(_path IN LISTS SG_OUTPUT SG_DIRECTORIES)
+    set(_parents ${SG_CREATE})
+    foreach(_path IN LISTS SG_OUTPUT SG_DIRECTORIES SG_CREATE)
         cmake_path(IS_PREFIX _system "${_path}" NORMALIZE _inside)
         if(NOT _inside)
             message(FATAL_ERROR

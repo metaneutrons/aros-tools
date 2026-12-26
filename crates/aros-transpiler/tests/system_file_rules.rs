@@ -414,8 +414,9 @@ fn a_linked_host_program_generates_files() {
     let mmakefile = |link: &str| {
         format!(
             "OBJDIR := $(GENDIR)/$(CURDIR)\nTOOL := $(OBJDIR)/maker\n\
-             #MM\nfixture : $(TOOL)\n\
+             #MM\nfixture : $(TOOL) $(AROS_DEVS)/Countries\n\
              \t@cd $(SRCDIR)/$(CURDIR); $(TOOL) $(AROS_DEVS)/Countries/ --all\n\n\
+             %rule_makedirs dirs=$(AROS_DEVS)/Countries\n\n\
              $(TOOL) : $(OBJDIR)/part.o $(OBJDIR)/maker.o\n\
              \t@$(ECHO) \"Making $(@F)\"\n\t@{link}\n\n\
              %rule_compile basename=maker/maker targetdir=$(OBJDIR) compiler=host\n\
@@ -436,6 +437,12 @@ fn a_linked_host_program_generates_files() {
         [format!("${{AROS_BUILD_DIR}}/gen/{RECIPE_DIR}/maker")]
     );
     assert_eq!(commands[0].last().map(String::as_str), Some("--all"));
+    // The program expects the directory that another rule makes.
+    let generator = &parsed.system_files[0].generated[0];
+    assert_eq!(
+        generator.created,
+        ["${AROS_BUILD_DIR}/SYS/Devs/Countries".to_owned()]
+    );
 
     // A link step that does more is no plain program.
     for link in [

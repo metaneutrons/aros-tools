@@ -460,6 +460,8 @@ pub struct SystemGenerator {
     pub output: Option<String>,
     /// The paths in the image a recipe without `output` writes to.
     pub directories: Vec<String>,
+    /// Directories another rule makes before this recipe.
+    pub created: Vec<String>,
     /// Working directory and words of each command. `@PYTHON@` stands for the
     /// interpreter.
     pub commands: Vec<(String, Vec<String>)>,

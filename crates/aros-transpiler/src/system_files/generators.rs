@@ -66,6 +66,7 @@ impl Collector<'_, '_> {
             .cloned()
             .collect::<Vec<_>>();
         let mut directories = Vec::new();
+        let mut created = Vec::new();
         for (at, words) in &commands {
             for word in words {
                 let named = match path(word) {
@@ -85,15 +86,20 @@ impl Collector<'_, '_> {
                     return Err(format!("{named} is outside the system image"));
                 } else if self.copies.contains_key(&named) {
                     inputs.push(named);
-                } else if output.is_none() {
-                    directories.push(named);
+                } else {
+                    if self.directories.contains(&named) {
+                        created.push(named.clone());
+                    }
+                    if output.is_none() {
+                        directories.push(named);
+                    }
                 }
             }
         }
         if output.is_none() && directories.is_empty() {
             return Err("a command names no file of the system image".to_owned());
         }
-        for list in [&mut inputs, &mut directories] {
+        for list in [&mut inputs, &mut directories, &mut created] {
             list.sort();
             list.dedup();
         }
@@ -102,6 +108,7 @@ impl Collector<'_, '_> {
             SystemGenerator {
                 output,
                 directories,
+                created,
                 commands,
                 inputs,
             },

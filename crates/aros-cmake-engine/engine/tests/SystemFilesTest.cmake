@@ -103,6 +103,7 @@ aros_generate_system_files(OWNER types-quick OUTPUT "${O}/Types/one"
 aros_copy_system_files(NAME types)
 aros_copy_system_files(NAME types-quick)
 aros_generate_system_files(OWNER guide DIRECTORIES "${O}/Help/English"
+    CREATE "${O}/Help/Empty"
     INPUTS "${S}/texts" "${S}/count.cmake"
     COMMANDS "@${S}" ":${CMAKE_COMMAND}" ":-P" ":${S}/count.cmake" ":${S}/texts" ":${O}/Help/English/count")
 aros_copy_system_files(NAME guide)
@@ -116,7 +117,7 @@ endforeach()
 _expect("Fonts/Open Sans.font" "font")
 _expect("LICENSE.txt" "other")
 _expect("L/Alias" "other")
-foreach(_directory IN ITEMS Fonts/Empty Storage)
+foreach(_directory IN ITEMS Fonts/Empty Storage Help/Empty)
     if(NOT IS_DIRECTORY "${_root}/good/build/SYS/${_directory}")
         message(FATAL_ERROR "${_directory} was not created")
     endif()

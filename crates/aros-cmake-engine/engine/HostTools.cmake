@@ -182,7 +182,9 @@ endif()
 aros_host_tool(NAME flexcat
     SOURCES ${_flexcat_srcs}
     # The fallback assignment in vasprintf.c is invalid for array-valued va_list.
-    DEFINES _GNU_SOURCE NO_INLINE_STDARG VA_COPY=va_copy
+    # tools/flexcat/src/Makefile.aros sets NOERRORONWARN: a warning about a
+    # translation is no failure of the recipe.
+    DEFINES _GNU_SOURCE NO_INLINE_STDARG VA_COPY=va_copy NOERRORONWARN
     INCLUDES "${AROS_SOURCE_DIR}/tools/flexcat/src"
     RAW_LDFLAGS ${_host_iconv_ldflags})
 

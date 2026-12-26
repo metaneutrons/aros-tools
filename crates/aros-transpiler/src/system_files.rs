@@ -4,9 +4,9 @@
 //! such as `$(FONTSDIR)/% : %`, or a shell loop in the recipe of the
 //! metatarget itself. They end in `$(CP)` or run a [generator](generators).
 //! This module follows the prerequisites of a metatarget the way Make does and
-//! works out which file each recipe makes from what. No recipe text is executed: the shell subset in
-//! [`shell`] is evaluated against the source tree, and a recipe with any other
-//! command is reported and left out as a whole.
+//! works out which file each recipe makes from what. No recipe text is executed
+//! here: the shell subset in [`shell`] is evaluated against the source tree, and
+//! a recipe with any other command is reported and left out as a whole.
 //!
 //! Only metatargets that nothing else produces are read, so a recipe with a
 //! dedicated model keeps it.
