@@ -195,7 +195,7 @@ fn a_recipe_with_another_command_is_refused_as_a_whole() {
         )
     };
     refused(&["one"], &rule("strip $@"), "command `strip`");
-    refused(&["one"], &rule("$(ECHO) x > $@"), "`>` in a recipe line");
+    refused(&["one"], &rule("$(ECHO) x > $@"), "is written twice");
     refused(&["one"], &rule("cat `ls`"), "command substitution");
     refused(&["one"], &rule("$(CP) -r one $@"), "`cp -r`");
     refused(&["one"], &rule("$(CP) one /etc/one"), "absolute host path");

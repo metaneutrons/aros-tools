@@ -88,7 +88,13 @@ impl DependencyGraph {
             if same_directories && covered {
                 existing.exclude_files = excluded.clone();
                 existing.files.clear();
-            } else if !same_directories && is_source_list(existing) && is_source_list(&declaration)
+            } else if is_source_list(existing)
+                && is_source_list(&declaration)
+                && (existing.destination != declaration.destination
+                    || declaration
+                        .files
+                        .iter()
+                        .all(|f| !existing.files.contains(f)))
             {
                 // Lists of other directories join as single files.
                 let copies = declaration.files.iter().map(|file| {

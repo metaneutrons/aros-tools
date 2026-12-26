@@ -252,13 +252,27 @@ fn counter_probe_a_directory_copy_that_excludes_a_listed_file_does_not_cover_it(
 }
 
 #[test]
-fn counter_probe_lists_for_different_directories_stay_a_conflict() {
-    let mut other = declaration(&["a.conf"]);
-    other.destination = "${AROS_BUILD_DIR}/SYS/System/Elsewhere".to_owned();
-    let mut graph = DependencyGraph::new();
-    let skipped = graph.add_copy_directories(vec![declaration(&["a.conf"]), other]);
-    assert_eq!(skipped.len(), 1, "{skipped:#?}");
-    assert_eq!(graph.copy_directories.len(), 1);
+fn a_list_joins_another_one_only_when_no_file_has_two_sources() {
+    let add = |change: &dyn Fn(&mut CopyDirectoryDecl)| {
+        let mut other = declaration(&["a.conf"]);
+        change(&mut other);
+        let mut graph = DependencyGraph::new();
+        let skipped = graph.add_copy_directories(vec![declaration(&["a.conf"]), other]);
+        assert_eq!(graph.copy_directories.len(), 1);
+        (skipped.len(), graph.system_files.len())
+    };
+    let elsewhere = "${AROS_BUILD_DIR}/SYS/System/Elsewhere";
+    assert_eq!(add(&|other| other.destination = elsewhere.into()), (0, 1));
+    // Counter probes: one file from two directories, and a whole directory.
+    let source = "${AROS_SOURCE_DIR}/workbench/other";
+    assert_eq!(add(&|other| other.source = source.into()), (1, 0));
+    assert_eq!(
+        add(&|other| {
+            other.destination = elsewhere.into();
+            other.files.clear();
+        }),
+        (1, 0)
+    );
 }
 
 #[test]

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 /// The defaults that upstream also writes into names of metatargets.
-pub(crate) const METATARGET_SELECTORS: [&str; 4] = [
+pub const METATARGET_SELECTORS: [&str; 4] = [
     "AROS_TARGET_BOOTLOADER",
     "AROS_TARGET_TOOLCHAIN",
     "TARGET_UNITTESTS",
