@@ -82,6 +82,80 @@ impl DependencyGraph {
         result
     }
 
+    /// Mark the header copies of other architectures that belong to the
+    /// public headers of every target.
+    ///
+    /// `MetaMake` runs the recipes of all architectures, so an `arch/`
+    /// directory contributes to the public headers exactly when the
+    /// `includes` target reaches the owner of its copy. A header of an owner
+    /// that only the other architecture's own targets reach stays private.
+    pub fn publish_foreign_headers(&mut self, context: &TargetContext) {
+        let (Some(cpu), Some(platform)) = (&context.cpu, &context.platform) else {
+            return;
+        };
+        let profile = (cpu.clone(), platform.clone());
+        let edges = self.native_selection_dependency_edges(context);
+        let mut pending = vec!["includes".to_owned()];
+        let mut reached = BTreeSet::new();
+        while let Some(name) = pending.pop() {
+            if let Some(children) = edges.get(&name) {
+                pending.extend(
+                    children
+                        .iter()
+                        .filter_map(|child| endpoint(child, context).ok())
+                        .filter(|child| !reached.contains(child)),
+                );
+            }
+            reached.insert(name);
+        }
+        self.foreign_public_headers = self
+            .copy_includes
+            .iter()
+            .filter(|copy| {
+                let arch = arch_of(std::path::Path::new(&copy.source_dir));
+                arch.is_some()
+                    && !arch_compatible(arch.as_ref(), Some(&profile))
+                    && endpoint(&copy.name, context).is_ok_and(|name| reached.contains(&name))
+            })
+            .map(|copy| (copy.name.clone(), copy.source_dir.clone()))
+            .collect();
+
+        let foreign = |directory: &std::path::Path| {
+            let arch = arch_of(directory);
+            arch.is_some() && !arch_compatible(arch.as_ref(), Some(&profile))
+        };
+        // Generated headers are named after the module, so a module of the
+        // target's own architecture keeps its name, and only one foreign
+        // module can have any other.
+        let mut names: BTreeSet<String> = self
+            .targets
+            .values()
+            .filter(|target| target.genmodule_abi && !foreign(&target.dir_path))
+            .map(|target| target.target_name.to_lowercase())
+            .collect();
+        let mut modules: Vec<_> = self
+            .targets
+            .iter()
+            .filter(|(owner, target)| {
+                target.genmodule_abi
+                    && foreign(&target.dir_path)
+                    && reached.contains(&format!("{owner}-includes"))
+            })
+            .collect();
+        modules.sort_by_key(|(owner, _)| *owner);
+        self.foreign_public_modules = modules
+            .into_iter()
+            .filter(|(_, target)| names.insert(target.target_name.to_lowercase()))
+            .map(|(owner, _)| owner.clone())
+            .chain(
+                self.sfd_header_rules
+                    .iter()
+                    .filter(|rule| reached.contains(&rule.owner))
+                    .map(|rule| rule.owner.clone()),
+            )
+            .collect();
+    }
+
     /// Keep foreign architecture failures if an active endpoint refers to
     /// them. Unknown owners and selectors can never prove exclusion.
     pub fn partition_profile_failures(

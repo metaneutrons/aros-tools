@@ -57,7 +57,7 @@ foreach(_required
 endforeach()
 
 set(_whole "${_build}/gen/chain/whole.h")
-set(_mirror "${_build}/SDK/include/chain/mirror.h")
+set(_mirror "${_build}/SYS/Developer/include/chain/mirror.h")
 set(_expected [=[before
 #if defined(PLATFORM)
 #define FEATURE_TOKEN
@@ -100,7 +100,7 @@ endforeach()
 # read or write. Test the actual Ninja command, not just configure admission.
 set(_outside "${_root}/outside.h")
 file(WRITE "${_outside}" "outside sentinel\n")
-file(REMOVE "${_build}/inputs/seed.h" "${_build}/SDK/include/chain/seed.h")
+file(REMOVE "${_build}/inputs/seed.h" "${_build}/SYS/Developer/include/chain/seed.h")
 file(CREATE_LINK "${_outside}" "${_build}/inputs/seed.h" SYMBOLIC RESULT _link_result)
 if(NOT "${_link_result}" STREQUAL "0")
     message(FATAL_ERROR "could not create runtime input symlink probe")
@@ -117,7 +117,7 @@ file(REMOVE "${_mirror}")
 file(CREATE_LINK "${_outside}" "${_mirror}" SYMBOLIC RESULT _link_result)
 execute_process(COMMAND "${CMAKE_COMMAND}"
     "-DINPUT=${_whole}" "-DOUTPUT=${_mirror}"
-    "-DINPUT_ROOT=${_build}/gen" "-DOUTPUT_ROOT=${_build}/SDK/include"
+    "-DINPUT_ROOT=${_build}/gen" "-DOUTPUT_ROOT=${_build}/SYS/Developer/include"
     "-DBINARY_ROOT=${_build}" -P "${_engine}/CopyHeader.cmake"
     RESULT_VARIABLE _result OUTPUT_VARIABLE _stdout ERROR_VARIABLE _stderr TIMEOUT 180)
 if(_result EQUAL 0 OR NOT "${_stdout}\n${_stderr}" MATCHES "output crosses a symlink")

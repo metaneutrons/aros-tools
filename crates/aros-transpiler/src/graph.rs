@@ -79,6 +79,12 @@ pub struct ResolvedScriptOutput {
 /// Dependency Graph for parallel target building and cycle detection.
 #[derive(Debug, Default)]
 pub struct DependencyGraph {
+    /// Header copies (owner, source directory) of another architecture that
+    /// the source tree publishes for every target.
+    pub foreign_public_headers: BTreeSet<(String, String)>,
+    /// Owners of generated headers of another architecture that the source
+    /// tree publishes for every target.
+    pub foreign_public_modules: BTreeSet<String>,
     /// Source-owned cleanup actions, ordered by owner and file.
     pub generated_cleanups: std::collections::BTreeSet<(String, String)>,
     pub rust_plans: Vec<crate::rust_rules::Plan>,
@@ -588,29 +594,23 @@ mod tests;
 
 impl DependencyGraph {
     /// Resolve staging order before emission. Generic headers precede
-    /// architecture-specific overrides, preserving order within each class.
+    /// architecture-specific overrides, and public headers of another
+    /// architecture come last, preserving order within each class.
     pub(crate) fn header_copy_plan(&self) -> Vec<(&CopyIncludesDecl, bool)> {
-        let mut ordered: Vec<_> = self.copy_includes.iter().collect();
-        ordered.sort_by_key(|item| {
-            item.source_dir.starts_with("arch/") || item.source_dir.contains("/arch/")
+        let mut ordered: Vec<_> = self
+            .copy_includes
+            .iter()
+            .map(|item| {
+                let public = self
+                    .foreign_public_headers
+                    .contains(&(item.name.clone(), item.source_dir.clone()));
+                (item, public)
+            })
+            .collect();
+        ordered.sort_by_key(|(item, public)| {
+            let arch = item.source_dir.starts_with("arch/") || item.source_dir.contains("/arch/");
+            (*public, arch)
         });
         ordered
-            .into_iter()
-            .map(|item| (item, copy_includes_allows_foreign_arch(item)))
-            .collect()
     }
-}
-/// Whether a public header deliberately lives below a foreign architecture
-/// directory but is part of the architecture-independent SDK API.
-///
-/// `hidd/unixio.h` is consumed by the native PC and Sam440 serial/parallel
-/// drivers as well as hosted targets. Keep this exception exact so unrelated
-/// foreign CPU and ASM headers retain the collision protection in AROS.cmake.
-fn copy_includes_allows_foreign_arch(decl: &crate::copy_includes::CopyIncludesDecl) -> bool {
-    decl.source_dir == "arch/all-unix/hidd/unixio/include"
-        && decl.dest == "hidd"
-        && decl.patterns == ["*.h"]
-        && decl.excludes.is_empty()
-        && decl.optional_patterns.is_empty()
-        && decl.flatten
 }

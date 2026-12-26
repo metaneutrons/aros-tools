@@ -329,6 +329,10 @@ pub(super) fn emit_lane_declarations(
         }
     }
 
+    for owner in &graph.foreign_public_modules {
+        writeln!(out, "aros_publish_module_headers({})", cmake_arg(owner)).unwrap();
+    }
+
     let mut private_headers: Vec<_> = graph
         .targets
         .iter()

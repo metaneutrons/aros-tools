@@ -491,7 +491,7 @@ impl Contract {
             (&self.ar, self.binary_dir.join("ahi-ar"), "AHI_AR"),
             (
                 &self.sdk_include,
-                self.build_root.join("SDK/include"),
+                self.build_root.join("SYS/Developer/include"),
                 "AHI_SDK_INCLUDE",
             ),
             (
@@ -871,11 +871,11 @@ mod tests {
             ("AHI_OBJCOPY", "/tools/llvm-objcopy".to_owned()),
             ("AHI_STRIP", "/tools/llvm-strip".to_owned()),
             ("AHI_LLD", "/tools/ld.lld".to_owned()),
-            ("AHI_SDK_INCLUDE", "/build/SDK/include".to_owned()),
+            ("AHI_SDK_INCLUDE", "/build/SYS/Developer/include".to_owned()),
             ("AHI_GEN_INCLUDE", "/build/GENINCDIR".to_owned()),
             (
                 "AHI_FEATURE_HEADERS",
-                "/build/GENINCDIR/libraries/mui.h;/build/SDK/include/asm/io.h".to_owned(),
+                "/build/GENINCDIR/libraries/mui.h;/build/SYS/Developer/include/asm/io.h".to_owned(),
             ),
             ("AHI_BUILD_TRIPLET", "x86_64-unknown-linux".to_owned()),
             ("AHI_TARGET_TRIPLE", "x86_64-unknown-aros".to_owned()),
@@ -885,7 +885,10 @@ mod tests {
                 "AHI_TARGET_CFLAGS",
                 "--target=x86_64-unknown-elf".to_owned(),
             ),
-            ("AHI_TARGET_CPPFLAGS", "-I/build/SDK/include".to_owned()),
+            (
+                "AHI_TARGET_CPPFLAGS",
+                "-I/build/SYS/Developer/include".to_owned(),
+            ),
             (
                 "AHI_TARGET_ASFLAGS",
                 "--target=x86_64-unknown-elf".to_owned(),

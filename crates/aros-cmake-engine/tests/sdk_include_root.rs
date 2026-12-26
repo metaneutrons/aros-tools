@@ -49,11 +49,7 @@ fn probe(
     } else {
         String::new()
     };
-    let expected = if consumer {
-        "${CMAKE_BINARY_DIR}/SYS/Developer/include"
-    } else {
-        "${CMAKE_BINARY_DIR}/SDK/include"
-    };
+    let expected = "${CMAKE_BINARY_DIR}/SYS/Developer/include";
     let script = format!(
         "cmake_minimum_required(VERSION 3.22)\n\
          project(SdkIncludeRootProbe NONE)\n\
@@ -91,7 +87,7 @@ fn probe(
 }
 
 #[test]
-fn selected_consumer_uses_developer_root_and_legacy_retains_internal_root() {
+fn every_build_uses_the_developer_root() {
     for consumer in [false, true] {
         let result = probe(consumer, "", false, false);
         assert!(

@@ -836,8 +836,9 @@ function(aros_copy_includes)
         endif()
     endforeach()
 
-    # Headers from another architecture must not reach the SDK: they land under
-    # the same name as the right ones and whichever is copied last wins.
+    # Headers from another architecture must not reach the SDK on their own:
+    # they may land under the same name as the right ones. ALLOW_FOREIGN_ARCH
+    # marks the ones the source tree publishes for every target.
     aros_arch_path_matches(_arch_ok "${CI_SOURCE}")
     if(NOT _arch_ok AND NOT CI_ALLOW_FOREIGN_ARCH)
         get_property(_skipped GLOBAL PROPERTY AROS_STAGING_FOREIGN_ARCH)
@@ -1079,6 +1080,16 @@ function(aros_copy_includes)
                 _aros_private_header("${_header_path}" "" "${SRC_ABS}/${rel}")
             endif()
             continue()
+        endif()
+
+        # A public header of another architecture never replaces a header that
+        # an earlier copy already published under the same name.
+        if(NOT _arch_ok)
+            get_property(_published GLOBAL PROPERTY AROS_STAGED_HEADER_BINDINGS)
+            string(FIND ";${_published}" ";${_header_path}|" _taken)
+            if(NOT _taken EQUAL -1)
+                continue()
+            endif()
         endif()
 
         # configure_file(COPYONLY) copies only on change and registers the
@@ -4677,6 +4688,16 @@ function(aros_set_module_include_directory owner directory)
     set_property(GLOBAL PROPERTY "AROS_MODULE_INCLUDE_${_id}" "${directory}")
 endfunction()
 
+# aros_publish_module_headers(<owner>)
+#
+# The source tree's `includes` target reaches the generated headers of this
+# owner although its directory belongs to another architecture. MetaMake runs
+# that recipe for every target, so the headers are public.
+function(aros_publish_module_headers owner)
+    string(SHA256 _id "${owner}")
+    set_property(GLOBAL PROPERTY "AROS_MODULE_PUBLIC_HEADERS_${_id}" TRUE)
+endfunction()
+
 function(aros_set_module_config mmake config)
     string(MAKE_C_IDENTIFIER "${mmake}" _key)
     set_property(GLOBAL PROPERTY "AROS_MODULE_CONFIG_${_key}" "${config}")
@@ -4814,13 +4835,16 @@ function(_aros_generate_module_support out_prefix)
     # roots; each distinct root still receives the generated headers.
     set(_public_roots "")
     # Explicitly selected foreign modules still get their private headers.
-    # Their ABI must never overwrite the selected platform's shared SDK.
+    # Their ABI must never overwrite the selected platform's shared SDK. Only
+    # aros_publish_module_headers makes such headers public, under a name no
+    # module of the selected platform has.
     aros_arch_path_matches(_audit_arch_ok "${_module_dir}")
     string(SHA256 _include_key "${GM_MMAKE_ID}")
     get_property(_declared_root GLOBAL PROPERTY "AROS_MODULE_INCLUDE_${_include_key}")
+    get_property(_foreign_public GLOBAL PROPERTY "AROS_MODULE_PUBLIC_HEADERS_${_include_key}")
     if(_declared_root)
         list(APPEND _public_roots "${_declared_root}")
-    elseif(_audit_arch_ok)
+    elseif(_audit_arch_ok OR _foreign_public)
         foreach(_public_root
                 "${AROS_SDK_INCLUDE_DIR}"
                 "${AROS_GENINC_DIR}"
@@ -5921,7 +5945,10 @@ function(aros_add_library)
             endif()
         endforeach()
 
-        if(_gm_HAS_REL_LINKLIB AND NOT ARG_NO_RELATIVE_CLIENT_ARCHIVE)
+        # make.tmpl builds the relative archive for the rellinklib option and
+        # also for every module with own or architecture linklibfiles.
+        if((_gm_HAS_REL_LINKLIB OR _linklib_sources) AND
+           NOT ARG_NO_RELATIVE_CLIENT_ARCHIVE)
             set(_rel_client_sources
                 ${_linklib_sources}
                 ${_gm_REL_LINKLIB_SOURCES})

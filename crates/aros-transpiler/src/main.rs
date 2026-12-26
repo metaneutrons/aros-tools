@@ -1199,6 +1199,13 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         graph.discharge_bound_header_provider_failures(&mut capability_errors);
     }
     skipped_copy_directories.extend(graph.resolve_copy_directories());
+    if let Some(context) = target.as_ref() {
+        graph.publish_foreign_headers(context);
+    }
+    // A native selection publishes the archives it selects.
+    if native_contract.is_none() {
+        graph.publish_link_archives();
+    }
     // GNU Make drops a circular phony prerequisite during traversal; CMake
     // rejects utility-target cycles outright. Collapse each meta-only SCC to
     // its shared external prerequisite closure and make that visible.

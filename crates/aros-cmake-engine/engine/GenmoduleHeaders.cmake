@@ -87,6 +87,9 @@ function(aros_materialize_genmodule_headers)
         "defines/${GMH_INCLUDE_NAME}_LVO.h"
         "proto/${GMH_INCLUDE_NAME}.h")
 
+    set(_public_roots "${AROS_SDK_INCLUDE_DIR}" "${AROS_GENINC_DIR}"
+        "${AROS_DEVELOPER_INCLUDE_DIR}")
+    list(REMOVE_DUPLICATES _public_roots)
     set(_private_headers "")
     set(_private_dirs "")
     set(_published_headers "")
@@ -96,10 +99,7 @@ function(aros_materialize_genmodule_headers)
         list(APPEND _private_headers "${_private}")
         get_filename_component(_private_dir "${_private}" DIRECTORY)
         list(APPEND _private_dirs "${_private_dir}")
-        foreach(_public_root
-                "${AROS_SDK_INCLUDE_DIR}"
-                "${AROS_GENINC_DIR}"
-                "${AROS_DEVELOPER_INCLUDE_DIR}")
+        foreach(_public_root IN LISTS _public_roots)
             set(_public "${_public_root}/${_rel}")
             list(APPEND _published_headers "${_public}")
             get_filename_component(_public_dir "${_public}" DIRECTORY)

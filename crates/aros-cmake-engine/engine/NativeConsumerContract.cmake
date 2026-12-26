@@ -276,9 +276,9 @@ function(_aros_native_consumer_current out_source out_path out_digest)
 endfunction()
 
 # One header root for bootstrap, source producers and target compilation.
-# Ordinary nonconsumer builds retain their historical internal SDK layout.
-# An explicitly selected compiler consumer must export the source-declared
-# headers beneath its Developer sysroot for the selected compiler driver.
+# It is the source's AROS_INCLUDES, below the Developer directory of the system
+# tree, so the headers are part of the image and the compiler driver finds them
+# in its sysroot. A selected compiler consumer states the same layout itself.
 function(aros_resolve_sdk_include_root out_root)
     if(AROS_NATIVE_CONSUMER_CONTRACT OR AROS_NATIVE_CONSUMER_CONTRACT_VALIDATED)
         _aros_native_consumer_current(_source _path _digest)
@@ -288,7 +288,7 @@ function(aros_resolve_sdk_include_root out_root)
             _aros_native_consumer_fail("source SDK include root differs from the Developer sysroot layout")
         endif()
     else()
-        set(_root "${CMAKE_BINARY_DIR}/SDK/include")
+        set(_root "${CMAKE_BINARY_DIR}/SYS/Developer/include")
     endif()
     set(${out_root} "${_root}" PARENT_SCOPE)
 endfunction()

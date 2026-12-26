@@ -642,7 +642,9 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
                             || !explicit_client_builder(&module_type)
                             || !source_files.is_empty()
                             || !object_sources.is_empty(),
-                        has_relative,
+                        // make.tmpl also builds the relative archive when the
+                        // module has client sources of its own.
+                        has_relative: has_relative || !source_files.is_empty(),
                         relative_libraries,
                         source_files,
                         object_sources,

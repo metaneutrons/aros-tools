@@ -125,6 +125,10 @@ void Probe(ULONG value) (D0)
            NOT _name STREQUAL "sample.resource" OR NOT "__AROS_RESNAME__=sample" IN_LIST _defines)
             message(FATAL_ERROR "Resource client mismatch: ${_sources} ${_defines} ${_name}")
         endif()
+        # Own client sources also give the module a relative archive.
+        if(NOT TARGET kernel-sample-linklib-rel)
+            message(FATAL_ERROR "Resource with linklibfiles has no relative client archive")
+        endif()
         file(WRITE "${_dir}/consumer.c"
             "extern int sample_client(void); int main(void) {return sample_client() != 1;}\n")
         # The fixture configures with the host compiler. Its executable

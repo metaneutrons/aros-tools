@@ -180,7 +180,7 @@ foreach(_target IN ITEMS copied-headers implicit-module-angle-c implicit-module-
         RESULT_VARIABLE _build_result
         OUTPUT_VARIABLE _build_stdout
         ERROR_VARIABLE _build_stderr)
-    if(EXISTS "${_build}/SDK/include-data/part.h")
+    if(EXISTS "${_build}/SYS/Developer/include-data/part.h")
         message(FATAL_ERROR "Unrelated directory copy entered the header dependencies")
     endif()
     if(_target MATCHES "^implicit-module-angle-")

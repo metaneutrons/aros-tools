@@ -7,6 +7,8 @@ use super::{
     ModuleType, ResolvedDefaultLinkItem, ResolvedPackageMember, TargetDefinition,
 };
 
+use std::collections::BTreeMap;
+
 fn known_meta_endpoint(graph: &DependencyGraph, name: &str) -> bool {
     graph.meta_targets.contains_key(name)
         || graph.make_meta_providers.contains(name)
@@ -706,6 +708,28 @@ impl DependencyGraph {
         }
         self.default_link_set = resolved;
         unresolved
+    }
+
+    /// Give every link library its declared name in the public library
+    /// directory.
+    ///
+    /// `%build_linklib` without `libdir=` writes `$(AROS_LIB)/lib<name>.a`,
+    /// whether or not anything in the tree links it: the archive is there for
+    /// programs built later. A name that a second public archive claims stays
+    /// with the internal target name, because one of them would be lost.
+    pub fn publish_link_archives(&mut self) {
+        let mut claims = BTreeMap::<String, usize>::new();
+        for target in self.targets.values().filter(|t| has_public_link_archive(t)) {
+            let name = target.linklib_name.as_ref().unwrap_or(&target.target_name);
+            *claims.entry(name.to_ascii_lowercase()).or_default() += 1;
+        }
+        for target in self.targets.values_mut() {
+            if needs_canonical_link_archive(target)
+                && claims[&target.target_name.to_ascii_lowercase()] == 1
+            {
+                target.canonical_linklib_output = true;
+            }
+        }
     }
 
     pub fn resolve_packages(&mut self) -> Vec<String> {
