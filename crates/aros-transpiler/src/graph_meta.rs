@@ -415,7 +415,8 @@ impl DependencyGraph {
         }
 
         components.sort();
-        let mut occupied = crate::generator::concrete_endpoint_names(self);
+        let concrete = crate::generator::concrete_endpoint_names(self);
+        let mut occupied = concrete.clone();
         occupied.extend(self.meta_targets.keys().cloned());
         // Missing source prerequisites also reserve their spelling. Creating
         // a private action must not turn such a reference into a valid edge.
@@ -492,10 +493,20 @@ impl DependencyGraph {
                     .insert(action.clone(), external.iter().cloned().collect());
             }
             external.extend(lifted.iter().map(|(_, _, action)| action.clone()));
+            // MetaMake builds the whole component for each of its names. An
+            // alias can say so, a member with an action cannot wait for others.
+            let is_product = |name: &String| {
+                concrete.contains(name) && !lifted.iter().any(|(_, owner, _)| owner == name)
+            };
+            let products = component.iter().filter(|name| is_product(name));
+            let products = products.cloned().collect::<Vec<_>>();
             for name in &component {
                 if let Some(deps) = self.meta_targets.get_mut(name) {
                     deps.retain(|dep| !members.contains(bound(dep, &aliases)));
                     deps.extend(external.iter().cloned());
+                    if !is_product(name) {
+                        deps.extend(products.iter().cloned());
+                    }
                 }
             }
             let kind = if !lifted.is_empty()

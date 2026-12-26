@@ -435,6 +435,9 @@ fn wildcard_c_sources(dir: &Path) -> Vec<String> {
 /// backslash, and the rest as separate rules with no colon at all. 2223 of the
 /// tree's 5089 `#MM` lines are continuations, which is 44% of all metatarget
 /// dependencies.
+///
+/// `MetaMake` skips a `##MM` line in such a list. The list goes on after it
+/// when that line ends with a backslash too.
 pub(crate) fn join_mm_continuations(content: &str) -> String {
     let mut out = String::with_capacity(content.len());
     let mut pending = false;
@@ -445,6 +448,13 @@ pub(crate) fn join_mm_continuations(content: &str) -> String {
         let continues = trimmed.ends_with('\\');
         let body = trimmed.trim_end_matches('\\').trim_end();
 
+        if pending && line.starts_with("##M") {
+            if !continues {
+                pending = false;
+                out.push('\n');
+            }
+            continue;
+        }
         if pending {
             // Strip the repeated marker so the text reads as one rule.
             let stripped = body

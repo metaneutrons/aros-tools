@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 
 /// The defaults that upstream also writes into names of metatargets.
-pub const METATARGET_SELECTORS: [&str; 4] = [
+pub const METATARGET_SELECTORS: [&str; 5] = [
     "AROS_TARGET_BOOTLOADER",
     "AROS_TARGET_TOOLCHAIN",
+    "FLAVOUR",
     "TARGET_UNITTESTS",
     "TARGET_USELOGRES",
 ];
@@ -43,6 +44,14 @@ pub fn configure_defaults(
     set("TARGET_USELOGRES", if log { "yes" } else { "no" });
     // --enable-unittests
     set("TARGET_UNITTESTS", "no");
+    // aros_flavour of the platforms without a host system
+    match (platform, cpu) {
+        (Some("amiga"), Some("m68k")) => set("FLAVOUR", "standcompat"),
+        (Some("pc" | "efika" | "raspi" | "sbi" | "opensbi" | "esp32p4" | "virt"), _) => {
+            set("FLAVOUR", "standalone")
+        }
+        _ => None,
+    };
     // aros_host_arch names the build machine.
     let host = match std::env::consts::OS {
         "macos" => "darwin",
@@ -78,5 +87,17 @@ mod tests {
         assert_eq!(values("i386", "pc", Some("grub")), ["grub", "no"]);
         assert_eq!(values("aarch64", "raspi", None), ["", "no"]);
         assert_eq!(values("x86_64", "pc", Some("")), ["", "yes"]);
+    }
+
+    #[test]
+    fn only_a_known_platform_has_a_flavour() {
+        let flavour = |cpu, platform| {
+            configure_defaults(Some(cpu), Some(platform), None, None)
+                .get("FLAVOUR")
+                .cloned()
+        };
+        assert_eq!(flavour("x86_64", "pc").as_deref(), Some("standalone"));
+        assert_eq!(flavour("m68k", "amiga").as_deref(), Some("standcompat"));
+        assert_eq!(flavour("x86_64", "linux"), None);
     }
 }
