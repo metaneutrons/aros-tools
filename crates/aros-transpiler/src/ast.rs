@@ -413,6 +413,26 @@ pub struct CopyDirectoryDecl {
     pub exclude_files: Vec<String>,
 }
 
+/// The files that the hand-written rules of one metatarget copy into the
+/// system image.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SystemFilesDecl {
+    /// The metatarget.
+    pub owner: String,
+    /// Declaring mmakefile, relative to the source root.
+    pub file: String,
+    /// One-based line of the rule of the metatarget.
+    pub line: usize,
+    /// Source and destination file, as `CMake` paths.
+    pub copies: Vec<(String, String)>,
+    /// Directories the recipes create.
+    pub directories: Vec<String>,
+    /// Targets that fetch or link a source file of `copies`.
+    pub producers: Vec<String>,
+    /// Other metatargets the rule names as prerequisites.
+    pub dependencies: Vec<String>,
+}
+
 /// A generated header whose complete contents are proven literal `#define`
 /// lines from one declaration-owned local Make fragment.
 ///
@@ -828,6 +848,8 @@ pub struct ParsedMmakefile {
     pub skipped_copy_includes: Vec<String>,
     /// Safely resolved `%copy_dir_recursive` declarations.
     pub copy_directories: Vec<CopyDirectoryDecl>,
+    /// Files that hand-written rules copy into the system image.
+    pub system_files: Vec<SystemFilesDecl>,
     /// `%copy_dir_recursive` declarations that were not safe to model.
     pub skipped_copy_directories: Vec<String>,
     /// Hand-written Make rules that stage headers; these need a static CMake

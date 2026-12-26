@@ -1,0 +1,130 @@
+cmake_minimum_required(VERSION 3.22)
+
+# Builds a project with aros_copy_system_files: local, fetched and linked
+# sources, a file two metatargets share, a target name that is taken, and the
+# refusals.
+set(_module "${CMAKE_CURRENT_LIST_DIR}/../SystemFiles.cmake")
+find_program(_ninja NAMES ninja REQUIRED)
+string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef _suffix)
+if(DEFINED TEST_BINARY_DIR)
+    set(_root "${TEST_BINARY_DIR}/system files ${_suffix}")
+elseif(DEFINED ENV{TMPDIR})
+    set(_root "$ENV{TMPDIR}/system files ${_suffix}")
+else()
+    set(_root "/tmp/system files ${_suffix}")
+endif()
+
+function(_configure case body expected_error)
+    set(_dir "${_root}/${case}")
+    file(MAKE_DIRECTORY "${_dir}/src")
+    file(WRITE "${_dir}/src/Open Sans.font" "font")
+    file(WRITE "${_dir}/src/other" "other")
+    file(WRITE "${_dir}/src/CMakeLists.txt"
+        "cmake_minimum_required(VERSION 3.22)\nproject(fixture NONE)\n"
+        "set(AROS_BUILD_DIR \"\${CMAKE_BINARY_DIR}\")\n"
+        "set(AROS_PORTS_DIR \"\${CMAKE_BINARY_DIR}/Ports\")\n"
+        "set(AROS_PORTS_SOURCE_DIR \"\${CMAKE_BINARY_DIR}/PortsSources\")\n"
+        "set(S \"\${CMAKE_SOURCE_DIR}\")\nset(O \"\${CMAKE_BINARY_DIR}/SYS\")\n"
+        "include(\"${_module}\")\n${body}")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -S "${_dir}/src" -B "${_dir}/build" -G Ninja
+            "-DCMAKE_MAKE_PROGRAM=${_ninja}"
+        RESULT_VARIABLE _result OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
+    string(REGEX REPLACE "[ \n]+" " " _err "${_err}")
+    if(expected_error STREQUAL "")
+        if(NOT _result EQUAL 0)
+            message(FATAL_ERROR "${case}: configure failed\n${_out}\n${_err}")
+        endif()
+    elseif(_result EQUAL 0)
+        message(FATAL_ERROR "${case}: configure must fail")
+    else()
+        string(FIND "${_err}" "${expected_error}" _at)
+        if(_at EQUAL -1)
+            message(FATAL_ERROR "${case}: unexpected error\n${_err}")
+        endif()
+    endif()
+endfunction()
+
+function(_build target)
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" --build "${_root}/good/build" --target "${target}"
+        RESULT_VARIABLE _result OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
+    if(NOT _result EQUAL 0)
+        message(FATAL_ERROR "build of ${target} failed\n${_out}\n${_err}")
+    endif()
+    set(_output "${_out}" PARENT_SCOPE)
+endfunction()
+
+function(_expect file content)
+    if(NOT EXISTS "${_root}/good/build/SYS/${file}")
+        message(FATAL_ERROR "${file} was not copied")
+    endif()
+    file(READ "${_root}/good/build/SYS/${file}" _actual)
+    if(NOT _actual STREQUAL content)
+        message(FATAL_ERROR "${file} holds `${_actual}` instead of `${content}`")
+    endif()
+endfunction()
+
+_configure(good [=[
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/fetch.stamp"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${AROS_PORTS_DIR}"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${S}/other" "${AROS_PORTS_DIR}/LICENSE"
+    COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_BINARY_DIR}/fetch.stamp" VERBATIM)
+add_custom_target(port-fetch DEPENDS "${CMAKE_BINARY_DIR}/fetch.stamp")
+set_target_properties(port-fetch PROPERTIES
+    AROS_FETCH_COMPLETION_STAMP "${CMAKE_BINARY_DIR}/fetch.stamp")
+add_custom_command(OUTPUT "${O}/L/handler"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${O}/L"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${S}/other" "${O}/L/handler" VERBATIM)
+add_custom_target(handler DEPENDS "${O}/L/handler")
+aros_copy_system_files(NAME fonts DIRECTORIES "${O}/Fonts/Empty"
+    COPIES "${S}/Open Sans.font" "${O}/Fonts/Open Sans.font")
+aros_copy_system_files(NAME fonts-quick
+    COPIES "${S}/Open Sans.font" "${O}/Fonts/Open Sans.font")
+aros_copy_system_files(NAME licence PRODUCERS port-fetch
+    COPIES "${AROS_PORTS_DIR}/LICENSE" "${O}/LICENSE.txt")
+aros_copy_system_files(NAME handler PRODUCERS handler
+    COPIES "${O}/L/handler" "${O}/L/Alias")
+aros_copy_system_files(NAME setup DIRECTORIES "${O}/Storage")
+]=] "")
+foreach(_target IN ITEMS fonts fonts-quick licence handler setup)
+    _build(${_target})
+endforeach()
+_expect("Fonts/Open Sans.font" "font")
+_expect("LICENSE.txt" "other")
+_expect("L/Alias" "other")
+foreach(_directory IN ITEMS Fonts/Empty Storage)
+    if(NOT IS_DIRECTORY "${_root}/good/build/SYS/${_directory}")
+        message(FATAL_ERROR "${_directory} was not created")
+    endif()
+endforeach()
+
+# Nothing to do without a change, and a changed source is copied again.
+_build(fonts-quick)
+if(NOT _output MATCHES "no work to do")
+    message(FATAL_ERROR "an unchanged file was copied again\n${_output}")
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
+file(WRITE "${_root}/good/src/Open Sans.font" "changed")
+_build(fonts-quick)
+_expect("Fonts/Open Sans.font" "changed")
+
+_configure(outside [=[
+aros_copy_system_files(NAME x COPIES "${S}/other" "${O}/../escape")
+]=] "outside the system image")
+_configure(directory [=[
+aros_copy_system_files(NAME x DIRECTORIES "${CMAKE_BINARY_DIR}/gen")
+]=] "outside the system image")
+_configure(conflict [=[
+aros_copy_system_files(NAME x COPIES "${S}/other" "${O}/file")
+aros_copy_system_files(NAME y COPIES "${S}/Open Sans.font" "${O}/file")
+]=] "is copied from")
+_configure(odd [=[
+aros_copy_system_files(NAME x COPIES "${S}/other")
+]=] "pairs of source and destination")
+_configure(producer [=[
+aros_copy_system_files(NAME x PRODUCERS absent COPIES "${S}/other" "${O}/file")
+]=] "producer target is missing")
+
+file(REMOVE_RECURSE "${_root}")
+message(STATUS "System file copy probes passed")

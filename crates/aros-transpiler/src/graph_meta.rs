@@ -96,6 +96,60 @@ impl DependencyGraph {
         skipped
     }
 
+    /// Adds the copies of hand-written rules and their edges to other
+    /// metatargets. Two rules may copy the same file, as a target and its
+    /// `-quick` variant do. A second source for a file is reported. Make runs
+    /// the recipes of all mmakefiles that name one metatarget, so those join.
+    pub fn add_system_files(&mut self, decls: Vec<crate::ast::SystemFilesDecl>) -> Vec<String> {
+        let mut skipped = Vec::new();
+        for declaration in decls {
+            let conflict = self.system_files.iter().find_map(|known| {
+                known.copies.iter().find_map(|(source, destination)| {
+                    declaration
+                        .copies
+                        .iter()
+                        .any(|(other, file)| file == destination && other != source)
+                        .then(|| {
+                            format!(
+                                "{}:{} copies {destination} from {source}",
+                                known.file, known.line
+                            )
+                        })
+                })
+            });
+            if let Some(conflict) = conflict {
+                skipped.push(format!(
+                    "{}:{}: {} is not staged: {conflict}",
+                    declaration.file, declaration.line, declaration.owner
+                ));
+                continue;
+            }
+            self.meta_targets
+                .entry(declaration.owner.clone())
+                .or_default()
+                .extend(declaration.dependencies.iter().cloned());
+            let same_owner = self
+                .system_files
+                .iter_mut()
+                .find(|known| known.owner == declaration.owner);
+            if let Some(known) = same_owner {
+                known.copies.extend(declaration.copies);
+                known.directories.extend(declaration.directories);
+                known.producers.extend(declaration.producers);
+                known.copies.sort();
+                known.copies.dedup();
+                for list in [&mut known.directories, &mut known.producers] {
+                    list.sort();
+                    list.dedup();
+                }
+                known.dependencies.extend(declaration.dependencies);
+            } else {
+                self.system_files.push(declaration);
+            }
+        }
+        skipped
+    }
+
     pub fn add_arch_decls(&mut self, decls: Vec<ArchIncludeDecl>) {
         for decl in decls {
             self.arch_decls

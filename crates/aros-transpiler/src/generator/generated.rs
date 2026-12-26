@@ -247,6 +247,41 @@ pub(super) fn emit_directory_copies(out: &mut String, graph: &DependencyGraph, p
 }
 
 /// Emits include and directory copies and ad-hoc header rules.
+/// Writes the copies of hand-written rules. They may read a linked program, so
+/// they follow the targets.
+pub(super) fn emit_system_files(out: &mut String, graph: &DependencyGraph) {
+    let mut declarations = graph.system_files.iter().collect::<Vec<_>>();
+    declarations.sort_by(|left, right| left.owner.cmp(&right.owner));
+    for declaration in declarations {
+        writeln!(out, "aros_copy_system_files(").unwrap();
+        writeln!(out, "    NAME {}", cmake_arg(&declaration.owner)).unwrap();
+        for (keyword, values) in [
+            ("PRODUCERS", &declaration.producers),
+            ("DIRECTORIES", &declaration.directories),
+        ] {
+            if !values.is_empty() {
+                writeln!(out, "    {keyword}").unwrap();
+                for value in values {
+                    writeln!(out, "        {}", cmake_arg(value)).unwrap();
+                }
+            }
+        }
+        if !declaration.copies.is_empty() {
+            writeln!(out, "    COPIES").unwrap();
+            for (source, destination) in &declaration.copies {
+                writeln!(
+                    out,
+                    "        {} {}",
+                    cmake_arg(source),
+                    cmake_arg(destination)
+                )
+                .unwrap();
+            }
+        }
+        writeln!(out, ")\n").unwrap();
+    }
+}
+
 pub(super) fn emit_include_copies(out: &mut String, graph: &DependencyGraph) {
     // SDK header staging.  In-tree sources are copied at configure time;
     // explicit files from a not-yet-fetched port become Ninja outputs.

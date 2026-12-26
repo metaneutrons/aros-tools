@@ -1844,6 +1844,7 @@ pub(super) fn parse_mmakefile_impl(
         copy_includes: copy_scan.decls,
         skipped_copy_includes: copy_scan.skipped,
         copy_directories,
+        system_files: Vec::new(),
         skipped_copy_directories,
         adhoc_header_rules: copy_scan.adhoc,
         header_transforms: copy_scan.transforms,
@@ -1898,7 +1899,18 @@ pub(super) fn parse_mmakefile_impl(
             }
         }
     }
-    for rejection in crate::native_meta_providers::validate(&parsed, target) {
+    let mut missing = crate::native_meta_providers::validate(&parsed, target);
+    let source = crate::system_files::Source {
+        joined: &joined,
+        states: copy_directory_line_states,
+        scope: &scope,
+        dirs,
+        root,
+        rel_dir: &rel_dir,
+        file: &relative_path,
+    };
+    crate::system_files::adopt(&mut parsed, &mut missing, &source);
+    for rejection in missing {
         parsed
             .native_graph_errors
             .push(source_meta_provider_diagnostic(

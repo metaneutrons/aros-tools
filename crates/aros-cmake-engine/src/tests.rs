@@ -925,6 +925,11 @@ fn sdk_fd_file_copies_keep_the_existing_local_and_fetch_contracts() {
 }
 
 #[test]
+fn system_file_copies_follow_their_sources_and_stay_inside_the_image() {
+    run_embedded_kobj_contract_test("SystemFilesTest.cmake");
+}
+
+#[test]
 fn developer_bin_and_manual_copies_preserve_the_closed_copy_contract() {
     run_embedded_kobj_contract_test("DeveloperAssetCopiesTest.cmake");
 }

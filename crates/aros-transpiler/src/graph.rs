@@ -222,6 +222,8 @@ pub struct DependencyGraph {
     /// Every safe `%copy_dir_recursive` output declaration, deduplicated by
     /// concrete MetaMake owner.
     pub copy_directories: Vec<CopyDirectoryDecl>,
+    /// Files that hand-written rules copy into the system image.
+    pub system_files: Vec<crate::ast::SystemFilesDecl>,
     /// Source owners whose recursive-copy bodies were lifted by normalization.
     /// Only normalization creates these bindings; phony alias spelling alone
     /// never establishes a concrete recipe.
@@ -409,6 +411,14 @@ fn arch_compatible(candidate: Option<&(String, String)>, ctx: Option<&(String, S
             ("x86_64", "i386") | ("aarch64", "arm") | ("riscv64", "riscv")
         );
     cpu_compatible && (cand_plat == "all" || cand_plat == "native" || cand_plat == ctx_plat)
+}
+
+/// The name of the one file a program or module target is linked as.
+pub(crate) fn target_file_name(target: &TargetDefinition) -> Option<String> {
+    if target.module_type == ModuleType::Program {
+        return Some(target.target_name.clone());
+    }
+    target_runtime_name(target)
 }
 
 /// The runtime basename a target definition produces.

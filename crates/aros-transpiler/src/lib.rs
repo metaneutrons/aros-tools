@@ -76,6 +76,7 @@ pub mod source_text_rules;
 pub mod source_value_rules;
 pub mod sources;
 mod static_header_copies;
+mod system_files;
 
 pub use arch_sources::ArchSourceDecl;
 pub use ast::{

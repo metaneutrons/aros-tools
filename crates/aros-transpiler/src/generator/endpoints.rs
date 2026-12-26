@@ -131,6 +131,12 @@ pub(super) fn collect_endpoint_names(graph: &DependencyGraph) -> HashSet<String>
             )
             .chain(
                 graph
+                    .system_files
+                    .iter()
+                    .map(|declaration| declaration.owner.clone()),
+            )
+            .chain(
+                graph
                     .python_outputs
                     .iter()
                     .map(|declaration| declaration.owner.clone()),

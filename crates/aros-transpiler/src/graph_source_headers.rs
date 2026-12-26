@@ -122,6 +122,7 @@ fn concrete_owner_conflict(graph: &DependencyGraph, owner: &str) -> bool {
         || graph.ilbm_sources.iter().any(|item| item.owner == owner)
         || graph.define_headers.iter().any(|item| item.owner == owner)
         || graph.copy_directories.iter().any(|item| item.name == owner)
+        || graph.system_files.iter().any(|item| item.owner == owner)
         || graph.fetches.iter().any(|item| item.name == owner)
         || graph.script_outputs.iter().any(|item| item.owner == owner)
         || graph.python_outputs.iter().any(|item| item.owner == owner)
@@ -293,6 +294,11 @@ fn concrete_output_claims(graph: &DependencyGraph) -> Vec<ConcreteOutputClaim> {
                         job.output
                     ),
                 );
+            }
+        }
+        for declaration in &graph.system_files {
+            for (_, output) in &declaration.copies {
+                add(&declaration.owner, output.clone());
             }
         }
         for declaration in &graph.bison_outputs {
