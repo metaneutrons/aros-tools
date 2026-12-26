@@ -994,6 +994,13 @@ impl DependencyGraph {
                 declaration.dependencies.clone(),
             );
         }
+        for declaration in &self.system_files {
+            let needed = declaration
+                .producers
+                .iter()
+                .chain(&declaration.dependencies);
+            add(&mut edges, &declaration.owner, needed.cloned());
+        }
         // A lifted copy's original source owner still owns a concrete recipe.
         // Keep this typed edge even without metadata so strict provider checks,
         // graph audits and optional-edge validation share the same proof.
@@ -1121,6 +1128,7 @@ impl DependencyGraph {
                 .iter()
                 .any(|rule| rule.owner == name)
             || self.python_outputs.iter().any(|rule| rule.owner == name)
+            || self.system_files.iter().any(|rule| rule.owner == name)
             || self.script_outputs.iter().any(|rule| rule.owner == name)
             || self
                 .script_output_aggregates

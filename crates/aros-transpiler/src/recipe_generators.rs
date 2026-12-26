@@ -19,7 +19,8 @@ use std::{
 
 #[path = "recipe_generators/text.rs"]
 mod text;
-use text::{shell_if, stem, target_variable, Recipe};
+pub use text::{is_conditional, stem, target_variable};
+use text::{shell_if, Recipe};
 
 const GEN: &str = "${AROS_BUILD_DIR}/gen/";
 const PORTS: &str = "${AROS_PORTS_DIR}/";
@@ -322,7 +323,7 @@ impl<'a> Recipes<'a> {
 
 /// Splits `TARGETS : PREREQUISITES`, ignoring assignments and colons inside
 /// Make references.
-fn split_rule(text: &str) -> Option<(&str, &str)> {
+pub fn split_rule(text: &str) -> Option<(&str, &str)> {
     let mut depth = 0usize;
     for (index, byte) in text.bytes().enumerate() {
         match byte {

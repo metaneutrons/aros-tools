@@ -443,6 +443,10 @@ impl DependencyGraph {
             self.copy_directories.iter().map(|rule| rule.name.as_str())
         );
         family!(
+            "system-files",
+            self.system_files.iter().map(|rule| rule.owner.as_str())
+        );
+        family!(
             "flexcat-header",
             self.flexcat_headers.iter().map(|rule| rule.owner.as_str())
         );

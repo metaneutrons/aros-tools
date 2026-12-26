@@ -254,6 +254,7 @@ pub fn validate(
             .iter()
             .map(|declaration| declaration.name.clone()),
     );
+    local_producers.extend(parsed.system_files.iter().map(|rule| rule.owner.clone()));
     local_producers.extend(
         parsed
             .header_transforms

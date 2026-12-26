@@ -66,7 +66,7 @@ pub(super) fn recipe(
     recipe
 }
 
-fn is_conditional(line: &str) -> bool {
+pub fn is_conditional(line: &str) -> bool {
     matches!(
         line.split([' ', '\t', '(']).find(|word| !word.is_empty()),
         Some("ifeq" | "ifneq" | "ifdef" | "ifndef" | "else" | "endif")
@@ -193,7 +193,7 @@ fn shell_words(text: &str) -> Vec<(usize, &str)> {
 
 /// Splits `NAME := VALUE` behind a rule's colon. An append is not supported
 /// and yields no value.
-pub(super) fn target_variable(text: &str) -> Option<(&str, Option<&str>)> {
+pub fn target_variable(text: &str) -> Option<(&str, Option<&str>)> {
     let text = text.trim();
     let end = text.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))?;
     let (name, rest) = text.split_at(end);
@@ -209,7 +209,7 @@ pub(super) fn target_variable(text: &str) -> Option<(&str, Option<&str>)> {
 }
 
 /// Matches `text` against a Make pattern with one `%` and returns the stem.
-pub(super) fn stem<'a>(pattern: &str, text: &'a str) -> Option<&'a str> {
+pub fn stem<'a>(pattern: &str, text: &'a str) -> Option<&'a str> {
     let (prefix, suffix) = pattern.split_once('%')?;
     text.strip_prefix(prefix)?
         .strip_suffix(suffix)

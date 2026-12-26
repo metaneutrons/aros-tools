@@ -961,6 +961,8 @@ impl DependencyGraph {
         }
         self.copy_directories
             .retain(|declaration| is_selected(&declaration.name));
+        self.system_files
+            .retain(|declaration| is_selected(&declaration.owner));
         self.lifted_copy_aliases
             .retain(|owner, action| is_selected(owner) && is_selected(action));
         self.icon_targets.retain(|name, _| is_selected(name));

@@ -196,6 +196,7 @@ pub fn endpoints(parsed: &ParsedMmakefile, context: &TargetContext) -> BTreeSet<
         // parsed declaration; no unrelated synthetic endpoint is admitted.
         endpoints.insert(crate::graph::private_meta_copy_action(&declaration.name));
     }
+    endpoints.extend(parsed.system_files.iter().map(|decl| decl.owner.clone()));
     endpoints.extend(parsed.bison_outputs.iter().map(|decl| decl.owner.clone()));
     endpoints.extend(parsed.icon_targets.iter().map(|decl| decl.mmake.clone()));
     endpoints.extend(parsed.icons.iter().map(|decl| decl.mmake.clone()));

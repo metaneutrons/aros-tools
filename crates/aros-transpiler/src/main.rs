@@ -917,6 +917,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         graph.add_arch_decls(parsed.arch_decls);
         graph.add_copy_includes(parsed.copy_includes);
         skipped_copy_directories.extend(graph.add_copy_directories(parsed.copy_directories));
+        skipped_copy_directories.extend(graph.add_system_files(parsed.system_files));
         graph.add_adhoc_header_rules(parsed.adhoc_header_rules);
         graph.add_header_transforms(parsed.header_transforms);
         graph.add_define_headers(parsed.define_headers);

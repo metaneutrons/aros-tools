@@ -269,6 +269,7 @@ mod tests {
             "sdk-text",
             "source-text",
             "source-value",
+            "system-files",
             "source-literal-text",
             "sfd-header",
             "header-copy",

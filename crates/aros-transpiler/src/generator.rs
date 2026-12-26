@@ -190,6 +190,9 @@ pub fn generate_cmake(graph: &DependencyGraph) -> String {
     for (owner, file) in &graph.generated_cleanups {
         writeln!(out, "add_custom_target({} COMMAND \"${{CMAKE_COMMAND}}\" -E rm -f \"${{AROS_GEN_DIR}}/{file}\" VERBATIM)",cmake_arg(owner)).unwrap();
     }
+    // Last of the producers: the copies attach to a target that another recipe
+    // of the same metatarget has defined.
+    generated::emit_system_files(&mut out, graph);
     meta::emit_meta_banner(&mut out);
 
     let all_metas: HashSet<&str> = graph.meta_targets.keys().map(String::as_str).collect();

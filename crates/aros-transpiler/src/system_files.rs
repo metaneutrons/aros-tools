@@ -1,0 +1,555 @@
+//! Hand-written rules that copy files into the system image.
+//!
+//! Many recipes install data without a macro: a rule per file, a pattern rule
+//! such as `$(FONTSDIR)/% : %`, or a shell loop in the recipe of the
+//! metatarget itself. All of them end in `$(CP)`. This module follows the
+//! prerequisites of a metatarget the way Make does and works out which file
+//! each recipe copies where. No recipe text is executed: the shell subset in
+//! [`shell`] is evaluated against the source tree, and a recipe with any other
+//! command is reported and left out as a whole.
+//!
+//! Only metatargets that nothing else produces are read, so a recipe with a
+//! dedicated model keeps it.
+
+use crate::ast::{ParsedMmakefile, SystemFilesDecl};
+use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
+use crate::make_vars::{ConditionalTruth, VarScope};
+use crate::native_meta_providers::RejectedProvider;
+use crate::recipe_generators::{split_rule, stem, target_variable};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+mod shell;
+
+const SOURCE: &str = "${AROS_SOURCE_DIR}";
+const SYSTEM: &str = "${AROS_BUILD_DIR}/SYS";
+/// The SDK has models of its own.
+const DEVELOPER: &str = "${AROS_BUILD_DIR}/SYS/Developer";
+const PORTS: [&str; 2] = ["${AROS_PORTS_DIR}", "${AROS_PORTS_SOURCE_DIR}"];
+const MAX_FILES: usize = 4096;
+
+/// One mmakefile as the parser read it.
+pub struct Source<'a> {
+    pub joined: &'a str,
+    pub states: Option<&'a [ConditionalTruth]>,
+    pub scope: &'a VarScope,
+    pub dirs: &'a crate::dirs::DirVars,
+    pub root: &'a Path,
+    pub rel_dir: &'a Path,
+    /// Source-relative path of the mmakefile, for reports.
+    pub file: &'a Path,
+}
+
+impl Source<'_> {
+    const fn context(&self, line: usize) -> MakeExprContext<'_> {
+        MakeExprContext::new(self.scope, self.dirs, line, self.root, self.rel_dir)
+    }
+
+    fn directory(&self) -> String {
+        format!(
+            "{SOURCE}/{}",
+            self.rel_dir.to_string_lossy().replace('\\', "/")
+        )
+    }
+}
+
+/// Whether `path` is `directory` or lies below it.
+fn is_below(path: &str, directory: &str) -> bool {
+    path.strip_prefix(directory)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// Whether `path` belongs to the system image without its SDK.
+fn is_system(path: &str) -> bool {
+    is_below(path, SYSTEM) && !is_below(path, DEVELOPER)
+}
+
+/// Makes `path` absolute and removes `.` and `..`.
+fn resolve(path: &str, directory: &str) -> Result<String, String> {
+    if path.starts_with('/') {
+        return Err(format!("{path} is an absolute host path"));
+    }
+    let full = if path.starts_with("${") {
+        path.to_owned()
+    } else {
+        format!("{directory}/{path}")
+    };
+    let mut parts = Vec::new();
+    for part in full.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if parts.len() > 1 => {
+                parts.pop();
+            }
+            ".." => return Err(format!("{path} leaves its root directory")),
+            _ if part.contains(|c: char| c.is_control() || matches!(c, ';' | '"' | '\\')) => {
+                return Err(format!("{path} is not a plain file name"));
+            }
+            _ => parts.push(part),
+        }
+    }
+    Ok(parts.join("/"))
+}
+
+struct Rule<'a> {
+    /// The metatarget or the evaluated files, possibly with one `%`.
+    targets: Vec<String>,
+    /// The target pattern of a static pattern rule.
+    pattern: Option<String>,
+    prerequisites: &'a str,
+    line: usize,
+    /// Active recipe lines, `None` when a Make conditional is undecided.
+    recipe: Option<Vec<&'a str>>,
+}
+
+/// Reads all active rules and their recipes.
+fn rules<'a>(source: &Source<'a>) -> Vec<Rule<'a>> {
+    let lines = source.joined.lines().collect::<Vec<_>>();
+    let state = |line: usize| {
+        source.states.map_or(ConditionalTruth::True, |states| {
+            states
+                .get(line)
+                .copied()
+                .unwrap_or(ConditionalTruth::Unknown)
+        })
+    };
+    let mut rules = Vec::new();
+    for (line, text) in lines.iter().copied().enumerate() {
+        if text.starts_with(['#', '\t', '%', ' ']) || state(line) != ConditionalTruth::True {
+            continue;
+        }
+        let Some((targets, rest)) = split_rule(text) else {
+            continue;
+        };
+        if target_variable(rest).is_some() {
+            continue;
+        }
+        let (pattern, prerequisites) = match split_rule(rest) {
+            Some((pattern, rest)) => (Some(pattern), rest),
+            None => (None, rest),
+        };
+        let context = source.context(line);
+        let Ok(targets) = evaluate_make_list(targets, &context) else {
+            continue;
+        };
+        let pattern = match pattern.map(|pattern| evaluate_make_expr(pattern, &context)) {
+            Some(Ok(pattern)) => Some(pattern.trim().to_owned()),
+            Some(Err(_)) => continue,
+            None => None,
+        };
+        let mut recipe = Some(Vec::new());
+        for (at, text) in lines.iter().copied().enumerate().skip(line + 1) {
+            if text.starts_with('\t') {
+                match state(at) {
+                    ConditionalTruth::True => {
+                        if let Some(recipe) = &mut recipe {
+                            recipe.push(text.trim());
+                        }
+                    }
+                    ConditionalTruth::False => {}
+                    ConditionalTruth::Unknown => recipe = None,
+                }
+            } else if !text.trim().is_empty()
+                && !text.starts_with('#')
+                && !crate::recipe_generators::is_conditional(text)
+            {
+                break;
+            }
+        }
+        rules.push(Rule {
+            targets,
+            pattern,
+            prerequisites,
+            line,
+            recipe,
+        });
+    }
+    rules
+}
+
+/// The values of `$@`, `$<`, `$^` and `$*` in one recipe.
+#[derive(Default)]
+struct Automatic<'a> {
+    target: &'a str,
+    inputs: &'a [String],
+    stem: Option<&'a str>,
+}
+
+impl Automatic<'_> {
+    fn replace(&self, line: &str) -> String {
+        let first = self.inputs.first().map_or("", String::as_str);
+        let split = |path: &str| {
+            let (directory, file) = path.rsplit_once('/').unwrap_or((".", path));
+            (directory.to_owned(), file.to_owned())
+        };
+        let (target_dir, target_file) = split(self.target);
+        let (first_dir, first_file) = split(first);
+        [
+            ("$(@D)", target_dir.as_str()),
+            ("$(@F)", &target_file),
+            ("$(<D)", &first_dir),
+            ("$(<F)", &first_file),
+            ("$@", self.target),
+            ("$<", first),
+            ("$^", &self.inputs.join(" ")),
+            ("$*", self.stem.unwrap_or_default()),
+        ]
+        .into_iter()
+        .fold(line.to_owned(), |line, (name, value)| {
+            line.replace(name, value)
+        })
+    }
+}
+
+/// Follows the prerequisites of one metatarget and collects its copies.
+struct Collector<'s, 'a> {
+    source: &'s Source<'a>,
+    parsed: &'s ParsedMmakefile,
+    rules: &'s [Rule<'a>],
+    /// Destination to source.
+    copies: BTreeMap<String, String>,
+    directories: BTreeSet<String>,
+    /// Targets that build or fetch an input.
+    producers: BTreeSet<String>,
+    /// Other metatargets named as prerequisites.
+    metas: BTreeSet<String>,
+    done: BTreeSet<String>,
+}
+
+impl<'a> Collector<'_, 'a> {
+    fn owner(&mut self, owner: &str) -> Result<(), String> {
+        let rules = self.rules;
+        for rule in rules.iter().filter(|rule| rule.targets == [owner]) {
+            let inputs = self.prerequisites(rule, None)?;
+            self.run(
+                rule,
+                &Automatic {
+                    target: owner,
+                    inputs: &inputs,
+                    stem: None,
+                },
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Provides every prerequisite of `rule` and returns the normal ones.
+    fn prerequisites(
+        &mut self,
+        rule: &Rule<'a>,
+        stem: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let (normal, order) = self.inputs(rule, stem)?;
+        for input in &normal {
+            self.provide(input)?;
+        }
+        for directory in order {
+            // An order-only prerequisite is a directory unless a rule in this
+            // file makes it a file.
+            if is_system(&directory) && self.provider(&directory)?.is_none() {
+                self.directories.insert(directory);
+            } else {
+                self.provide(&directory)?;
+            }
+        }
+        Ok(normal)
+    }
+
+    fn inputs(
+        &self,
+        rule: &Rule<'a>,
+        stem: Option<&str>,
+    ) -> Result<(Vec<String>, Vec<String>), String> {
+        let (normal, order) = rule
+            .prerequisites
+            .split_once('|')
+            .unwrap_or((rule.prerequisites, ""));
+        let context = self.source.context(rule.line);
+        let list = |text: &str| -> Result<Vec<String>, String> {
+            evaluate_make_list(text, &context)
+                .map_err(|error| format!("prerequisites `{}`: {error}", text.trim()))?
+                .into_iter()
+                .map(|file| {
+                    let file =
+                        stem.map_or_else(|| file.clone(), |stem| file.replacen('%', stem, 1));
+                    if self.is_meta(&file) {
+                        Ok(file)
+                    } else {
+                        resolve(&file, &self.source.directory())
+                    }
+                })
+                .collect()
+        };
+        Ok((list(normal)?, list(order)?))
+    }
+
+    /// Whether `name` is a metatarget of this mmakefile and not a source file.
+    fn is_meta(&self, name: &str) -> bool {
+        !name.contains(['/', '$'])
+            && (self.parsed.make_meta_providers.iter().any(|m| m == name)
+                || self.parsed.meta_rules.iter().any(|rule| rule.name == name)
+                || self.parsed.copy_directories.iter().any(|c| c.name == name)
+                || self.parsed.targets.iter().any(|t| t.mmake_name == name))
+            && !self.is_source(&format!("{}/{name}", self.source.directory()), false)
+    }
+
+    /// Whether `path` is a regular file, or a directory, of the source tree.
+    fn is_source(&self, path: &str, directory: bool) -> bool {
+        let Some(relative) = path.strip_prefix(SOURCE) else {
+            return false;
+        };
+        let path = self.source.root.join(relative.trim_start_matches('/'));
+        std::fs::symlink_metadata(path).is_ok_and(|metadata| {
+            if directory {
+                metadata.is_dir()
+            } else {
+                metadata.is_file()
+            }
+        })
+    }
+
+    /// Makes sure that a prerequisite exists when the copy runs.
+    fn provide(&mut self, file: &str) -> Result<(), String> {
+        if self.is_meta(file) {
+            self.metas.insert(file.to_owned());
+            return Ok(());
+        }
+        if !is_system(file) {
+            return self.input(file);
+        }
+        if self.directories.contains(file) || !self.done.insert(file.to_owned()) {
+            return Ok(());
+        }
+        let rules = self.rules;
+        let Some((index, stem)) = self.provider(file)? else {
+            return self.input(file);
+        };
+        let rule = &rules[index];
+        let inputs = self.prerequisites(rule, stem.as_deref())?;
+        self.run(
+            rule,
+            &Automatic {
+                target: file,
+                inputs: &inputs,
+                stem: stem.as_deref(),
+            },
+        )?;
+        // `if [ -f $< ]` skips a directory that a wildcard found.
+        let skipped = inputs
+            .first()
+            .is_some_and(|input| self.is_source(input, true));
+        if self.copies.contains_key(file) || self.directories.contains(file) || skipped {
+            Ok(())
+        } else {
+            Err(format!("the recipe of {file} does not write it"))
+        }
+    }
+
+    /// The rule Make would use for `file`, with the stem of a pattern.
+    fn provider(&self, file: &str) -> Result<Option<(usize, Option<String>)>, String> {
+        let mut explicit = None;
+        let mut implicit: Option<(usize, String)> = None;
+        for (index, rule) in self.rules.iter().enumerate() {
+            if let Some(pattern) = &rule.pattern {
+                if rule.targets.iter().any(|target| target == file) {
+                    let stem = stem(pattern, file)
+                        .ok_or_else(|| format!("{file} does not match its pattern {pattern}"))?;
+                    explicit = Some((index, Some(stem.to_owned())));
+                }
+            } else if rule.targets.iter().any(|target| target == file) {
+                if rule.recipe.as_ref().is_some_and(Vec::is_empty) {
+                    return Err(format!("{file} has a rule without a recipe"));
+                }
+                if explicit.replace((index, None)).is_some() {
+                    return Err(format!("{file} has more than one rule"));
+                }
+            } else {
+                for target in &rule.targets {
+                    let Some(stem) = stem(target, file) else {
+                        continue;
+                    };
+                    // Make takes the first pattern with the shortest stem
+                    // whose prerequisites exist.
+                    let shorter = implicit
+                        .as_ref()
+                        .is_none_or(|(_, known)| stem.len() < known.len());
+                    if shorter
+                        && self.inputs(rule, Some(stem)).is_ok_and(|(inputs, _)| {
+                            inputs.iter().all(|input| {
+                                self.is_source(input, false)
+                                    || self.is_source(input, true)
+                                    || self.fetches(input).next().is_some()
+                            })
+                        })
+                    {
+                        implicit = Some((index, stem.to_owned()));
+                    }
+                }
+            }
+        }
+        Ok(explicit.or_else(|| implicit.map(|(index, stem)| (index, Some(stem)))))
+    }
+
+    /// The `%fetch` declarations of this mmakefile that provide `path`.
+    fn fetches<'p>(&'p self, path: &'p str) -> impl Iterator<Item = &'p str> {
+        self.parsed
+            .fetches
+            .iter()
+            .filter(move |fetch| {
+                [&fetch.destination, &fetch.location]
+                    .into_iter()
+                    .map(|directory| directory.trim_end_matches('/'))
+                    // Everything lies below the roots, so they prove nothing.
+                    .any(|directory| {
+                        !directory.is_empty()
+                            && !PORTS.contains(&directory)
+                            && is_below(path, directory)
+                    })
+            })
+            .map(|fetch| fetch.name.as_str())
+    }
+
+    /// The programs and modules of this mmakefile that are linked as `file`.
+    fn builders<'p>(&'p self, file: &'p str) -> impl Iterator<Item = &'p str> {
+        self.parsed
+            .targets
+            .iter()
+            .filter(move |target| {
+                file.rsplit_once('/').is_some_and(|(directory, name)| {
+                    target
+                        .target_dir
+                        .as_ref()
+                        .is_none_or(|known| known.trim_end_matches('/') == directory)
+                        && crate::graph::target_file_name(target).as_deref() == Some(name)
+                })
+            })
+            .map(|target| target.mmake_name.as_str())
+    }
+
+    /// Accepts `file` as something that can be copied.
+    fn input(&mut self, file: &str) -> Result<(), String> {
+        if self.is_source(file, false) || self.is_source(file, true) {
+            return Ok(());
+        }
+        if self.copies.contains_key(file) {
+            return Ok(());
+        }
+        let producers = if PORTS.iter().any(|root| is_below(file, root)) {
+            self.fetches(file).map(str::to_owned).collect::<Vec<_>>()
+        } else {
+            self.builders(file).map(str::to_owned).collect()
+        };
+        if producers.is_empty() {
+            return Err(format!("nothing provides {file}"));
+        }
+        self.producers.extend(producers);
+        Ok(())
+    }
+
+    fn is_directory(&self, path: &str) -> bool {
+        self.directories.contains(path)
+            || self
+                .copies
+                .keys()
+                .any(|file| file != path && is_below(file, path))
+            || self
+                .parsed
+                .copy_directories
+                .iter()
+                .any(|copy| is_below(copy.destination.trim_end_matches('/'), path))
+    }
+
+    fn run(&mut self, rule: &Rule<'a>, automatic: &Automatic<'_>) -> Result<(), String> {
+        let recipe = rule
+            .recipe
+            .as_ref()
+            .ok_or("a Make conditional in the recipe is undecided")?;
+        for line in recipe {
+            shell::run(self, &automatic.replace(line), rule.line)?;
+        }
+        Ok(())
+    }
+
+    fn copy(&mut self, source: &str, destination: &str) -> Result<(), String> {
+        if !is_system(destination) || destination == SYSTEM {
+            return Err(format!("{destination} is outside the system image"));
+        }
+        if self.copies.len() >= MAX_FILES {
+            return Err("too many files".to_owned());
+        }
+        self.input(source)?;
+        match self
+            .copies
+            .insert(destination.to_owned(), source.to_owned())
+        {
+            Some(known) if known != source => Err(format!(
+                "{destination} is copied from {known} and from {source}"
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Collects the copies of the metatargets in `missing` and removes those that
+/// now have a producer.
+pub fn adopt(
+    parsed: &mut ParsedMmakefile,
+    missing: &mut Vec<RejectedProvider>,
+    source: &Source<'_>,
+) {
+    if missing.is_empty() {
+        return;
+    }
+    let rules = rules(source);
+    let mut found = Vec::new();
+    let mut skipped = Vec::new();
+    missing.retain(|provider| {
+        let owner = &provider.owner;
+        let Some(rule) = rules.iter().find(|rule| rule.targets == [owner.as_str()]) else {
+            return true;
+        };
+        let mut collector = Collector {
+            source,
+            parsed,
+            rules: &rules,
+            copies: BTreeMap::new(),
+            directories: BTreeSet::new(),
+            producers: BTreeSet::new(),
+            metas: BTreeSet::new(),
+            done: BTreeSet::new(),
+        };
+        let line = rule.line + 1;
+        match collector.owner(owner) {
+            Ok(()) if collector.copies.is_empty() && collector.directories.is_empty() => true,
+            Ok(()) => {
+                collector.metas.remove(owner);
+                found.push(SystemFilesDecl {
+                    owner: owner.clone(),
+                    file: source.file.display().to_string(),
+                    line,
+                    copies: collector
+                        .copies
+                        .into_iter()
+                        .map(|(destination, source)| (source, destination))
+                        .collect(),
+                    directories: collector.directories.into_iter().collect(),
+                    producers: collector.producers.into_iter().collect(),
+                    dependencies: collector.metas.into_iter().collect(),
+                });
+                false
+            }
+            Err(reason) => {
+                // Only a rule that reaches the image leaves a gap in it.
+                if !collector.copies.is_empty() || !collector.done.is_empty() {
+                    skipped.push(format!(
+                        "{}:{line}: {owner} is not staged: {reason}",
+                        source.file.display()
+                    ));
+                }
+                true
+            }
+        }
+    });
+    parsed.system_files = found;
+    parsed.skipped_copy_directories.extend(skipped);
+}
