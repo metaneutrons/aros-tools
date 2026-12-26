@@ -4,6 +4,23 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.27](https://github.com/metaneutrons/aros-tools/compare/v0.6.26...v0.6.27) (2026-12-26)
+
+
+### Features
+
+* **transpiler:** build configure packages for the target system ([#662](https://github.com/metaneutrons/aros-tools/issues/662)) ([6a91005](https://github.com/metaneutrons/aros-tools/commit/6a91005915cf77f262f9b2c70e271f7726d874bc))
+* **transpiler:** complete Developer on the image ([#664](https://github.com/metaneutrons/aros-tools/issues/664)) ([d986c11](https://github.com/metaneutrons/aros-tools/commit/d986c119f8bf16df54e3d7292d55088b7cab2e67))
+* **transpiler:** stage files that hand-written copy rules install ([#659](https://github.com/metaneutrons/aros-tools/issues/659)) ([e698258](https://github.com/metaneutrons/aros-tools/commit/e6982589d32a9fecbb88562c95402ad691e7367e))
+* **transpiler:** stage files that hand-written recipes generate ([#660](https://github.com/metaneutrons/aros-tools/issues/660)) ([021fbb0](https://github.com/metaneutrons/aros-tools/commit/021fbb00eb3d57ec26f5c40a833d2d95af43f3f7))
+* **transpiler:** stage texts and close the small staging gaps ([#661](https://github.com/metaneutrons/aros-tools/issues/661)) ([3745be2](https://github.com/metaneutrons/aros-tools/commit/3745be27fafe0d541ff070723dace95626d55fdb))
+
+
+### Bug Fixes
+
+* **engine:** keep package lock files out of the boot ISO ([#663](https://github.com/metaneutrons/aros-tools/issues/663)) ([efd18f7](https://github.com/metaneutrons/aros-tools/commit/efd18f7ca8f4d0780876fa0d69b60033dc9ef715))
+* **transpiler:** stage icon presets, wildcard lists and filtered copies ([#657](https://github.com/metaneutrons/aros-tools/issues/657)) ([64f0194](https://github.com/metaneutrons/aros-tools/commit/64f0194e725fe5907bb69601449f2c2826e7bd13))
+
 ## [0.6.26](https://github.com/metaneutrons/aros-tools/compare/v0.6.25...v0.6.26) (2026-12-25)
 
 
