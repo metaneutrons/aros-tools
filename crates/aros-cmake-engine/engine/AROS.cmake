@@ -4851,8 +4851,26 @@ function(_aros_generate_module_support out_prefix)
     string(SHA256 _include_key "${GM_MMAKE_ID}")
     get_property(_declared_root GLOBAL PROPERTY "AROS_MODULE_INCLUDE_${_include_key}")
     get_property(_foreign_public GLOBAL PROPERTY "AROS_MODULE_PUBLIC_HEADERS_${_include_key}")
+    set(_shared_roots "")
+    set(_interface_rel "")
     if(_declared_root)
         list(APPEND _public_roots "${_declared_root}")
+        set(_shared_roots "${AROS_SDK_INCLUDE_DIR}" "${AROS_GENINC_DIR}"
+            "${AROS_DEVELOPER_INCLUDE_DIR}")
+        # The class headers of a module with its own tree belong there too.
+        file(STRINGS "${_conf}" _interface_lines
+            REGEX "^interfacename[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*$")
+        foreach(_line IN LISTS _interface_lines)
+            string(REGEX REPLACE "^interfacename[ \t]+([A-Za-z0-9_]+).*" "\\1"
+                _interface "${_line}")
+            list(APPEND _interface_rel "interface/${_interface}.h")
+        endforeach()
+        list(REMOVE_DUPLICATES _interface_rel)
+        # genmodule writes them even where it writes no function headers.
+        if(NOT _manifest_HAS_INCLUDES)
+            set(_include_rel "")
+        endif()
+        list(APPEND _include_rel ${_interface_rel})
     elseif(_audit_arch_ok OR _foreign_public)
         foreach(_public_root
                 "${AROS_SDK_INCLUDE_DIR}"
@@ -4871,7 +4889,8 @@ function(_aros_generate_module_support out_prefix)
     foreach(_public_root IN LISTS _public_roots)
         list(APPEND _publish_dirs
             "${_public_root}/clib" "${_public_root}/inline"
-            "${_public_root}/defines" "${_public_root}/proto")
+            "${_public_root}/defines" "${_public_root}/proto"
+            "${_public_root}/interface")
     endforeach()
     foreach(_rel IN LISTS _include_rel)
         set(_private "${_include_dir}/${_rel}")
@@ -4896,7 +4915,7 @@ function(_aros_generate_module_support out_prefix)
     # scan; publishing 265 more modules into the same three roots would put
     # same-named headers into a race whose winner is parse order.
     set(_includes_target "")
-    if(_manifest_HAS_INCLUDES AND
+    if((_manifest_HAS_INCLUDES OR _interface_rel) AND
        (NOT GM_SOURCES_ONLY OR (NOT _audit_arch_ok AND NOT _public_roots)))
         # BootstrapSDK's broad configure-time scan may just have written one of
         # these paths from a same-named, non-ABI config.  Remove only the outputs
@@ -4905,6 +4924,22 @@ function(_aros_generate_module_support out_prefix)
         if(_published_headers)
             file(REMOVE ${_published_headers})
         endif()
+        # The scan also writes the headers of a module with its own tree into
+        # the shared SDK, where they would be found first. Another declaration
+        # that really publishes the same name keeps its file.
+        foreach(_shared_root IN LISTS _shared_roots)
+            foreach(_rel IN LISTS _include_rel)
+                set(_shared "${_shared_root}/${_rel}")
+                cmake_path(ABSOLUTE_PATH _shared
+                    BASE_DIRECTORY "${CMAKE_BINARY_DIR}" NORMALIZE)
+                string(SHA256 _shared_key "${_shared}")
+                get_property(_shared_owner GLOBAL PROPERTY
+                    "AROS_GENMODULE_PUBLISHED_HEADER_${_shared_key}")
+                if(NOT _shared_owner)
+                    file(REMOVE "${_shared}")
+                endif()
+            endforeach()
+        endforeach()
         add_custom_command(
             OUTPUT ${_private_headers} ${_published_headers}
             COMMAND "${CMAKE_COMMAND}" -E make_directory
@@ -5246,8 +5281,15 @@ function(aros_module_scaffolding out_sources out_prefix)
     # foreign HIDD and resource behind the public-includes barrier that each
     # compile waits for, and remove the bootstrap copies of same-named
     # headers of the selected architecture.
+    # A module whose headers the source publishes for every target is the
+    # exception.
     if(_source_abi)
-        aros_arch_path_matches(_source_abi "${MS_DIRECTORY}")
+        string(SHA256 _publish_id "${MS_MMAKE_ID}")
+        get_property(_publishes GLOBAL PROPERTY
+            "AROS_MODULE_PUBLIC_HEADERS_${_publish_id}")
+        if(NOT _publishes)
+            aros_arch_path_matches(_source_abi "${MS_DIRECTORY}")
+        endif()
     endif()
     if(_source_abi)
         set(_generation_mode ABI)

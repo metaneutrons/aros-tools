@@ -183,6 +183,37 @@ void Probe(ULONG value) (D0)
         return()
     endif()
 
+    # Another architecture's module whose headers are public for every target.
+    if(AROS_ARCHIVE_PROBE STREQUAL "foreign-public")
+        aros_set_module_abi(foreign-public)
+        aros_publish_module_headers(foreign-public)
+        aros_module_scaffolding(_sources _foreign TARGET rtas MODTYPE resource
+            MMAKE_ID foreign-public DIRECTORY "${AROS_SOURCE_DIR}/arch/ppc-chrp/rtas")
+        foreach(_output IN ITEMS "${AROS_SDK_INCLUDE_DIR}/proto/rtas.h"
+                "${AROS_DEVELOPER_FD_DIR}/rtas_lib.fd")
+            get_source_file_property(_generated "${_output}" GENERATED)
+            if(NOT _generated)
+                message(FATAL_ERROR "A public foreign module lacks ${_output}")
+            endif()
+        endforeach()
+        return()
+    endif()
+
+    # The startup group may own the engine's startup object. Binding both must
+    # not make the object depend on itself.
+    if(AROS_ARCHIVE_PROBE STREQUAL "startup-owner")
+        foreach(_name IN ITEMS compiler-stdc-includes compiler-posixc-includes
+                kernel-task-includes kernel-dos-includes startup-group)
+            if(NOT TARGET "${_name}")
+                add_custom_target("${_name}")
+            endif()
+        endforeach()
+        set_property(TARGET startup-group PROPERTY AROS_SDK_OBJECT_COMPILE_TARGETS
+            aros-c-startup-objects aros-c-detach-objects)
+        aros_bind_c_startup_target(startup-group)
+        return()
+    endif()
+
     set(_tiff_dir "${AROS_SOURCE_DIR}/workbench/libs/tiff")
     set(_tiff_source "${_tiff_dir}/tif_aros.c")
     set(_tiff_config "${_tiff_dir}/tiff.conf")
@@ -192,6 +223,8 @@ void Probe(ULONG value) (D0)
 
     if(AROS_ARCHIVE_PROBE STREQUAL "private-header")
         set(_headers "${AROS_GEN_DIR}/private/include")
+        # The configure-time scan also writes a shared copy of these headers.
+        file(WRITE "${AROS_SDK_INCLUDE_DIR}/proto/tiff.h" "scan")
         aros_set_module_include_directory(private-header "${_headers}" "${AROS_GEN_DIR}/private/fd")
         _aros_generate_module_support(_private TARGET tiff
             MMAKE_ID private-header DIRECTORY "${_tiff_dir}" MODTYPE library ABI)
@@ -211,6 +244,18 @@ void Probe(ULONG value) (D0)
             "${AROS_DEVELOPER_FD_DIR}/tiff_lib.fd" GENERATED)
         if(NOT _private_fd OR _public_fd)
             message(FATAL_ERROR "The function description escaped into the SDK")
+        endif()
+        if(EXISTS "${AROS_SDK_INCLUDE_DIR}/proto/tiff.h")
+            message(FATAL_ERROR "The scan's shared copy hides the private header")
+        endif()
+
+        # The class headers of the module stay in its tree as well.
+        set(_pad_dir "${AROS_SOURCE_DIR}/developer/debug/test/controller")
+        aros_set_module_include_directory(private-class "${_headers}" "${AROS_GEN_DIR}/private/fd")
+        _aros_generate_module_support(_pad TARGET virtualpad
+            MMAKE_ID private-class DIRECTORY "${_pad_dir}" MODTYPE hidd ABI)
+        if(NOT "${_headers}/interface/Hidd_VirtualPad.h" IN_LIST _pad_HEADERS)
+            message(FATAL_ERROR "The class header is not published: ${_pad_HEADERS}")
         endif()
         return()
     endif()

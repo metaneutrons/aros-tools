@@ -271,11 +271,15 @@ foreach(_header IN LISTS _guarded)
     endif()
 endforeach()
 
+_configure_archive_probe("foreign-public" accept "")
+_configure_archive_probe("startup-owner" accept "")
 _configure_archive_probe("private-header" accept "")
 set(_probe_build "${_root}/archive-probes/private-header")
 execute_process(COMMAND "${CMAKE_COMMAND}" --build "${_probe_build}"
-    --target private-header-includes-generated COMMAND_ERROR_IS_FATAL ANY)
-if(NOT EXISTS "${_probe_build}/gen/private/include/proto/tiff.h")
+    --target private-header-includes-generated private-class-includes-generated
+    COMMAND_ERROR_IS_FATAL ANY)
+if(NOT EXISTS "${_probe_build}/gen/private/include/proto/tiff.h" OR
+   NOT EXISTS "${_probe_build}/gen/private/include/interface/Hidd_VirtualPad.h")
     message(FATAL_ERROR "Module did not publish its header to the declared directory")
 endif()
 
