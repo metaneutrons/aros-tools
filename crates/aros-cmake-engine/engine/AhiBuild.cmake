@@ -148,7 +148,7 @@ endfunction()
 #
 # The other inputs are explicit configured values, never discoveries:
 # AROS_AHI_MAKE (absolute GNU make), AROS_AHI_FLEXCAT or AROS_HOST_FLEXCAT,
-# the CMake target tools, and <build>/SDK/include.
+# the CMake target tools, and <build>/SYS/Developer/include.
 function(aros_build_ahi)
     set(_one MMAKE_ID MODE BINARY_DIR INSTALL_PREFIX HOST_SFDC HOST_PERL)
     cmake_parse_arguments(PARSE_ARGV 0 AB "" "${_one}" "")
@@ -402,7 +402,7 @@ function(aros_build_ahi)
     if(DEFINED AROS_AHI_SDK_INCLUDE_DIR)
         set(_sdk_raw "${AROS_AHI_SDK_INCLUDE_DIR}")
     else()
-        set(_sdk_raw "${_build_root_lexical}/SDK/include")
+        set(_sdk_raw "${_build_root_lexical}/SYS/Developer/include")
     endif()
     _aros_ahi_require_make_path("SDK include directory" "${_sdk_raw}")
     if(NOT IS_ABSOLUTE "${_sdk_raw}")
@@ -414,7 +414,7 @@ function(aros_build_ahi)
     endif()
     _aros_ahi_real_path("${_sdk_lexical}" _sdk)
     _aros_ahi_require_make_path("SDK include directory" "${_sdk}")
-    set(_expected_sdk_lexical "${_build_root_lexical}/SDK/include")
+    set(_expected_sdk_lexical "${_build_root_lexical}/SYS/Developer/include")
     cmake_path(NORMAL_PATH _expected_sdk_lexical)
     _aros_ahi_real_path("${_expected_sdk_lexical}" _expected_sdk)
     cmake_path(IS_PREFIX _build_root "${_sdk}" NORMALIZE _sdk_owned)

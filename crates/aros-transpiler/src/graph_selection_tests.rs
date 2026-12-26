@@ -814,7 +814,7 @@ fn target(name: &str, module_type: ModuleType) -> TargetDefinition {
         linklib_name: None,
         config_file: None,
         config_override_file: None,
-        module_include_dir: None,
+        private_sdk: None,
         genmodule_linklibs: None,
         config_relative_libraries: Vec::new(),
         linklib_output_dir: None,
@@ -969,6 +969,80 @@ fn native_selection_publishes_default_archives_without_an_in_tree_link_consumer(
     assert!(cmake.contains(
         "TARGET external-client-library\n    MMAKE_ID ordinary-sdk-archive\n    CANONICAL_OUTPUT"
     ));
+}
+
+#[test]
+fn generated_headers_of_a_foreign_module_are_public_when_includes_reaches_them() {
+    let mut graph = DependencyGraph::new();
+    for (owner, name, directory) in [
+        ("reached-owner", "firmware", "arch/ppc-chrp/firmware"),
+        ("second-owner", "Firmware", "arch/ppc-board/firmware"),
+        ("private-owner", "private", "arch/ppc-chrp/private"),
+        ("shadowed-owner", "clock", "arch/ppc-chrp/clock"),
+        ("native-owner", "clock", "arch/x86_64-pc/clock"),
+    ] {
+        let mut item = target(owner, ModuleType::Resource);
+        item.target_name = name.to_owned();
+        item.genmodule_abi = true;
+        item.dir_path = directory.into();
+        graph.targets.insert(owner.to_owned(), item);
+    }
+    for (name, dependencies) in [
+        ("includes", vec!["includes-generate"]),
+        (
+            "includes-generate",
+            vec![
+                "reached-owner-includes",
+                "second-owner-includes",
+                "shadowed-owner-includes",
+                "native-owner-includes",
+            ],
+        ),
+        ("private-owner-kobj", vec!["private-owner-includes"]),
+    ] {
+        graph.add_meta_rule(MetaTargetRule {
+            name: name.to_owned(),
+            dependencies: dependencies.into_iter().map(str::to_owned).collect(),
+        });
+    }
+    graph.publish_foreign_headers(&TargetContext {
+        cpu: Some("x86_64".to_owned()),
+        platform: Some("pc".to_owned()),
+        ..Default::default()
+    });
+    assert_eq!(
+        graph.foreign_public_modules.iter().collect::<Vec<_>>(),
+        ["reached-owner"]
+    );
+    assert!(crate::generator::generate_cmake(&graph)
+        .contains("aros_publish_module_headers(\"reached-owner\")"));
+}
+
+#[test]
+fn every_public_link_library_gets_its_declared_name_unless_it_is_claimed_twice() {
+    let mut graph = DependencyGraph::new();
+    for (owner, name, kind) in [
+        ("unused-owner", "unused", ModuleType::LinkLib),
+        ("static-owner", "Shared", ModuleType::LinkLib),
+        ("module-owner", "shared", ModuleType::Abi),
+        ("private-owner", "private", ModuleType::LinkLib),
+    ] {
+        let mut item = target(owner, kind);
+        item.target_name = name.to_owned();
+        item.canonical_linklib_eligible = true;
+        if owner == "private-owner" {
+            item.linklib_output_dir = Some("${AROS_BUILD_DIR}/gen/private".to_owned());
+        }
+        graph.targets.insert(owner.to_owned(), item);
+    }
+    graph.publish_link_archives();
+    let published: Vec<_> = graph
+        .targets
+        .iter()
+        .filter(|(_, target)| target.canonical_linklib_output)
+        .map(|(owner, _)| owner.as_str())
+        .collect();
+    assert_eq!(published, ["unused-owner"]);
 }
 
 #[test]

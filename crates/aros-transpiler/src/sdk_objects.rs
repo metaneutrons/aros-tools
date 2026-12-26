@@ -95,7 +95,7 @@ struct CompilePattern {
     control_valid: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct CompileFlags {
     defines: Vec<String>,
     undefines: Vec<String>,
@@ -580,10 +580,10 @@ fn collect_stage_patterns(
         };
         let library = rendered_target.strip_suffix("/%.o").unwrap_or("");
         if library != configured_lib
-            && !dirs.sdk_companion_roles().iter().any(|role| {
-                dirs.expand("$(AROS_DEVELOPER)")
-                    .is_some_and(|root| library == format!("{root}/{}", role.library_dir))
-            })
+            && !dirs
+                .companion_libraries()
+                .iter()
+                .any(|(_, directory)| library == directory)
         {
             continue;
         }
@@ -737,14 +737,11 @@ fn collect_compile_patterns(
             companion_library: companion_cpu
                 .as_ref()
                 .and_then(|cpu| {
-                    dirs.sdk_companion_roles()
-                        .iter()
-                        .find(|role| &role.selector_cpu == cpu)
+                    dirs.companion_libraries()
+                        .into_iter()
+                        .find(|(selector, _)| selector == cpu)
                 })
-                .and_then(|role| {
-                    dirs.expand("$(AROS_DEVELOPER)")
-                        .map(|root| format!("{root}/{}", role.library_dir))
-                }),
+                .map(|(_, directory)| directory),
             companion_cpu,
             line: line_no,
             language: if invocation.name == "rule_compile_cxx" {
@@ -1126,15 +1123,11 @@ fn parse_selected_object_path(
     if let Ok(value) = parse_object_path(path, configured_lib, local_generated) {
         return Ok(value);
     }
-    if let Some(developer) = dirs.expand("$(AROS_DEVELOPER)") {
-        for role in dirs.sdk_companion_roles() {
-            if let Ok(value @ ObjectPath::Output { .. }) = parse_object_path(
-                path,
-                &format!("{developer}/{}", role.library_dir),
-                local_generated,
-            ) {
-                return Ok(value);
-            }
+    for (_, directory) in dirs.companion_libraries() {
+        if let Ok(value @ ObjectPath::Output { .. }) =
+            parse_object_path(path, &directory, local_generated)
+        {
+            return Ok(value);
         }
     }
     parse_object_path(path, configured_lib, local_generated)

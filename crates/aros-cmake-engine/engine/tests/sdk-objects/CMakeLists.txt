@@ -107,6 +107,50 @@ if(SDK_OBJECT_CASE STREQUAL "success" OR
     if(NOT _stale_result EQUAL 0)
         message(FATAL_ERROR "could not create stale Make-style object\n${_stale_stdout}${_stale_stderr}")
     endif()
+elseif(SDK_OBJECT_CASE MATCHES "^engine-companion")
+    # Without a native contract the engine supplies the flags of the 32-bit
+    # CPU and keeps its own producer of a program startup object.
+    set(AROS_TARGET_CPU32 i386)
+    set(AROS_DEVELOPER_DIR "${CMAKE_BINARY_DIR}/SYS/Developer")
+    function(aros_apply_32bit_isa target)
+        target_compile_definitions("${target}" PRIVATE SDK_COMPANION_ISA=32)
+    endfunction()
+    set(_aros_c_startup_output "${_xopen_output}")
+    set(AROS_C_STARTUP_TARGET engine-startup)
+    add_library(engine-startup-objects OBJECT "${_xopen_source}")
+    target_compile_definitions(engine-startup-objects PRIVATE
+        _XOPEN_SOURCE=700 SDK_XOPEN_PROJECTION=29)
+    add_custom_command(OUTPUT "${_xopen_output}"
+        COMMAND "${CMAKE_COMMAND}" -E copy
+            "$<TARGET_OBJECTS:engine-startup-objects>" "${_xopen_output}"
+        DEPENDS engine-startup-objects "$<TARGET_OBJECTS:engine-startup-objects>")
+    add_custom_target(engine-startup DEPENDS "${_xopen_output}")
+    set(_cpu i386)
+    if(SDK_OBJECT_CASE STREQUAL "engine-companion-other-cpu")
+        set(_cpu arm)
+    endif()
+    set(_companion_output "${AROS_DEVELOPER_DIR}/lib32/plain-choice.o")
+    _add_plain()
+    _add_xopen()
+    aros_compile_sdk_object(
+        NAME sdk-plain-choice-32
+        SOURCE "${_plain_source}"
+        INTERMEDIATE "${AROS_BUILD_DIR}/gen/sdk-objects/32bit/plain-choice.o"
+        OUTPUT "${_companion_output}"
+        LANGUAGE C
+        COMPANION_CPU "${_cpu}"
+        DEFINES SDK_PLAIN_PROJECTION=17)
+    if(TARGET sdk-xopen-choice OR TARGET sdk-xopen-choice-compile)
+        message(FATAL_ERROR "The engine's startup object got a second producer")
+    endif()
+    aros_sdk_object_group(
+        NAME sdk-objects
+        OBJECTS "${_plain_output}" "${_xopen_output}" "${_companion_output}")
+    get_target_property(_targets sdk-objects AROS_SDK_OBJECT_COMPILE_TARGETS)
+    if(NOT "${_targets}" STREQUAL
+       "sdk-plain-choice-compile;engine-startup-objects;sdk-plain-choice-32-compile")
+        message(FATAL_ERROR "Unexpected compile targets: ${_targets}")
+    endif()
 elseif(SDK_OBJECT_CASE STREQUAL "duplicate-output")
     _add_plain()
     aros_compile_sdk_object(

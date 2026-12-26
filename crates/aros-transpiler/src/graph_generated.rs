@@ -1,7 +1,7 @@
 //! Generated-source, HIDD, and architecture-lane resolution.
 
 use super::{
-    ArchSourceDecl, BTreeSet, DependencyGraph, FetchDecl, HashSet, ModuleType, Path, PathBuf,
+    ArchSourceDecl, BTreeSet, DependencyGraph, FetchDecl, HashSet, ModuleType, Path,
     ResolvedScriptOutput, TargetDefinition,
 };
 
@@ -379,71 +379,12 @@ impl DependencyGraph {
 
         self.targets.insert(
             MMAKE.to_owned(),
-            TargetDefinition {
-                mmake_name: MMAKE.to_owned(),
-                target_name: ARCHIVE.to_owned(),
-                module_type: ModuleType::LinkLib,
-                host_compiler: false,
-                host_link_libs: Vec::new(),
-                host_link_options: Vec::new(),
-                module_macro: None,
-                kobj_scoped_inputs: None,
-                genmodule_only: false,
-                genmodule_abi: false,
-                empty_archive: false,
-                source_files: sources,
-                cxx_source_files: Vec::new(),
-                always_cxx_link: false,
-                no_startup: false,
-                resident_entry: false,
-                version_extra: None,
-                detach: false,
-                objc_source_files: Vec::new(),
-                asm_source_files: Vec::new(),
-                use_libs: Vec::new(),
-                dependencies: Vec::new(),
-                dir_path: PathBuf::from("."),
-                target_dir: None,
-                link_libs: Vec::new(),
-                variant_32bit: false,
-                declared_mod_type: None,
-                mod_suffix: None,
-                // The archive name is TARGET here; `linklib_name` is the
-                // separate `libname=` lane, which aros_add_linklib does not
-                // accept for a plain link library.
-                linklib_name: None,
-                config_file: None,
-                config_override_file: None,
-                module_include_dir: None,
-                genmodule_linklibs: None,
-                config_relative_libraries: Vec::new(),
-                linklib_output_dir: None,
-                // Public, and not by inference: `compiler/libhiddstubs`
-                // states the output as `$(AROS_LIB)/libhiddstubs.a`, which is
-                // the default target library directory, built with the default
-                // target compiler and no port sources. Without this the
-                // archive keeps its CMake target name and stays in the build
-                // root, so a declaration that spells `-lhiddstubs` as a raw
-                // link option cannot see it.
-                canonical_linklib_output: true,
-                canonical_linklib_eligible: true,
-                compiler_flags: Vec::new(),
-                include_dirs: Vec::new(),
-                arch_modules: Vec::new(),
-                arch_includes: Vec::new(),
-                defines: Vec::new(),
-                undefines: Vec::new(),
-                compile_options: Vec::new(),
-                link_options: Vec::new(),
-                spec_switches: Vec::new(),
-                driver_link_options: Vec::new(),
-                isa_link_options: Vec::new(),
-                arch_sources: Vec::new(),
-                arch_defines: Vec::new(),
-                arch_compile_options: Vec::new(),
-                arch_source_options: Vec::new(),
-                selection_headers_only: false,
-            },
+            TargetDefinition::public_link_library(
+                MMAKE,
+                ARCHIVE,
+                std::path::Path::new("."),
+                sources,
+            ),
         );
         reports
     }
@@ -683,5 +624,79 @@ impl DependencyGraph {
             }
         }
         inherited
+    }
+}
+
+impl TargetDefinition {
+    /// A link library a recipe archives into the public library directory with
+    /// the default target compiler and no options of its own.
+    pub(crate) fn public_link_library(
+        owner: &str,
+        name: &str,
+        directory: &std::path::Path,
+        sources: Vec<String>,
+    ) -> Self {
+        Self {
+            mmake_name: owner.to_owned(),
+            target_name: name.to_owned(),
+            module_type: ModuleType::LinkLib,
+            host_compiler: false,
+            host_link_libs: Vec::new(),
+            host_link_options: Vec::new(),
+            module_macro: None,
+            kobj_scoped_inputs: None,
+            genmodule_only: false,
+            genmodule_abi: false,
+            empty_archive: false,
+            source_files: sources,
+            cxx_source_files: Vec::new(),
+            always_cxx_link: false,
+            no_startup: false,
+            resident_entry: false,
+            version_extra: None,
+            detach: false,
+            objc_source_files: Vec::new(),
+            asm_source_files: Vec::new(),
+            use_libs: Vec::new(),
+            dependencies: Vec::new(),
+            dir_path: directory.to_owned(),
+            target_dir: None,
+            link_libs: Vec::new(),
+            variant_32bit: false,
+            declared_mod_type: None,
+            mod_suffix: None,
+            // The archive name is TARGET here; `linklib_name` is the
+            // separate `libname=` lane, which aros_add_linklib does not
+            // accept for a plain link library.
+            linklib_name: None,
+            config_file: None,
+            config_override_file: None,
+            private_sdk: None,
+            genmodule_linklibs: None,
+            config_relative_libraries: Vec::new(),
+            linklib_output_dir: None,
+            // The recipe states the output as `$(AROS_LIB)/lib<name>.a`.
+            // Without this the archive keeps its CMake target name and
+            // stays in the build root, where a raw `-l<name>` link option
+            // cannot see it.
+            canonical_linklib_output: true,
+            canonical_linklib_eligible: true,
+            compiler_flags: Vec::new(),
+            include_dirs: Vec::new(),
+            arch_modules: Vec::new(),
+            arch_includes: Vec::new(),
+            defines: Vec::new(),
+            undefines: Vec::new(),
+            compile_options: Vec::new(),
+            link_options: Vec::new(),
+            spec_switches: Vec::new(),
+            driver_link_options: Vec::new(),
+            isa_link_options: Vec::new(),
+            arch_sources: Vec::new(),
+            arch_defines: Vec::new(),
+            arch_compile_options: Vec::new(),
+            arch_source_options: Vec::new(),
+            selection_headers_only: false,
+        }
     }
 }

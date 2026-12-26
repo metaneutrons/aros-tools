@@ -836,8 +836,9 @@ function(aros_copy_includes)
         endif()
     endforeach()
 
-    # Headers from another architecture must not reach the SDK: they land under
-    # the same name as the right ones and whichever is copied last wins.
+    # Headers from another architecture must not reach the SDK on their own:
+    # they may land under the same name as the right ones. ALLOW_FOREIGN_ARCH
+    # marks the ones the source tree publishes for every target.
     aros_arch_path_matches(_arch_ok "${CI_SOURCE}")
     if(NOT _arch_ok AND NOT CI_ALLOW_FOREIGN_ARCH)
         get_property(_skipped GLOBAL PROPERTY AROS_STAGING_FOREIGN_ARCH)
@@ -1079,6 +1080,16 @@ function(aros_copy_includes)
                 _aros_private_header("${_header_path}" "" "${SRC_ABS}/${rel}")
             endif()
             continue()
+        endif()
+
+        # A public header of another architecture never replaces a header that
+        # an earlier copy already published under the same name.
+        if(NOT _arch_ok)
+            get_property(_published GLOBAL PROPERTY AROS_STAGED_HEADER_BINDINGS)
+            string(FIND ";${_published}" ";${_header_path}|" _taken)
+            if(NOT _taken EQUAL -1)
+                continue()
+            endif()
         endif()
 
         # configure_file(COPYONLY) copies only on change and registers the
@@ -2437,7 +2448,9 @@ function(aros_bind_cxx_startup_target target_name)
         message(FATAL_ERROR
             "Locked AROS C++ consumer has no cxx-startup producer target")
     endif()
-    aros_add_target_dependency("${target_name}" "${AROS_CXX_STARTUP_TARGET}")
+    # A plain edge: the aggregate may own these objects itself, and an edge
+    # mirrored to its compile targets would close a cycle.
+    add_dependencies("${target_name}" "${AROS_CXX_STARTUP_TARGET}")
 endfunction()
 
 function(aros_bind_c_startup_target target_name)
@@ -2464,10 +2477,10 @@ function(aros_bind_c_startup_target target_name)
         aros_add_target_dependency(aros-c-startup-objects "${_include_target}")
         aros_add_target_dependency(aros-c-detach-objects "${_include_target}")
     endforeach()
-    aros_add_target_dependency("${target_name}" "${AROS_C_STARTUP_TARGET}")
+    add_dependencies("${target_name}" "${AROS_C_STARTUP_TARGET}")
     # The startup aggregate publishes detach.o even for builds without
     # detached programs. Only detached programs link this object.
-    aros_add_target_dependency("${target_name}" "${AROS_C_DETACH_TARGET}")
+    add_dependencies("${target_name}" "${AROS_C_DETACH_TARGET}")
 endfunction()
 
 function(aros_attach_program_startup target_name no_startup)
@@ -4668,13 +4681,30 @@ set(AROS_GENMODULE_MODTYPES
 # every module builder's argument list: the two places that need it both have
 # the id, and eight builder signatures do not have to learn a field they only
 # forward.
-function(aros_set_module_include_directory owner directory)
-    cmake_path(IS_PREFIX AROS_GEN_DIR "${directory}" NORMALIZE _inside)
-    if(NOT _inside OR "${directory}" STREQUAL "${AROS_GEN_DIR}")
-        message(FATAL_ERROR "${owner} declares an unsafe module header directory")
-    endif()
+#
+# The two directories receive the generated headers and the function
+# description of a module that does not publish into the SDK.
+function(aros_set_module_include_directory owner directory fd_directory)
+    foreach(_directory IN ITEMS "${directory}" "${fd_directory}")
+        cmake_path(IS_PREFIX CMAKE_BINARY_DIR "${_directory}" NORMALIZE _inside)
+        if(NOT _inside OR "${_directory}" STREQUAL "${CMAKE_BINARY_DIR}" OR
+           "${_directory}" STREQUAL "${AROS_GEN_DIR}")
+            message(FATAL_ERROR "${owner} declares an unsafe module header directory")
+        endif()
+    endforeach()
     string(SHA256 _id "${owner}")
     set_property(GLOBAL PROPERTY "AROS_MODULE_INCLUDE_${_id}" "${directory}")
+    set_property(GLOBAL PROPERTY "AROS_MODULE_FD_${_id}" "${fd_directory}")
+endfunction()
+
+# aros_publish_module_headers(<owner>)
+#
+# The source tree's `includes` target reaches the generated headers of this
+# owner although its directory belongs to another architecture. MetaMake runs
+# that recipe for every target, so the headers are public.
+function(aros_publish_module_headers owner)
+    string(SHA256 _id "${owner}")
+    set_property(GLOBAL PROPERTY "AROS_MODULE_PUBLIC_HEADERS_${_id}" TRUE)
 endfunction()
 
 function(aros_set_module_config mmake config)
@@ -4814,13 +4844,34 @@ function(_aros_generate_module_support out_prefix)
     # roots; each distinct root still receives the generated headers.
     set(_public_roots "")
     # Explicitly selected foreign modules still get their private headers.
-    # Their ABI must never overwrite the selected platform's shared SDK.
+    # Their ABI must never overwrite the selected platform's shared SDK. Only
+    # aros_publish_module_headers makes such headers public, under a name no
+    # module of the selected platform has.
     aros_arch_path_matches(_audit_arch_ok "${_module_dir}")
     string(SHA256 _include_key "${GM_MMAKE_ID}")
     get_property(_declared_root GLOBAL PROPERTY "AROS_MODULE_INCLUDE_${_include_key}")
+    get_property(_foreign_public GLOBAL PROPERTY "AROS_MODULE_PUBLIC_HEADERS_${_include_key}")
+    set(_shared_roots "")
+    set(_interface_rel "")
     if(_declared_root)
         list(APPEND _public_roots "${_declared_root}")
-    elseif(_audit_arch_ok)
+        set(_shared_roots "${AROS_SDK_INCLUDE_DIR}" "${AROS_GENINC_DIR}"
+            "${AROS_DEVELOPER_INCLUDE_DIR}")
+        # The class headers of a module with its own tree belong there too.
+        file(STRINGS "${_conf}" _interface_lines
+            REGEX "^interfacename[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*$")
+        foreach(_line IN LISTS _interface_lines)
+            string(REGEX REPLACE "^interfacename[ \t]+([A-Za-z0-9_]+).*" "\\1"
+                _interface "${_line}")
+            list(APPEND _interface_rel "interface/${_interface}.h")
+        endforeach()
+        list(REMOVE_DUPLICATES _interface_rel)
+        # genmodule writes them even where it writes no function headers.
+        if(NOT _manifest_HAS_INCLUDES)
+            set(_include_rel "")
+        endif()
+        list(APPEND _include_rel ${_interface_rel})
+    elseif(_audit_arch_ok OR _foreign_public)
         foreach(_public_root
                 "${AROS_SDK_INCLUDE_DIR}"
                 "${AROS_GENINC_DIR}"
@@ -4838,7 +4889,8 @@ function(_aros_generate_module_support out_prefix)
     foreach(_public_root IN LISTS _public_roots)
         list(APPEND _publish_dirs
             "${_public_root}/clib" "${_public_root}/inline"
-            "${_public_root}/defines" "${_public_root}/proto")
+            "${_public_root}/defines" "${_public_root}/proto"
+            "${_public_root}/interface")
     endforeach()
     foreach(_rel IN LISTS _include_rel)
         set(_private "${_include_dir}/${_rel}")
@@ -4863,7 +4915,7 @@ function(_aros_generate_module_support out_prefix)
     # scan; publishing 265 more modules into the same three roots would put
     # same-named headers into a race whose winner is parse order.
     set(_includes_target "")
-    if(_manifest_HAS_INCLUDES AND
+    if((_manifest_HAS_INCLUDES OR _interface_rel) AND
        (NOT GM_SOURCES_ONLY OR (NOT _audit_arch_ok AND NOT _public_roots)))
         # BootstrapSDK's broad configure-time scan may just have written one of
         # these paths from a same-named, non-ABI config.  Remove only the outputs
@@ -4872,6 +4924,22 @@ function(_aros_generate_module_support out_prefix)
         if(_published_headers)
             file(REMOVE ${_published_headers})
         endif()
+        # The scan also writes the headers of a module with its own tree into
+        # the shared SDK, where they would be found first. Another declaration
+        # that really publishes the same name keeps its file.
+        foreach(_shared_root IN LISTS _shared_roots)
+            foreach(_rel IN LISTS _include_rel)
+                set(_shared "${_shared_root}/${_rel}")
+                cmake_path(ABSOLUTE_PATH _shared
+                    BASE_DIRECTORY "${CMAKE_BINARY_DIR}" NORMALIZE)
+                string(SHA256 _shared_key "${_shared}")
+                get_property(_shared_owner GLOBAL PROPERTY
+                    "AROS_GENMODULE_PUBLISHED_HEADER_${_shared_key}")
+                if(NOT _shared_owner)
+                    file(REMOVE "${_shared}")
+                endif()
+            endforeach()
+        endforeach()
         add_custom_command(
             OUTPUT ${_private_headers} ${_published_headers}
             COMMAND "${CMAKE_COMMAND}" -E make_directory
@@ -5000,12 +5068,16 @@ function(_aros_generate_module_support out_prefix)
     # of rescanning the base config, which misses override-supplied functions.
     if(GM_ABI AND _manifest_HAS_FUNCTIONS AND _manifest_HAS_INCLUDES)
         set(_private_fd "${_fd_dir}/${_manifest_INCLUDE_NAME}_lib.fd")
-        set(_fd "${AROS_DEVELOPER_FD_DIR}/${_manifest_INCLUDE_NAME}_lib.fd")
+        get_property(_public_fd_dir GLOBAL PROPERTY "AROS_MODULE_FD_${_include_key}")
+        if(NOT _public_fd_dir)
+            set(_public_fd_dir "${AROS_DEVELOPER_FD_DIR}")
+        endif()
+        set(_fd "${_public_fd_dir}/${_manifest_INCLUDE_NAME}_lib.fd")
         file(REMOVE "${_fd}")
         add_custom_command(
             OUTPUT "${_private_fd}" "${_fd}"
             COMMAND "${CMAKE_COMMAND}" -E make_directory
-                "${_fd_dir}" "${AROS_DEVELOPER_FD_DIR}"
+                "${_fd_dir}" "${_public_fd_dir}"
             COMMAND "${AROS_HOST_GENMODULE}" ${_opts} -d "${_fd_dir}"
                 writefd "${GM_TARGET}" "${GM_MODTYPE}"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different
@@ -5209,8 +5281,15 @@ function(aros_module_scaffolding out_sources out_prefix)
     # foreign HIDD and resource behind the public-includes barrier that each
     # compile waits for, and remove the bootstrap copies of same-named
     # headers of the selected architecture.
+    # A module whose headers the source publishes for every target is the
+    # exception.
     if(_source_abi)
-        aros_arch_path_matches(_source_abi "${MS_DIRECTORY}")
+        string(SHA256 _publish_id "${MS_MMAKE_ID}")
+        get_property(_publishes GLOBAL PROPERTY
+            "AROS_MODULE_PUBLIC_HEADERS_${_publish_id}")
+        if(NOT _publishes)
+            aros_arch_path_matches(_source_abi "${MS_DIRECTORY}")
+        endif()
     endif()
     if(_source_abi)
         set(_generation_mode ABI)
@@ -5921,7 +6000,10 @@ function(aros_add_library)
             endif()
         endforeach()
 
-        if(_gm_HAS_REL_LINKLIB AND NOT ARG_NO_RELATIVE_CLIENT_ARCHIVE)
+        # make.tmpl builds the relative archive for the rellinklib option and
+        # also for every module with own or architecture linklibfiles.
+        if((_gm_HAS_REL_LINKLIB OR _linklib_sources) AND
+           NOT ARG_NO_RELATIVE_CLIENT_ARCHIVE)
             set(_rel_client_sources
                 ${_linklib_sources}
                 ${_gm_REL_LINKLIB_SOURCES})

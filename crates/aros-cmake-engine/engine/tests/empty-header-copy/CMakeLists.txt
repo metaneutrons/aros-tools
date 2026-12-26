@@ -53,4 +53,18 @@ else()
     if(TARGET foreign)
         message(FATAL_ERROR "foreign architecture created an empty endpoint")
     endif()
+    # A header that the source tree publishes for every target is staged, but
+    # it never replaces an earlier header of the same name.
+    set(AROS_SOURCE_DIR "${CMAKE_BINARY_DIR}/foreign-source")
+    file(WRITE "${AROS_SOURCE_DIR}/own/shared.h" "own\n")
+    file(WRITE "${AROS_SOURCE_DIR}/arch/ppc-all/include/shared.h" "foreign\n")
+    file(WRITE "${AROS_SOURCE_DIR}/arch/ppc-all/include/only.h" "foreign\n")
+    aros_copy_includes(NAME public DEST asm SOURCE own PATTERNS "*.h" FLATTEN)
+    aros_copy_includes(NAME public DEST asm SOURCE arch/ppc-all/include
+        PATTERNS "*.h" FLATTEN ALLOW_FOREIGN_ARCH)
+    file(READ "${AROS_SDK_INCLUDE_DIR}/asm/shared.h" _shared)
+    file(READ "${AROS_SDK_INCLUDE_DIR}/asm/only.h" _only)
+    if(NOT _shared STREQUAL "own\n" OR NOT _only STREQUAL "foreign\n")
+        message(FATAL_ERROR "public foreign headers were not staged beside the own ones")
+    endif()
 endif()

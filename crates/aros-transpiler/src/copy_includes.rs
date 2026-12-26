@@ -2,7 +2,7 @@
 //!
 //! Modules publish their public headers through `%copy_includes` (see
 //! `config/make.tmpl`). The macro copies files into two include roots: the
-//! target SDK (`$(AROS_INCLUDES)`, here `SDK/include`) and the host tool
+//! target SDK (`$(AROS_INCLUDES)`, here `AROS_SDK_INCLUDE_DIR`) and the host tool
 //! include tree (`$(GENINCDIR)`). Without this step, headers referenced with a
 //! category prefix such as `<oop/oop.h>` or `<hidd/hidd.h>` are unreachable,
 //! because the prefix is part of the `#include` and no search path can supply

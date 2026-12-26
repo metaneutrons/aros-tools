@@ -18,9 +18,9 @@ set(AROS_AHI_SOURCE_ROOT "${AROS_REPO_ROOT}")
 set(AROS_SOURCE_DIR "${AROS_REPO_ROOT}")
 set(_tools "${CMAKE_BINARY_DIR}/fixture-tools")
 file(MAKE_DIRECTORY "${_tools}" "${CMAKE_BINARY_DIR}/hosttools"
-    "${CMAKE_BINARY_DIR}/SDK/include/asm"
-    "${CMAKE_BINARY_DIR}/SDK/include/aros/posixc"
-    "${CMAKE_BINARY_DIR}/SDK/include/aros/stdc"
+    "${CMAKE_BINARY_DIR}/SYS/Developer/include/asm"
+    "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/posixc"
+    "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/stdc"
     "${CMAKE_BINARY_DIR}/GENINCDIR/libraries")
 foreach(_name IN ITEMS mock-cc.sh mock-collect.sh mock-flexcat.sh mock-gmake.sh)
     file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/${_name}" "${_tools}/${_name}"
@@ -32,27 +32,27 @@ endforeach()
 if(NOT EXISTS "${_tools}/ld.lld" AND NOT IS_SYMLINK "${_tools}/ld.lld")
     file(CREATE_LINK "${_tools}/mock-cc.sh" "${_tools}/ld.lld" SYMBOLIC)
 endif()
-file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/SDK/include/asm/io.h"
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/SYS/Developer/include/asm/io.h"
     CONTENT "/* fixture asm io */\n")
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/GENINCDIR/libraries/mui.h"
     CONTENT "/* fixture mui */\n")
 if(AHI_FIXTURE_MODE STREQUAL "arm" OR AHI_FIXTURE_MODE STREQUAL "aarch64")
-    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/SDK/include/proto")
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/SYS/Developer/include/proto")
     # A module that owns its ABI writes proto/dma.h only in the build. The
     # engine then records the producer, and AHI must wait for it instead of
     # requiring the header at configure time. Without a producer it refuses.
     if(AHI_FIXTURE_CASE STREQUAL "built-dma")
         add_custom_target(fixture-dma-includes-generated)
-        set(_dma_header "${CMAKE_BINARY_DIR}/SDK/include/proto/dma.h")
+        set(_dma_header "${CMAKE_BINARY_DIR}/SYS/Developer/include/proto/dma.h")
         cmake_path(NORMAL_PATH _dma_header)
         string(SHA256 _dma_key "${_dma_header}")
         set_property(GLOBAL PROPERTY
             "AROS_GENMODULE_PUBLISHED_HEADER_${_dma_key}" fixture-dma-includes-generated)
     elseif(NOT AHI_FIXTURE_CASE STREQUAL "missing-dma")
-        file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/SDK/include/proto/dma.h"
+        file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/SYS/Developer/include/proto/dma.h"
             CONTENT "/* fixture dma */\n")
     endif()
-    file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/SDK/include/proto/mbox.h"
+    file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/SYS/Developer/include/proto/mbox.h"
         CONTENT "/* fixture mbox */\n")
 endif()
 file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/mock-flexcat.sh"

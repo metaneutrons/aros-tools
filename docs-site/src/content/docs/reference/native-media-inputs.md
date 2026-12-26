@@ -283,8 +283,8 @@ header root from its `AROS_INCLUDES` and `AROS_DEVELOPER` assignments and requir
 `AROS_DEVELOPER/include`, matching the GNU driver's explicit Developer sysroot.
 Bootstrap headers, source-declared header producers and target include paths
 use that same root. Unsafe or unresolved paths, incompatible layouts and native
-Make overrides of the SDK root variables fail validation. Nonconsumer builds
-retain the internal `SDK/include` layout.
+Make overrides of the SDK root variables fail validation. Other builds use the
+same header root, so the headers are part of the system image.
 
 LLVM SDK contracts may declare an explicit companion compiler role for a
 separate Developer library, such as x86-64's i386 `lib32`. `cpu32` alone does

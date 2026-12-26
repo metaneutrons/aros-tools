@@ -62,5 +62,22 @@ aros_transform_sdk_text(
         "DELETE_LINE_PREFIX|Libs.private"
         "REPLACE_LINE|exec_prefix=|exec_prefix=${_sdk_prefix}")
 
+# The version stands in a second file of the port.
+file(WRITE "${CMAKE_BINARY_DIR}/Ports/zstd/valued.pc.in"
+    "libdir=%libdir%\nVersion: %version%\nLibs: %libs%\n")
+file(WRITE "${CMAKE_BINARY_DIR}/Ports/zstd/configure.raw"
+    "# version_info is below\nversion_info='26:4:20'\nother='1:2'\n")
+aros_transform_sdk_text(
+    NAME sdk-text-valued-pkgc
+    FETCH sdk-text-zstd-fetch
+    INPUT "${CMAKE_BINARY_DIR}/Ports/zstd/valued.pc.in"
+    OUTPUT "${AROS_DEVELOPER_LIB_DIR}/pkgconfig/valued.pc"
+    VALUES
+        "version|${CMAKE_BINARY_DIR}/Ports/zstd/configure.raw|version_info='|0-9:|'|:|."
+    OPERATIONS
+        "REPLACE_FIRST_PER_LINE|%libdir%|${_sdk_prefix}/lib"
+        "REPLACE_FIRST_PER_LINE|%version%|@{version}"
+        "REPLACE_FIRST_PER_LINE|%libs%|-L\${libdir} -lvalued")
+
 add_custom_target(all-sdk-text)
-add_dependencies(all-sdk-text sdk-text-zlib-pkgc sdk-text-zstd-pkgc)
+add_dependencies(all-sdk-text sdk-text-zlib-pkgc sdk-text-zstd-pkgc sdk-text-valued-pkgc)

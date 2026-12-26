@@ -32,10 +32,9 @@ const COPY_DIRECTORY_CMAKE_ROOTS: &[&str] = &[
 ];
 
 /// Maps the two historic staging roots to the CMake roots which actually feed
-/// compilation.  `AROS_INCLUDES` is the target SDK bootstrap tree in this
-/// build, while `GENINCDIR` is the host-tool header tree; expanding the legacy
-/// config literally would otherwise point at its unused `gen/include` and
-/// `SYS/Developer/include` layouts.
+/// compilation.  `AROS_INCLUDES` is the header root of the target, while
+/// `GENINCDIR` is the host-tool header tree; expanding the legacy config
+/// literally would otherwise point at its unused `gen/include` layout.
 fn normalize_copy_directory_root_alias(path: &str) -> String {
     for (legacy, cmake) in [
         ("${AROS_BUILD_DIR}/gen/include", "${AROS_GENINC_DIR}"),

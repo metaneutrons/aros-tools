@@ -1599,6 +1599,16 @@ pub(super) fn parse_mmakefile_impl(
     build_macro_declarations::collect_build_macros(declaration_inputs, declaration_outputs);
 
     flag_report.finish(&mut flag_set, &targets, &scope, dirs, root, &rel_dir);
+    if target.is_none_or(|t| t.native_configuration_inputs.is_empty()) {
+        targets.extend(crate::plain_archives::collect(
+            &literal_joined,
+            &literal_scope,
+            &literal_states,
+            dirs,
+            root,
+            &rel_dir,
+        ));
+    }
 
     // %build_module_macro is invoked five times but defined nowhere in the
     // tree. Four of the five sit under arch/.unmaintained or an architecture

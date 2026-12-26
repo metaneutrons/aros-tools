@@ -470,7 +470,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
             linklib_name: None,
             config_file: None,
             config_override_file: None,
-            module_include_dir: None,
+            private_sdk: None,
             genmodule_linklibs: None,
             config_relative_libraries: Vec::new(),
             canonical_linklib_output,

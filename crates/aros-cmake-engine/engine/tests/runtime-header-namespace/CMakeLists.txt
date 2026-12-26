@@ -15,8 +15,8 @@ set(AROS_SOURCE_DIR "${CMAKE_BINARY_DIR}/fixture-source")
 list(INSERT CMAKE_MODULE_PATH 0 "${CMAKE_CURRENT_LIST_DIR}/cmake")
 
 file(MAKE_DIRECTORY
-    "${CMAKE_BINARY_DIR}/SDK/include/aros/posixc"
-    "${CMAKE_BINARY_DIR}/SDK/include/aros/stdc"
+    "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/posixc"
+    "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/stdc"
     "${CMAKE_BINARY_DIR}/GENINCDIR"
     "${CMAKE_BINARY_DIR}/gen/module"
     "${AROS_SOURCE_DIR}/module"
@@ -25,29 +25,29 @@ file(WRITE "${AROS_SOURCE_DIR}/compiler/startup/startup.c"
     "int unused_startup;\n")
 file(WRITE "${AROS_SOURCE_DIR}/compiler/startup/detach.c"
     "int unused_detach;\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/aros/posixc/namespace_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/posixc/namespace_order.h"
     "#define AROS_NAMESPACE_ID 1\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/aros/stdc/namespace_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/stdc/namespace_order.h"
     "#define AROS_NAMESPACE_ID 2\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/namespace_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/namespace_order.h"
     "#define AROS_NAMESPACE_ID 3\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/aros/posixc/generated_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/posixc/generated_order.h"
     "#define AROS_GENERATED_ID 1\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/aros/stdc/generated_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/stdc/generated_order.h"
     "#define AROS_GENERATED_ID 2\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/generated_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/generated_order.h"
     "#define AROS_GENERATED_ID 3\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/aros/posixc/private_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/posixc/private_order.h"
     "#define AROS_PRIVATE_ID 1\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/aros/stdc/private_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/stdc/private_order.h"
     "#define AROS_PRIVATE_ID 2\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/private_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/private_order.h"
     "#define AROS_PRIVATE_ID 3\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/aros/posixc/private_angle_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/posixc/private_angle_order.h"
     "#define AROS_PRIVATE_ANGLE_ID 1\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/aros/stdc/private_angle_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/aros/stdc/private_angle_order.h"
     "#define AROS_PRIVATE_ANGLE_ID 2\n")
-file(WRITE "${CMAKE_BINARY_DIR}/SDK/include/private_angle_order.h"
+file(WRITE "${CMAKE_BINARY_DIR}/SYS/Developer/include/private_angle_order.h"
     "#define AROS_PRIVATE_ANGLE_ID 3\n")
 file(WRITE "${CMAKE_BINARY_DIR}/GENINCDIR/generated_order.h"
     "#define AROS_GENERATED_ID 4\n")

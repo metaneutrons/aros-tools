@@ -9,10 +9,12 @@ use crate::make_vars::{ConditionalTruth, VarScope};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
 
+mod captured_values;
 mod dynamic_make;
 mod recipe_parsing;
 mod target_aliases;
 
+pub use captured_values::SdkTextValue;
 use dynamic_make::{
     has_active_dynamic_make_expansion, has_active_output_consumer, prerequisite_may_consume,
 };
@@ -47,6 +49,8 @@ pub struct SdkTextRuleDecl {
     /// The unique `%fetch mmake=` target named by an explicit `#MM` edge or
     /// inferred from the input's most-specific fetch destination.
     pub fetch_owner: String,
+    /// Values the build reads from other files of the same port.
+    pub values: Vec<SdkTextValue>,
     /// SHA-256 of the exact source snapshot that declared this rule. The
     /// parser fills this from its already-read source bytes.
     pub file_sha256: String,
@@ -185,6 +189,8 @@ struct Candidate {
     output: String,
     raw_output: String,
     input: Option<String>,
+    /// Further fetched prerequisites. The recipe has to read a value there.
+    value_files: Vec<String>,
     source_line: usize,
     rule_index: usize,
 }
@@ -321,6 +327,7 @@ pub(crate) fn collect_sdk_text_rules_with_physical_source(
             }
             candidates.push(Candidate {
                 input: Some(format!("{output}.cmake")),
+                value_files: Vec::new(),
                 output,
                 raw_output: raw_target.to_owned(),
                 source_line: rule.source_line,
@@ -404,18 +411,10 @@ pub(crate) fn collect_sdk_text_rules_with_physical_source(
                 output,
                 raw_output: raw_target.to_owned(),
                 input: None,
+                value_files: Vec::new(),
                 source_line: rule.source_line,
                 rule_index,
             });
-            continue;
-        }
-        if prereqs.len() > 2 {
-            rejections.push(rejection(
-                &file,
-                owner_for_output(raw_target, &rules),
-                rule.source_line,
-                "SDK text output must have one fetched input and at most its own declaring source as the second prerequisite".into(),
-            ));
             continue;
         }
         let raw_input = prereqs[0];
@@ -440,50 +439,23 @@ pub(crate) fn collect_sdk_text_rules_with_physical_source(
             ));
             continue;
         }
-        if let Some(raw_source) = prereqs.get(1) {
-            let declaring_source = match evaluate_make_expr(
-                "$(SRCDIR)/$(CURDIR)/mmakefile.src",
-                &expression_context,
-            ) {
-                Ok(path) => path,
-                Err(error) => {
-                    rejections.push(rejection(
-                        &file,
-                        owner_for_output(raw_target, &rules),
-                        rule.source_line,
-                        format!("cannot resolve the declaring mmakefile path: {error}"),
-                    ));
-                    continue;
-                }
-            };
-            let source = match evaluate_make_expr(raw_source, &expression_context) {
-                Ok(path) => path,
-                Err(error) => {
-                    rejections.push(rejection(
-                        &file,
-                        owner_for_output(raw_target, &rules),
-                        rule.source_line,
-                        format!(
-                            "cannot resolve second SDK text prerequisite `{raw_source}`: {error}"
-                        ),
-                    ));
-                    continue;
-                }
-            };
-            if !safe_cmake_path(&source, SOURCE_PATH_ROOTS) || source != declaring_source {
+        let value_files = match further_prerequisites(&prereqs[1..], &expression_context) {
+            Ok(files) => files,
+            Err(reason) => {
                 rejections.push(rejection(
                     &file,
                     owner_for_output(raw_target, &rules),
                     rule.source_line,
-                    "second SDK text prerequisite must be this mmakefile's declaring source".into(),
+                    reason,
                 ));
                 continue;
             }
-        }
+        };
         candidates.push(Candidate {
             output,
             raw_output: raw_target.to_owned(),
             input: Some(input),
+            value_files,
             source_line: rule.source_line,
             rule_index,
         });
@@ -688,21 +660,28 @@ pub(crate) fn collect_sdk_text_rules_with_physical_source(
             }
         };
 
+        let mut values = Vec::new();
         let recipe = if let Some(input) = candidate.input {
-            let parse = if header {
-                recipe_parsing::parse_header
+            let output = &candidate.output;
+            let parsed = if header {
+                recipe_parsing::parse_header(output_rule, output, source_root, rel_dir, scope, dirs)
+                    .map(|operations| (operations, Vec::new()))
             } else {
-                parse_sdk_text_recipe
+                parse_sdk_text_recipe(output_rule, output, source_root, rel_dir, scope, dirs)
             };
-            let Some(operations) = parse(
-                output_rule,
-                &candidate.output,
-                source_root,
-                rel_dir,
-                scope,
-                dirs,
-            )
-            .filter(|ops| !ops.is_empty()) else {
+            let Some(operations) = parsed
+                .filter(|(operations, read)| {
+                    !operations.is_empty()
+                        && read
+                            .iter()
+                            .map(|value| &value.file)
+                            .eq(&candidate.value_files)
+                })
+                .map(|(operations, read)| {
+                    values = read;
+                    operations
+                })
+            else {
                 rejections.push(reject(
                     "SDK text recipe is outside the exact literal sed subset".into(),
                 ));
@@ -734,11 +713,38 @@ pub(crate) fn collect_sdk_text_rules_with_physical_source(
             recipe,
             output: candidate.output,
             fetch_owner,
+            values,
             file_sha256: String::new(),
         });
     }
 
     (declarations, rejections)
+}
+
+/// The fetched files an output needs besides its input. The declaring
+/// mmakefile may be named too, because the recipe itself decides the text.
+fn further_prerequisites(
+    raw: &[&str],
+    context: &MakeExprContext<'_>,
+) -> Result<Vec<String>, String> {
+    let declaring = evaluate_make_expr("$(SRCDIR)/$(CURDIR)/mmakefile.src", context)
+        .map_err(|error| format!("cannot resolve the declaring mmakefile path: {error}"))?;
+    let mut files = Vec::new();
+    for prerequisite in raw {
+        let path = evaluate_make_expr(prerequisite, context).map_err(|error| {
+            format!("cannot resolve further SDK text prerequisite `{prerequisite}`: {error}")
+        })?;
+        if path == declaring && safe_cmake_path(&path, SOURCE_PATH_ROOTS) {
+            continue;
+        }
+        if !safe_cmake_path(&path, PORTS_PATH_ROOTS) || !path.starts_with("${AROS_PORTS_DIR}/") {
+            return Err(format!(
+                "further SDK text prerequisite `{prerequisite}` is neither a fetched file nor this mmakefile"
+            ));
+        }
+        files.push(path);
+    }
+    Ok(files)
 }
 
 fn explicit_fetch_owner(

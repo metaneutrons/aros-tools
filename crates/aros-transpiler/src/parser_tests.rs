@@ -3895,20 +3895,6 @@ fn programs_sharing_a_metamake_name_get_their_own_ids_and_stay_under_the_name() 
 }
 
 #[test]
-fn zz_tmp_arostcp() {
-    let root = root();
-    let dirs = dirs();
-    let parsed = super::parse_mmakefile_with_dirs_and_context(
-        &root.join("workbench/network/stacks/AROSTCP/modules/demo/mmakefile.src"),
-        &root,
-        &dirs,
-        &target_context("x86_64", "pc", ""),
-    )
-    .unwrap();
-    eprintln!("{:#?}", parsed.skipped_programs);
-}
-
-#[test]
 fn explicit_module_include_directory_is_private_or_rejected() {
     let tree = TempTree::new();
     let dir = tree.0.join("tools/example");
@@ -3932,7 +3918,10 @@ fn explicit_module_include_directory_is_private_or_rejected() {
     };
     let parsed = parse("$(GENDIR)/$(CURDIR)/include");
     assert_eq!(
-        parsed.targets[0].module_include_dir.as_deref(),
+        parsed.targets[0]
+            .private_sdk
+            .as_ref()
+            .map(|sdk| sdk.include_dir.as_str()),
         Some("${AROS_BUILD_DIR}/gen/tools/example/include")
     );
     for invalid in [
@@ -3947,6 +3936,55 @@ fn explicit_module_include_directory_is_private_or_rejected() {
             .iter()
             .any(|message| message.contains("includedir=")));
     }
+}
+
+#[test]
+fn a_module_prefix_moves_its_whole_developer_tree() {
+    let tree = TempTree::new();
+    fs::create_dir_all(tree.0.join("config")).unwrap();
+    fs::write(
+        tree.0.join("config/make.cfg.in"),
+        "AROS_DIR_AROS := AROS\nAROSDIR := $(TARGETDIR)/$(AROS_DIR_AROS)\n\
+         AROS_DIR_DEVELOPER := Developer\nAROS_DEVELOPER := $(AROSDIR)/$(AROS_DIR_DEVELOPER)\n",
+    )
+    .unwrap();
+    let dir = tree.0.join("tests/example");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("unit.c"), "").unwrap();
+    fs::write(
+        dir.join("unit.conf"),
+        "##begin config\nbasename Unit\n##end config\n##begin functionlist\nLONG One()\n##end functionlist\n",
+    )
+    .unwrap();
+    let file = dir.join("mmakefile.src");
+    let parse = |prefix: &str| {
+        fs::write(
+            &file,
+            format!("%build_module mmake=example modname=unit modtype=library prefix={prefix} files=unit\n"),
+        )
+        .unwrap();
+        super::parse_mmakefile_with_dirs_and_context(
+            &file,
+            &tree.0,
+            &DirVars::load(&tree.0),
+            &target_context("x86_64", "pc", ""),
+        )
+        .unwrap()
+    };
+    let parsed = parse("$(AROSDIR)/Tests");
+    let target = &parsed.targets[0];
+    let developer = "${AROS_BUILD_DIR}/SYS/Tests/Developer";
+    let sdk = target.private_sdk.as_ref().unwrap();
+    assert_eq!(sdk.include_dir, format!("{developer}/include"));
+    assert_eq!(sdk.fd_dir, format!("{developer}/SDK/fd"));
+    assert_eq!(
+        target.linklib_output_dir.as_deref(),
+        Some(format!("{developer}/lib").as_str())
+    );
+    // The default of the macro.
+    let parsed = parse("$(AROSDIR)");
+    assert!(parsed.targets[0].private_sdk.is_none());
+    assert!(parsed.targets[0].linklib_output_dir.is_none());
 }
 
 #[test]

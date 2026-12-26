@@ -3767,15 +3767,15 @@ include("{}/AROS.cmake")
     build_headers();
     for path in ["first.h", "sub/second.h"] {
         assert_eq!(
-            fs::read(build.join("SDK/include").join(path)).unwrap(),
+            fs::read(build.join("SYS/Developer/include").join(path)).unwrap(),
             fs::read(fixture.root.path().join(path)).unwrap()
         );
         assert!(!build.join("GENINCDIR").join(path).exists());
     }
-    assert!(build.join("SDK/include/sub").is_dir());
-    assert!(!build.join("SYS/Developer/include/sub").exists());
+    assert!(build.join("SYS/Developer/include/sub").is_dir());
+    assert!(!build.join("SDK").exists());
     let before = ["first.h", "sub/second.h"].map(|path| {
-        fs::metadata(build.join("SDK/include").join(path))
+        fs::metadata(build.join("SYS/Developer/include").join(path))
             .unwrap()
             .modified()
             .unwrap()
@@ -3784,13 +3784,13 @@ include("{}/AROS.cmake")
     // runs again, but must not retrigger or rewrite either copy output.
     build_headers();
     let after = ["first.h", "sub/second.h"].map(|path| {
-        fs::metadata(build.join("SDK/include").join(path))
+        fs::metadata(build.join("SYS/Developer/include").join(path))
             .unwrap()
             .modified()
             .unwrap()
     });
     assert_eq!(before, after);
-    let output = build.join("SDK/include/sub/second.h");
+    let output = build.join("SYS/Developer/include/sub/second.h");
     fs::remove_file(&output).unwrap();
     build_headers();
     assert_eq!(fs::read(&output).unwrap(), b"second\n");

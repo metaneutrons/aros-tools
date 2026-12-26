@@ -329,23 +329,28 @@ pub(super) fn emit_lane_declarations(
         }
     }
 
+    for owner in &graph.foreign_public_modules {
+        writeln!(out, "aros_publish_module_headers({})", cmake_arg(owner)).unwrap();
+    }
+
     let mut private_headers: Vec<_> = graph
         .targets
         .iter()
         .filter_map(|(id, target)| {
             target
-                .module_include_dir
+                .private_sdk
                 .as_ref()
-                .map(|directory| (id, directory))
+                .map(|sdk| (id, &sdk.include_dir, &sdk.fd_dir))
         })
         .collect();
     private_headers.sort();
-    for (id, directory) in private_headers {
+    for (id, include, fd) in private_headers {
         writeln!(
             out,
-            "aros_set_module_include_directory({} {})",
+            "aros_set_module_include_directory({} {} {})",
             cmake_arg(id),
-            cmake_arg(directory)
+            cmake_arg(include),
+            cmake_arg(fd)
         )
         .unwrap();
     }

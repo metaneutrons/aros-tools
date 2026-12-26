@@ -127,7 +127,7 @@ endif()
 
         let source = fs::canonicalize(source).expect("canonicalize fixture source root");
         let build = fs::canonicalize(build).expect("canonicalize fixture build root");
-        let header = build.join("SDK/include/generated/archive_header.h");
+        let header = build.join("SYS/Developer/include/generated/archive_header.h");
         let c_object = build.join("gen/archive_c.o");
         let cxx_object = build.join("gen/archive_cpp.o");
 
@@ -184,7 +184,10 @@ endif()
         );
         assert_eq!(roots[0], self.source.to_string_lossy());
         assert_eq!(roots[1], self.build.to_string_lossy());
-        assert_eq!(roots[2], self.build.join("SDK/include").to_string_lossy());
+        assert_eq!(
+            roots[2],
+            self.build.join("SYS/Developer/include").to_string_lossy()
+        );
         assert_eq!(roots[3], c_compiler.to_string_lossy());
         assert_eq!(roots[4], cxx_compiler.to_string_lossy());
     }

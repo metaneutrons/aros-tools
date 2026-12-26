@@ -951,3 +951,85 @@ fn fetched_header_requires_exact_template_numeric_literals_and_ordering() {
         );
     }
 }
+
+const VALUED_COMMAND: &str = concat!(
+    "\t@pkg_vers=`$(SED) -n \"s|^version_info='\\([0-9:]*\\)'.*|\\1|p\" \\\n",
+    "\t    $(PORTSDIR)/bundle/archive/configure.raw | tr ':' '.'`; \\\n",
+    "\t if [ -z \"$$pkg_vers\" ]; then \\\n",
+    "\t     $(ECHO) \"ERROR: no version_info in configure.raw;\" >&2 ; \\\n",
+    "\t     $(ECHO) \"       example.pc would claim $(VERSION).\" >&2 ; \\\n",
+    "\t     exit 1 ; \\\n",
+    "\t fi; \\\n",
+    "\t $(SED) -e 's|%prefix%|/Developer|' \\\n",
+    "\t    -e \"s|%version%|$$pkg_vers|\" \\\n",
+    "\t    -e \"s|includedir}/x|includedir}/y|g\" \\\n",
+    "\t    -e 's|%libs%|-L$${libdir} -lexample|' \\\n",
+    "\t    $< >$@\n",
+);
+
+fn valued_source(command: &str, prerequisites: &str) -> String {
+    let recipe = format!(
+        "\t@$(ECHO) \"Generating /Developer/lib/pkgconfig/lib.tools+config.pc ...\"\n\t%mkdir_q dir=$(AROS_LIB)/pkgconfig\n{command}"
+    );
+    crate::parser::join_continuations(&implicit_fetch_source(prerequisites, &recipe))
+}
+
+const VALUED_PREREQUISITES: &str = "$(PORTSDIR)/bundle/archive/template.pc.in $(PORTSDIR)/bundle/archive/configure.raw $(SRCDIR)/$(CURDIR)/mmakefile.src";
+
+#[test]
+fn a_value_from_another_file_of_the_port_is_read_by_the_build() {
+    let (declarations, rejected) = scan(&valued_source(VALUED_COMMAND, VALUED_PREREQUISITES));
+    assert!(rejected.is_empty(), "{rejected:#?}");
+    assert_eq!(declarations.len(), 1);
+    assert_eq!(
+        declarations[0].values,
+        [SdkTextValue {
+            name: "pkg_vers".into(),
+            file: "${AROS_PORTS_DIR}/bundle/archive/configure.raw".into(),
+            prefix: "version_info='".into(),
+            characters: "0-9:".into(),
+            suffix: "'".into(),
+            translate: Some((':', '.')),
+        }]
+    );
+    let encoded = transform(&declarations[0])
+        .1
+        .iter()
+        .map(SdkTextOperation::cmake_argument)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        encoded,
+        [
+            "REPLACE_FIRST_PER_LINE|%prefix%|/Developer",
+            "REPLACE_FIRST_PER_LINE|%version%|@{pkg_vers}",
+            "REPLACE_ALL|includedir}/x|includedir}/y",
+            "REPLACE_FIRST_PER_LINE|%libs%|-L${libdir} -lexample",
+        ]
+    );
+}
+
+#[test]
+fn a_value_that_the_recipe_does_not_fully_prove_is_rejected() {
+    for (from, to) in [
+        // Another variable, other commands and a recipe that hides a failure.
+        ("%|$$pkg_vers|", "%|$$other|"),
+        ("%|$$pkg_vers|", "%|$$pkg_vers_more|"),
+        ("exit 1", "exit 0"),
+        ("| tr ':' '.'", "| cut -c1"),
+        ("[0-9:]*", ".*"),
+        ("$(ECHO) \"ERROR", "touch \"ERROR"),
+        ("ERROR: no", "`id`"),
+        ("[ -z", "[ -n"),
+    ] {
+        let command = VALUED_COMMAND.replacen(from, to, 1);
+        assert_ne!(command, VALUED_COMMAND, "{from}");
+        let (declarations, rejected) = scan(&valued_source(&command, VALUED_PREREQUISITES));
+        assert!(declarations.is_empty(), "{to}: {declarations:#?}");
+        assert!(!rejected.is_empty(), "{to}");
+    }
+    // Make has to know the file, and every named file has to be read.
+    let unnamed = VALUED_PREREQUISITES.replace("$(PORTSDIR)/bundle/archive/configure.raw ", "");
+    assert!(scan(&valued_source(VALUED_COMMAND, &unnamed)).0.is_empty());
+    let unread = VALUED_PREREQUISITES.replace("configure.raw", "other.raw");
+    assert!(scan(&valued_source(VALUED_COMMAND, &unread)).0.is_empty());
+}

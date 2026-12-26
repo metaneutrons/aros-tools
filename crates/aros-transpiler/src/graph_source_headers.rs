@@ -21,7 +21,7 @@ pub fn private_source_directory_owner(file: &str, prerequisite: &str) -> String 
 fn canonical_path(path: &str) -> String {
     path.replace("$(AROS_INCLUDES)/", "${AROS_SDK_INCLUDE_DIR}/")
         .replace(
-            "${CMAKE_BINARY_DIR}/SDK/include/",
+            "${CMAKE_BINARY_DIR}/SYS/Developer/include/",
             "${AROS_SDK_INCLUDE_DIR}/",
         )
         .replace("$(GENINCDIR)/", "${AROS_GENINC_DIR}/")

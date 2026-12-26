@@ -215,7 +215,7 @@ include("{}/AROS.cmake")
     );
 
     let first_header = expected_headers.keys().next().expect("nonempty headers");
-    let staged_output = build.join("SDK/include").join(first_header);
+    let staged_output = build.join("SYS/Developer/include").join(first_header);
     fs::remove_file(&staged_output).expect("remove only a fixture-generated header");
     build_owner(&build);
     assert_staged_bytes(&build, &expected_headers);
@@ -279,9 +279,8 @@ fn enumerate_header_patterns(include_root: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 fn assert_staged_bytes(build: &Path, expected_headers: &BTreeMap<String, Vec<u8>>) {
-    let sdk_include = build.join("SDK/include");
+    let sdk_include = build.join("SYS/Developer/include");
     let generated_include = build.join("GENINCDIR");
-    let developer_include = build.join("SYS/Developer/include");
     let actual_headers = enumerate_header_patterns(&sdk_include);
     assert_eq!(
         actual_headers.keys().collect::<Vec<_>>(),
@@ -298,11 +297,11 @@ fn assert_staged_bytes(build: &Path, expected_headers: &BTreeMap<String, Vec<u8>
             !generated_include.join(relative).exists(),
             "static header owner unexpectedly copied {relative} into GENINCDIR"
         );
-        assert!(
-            !developer_include.join(relative).exists(),
-            "static header owner unexpectedly copied {relative} into Developer include"
-        );
     }
+    assert!(
+        !build.join("SDK").exists(),
+        "static header owner created a second header root"
+    );
     assert!(
         enumerate_header_patterns(&generated_include).is_empty(),
         "static header owner emitted unexpected GENINCDIR headers"

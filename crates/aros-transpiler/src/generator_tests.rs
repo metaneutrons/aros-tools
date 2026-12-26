@@ -684,23 +684,55 @@ fn python_generator_emits_ordered_output_dependencies() {
 }
 
 #[test]
-fn unixio_public_header_is_the_exact_foreign_arch_exception() {
-    let mut graph = DependencyGraph::new();
-    graph.add_copy_includes(vec![CopyIncludesDecl {
-        name: "includes-copy".to_owned(),
-        dest: "hidd".to_owned(),
-        source_dir: "arch/all-unix/hidd/unixio/include".to_owned(),
+fn foreign_headers_are_public_when_the_includes_target_reaches_their_owner() {
+    let copy = |name: &str, dest: &str, source_dir: &str| CopyIncludesDecl {
+        name: name.to_owned(),
+        dest: dest.to_owned(),
+        source_dir: source_dir.to_owned(),
         patterns: vec!["*.h".to_owned()],
         optional_patterns: Vec::new(),
         excludes: Vec::new(),
         flatten: true,
         proven_empty: false,
-    }]);
+    };
+    let mut graph = DependencyGraph::new();
+    graph.add_copy_includes(vec![
+        copy("shared-includes", "asm/other", "arch/ppc-all/include/asm"),
+        copy("ppc-board-includes", "asm", "arch/ppc-board/include/asm"),
+        copy("shared-includes", "asm", "arch/x86_64-all/include/asm"),
+    ]);
+    for (name, dependency) in [
+        ("includes", "includes-${AROS_TARGET_CPU}"),
+        ("includes-x86_64", "shared-includes"),
+        ("ppc-board", "ppc-board-includes"),
+    ] {
+        graph.add_meta_rule(crate::ast::MetaTargetRule {
+            name: name.to_owned(),
+            dependencies: vec![dependency.to_owned()],
+        });
+    }
+    graph.publish_foreign_headers(&crate::TargetContext {
+        cpu: Some("x86_64".to_owned()),
+        platform: Some("pc".to_owned()),
+        ..Default::default()
+    });
 
     let cmake = generate_cmake(&graph);
-    assert!(cmake.contains(
-        "SOURCE \"arch/all-unix/hidd/unixio/include\" PATTERNS \"*.h\" FLATTEN ALLOW_FOREIGN_ARCH"
-    ));
+    let line = |source: &str| {
+        cmake
+            .lines()
+            .position(|line| line.contains(&format!("SOURCE \"{source}\"")))
+            .unwrap()
+    };
+    let public = line("arch/ppc-all/include/asm");
+    assert!(cmake
+        .lines()
+        .nth(public)
+        .unwrap()
+        .contains("ALLOW_FOREIGN_ARCH"));
+    assert_eq!(cmake.matches("ALLOW_FOREIGN_ARCH").count(), 1);
+    // A header of the target's own architecture is staged first and wins.
+    assert!(line("arch/x86_64-all/include/asm") < public);
 }
 
 #[test]
