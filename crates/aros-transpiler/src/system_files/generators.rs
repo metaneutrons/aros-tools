@@ -84,7 +84,7 @@ impl Collector<'_, '_> {
                     inputs.push(named);
                 } else if !is_system(&named) {
                     return Err(format!("{named} is outside the system image"));
-                } else if self.copies.contains_key(&named) {
+                } else if self.copies.contains_key(&named) || self.texts.contains_key(&named) {
                     inputs.push(named);
                 } else {
                     if self.directories.contains(&named) {

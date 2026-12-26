@@ -110,8 +110,16 @@ aros_copy_system_files(NAME guide)
 aros_generate_system_files(OWNER broken OUTPUT "${O}/Types/two"
     COMMANDS "@${O}" ":${CMAKE_COMMAND}" ":-E" ":true")
 aros_copy_system_files(NAME broken)
+foreach(_owner IN ITEMS note note-quick)
+    aros_write_system_file(OWNER ${_owner} OUTPUT "${O}/Env/note"
+        TEXT "a \"b\"; c  = \${d}
+
+[e
+")
+    aros_copy_system_files(NAME ${_owner})
+endforeach()
 ]=] "")
-foreach(_target IN ITEMS fonts fonts-quick licence handler setup types types-quick guide)
+foreach(_target IN ITEMS fonts fonts-quick licence handler setup types types-quick guide note note-quick)
     _build(${_target})
 endforeach()
 _expect("Fonts/Open Sans.font" "font")
@@ -124,6 +132,10 @@ foreach(_directory IN ITEMS Fonts/Empty Storage Help/Empty)
 endforeach()
 
 _expect("Types/one" "1")
+_expect("Env/note" "a \"b\"; c  = \${d}
+
+[e
+")
 _expect("Help/English/count" "2")
 
 # A program that does not make its file is an error.
@@ -138,6 +150,13 @@ endif()
 file(WRITE "${_root}/good/src/texts/b" "b")
 _build(guide)
 _expect("Help/English/count" "3")
+
+# A text missing from the image comes back.
+file(REMOVE "${_root}/good/build/SYS/Env/note")
+_build(note)
+if(NOT EXISTS "${_root}/good/build/SYS/Env/note")
+    message(FATAL_ERROR "the text was not written again")
+endif()
 
 # Nothing to do without a change, and a changed source is copied again.
 _build(fonts-quick)
@@ -162,6 +181,10 @@ aros_generate_system_files(OWNER x OUTPUT "${CMAKE_BINARY_DIR}/gen/x"
 _configure(recipes [=[
 aros_generate_system_files(OWNER x OUTPUT "${O}/x" COMMANDS "@${O}" ":a")
 aros_generate_system_files(OWNER y OUTPUT "${O}/x" COMMANDS "@${O}" ":b")
+]=] "already has another recipe")
+_configure(text [=[
+aros_write_system_file(OWNER x OUTPUT "${O}/x" TEXT "a")
+aros_write_system_file(OWNER y OUTPUT "${O}/x" TEXT "b")
 ]=] "already has another recipe")
 _configure(word [=[
 aros_generate_system_files(OWNER x OUTPUT "${O}/x" COMMANDS "@${O}" ":")

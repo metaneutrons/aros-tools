@@ -2,14 +2,16 @@
 //!
 //! Many recipes install data without a macro: a rule per file, a pattern rule
 //! such as `$(FONTSDIR)/% : %`, or a shell loop in the recipe of the
-//! metatarget itself. They end in `$(CP)` or run a [generator](generators).
+//! metatarget itself. They end in `$(CP)`, write a text with `$(ECHO)` or run a
+//! [generator](generators).
 //! This module follows the prerequisites of a metatarget the way Make does and
 //! works out which file each recipe makes from what. No recipe text is executed
 //! here: the shell subset in [`shell`] is evaluated against the source tree, and
 //! a recipe with any other command is reported and left out as a whole.
 //!
-//! Only metatargets that nothing else produces are read, so a recipe with a
-//! dedicated model keeps it.
+//! A recipe is only read for a metatarget that nothing else produces, so one with
+//! a dedicated model keeps it. A rule without a recipe adds prerequisites to the
+//! recipe of a macro, and Make makes those files too.
 
 use crate::ast::{MetaTargetRule, ParsedMmakefile, SystemFilesDecl, SystemGenerator};
 use crate::make_expr::{evaluate_make_expr, evaluate_source_list, MakeExprContext};
@@ -209,6 +211,8 @@ struct Collector<'s, 'a> {
     rules: &'s [Rule<'a>],
     /// Destination to source.
     copies: BTreeMap<String, String>,
+    /// File to its whole text.
+    texts: BTreeMap<String, String>,
     directories: BTreeSet<String>,
     /// Directories that `%rule_makedirs` creates.
     made: &'s BTreeSet<String>,
@@ -336,6 +340,7 @@ impl<'a> Collector<'_, 'a> {
         };
         let rule = &rules[index];
         let inputs = self.prerequisites(rule, stem.as_deref())?;
+        let made = self.copies.len() + self.texts.len();
         self.run(
             rule,
             &Automatic {
@@ -348,7 +353,10 @@ impl<'a> Collector<'_, 'a> {
         let skipped = inputs
             .first()
             .is_some_and(|input| self.is_source(input, true));
-        if self.has(file) || self.directories.contains(file) || skipped {
+        // Make does not check that a recipe writes its target. One that writes
+        // other files is complete.
+        let others = self.copies.len() + self.texts.len() > made;
+        if self.has(file) || self.directories.contains(file) || skipped || others {
             Ok(())
         } else {
             Err(format!("the recipe of {file} does not write it"))
@@ -461,7 +469,36 @@ impl<'a> Collector<'_, 'a> {
 
     /// Whether a recipe read so far makes `file`.
     fn has(&self, file: &str) -> bool {
-        self.copies.contains_key(file) || self.generated.contains_key(file)
+        self.copies.contains_key(file)
+            || self.texts.contains_key(file)
+            || self.generated.contains_key(file)
+    }
+
+    /// Whether the recipes read so far do nothing.
+    fn is_empty(&self) -> bool {
+        self.copies.is_empty()
+            && self.texts.is_empty()
+            && self.directories.is_empty()
+            && self.generated.is_empty()
+            && self.producers.is_empty()
+    }
+
+    fn declaration(self, owner: &str, line: usize) -> SystemFilesDecl {
+        SystemFilesDecl {
+            owner: owner.to_owned(),
+            file: self.source.file.display().to_string(),
+            line,
+            copies: self
+                .copies
+                .into_iter()
+                .map(|(destination, source)| (source, destination))
+                .collect(),
+            texts: self.texts.into_iter().collect(),
+            directories: self.directories.into_iter().collect(),
+            generated: self.generated.into_values().collect(),
+            producers: self.producers.into_iter().collect(),
+            dependencies: self.metas.into_iter().collect(),
+        }
     }
 
     fn is_directory(&self, path: &str) -> bool {
@@ -492,12 +529,29 @@ impl<'a> Collector<'_, 'a> {
         self.generate(automatic)
     }
 
+    /// Puts one line of text into a file.
+    fn write(&mut self, file: &str, line: &str, append: bool) -> Result<(), String> {
+        if !is_system(file) || self.is_directory(file) {
+            return Err(format!("{file} is not a file of the system image"));
+        }
+        if self.copies.contains_key(file) || !append && self.texts.contains_key(file) {
+            return Err(format!("{file} is written twice"));
+        }
+        let text = self.texts.entry(file.to_owned()).or_default();
+        text.push_str(line);
+        text.push('\n');
+        Ok(())
+    }
+
     fn copy(&mut self, source: &str, destination: &str) -> Result<(), String> {
         if !is_system(destination) || destination == SYSTEM {
             return Err(format!("{destination} is outside the system image"));
         }
         if self.copies.len() >= MAX_FILES {
             return Err("too many files".to_owned());
+        }
+        if self.texts.contains_key(destination) {
+            return Err(format!("{destination} is written twice"));
         }
         self.input(source)?;
         match self
@@ -555,81 +609,93 @@ fn outer_dependencies(parsed: &ParsedMmakefile, rules: &[Rule<'_>], owner: &str)
         .collect()
 }
 
+/// The metatargets with a producer that a rule without a recipe gives more files
+/// of the system image.
+fn extended<'r>(
+    collector: &Collector<'_, '_>,
+    missing: &[RejectedProvider],
+    rules: &'r [Rule<'_>],
+) -> Vec<&'r Rule<'r>> {
+    rules
+        .iter()
+        .filter(|rule| {
+            let [owner] = rule.targets.as_slice() else {
+                return false;
+            };
+            rule.pattern.is_none()
+                && rule.recipe.as_ref().is_some_and(Vec::is_empty)
+                && collector.is_meta(owner)
+                && !missing.iter().any(|provider| provider.owner == *owner)
+                && collector.inputs(rule, None).is_ok_and(|(inputs, _)| {
+                    inputs.iter().any(|file| {
+                        is_system(file) && matches!(collector.provider(file), Ok(Some(_)))
+                    })
+                })
+        })
+        .collect()
+}
+
 /// Collects the files of the metatargets in `missing` and removes those that
-/// now have a producer.
+/// now have a producer. Other metatargets get the files that extra rules add.
 pub fn adopt(
     parsed: &mut ParsedMmakefile,
     missing: &mut Vec<RejectedProvider>,
     source: &Source<'_>,
 ) {
-    if missing.is_empty() {
-        return;
-    }
     let rules = rules(source);
     let made = made_directories(source);
+    let collector = || Collector {
+        source,
+        parsed,
+        rules: &rules,
+        copies: BTreeMap::new(),
+        texts: BTreeMap::new(),
+        directories: BTreeSet::new(),
+        made: &made,
+        commands: Vec::new(),
+        generated: BTreeMap::new(),
+        producers: BTreeSet::new(),
+        metas: BTreeSet::new(),
+        done: BTreeSet::new(),
+    };
     let mut found = Vec::new();
     let mut skipped = Vec::new();
     let mut linked = Vec::new();
-    missing.retain(|provider| {
-        let owner = &provider.owner;
-        let Some(rule) = rules.iter().find(|rule| rule.targets == [owner.as_str()]) else {
-            return true;
-        };
-        let mut collector = Collector {
-            source,
-            parsed,
-            rules: &rules,
-            copies: BTreeMap::new(),
-            directories: BTreeSet::new(),
-            made: &made,
-            commands: Vec::new(),
-            generated: BTreeMap::new(),
-            producers: BTreeSet::new(),
-            metas: BTreeSet::new(),
-            done: BTreeSet::new(),
-        };
+    let mut adopt = |owner: &str, rule: &Rule<'_>, mut collector: Collector<'_, '_>, result| {
         let line = rule.line + 1;
-        match collector.owner(owner) {
-            Ok(())
-                if collector.copies.is_empty()
-                    && collector.directories.is_empty()
-                    && collector.generated.is_empty()
-                    && collector.producers.is_empty() =>
-            {
-                true
-            }
+        match result {
+            Ok(()) if collector.is_empty() => false,
             Ok(()) => {
                 collector
                     .metas
                     .extend(outer_dependencies(parsed, &rules, owner));
                 collector.metas.remove(owner);
-                found.push(SystemFilesDecl {
-                    owner: owner.clone(),
-                    file: source.file.display().to_string(),
-                    line,
-                    copies: collector
-                        .copies
-                        .into_iter()
-                        .map(|(destination, source)| (source, destination))
-                        .collect(),
-                    directories: collector.directories.into_iter().collect(),
-                    generated: collector.generated.into_values().collect(),
-                    producers: collector.producers.into_iter().collect(),
-                    dependencies: collector.metas.into_iter().collect(),
-                });
-                false
+                found.push(collector.declaration(owner, line));
+                true
             }
             Err(reason) => {
                 // Only a rule that reaches the image leaves a gap in it.
-                if !collector.copies.is_empty() || !collector.done.is_empty() {
-                    skipped.push(format!(
-                        "{}:{line}: {owner} is not staged: {reason}",
-                        source.file.display()
-                    ));
+                if !collector.is_empty() || !collector.done.is_empty() {
+                    let file = source.file.display();
+                    skipped.push(format!("{file}:{line}: {owner} is not staged: {reason}"));
                 }
-                true
+                false
             }
         }
+    };
+    for rule in extended(&collector(), missing, &rules) {
+        let mut collector = collector();
+        let result = collector.prerequisites(rule, None).map(|_| ());
+        adopt(&rule.targets[0], rule, collector, result);
+    }
+    missing.retain(|provider| {
+        let owner = provider.owner.as_str();
+        let Some(rule) = rules.iter().find(|rule| rule.targets == [owner]) else {
+            return true;
+        };
+        let mut collector = collector();
+        let result = collector.owner(owner);
+        !adopt(owner, rule, collector, result)
     });
     for declaration in &found {
         // A linked program or module has no `#MM` line of its own.

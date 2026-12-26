@@ -84,8 +84,9 @@ fn meta_globals(
         }
         // AROS_TOOLCHAIN retains its CMake placeholder in standalone builds.
         name != "AROS_TOOLCHAIN"
-            && aros_common::native_build_contract::NATIVE_RESERVED_MAKE_VARIABLES
+            && (aros_common::native_build_contract::NATIVE_RESERVED_MAKE_VARIABLES
                 .contains(&name.as_str())
+                || crate::configure_defaults::METATARGET_SELECTORS.contains(&name.as_str()))
             && !value.is_empty()
     });
     if crate::capability::profile::LlvmAbi::selected(target).is_some() {

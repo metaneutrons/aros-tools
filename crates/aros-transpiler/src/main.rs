@@ -245,6 +245,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
             args.cpu.as_deref(),
             args.platform.as_deref(),
             args.variant.as_deref(),
+            args.bootloader.as_deref(),
         ),
         make_include_bindings: std::collections::BTreeMap::new(),
         native_producer_dir: None,

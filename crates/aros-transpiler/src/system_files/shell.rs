@@ -29,6 +29,10 @@ enum Token {
     Next,
     /// `&&`
     And,
+    /// `>`, or `>>` when it appends.
+    Into {
+        append: bool,
+    },
 }
 
 fn tool(name: &str) -> Option<String> {
@@ -121,7 +125,8 @@ pub(super) fn run(
     .map(|_| ())
 }
 
-/// Splits a line into words. Pipes, redirections and substitutions fail.
+/// Splits a line into words. Pipes, substitutions and redirections other than
+/// `>` and `>>` of the standard output fail.
 fn tokens(text: &str) -> Result<Vec<Token>, String> {
     let mut tokens = Vec::new();
     let mut word: Option<Word> = None;
@@ -184,7 +189,17 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
                     break;
                 }
             }
-        } else if matches!(c, '|' | '<' | '>' | '(' | ')') {
+        } else if c == '>' {
+            if word
+                .as_ref()
+                .is_some_and(|word| word.text.bytes().all(|byte| byte.is_ascii_digit()))
+            {
+                return Err("a redirection of a numbered file is not understood".to_owned());
+            }
+            tokens.extend(word.take().map(Token::Word));
+            let append = characters.next_if_eq(&'>').is_some();
+            tokens.push(Token::Into { append });
+        } else if matches!(c, '|' | '<' | '(' | ')') {
             return Err(format!("`{c}` in a recipe line is not understood"));
         } else {
             let word = word.get_or_insert_default();
@@ -247,6 +262,9 @@ impl Shell<'_, '_, '_, '_> {
                     continue;
                 }
                 Some(Token::Word(_)) => {}
+                Some(Token::Into { .. }) => {
+                    return Err("a redirection without a command".to_owned());
+                }
             }
             if self.keyword().is_some_and(|word| stop.contains(&word)) {
                 return Ok(status);
@@ -280,14 +298,29 @@ impl Shell<'_, '_, '_, '_> {
             }
             _ => {
                 let mut words = Vec::new();
-                while let Some(Token::Word(word)) = self.tokens.get(self.at) {
-                    words.push(word.clone());
+                let mut output = None;
+                loop {
+                    match self.tokens.get(self.at) {
+                        Some(Token::Word(word)) => words.push(word.clone()),
+                        Some(Token::Into { append }) => {
+                            self.at += 1;
+                            let Some(Token::Word(file)) = self.tokens.get(self.at) else {
+                                return Err("a redirection without a file".to_owned());
+                            };
+                            if output.replace((file.clone(), *append)).is_some() {
+                                return Err("a command with two outputs".to_owned());
+                            }
+                        }
+                        _ => break,
+                    }
                     self.at += 1;
                 }
-                if active {
-                    self.simple(&words)
-                } else {
-                    Ok(true)
+                if !active {
+                    return Ok(true);
+                }
+                match output {
+                    Some((file, append)) => self.write(&words, &file, append).map(|()| true),
+                    None => self.simple(&words),
                 }
             }
         }
@@ -427,6 +460,28 @@ impl Shell<'_, '_, '_, '_> {
                     .map(|()| true)
             }
         }
+    }
+
+    /// `echo text > file`. The output of any other command is unknown.
+    fn write(&mut self, words: &[Word], file: &Word, append: bool) -> Result<(), String> {
+        let Some((name, words)) = words.split_first().filter(|(name, _)| name.text == "echo")
+        else {
+            return Err("`>` after a command other than `echo` is not understood".to_owned());
+        };
+        let mut texts = Vec::new();
+        for word in words {
+            let text = self.text(word)?;
+            // Shells differ in what `echo` does with these.
+            if text.contains('\\') || texts.is_empty() && text.starts_with('-') {
+                return Err(format!("`{} {text}` is not plain text", name.text));
+            }
+            if word.glob && text.contains(['*', '?', '[']) {
+                return Err(format!("the pattern {text} in a text is not understood"));
+            }
+            texts.push(text);
+        }
+        let file = resolve(&self.text(file)?, &self.directory)?;
+        self.collector.write(&file, &texts.join(" "), append)
     }
 
     fn test(&self, words: &[Word]) -> Result<bool, String> {

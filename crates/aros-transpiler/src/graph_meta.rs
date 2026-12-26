@@ -5,6 +5,15 @@ use super::{
     DependencyGraph, HashMap, HashSet, MetaTargetRule, Result,
 };
 
+/// Whether a copy names files of the source tree one by one.
+fn is_source_list(declaration: &CopyDirectoryDecl) -> bool {
+    !declaration.files.is_empty()
+        && declaration.source.starts_with("${AROS_SOURCE_DIR}/")
+        && declaration
+            .destination
+            .starts_with("${AROS_BUILD_DIR}/SYS/")
+}
+
 impl DependencyGraph {
     pub fn add_adhoc_header_rules(&mut self, rules: Vec<AdhocHeaderRule>) {
         self.adhoc_header_rules.extend(rules);
@@ -34,6 +43,7 @@ impl DependencyGraph {
     /// to the caller and neither guessed copy is introduced.
     pub fn add_copy_directories(&mut self, decls: Vec<CopyDirectoryDecl>) -> Vec<String> {
         let mut skipped = Vec::new();
+        let mut lists = Vec::new();
         for declaration in decls {
             let Some(existing) = self
                 .copy_directories
@@ -78,6 +88,22 @@ impl DependencyGraph {
             if same_directories && covered {
                 existing.exclude_files = excluded.clone();
                 existing.files.clear();
+            } else if !same_directories && is_source_list(existing) && is_source_list(&declaration)
+            {
+                // Lists of other directories join as single files.
+                let copies = declaration.files.iter().map(|file| {
+                    (
+                        format!("{}/{file}", declaration.source),
+                        format!("{}/{file}", declaration.destination),
+                    )
+                });
+                lists.push(crate::ast::SystemFilesDecl {
+                    owner: declaration.name.clone(),
+                    copies: copies.collect(),
+                    file: declaration.file,
+                    line: declaration.line,
+                    ..Default::default()
+                });
             } else {
                 skipped.push(format!(
                     "{}:{}: %copy_dir_recursive {} conflicts with {}:{} ({} -> {} versus {} -> {})",
@@ -93,6 +119,7 @@ impl DependencyGraph {
                 ));
             }
         }
+        skipped.extend(self.add_system_files(lists));
         skipped
     }
 
@@ -137,6 +164,9 @@ impl DependencyGraph {
                     }
                 }
                 known.producers.extend(declaration.producers);
+                known.texts.extend(declaration.texts);
+                known.texts.sort();
+                known.texts.dedup();
                 known.copies.sort();
                 known.copies.dedup();
                 for list in [&mut known.directories, &mut known.producers] {

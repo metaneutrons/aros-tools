@@ -16,6 +16,11 @@ set(_AROS_SYSTEM_FILES_CHECK "${CMAKE_CURRENT_LIST_DIR}/CheckSystemFiles.cmake")
 # names directories that must exist first; a program may insist on making the
 # others itself. Call it before aros_copy_system_files for the same metatarget.
 #
+# aros_write_system_file(OWNER <metatarget> OUTPUT <file> TEXT <text>)
+#
+# Makes a file with a text that the recipe contains. Call it before
+# aros_copy_system_files as well.
+#
 # aros_copy_system_files(NAME <metatarget>
 #                        [PRODUCERS <target>...]
 #                        [DIRECTORIES <directory>...]
@@ -113,6 +118,50 @@ function(aros_generate_system_files)
         ${_finish}
         DEPENDS ${_depends}
         COMMENT "Generating ${_what}"
+        VERBATIM)
+endfunction()
+
+function(aros_write_system_file)
+    cmake_parse_arguments(PARSE_ARGV 0 SW "" "OWNER;OUTPUT;TEXT" "")
+    if(SW_UNPARSED_ARGUMENTS OR NOT SW_OWNER OR NOT SW_OUTPUT OR NOT DEFINED SW_TEXT)
+        message(FATAL_ERROR "aros_write_system_file: OWNER, OUTPUT and TEXT are required")
+    endif()
+    set(_system "${AROS_BUILD_DIR}/SYS")
+    cmake_path(IS_PREFIX _system "${SW_OUTPUT}" NORMALIZE _inside)
+    if(NOT _inside OR SW_OUTPUT STREQUAL _system)
+        message(FATAL_ERROR
+            "${SW_OWNER}: file is outside the system image: ${SW_OUTPUT}")
+    endif()
+    set_property(GLOBAL APPEND PROPERTY
+        "AROS_SYSTEM_GENERATED_${SW_OWNER}" "${SW_OUTPUT}")
+
+    # The text is known now. The build copies it, so that a file missing from
+    # the image comes back and an unchanged one stays as it is.
+    string(SHA256 _key "${SW_OUTPUT}")
+    set(_source "${CMAKE_BINARY_DIR}/gen/system-files/${_key}.txt")
+    string(SHA256 _text "text|${SW_TEXT}")
+    get_property(_known GLOBAL PROPERTY "AROS_SYSTEM_FILE_${_key}")
+    if(_known STREQUAL _text)
+        return()
+    elseif(_known)
+        message(FATAL_ERROR "${SW_OWNER}: ${SW_OUTPUT} already has another recipe")
+    endif()
+    set_property(GLOBAL PROPERTY "AROS_SYSTEM_FILE_${_key}" "${_text}")
+    set(_old "")
+    if(EXISTS "${_source}")
+        file(SHA256 "${_source}" _old)
+    endif()
+    string(SHA256 _new "${SW_TEXT}")
+    if(NOT _old STREQUAL _new)
+        file(WRITE "${_source}" "${SW_TEXT}")
+    endif()
+    cmake_path(GET SW_OUTPUT PARENT_PATH _parent)
+    add_custom_command(
+        OUTPUT "${SW_OUTPUT}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${_parent}"
+        COMMAND "${CMAKE_COMMAND}" -E copy "${_source}" "${SW_OUTPUT}"
+        DEPENDS "${_source}"
+        COMMENT "Writing ${SW_OUTPUT}"
         VERBATIM)
 endfunction()
 

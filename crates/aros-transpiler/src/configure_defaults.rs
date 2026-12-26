@@ -2,12 +2,21 @@
 
 use std::collections::BTreeMap;
 
+/// The defaults that upstream also writes into names of metatargets.
+pub(crate) const METATARGET_SELECTORS: [&str; 4] = [
+    "AROS_TARGET_BOOTLOADER",
+    "AROS_TARGET_TOOLCHAIN",
+    "TARGET_UNITTESTS",
+    "TARGET_USELOGRES",
+];
+
 /// The Make variables of the standalone build which come from `configure.in`.
 #[must_use]
 pub fn configure_defaults(
     cpu: Option<&str>,
     platform: Option<&str>,
     variant: Option<&str>,
+    bootloader: Option<&str>,
 ) -> BTreeMap<String, String> {
     // AROS_PROG(ECHO,[echo])
     let mut values = BTreeMap::from([("ECHO".to_owned(), "echo".to_owned())]);
@@ -17,6 +26,23 @@ pub fn configure_defaults(
         "AROS_PREFS_SET".to_owned(),
         if classic { "classic" } else { "" }.to_owned(),
     );
+    let mut set = |name: &str, value: &str| values.insert(name.to_owned(), value.to_owned());
+    // --with-theme
+    set("AROS_GUI_THEME", "Ice");
+    // --with-bootloader. Without a value the platform decides.
+    let pc = platform == Some("pc");
+    set(
+        "AROS_TARGET_BOOTLOADER",
+        bootloader.unwrap_or(if pc { "grub2gfx" } else { "" }),
+    );
+    // The build always uses a complete AROS toolchain, as with
+    // --with-aros-toolchain.
+    set("AROS_TARGET_TOOLCHAIN", "yes");
+    // --with-logresource
+    let log = pc && cpu == Some("x86_64");
+    set("TARGET_USELOGRES", if log { "yes" } else { "no" });
+    // --enable-unittests
+    set("TARGET_UNITTESTS", "no");
     // aros_host_arch names the build machine.
     let host = match std::env::consts::OS {
         "macos" => "darwin",
@@ -34,10 +60,23 @@ mod tests {
     #[test]
     fn preference_set_follows_the_target() {
         let set = |cpu, platform, variant| {
-            configure_defaults(Some(cpu), Some(platform), Some(variant))["AROS_PREFS_SET"].clone()
+            configure_defaults(Some(cpu), Some(platform), Some(variant), None)["AROS_PREFS_SET"]
+                .clone()
         };
         assert_eq!(set("x86_64", "pc", ""), "");
         assert_eq!(set("m68k", "amiga", ""), "classic");
         assert_eq!(set("ppc", "sam440", "classic"), "classic");
+    }
+
+    #[test]
+    fn bootloader_and_log_follow_the_target() {
+        let values = |cpu, platform, bootloader| {
+            let values = configure_defaults(Some(cpu), Some(platform), None, bootloader);
+            ["AROS_TARGET_BOOTLOADER", "TARGET_USELOGRES"].map(|name| values[name].clone())
+        };
+        assert_eq!(values("x86_64", "pc", None), ["grub2gfx", "yes"]);
+        assert_eq!(values("i386", "pc", Some("grub")), ["grub", "no"]);
+        assert_eq!(values("aarch64", "raspi", None), ["", "no"]);
+        assert_eq!(values("x86_64", "pc", Some("")), ["", "yes"]);
     }
 }

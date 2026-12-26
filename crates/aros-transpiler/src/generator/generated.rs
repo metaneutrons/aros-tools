@@ -288,6 +288,16 @@ pub(super) fn emit_system_files(out: &mut String, graph: &DependencyGraph) {
         for generator in &declaration.generated {
             emit_system_generator(out, &declaration.owner, generator);
         }
+        for (file, text) in &declaration.texts {
+            writeln!(
+                out,
+                "aros_write_system_file(OWNER {} OUTPUT {}\n    TEXT {})\n",
+                cmake_arg(&declaration.owner),
+                cmake_arg(file),
+                cmake_arg(text)
+            )
+            .unwrap();
+        }
         writeln!(out, "aros_copy_system_files(").unwrap();
         writeln!(out, "    NAME {}", cmake_arg(&declaration.owner)).unwrap();
         for (keyword, values) in [

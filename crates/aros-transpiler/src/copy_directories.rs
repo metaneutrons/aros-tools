@@ -379,6 +379,9 @@ pub(crate) fn collect(
 /// A destination is part of the system image when it renders below `SYS`.
 const SYSTEM_IMAGE_ROOT: &str = "${AROS_BUILD_DIR}/SYS/";
 
+/// Where recipes keep files that belong to the build.
+const GENERATED_ROOT: &str = "${AROS_BUILD_DIR}/gen/";
+
 /// `%copy_files_q` into the system image: a finite list of data files that a
 /// MetaMake build installs next to the programs, such as the `db` directory of
 /// AROSTCP. The Developer destinations belong to `sdk_file_copies`; everything
@@ -479,8 +482,12 @@ fn system_file_copy(
     let source_raw = macro_arg(&invocation.args, "src").unwrap_or_else(|| ".".to_owned());
     let source = render_copy_directory_path(&source_raw, context, relative_dir)
         .map_err(|reason| format!("src={source_raw} {reason}"))?;
-    if !source.starts_with("${AROS_SOURCE_DIR}")
-        || !in_tree_copy_directory_source_is_safe(&source, root)
+    // A `%fetch` may put a plain file into the build tree.
+    // `resolve_copy_directories` finds it.
+    let fetched = source.starts_with(GENERATED_ROOT);
+    if !fetched
+        && (!source.starts_with("${AROS_SOURCE_DIR}")
+            || !in_tree_copy_directory_source_is_safe(&source, root))
     {
         return Err(format!(
             "source {source} is not a real directory of the source tree"
@@ -504,7 +511,7 @@ fn system_file_copy(
     if files.is_empty() {
         return Err(format!("its file list `{raw_files}` names no file"));
     }
-    for entry in &files {
+    for entry in files.iter().filter(|_| !fetched) {
         let is_regular = fs::symlink_metadata(directory.join(entry))
             .is_ok_and(|metadata| metadata.file_type().is_file());
         if !is_regular {
