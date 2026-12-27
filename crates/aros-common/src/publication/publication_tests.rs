@@ -2192,6 +2192,44 @@ fn owned_metadata_exception_binds_every_other_name_kind_mode_and_byte() {
 
 #[cfg(unix)]
 #[test]
+fn payload_subset_accepts_only_whole_moved_components() {
+    let temporary = tempfile::tempdir().unwrap();
+    let published = temporary.path().join("published");
+    let current = temporary.path().join("current");
+    for root in [&published, &current] {
+        for component in ["llvm", "lld"] {
+            std::fs::create_dir_all(root.join("src").join(component).join("lib")).unwrap();
+            for file in ["one.c", "lib/two.c"] {
+                std::fs::write(root.join("src").join(component).join(file), file).unwrap();
+            }
+        }
+        std::fs::write(root.join("src/README"), b"readme").unwrap();
+    }
+    let limits = TreeTraversalLimits::new(100, 1024).unwrap();
+    let payload = measure_tree_content_cas_bounded(&published, limits).unwrap();
+    let check = || {
+        let after = measure_tree_content_cas_bounded(&current, limits).unwrap();
+        payload.is_payload_subset_of_with_moved_components(&after)
+    };
+    assert!(check());
+    let moved = temporary.path().join("moved");
+    std::fs::rename(current.join("src/llvm"), &moved).unwrap();
+    assert!(check());
+    assert!(
+        !payload.is_payload_subset_of(&measure_tree_content_cas_bounded(&current, limits).unwrap())
+    );
+    std::fs::remove_dir_all(current.join("src/lld/lib")).unwrap();
+    assert!(!check(), "a partly missing component is damage");
+    std::fs::remove_dir_all(current.join("src/lld")).unwrap();
+    assert!(check());
+    std::fs::remove_file(current.join("src/README")).unwrap();
+    assert!(!check(), "a missing file is damage");
+    std::fs::remove_dir_all(current.join("src")).unwrap();
+    assert!(!check(), "a missing source root is damage");
+}
+
+#[cfg(unix)]
+#[test]
 fn payload_subset_allows_added_entries_but_binds_every_published_one() {
     use std::os::unix::fs::PermissionsExt;
     let temporary = tempfile::tempdir().unwrap();

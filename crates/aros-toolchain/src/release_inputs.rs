@@ -511,9 +511,11 @@ impl ReleaseInputs {
             }
 
             for profile in profiles.entries() {
-                if !profile_ids.insert(profile.name().to_owned()) {
+                // Both families may build the same profile. The group ID tells
+                // their lanes apart, the package name carries the family.
+                if !profile_ids.insert((source_lock.family(), profile.name().to_owned())) {
                     return Err(ContractError::invalid(
-                        "profile IDs must be globally unique across release-inputs-v2 groups",
+                        "profile IDs must be unique per compiler family across release-inputs-v2 groups",
                     ));
                 }
                 package_identity::compiler_identity_for_format(

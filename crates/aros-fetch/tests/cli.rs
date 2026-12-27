@@ -809,6 +809,143 @@ fn rerun_keeps_files_a_build_added_to_an_intact_published_tree() {
 }
 
 #[test]
+fn rerun_keeps_a_published_tree_whose_components_a_recipe_moved() {
+    let root = tempfile::tempdir().unwrap();
+    let origin = root.path().join("origin");
+    fs::create_dir(&origin).unwrap();
+    let archive_path = origin.join("fixture.tar.gz");
+    let mut archive = tar::Builder::new(GzEncoder::new(
+        File::create(&archive_path).unwrap(),
+        Compression::default(),
+    ));
+    for name in ["fixture-src/llvm/a.txt", "fixture-src/lld/b.txt"] {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(name.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        archive
+            .append_data(&mut header, name, name.as_bytes())
+            .unwrap();
+    }
+    archive.into_inner().unwrap().finish().unwrap();
+    let digest = sha256_file(&archive_path).unwrap().digest.to_string();
+    let (arguments, destination) = fetch_into(root.path(), &digest, "moved");
+    let run = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_aros-fetch"))
+            .args(&arguments)
+            .output()
+            .unwrap();
+        (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+    let first = run();
+    assert!(first.0, "{}", first.1);
+    fs::rename(
+        destination.join("fixture-src/llvm"),
+        root.path().join("monotree"),
+    )
+    .unwrap();
+    let retry = run();
+    assert!(retry.0, "{}", retry.1);
+    assert!(!destination.join("fixture-src/llvm").exists());
+
+    fs::remove_file(destination.join("fixture-src/lld/b.txt")).unwrap();
+    let damaged = run();
+    assert!(!damaged.0);
+    assert!(
+        damaged
+            .1
+            .contains("refusing to replace existing destination"),
+        "{}",
+        damaged.1
+    );
+}
+
+/// One archive, one destination, two declarations with their own patches.
+#[test]
+fn declarations_of_one_archive_add_their_patches_to_the_shared_tree() {
+    let root = tempfile::tempdir().unwrap();
+    let origin = root.path().join("origin");
+    fs::create_dir(&origin).unwrap();
+    let archive_path = origin.join("fixture.tar.gz");
+    let mut archive = tar::Builder::new(GzEncoder::new(
+        File::create(&archive_path).unwrap(),
+        Compression::default(),
+    ));
+    for part in ["rt", "cxx", "unwind"] {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(5);
+        header.set_mode(0o644);
+        header.set_cksum();
+        archive
+            .append_data(
+                &mut header,
+                format!("fixture-src/{part}/a.txt"),
+                &b"base\n"[..],
+            )
+            .unwrap();
+        fs::write(
+            origin.join(format!("{part}.diff")),
+            format!("--- a/{part}/a.txt\n+++ b/{part}/a.txt\n@@ -1 +1 @@\n-base\n+{part}\n"),
+        )
+        .unwrap();
+    }
+    archive.into_inner().unwrap().finish().unwrap();
+    let digest = sha256_file(&archive_path).unwrap().digest.to_string();
+    let (arguments, destination) = fetch_into(root.path(), &digest, "shared");
+    let run = |patches: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_aros-fetch"))
+            .args(&arguments)
+            .args(["--patch-origins", origin.to_str().unwrap()])
+            .args(["--patches", patches])
+            .output()
+            .unwrap();
+        (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+    let read = |path: &str| fs::read_to_string(destination.join("fixture-src").join(path)).unwrap();
+    let first = "rt.diff:fixture-src:-p1";
+    let second = "rt.diff:fixture-src:-p1 cxx.diff:fixture-src:-p1";
+
+    let result = run(first);
+    assert!(result.0, "{}", result.1);
+    // The build between the two fetches leaves a file in the shared tree.
+    fs::write(destination.join("fixture-src/rt/generated.h"), "made\n").unwrap();
+    let result = run(second);
+    assert!(result.0, "{}", result.1);
+    assert_eq!(read("rt/a.txt"), "rt\n");
+    assert_eq!(read("cxx/a.txt"), "cxx\n");
+    assert_eq!(read("rt/generated.h"), "made\n");
+
+    // Either declaration may run again after the other one.
+    for patches in [first, second] {
+        let result = run(patches);
+        assert!(result.0, "{}", result.1);
+    }
+    assert_eq!(read("cxx/a.txt"), "cxx\n");
+
+    // An edited tree is still refused, for known and for new declarations.
+    fs::write(destination.join("fixture-src/rt/a.txt"), "edited\n").unwrap();
+    for patches in [first, second, "unwind.diff:fixture-src:-p1"] {
+        let result = run(patches);
+        assert!(!result.0);
+        assert!(
+            result
+                .1
+                .contains("refusing to replace existing destination"),
+            "{}",
+            result.1
+        );
+    }
+    assert_eq!(read("rt/a.txt"), "edited\n");
+    assert_eq!(read("unwind/a.txt"), "base\n");
+}
+
+#[test]
 fn rerun_refuses_a_published_tree_whose_payload_changed() {
     let (root, digest) = fixture();
     let (arguments, destination) = fetch_into(root.path(), &digest, "edited");

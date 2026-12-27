@@ -276,7 +276,7 @@ enum Schema {
 }
 
 /// Compiler family described by a source lock.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CompilerFamily {
     #[serde(rename = "llvm")]
