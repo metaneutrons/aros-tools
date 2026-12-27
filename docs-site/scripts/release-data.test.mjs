@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { buildReleaseStatus, PROFILES, TOOL_HOSTS, TOOLCHAIN_HOSTS, TOOLCHAIN_INDEX } from './release-data.mjs';
+import { buildReleaseStatus, PROFILES, SDK_TARGETS, TOOL_HOSTS, TOOLCHAIN_HOSTS, TOOLCHAIN_INDEX } from './release-data.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const asset = (name, content = name) => ({ name, size: Buffer.byteLength(content),
@@ -33,15 +33,21 @@ function fixture() {
       chainAssets.push(asset(`${name}${suffix}`));
     }
   }
-  const sdk = 'aros-sdk-gcc16.2.0-pc-x86_64';
+  // LLVM compilers may cover fewer targets than GNU.
+  const llvm = 'aros-toolchain-v2-llvm23.1.0-linux-x86_64-pc-x86_64.tar.xz';
+  compilers.push({ ...measured(llvm), family: 'llvm', host: 'linux-x86_64', profile: 'pc-x86_64' });
+  for (const suffix of ['', '.manifest.json', '.sha256', '.spdx.json']) {
+    chainAssets.push(asset(`${llvm}${suffix}`));
+  }
+  const sdks = SDK_TARGETS.map(target => ({ name: `aros-sdk-gcc16.2.0-${target}`, target }));
   const sources = `aros-toolchains-${toolchainTag}-sources.tar.xz`;
   const index = { schema: 'aros-toolchains-release-v1', release: toolchainTag,
     upstream: { commit: 'a'.repeat(40) },
     compiler_run: { producer_commit: 'b'.repeat(40), tools_commit: 'c'.repeat(40) },
-    compilers, sdks: [{ ...measured(`${sdk}.tar.xz`), target: 'pc-x86_64' }],
+    compilers, sdks: sdks.map(({ name, target }) => ({ ...measured(`${name}.tar.xz`), target })),
     sources: measured(sources) };
   const indexBytes = Buffer.from(JSON.stringify(index));
-  for (const name of [`${sdk}.tar.xz`, `${sdk}.json`, sources, 'SHA256SUMS',
+  for (const name of [...sdks.flatMap(({ name }) => [`${name}.tar.xz`, `${name}.json`]), sources, 'SHA256SUMS',
     'toolchain-provenance.sigstore.json']) chainAssets.push(asset(name));
   chainAssets.push(asset(TOOLCHAIN_INDEX, indexBytes));
   const release = (repository, tag_name, assets) => ({ id: 100, tag_name,
@@ -79,7 +85,7 @@ test('missing native archive rejects release', () => {
 
 for (const [title, change, message] of [
   ['unmeasured toolchain lane', index => { index.compilers[0].bytes = 0; }, /invalid artifact measurement/],
-  ['missing toolchain lane', index => { index.compilers.pop(); }, /missing toolchain lane/],
+  ['missing toolchain lane', index => { index.compilers.shift(); }, /missing toolchain lane/],
   ['unknown index schema', index => { index.schema = 'other'; }, /unexpected toolchain index schema/],
 ]) {
   test(`${title} rejects release`, () => {
