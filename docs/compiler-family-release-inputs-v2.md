@@ -62,7 +62,8 @@ Across groups, a repeated source commit must always name the same source tree;
 different source commits remain valid.
 
 Every profile must pass compiler-family-v2 identity and recipe-binding checks.
-Profile IDs are unique across all groups. The expected matrix is derived from
+Profile IDs are unique across all groups of one compiler family; a GNU and an
+LLVM group may both contain `pc-x86_64`. The expected matrix is derived from
 all those profiles crossed with all three active hosts; it is not inferred
 from package listings. Different groups may refer to different AROS source
 commits.
