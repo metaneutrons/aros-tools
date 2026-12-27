@@ -1,7 +1,7 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 
-use super::{install_collector, remove_producer_only_llvm_inputs};
+use super::{install_collector, remove_llvm_config};
 
 #[test]
 fn collector_install_rejects_a_compiler_bin_symlink_before_writing() {
@@ -21,16 +21,21 @@ fn collector_install_rejects_a_compiler_bin_symlink_before_writing() {
 }
 
 #[test]
-fn llvm_cleanup_rejects_a_symlinked_parent_before_deletion() {
+fn llvm_config_is_removed_but_never_through_a_symlinked_directory() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path();
     let prefix = root.join("prefix");
     let outside = root.join("outside");
-    fs::create_dir_all(prefix.join("bin")).unwrap();
-    fs::create_dir_all(outside.join("cmake/llvm")).unwrap();
-    fs::write(outside.join("cmake/llvm/sentinel"), b"keep").unwrap();
-    symlink(&outside, prefix.join("lib")).unwrap();
+    fs::create_dir_all(prefix.join("lib/cmake/llvm")).unwrap();
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("llvm-config"), b"keep").unwrap();
+    symlink(&outside, prefix.join("bin")).unwrap();
+    assert!(remove_llvm_config(&prefix).is_err());
+    assert!(outside.join("llvm-config").is_file());
 
-    assert!(remove_producer_only_llvm_inputs(&prefix).is_err());
-    assert!(outside.join("cmake/llvm/sentinel").is_file());
+    fs::remove_file(prefix.join("bin")).unwrap();
+    fs::rename(&outside, prefix.join("bin")).unwrap();
+    remove_llvm_config(&prefix).unwrap();
+    assert!(!prefix.join("bin/llvm-config").exists());
+    assert!(prefix.join("lib/cmake/llvm").is_dir());
 }

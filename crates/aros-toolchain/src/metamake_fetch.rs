@@ -22,13 +22,14 @@ use fs2::FileExt;
 use rustix::fs::{self as rfs, Mode, OFlags};
 
 use crate::filesystem::{open_directory, DIRECTORY};
-use crate::source_lock::{CompilerFamily, SourceLock};
+use crate::source_lock::SourceLock;
 use crate::{source_usage, ContractError};
 
 const LEDGER_LOCK_TIMEOUT: Duration = Duration::from_secs(10);
 const LEDGER_POLL_INTERVAL: Duration = Duration::from_millis(20);
 const MAX_LEDGER_BYTES: u64 = 1024 * 1024;
-const MAX_GNU_CACHE_NAMESPACE_COMPONENTS: usize = 16;
+const MAX_CACHE_NAMESPACE_COMPONENTS: usize = 16;
+const MAX_CANDIDATES: usize = 16;
 
 /// Parsed source-owned `%fetch` arguments, retained without shell evaluation.
 #[derive(Debug, Clone)]
@@ -47,28 +48,15 @@ impl MetaMakeFetchInvocation {
     /// and checksum validation are mandatory at this boundary. Shell
     /// metacharacters are not interpreted here or by this library.
     ///
+    /// Upstream rules declare lists of archive formats for every compiler
+    /// family. No list reaches the fetcher: [`Self::resolve`] narrows it to
+    /// one exact lock-selected archive before any extraction runs.
+    ///
     /// # Errors
     ///
     /// Returns AX0302 when archive selection, suffixes or the declared cache
-    /// location is absent, ambiguous or unsafe.
+    /// location is absent, repeated, unbounded or unsafe.
     pub fn parse(arguments: &[OsString]) -> Result<Self, ContractError> {
-        Self::parse_inner(arguments, false)
-    }
-
-    /// Parse the selected family's source request without admitting an
-    /// upstream format fallback. GNU lists are narrowed by [`Self::resolve`]
-    /// to one exact lock-selected archive before any extraction runs.
-    ///
-    /// # Errors
-    /// Returns AX0302 for unsafe, repeated or unbounded source selectors.
-    pub fn parse_for_lock(
-        arguments: &[OsString],
-        lock: &SourceLock,
-    ) -> Result<Self, ContractError> {
-        Self::parse_inner(arguments, lock.family() == CompilerFamily::Gnu)
-    }
-
-    fn parse_inner(arguments: &[OsString], allow_gnu_list: bool) -> Result<Self, ContractError> {
         let mut archive = None;
         let mut suffixes = None;
         let mut location = None;
@@ -141,12 +129,9 @@ impl MetaMakeFetchInvocation {
                 "MetaMake fetch request has no candidate or repeats a candidate",
             ));
         }
-        // Legacy/LLVM callers retain the single-format contract. GNU source
-        // rules declare format lists, but no list reaches the Rust fetcher:
-        // resolve proves a unique lock match and rewrites -s to that suffix.
-        if candidates.len() > 16 || (!allow_gnu_list && candidates.len() != 1) {
+        if candidates.len() > MAX_CANDIDATES {
             return Err(ContractError::source_use(
-                "MetaMake fetch request must select exactly one locked archive candidate",
+                "MetaMake fetch request names more than 16 archive formats",
             ));
         }
         Ok(Self {
@@ -159,8 +144,7 @@ impl MetaMakeFetchInvocation {
 
     /// Resolve exactly one lock-selected source archive in the verified cache.
     ///
-    /// LLVM requires the source-owned location to exactly equal `cache_root`
-    /// after normal filesystem canonicalization. GNU may name a bounded
+    /// The source-owned location is `cache_root` or a bounded
     /// descendant namespace for its source-owned `.fetched` stamp; after the
     /// flat-cache payload is verified, this method creates only that empty
     /// directory namespace and rewrites the helper's `-l` argument to the
@@ -186,21 +170,7 @@ impl MetaMakeFetchInvocation {
         let location = self.location.as_ref().ok_or_else(|| {
             ContractError::source_use("MetaMake fetch request has no explicit cache location")
         })?;
-        let gnu_namespace = if lock.family() == CompilerFamily::Gnu {
-            Some(gnu_cache_namespace(location, cache_root, &cache)?)
-        } else {
-            let canonical_location = location.canonicalize().map_err(|_| {
-                ContractError::source_use(
-                    "MetaMake fetch request cache location cannot be canonicalized",
-                )
-            })?;
-            if canonical_location != cache {
-                return Err(ContractError::source_use(
-                    "MetaMake fetch request selects a cache outside the verified source cache",
-                ));
-            }
-            None
-        };
+        let namespace = cache_namespace(location, cache_root, &cache)?;
         let selected = lock
             .sources()
             .filter(|payload| {
@@ -230,38 +200,17 @@ impl MetaMakeFetchInvocation {
                 "MetaMake fetch selected source archive changed during verification",
             )
         })?;
-        if let Some(namespace) = &gnu_namespace {
-            ensure_gnu_cache_namespace(&cache, namespace)?;
-        }
+        ensure_cache_namespace(&cache, &namespace)?;
         let mut arguments = self.arguments.clone();
-        if gnu_namespace.is_some() {
-            let index = arguments
-                .iter()
-                .position(|value| value == "-l")
-                .ok_or_else(|| {
-                    ContractError::source_use("GNU cache namespace has no location argument")
-                })?;
-            arguments[index + 1] = cache.into_os_string();
-        }
+        replace_argument(&mut arguments, "-l", cache.into_os_string())?;
         if self.candidates.len() > 1 {
-            if lock.family() != CompilerFamily::Gnu {
-                return Err(ContractError::source_use(
-                    "only GNU lock-bound requests admit a format list",
-                ));
-            }
             let suffix = payload
                 .filename()
                 .strip_prefix(&format!("{}.", self.archive))
                 .ok_or_else(|| {
                     ContractError::source_use("locked archive differs from the requested basename")
                 })?;
-            let index = arguments
-                .iter()
-                .position(|value| value == "-s")
-                .ok_or_else(|| {
-                    ContractError::source_use("GNU format list has no suffix argument")
-                })?;
-            arguments[index + 1] = suffix.into();
+            replace_argument(&mut arguments, "-s", suffix.into())?;
         }
         Ok(ResolvedMetaMakeSource {
             arguments,
@@ -272,7 +221,23 @@ impl MetaMakeFetchInvocation {
     }
 }
 
-fn gnu_cache_namespace(
+fn replace_argument(
+    arguments: &mut [OsString],
+    option: &str,
+    value: OsString,
+) -> Result<(), ContractError> {
+    let selected = arguments
+        .iter()
+        .position(|argument| argument == option)
+        .and_then(|index| arguments.get_mut(index + 1))
+        .ok_or_else(|| {
+            ContractError::source_use(format!("MetaMake fetch request has no {option} argument"))
+        })?;
+    *selected = value;
+    Ok(())
+}
+
+fn cache_namespace(
     location: &Path,
     cache_root: &Path,
     canonical_cache: &Path,
@@ -285,7 +250,7 @@ fn gnu_cache_namespace(
         relative
     } else {
         return Err(ContractError::source_use(
-            "GNU MetaMake fetch location is outside the verified flat source cache",
+            "MetaMake fetch location is outside the verified flat source cache",
         ));
     };
 
@@ -295,26 +260,25 @@ fn gnu_cache_namespace(
             Component::Normal(name) => components.push(PathBuf::from(name)),
             _ => {
                 return Err(ContractError::source_use(
-                    "GNU MetaMake fetch namespace contains a non-normal path component",
+                    "MetaMake fetch namespace contains a non-normal path component",
                 ));
             }
         }
-        if components.len() > MAX_GNU_CACHE_NAMESPACE_COMPONENTS {
+        if components.len() > MAX_CACHE_NAMESPACE_COMPONENTS {
             return Err(ContractError::source_use(
-                "GNU MetaMake fetch namespace exceeds the 16-component limit",
+                "MetaMake fetch namespace exceeds the 16-component limit",
             ));
         }
     }
     Ok(components)
 }
 
-fn ensure_gnu_cache_namespace(
+fn ensure_cache_namespace(
     canonical_cache: &Path,
     components: &[PathBuf],
 ) -> Result<(), ContractError> {
-    let mut current = open_directory(canonical_cache).map_err(|_| {
-        ContractError::source_use("verified GNU source cache is not a real directory")
-    })?;
+    let mut current = open_directory(canonical_cache)
+        .map_err(|_| ContractError::source_use("verified source cache is not a real directory"))?;
 
     // Validate every existing ancestor before creating anything. Once a
     // component is absent, descendants cannot already exist beneath it.
@@ -328,7 +292,7 @@ fn ensure_gnu_cache_namespace(
             }
             Err(_) => {
                 return Err(ContractError::source_use(
-                    "GNU MetaMake fetch namespace has a symlink or non-directory ancestor",
+                    "MetaMake fetch namespace has a symlink or non-directory ancestor",
                 ));
             }
         }
@@ -339,14 +303,14 @@ fn ensure_gnu_cache_namespace(
             Ok(()) | Err(rustix::io::Errno::EXIST) => {}
             Err(_) => {
                 return Err(ContractError::source_use(
-                    "cannot create GNU MetaMake fetch stamp namespace",
+                    "cannot create MetaMake fetch stamp namespace",
                 ));
             }
         }
         current = File::from(
             rfs::openat(&current, component, DIRECTORY, Mode::empty()).map_err(|_| {
                 ContractError::source_use(
-                    "GNU MetaMake fetch namespace has a symlink or non-directory ancestor",
+                    "MetaMake fetch namespace has a symlink or non-directory ancestor",
                 )
             })?,
         );
@@ -710,7 +674,7 @@ mod tests {
     use aros_common::{sha256_bytes, DiagnosticCode};
     use serde_json::json;
 
-    use super::{MetaMakeFetchInvocation, SourceUseLedger, MAX_GNU_CACHE_NAMESPACE_COMPONENTS};
+    use super::{MetaMakeFetchInvocation, SourceUseLedger, MAX_CACHE_NAMESPACE_COMPONENTS};
     use crate::source_lock::SourceLock;
 
     fn lock(bytes: &[u8]) -> SourceLock {
@@ -746,7 +710,7 @@ mod tests {
             .unwrap()
     }
 
-    fn gnu_invocation(location: &Path, lock: &SourceLock) -> MetaMakeFetchInvocation {
+    fn invocation(location: &Path) -> MetaMakeFetchInvocation {
         let arguments = [
             OsString::from("-D"),
             OsString::from("destination"),
@@ -759,7 +723,7 @@ mod tests {
             OsString::from("-l"),
             location.as_os_str().to_owned(),
         ];
-        MetaMakeFetchInvocation::parse_for_lock(&arguments, lock).unwrap()
+        MetaMakeFetchInvocation::parse(&arguments).unwrap()
     }
 
     #[test]
@@ -781,8 +745,6 @@ mod tests {
             assert!(error
                 .to_string()
                 .contains("mandatory offline/checksum policy"));
-            let gnu = gnu_lock(b"payload", "gcc.tar.xz");
-            assert!(MetaMakeFetchInvocation::parse_for_lock(&arguments, &gnu).is_err());
             arguments.pop();
         }
     }
@@ -883,27 +845,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_fallback_suffix_lists_before_an_upstream_helper_can_choose_one() {
-        let temporary = tempfile::tempdir().unwrap();
-        let cache = temporary.path().join("cache");
-        fs::create_dir(&cache).unwrap();
-        let error = MetaMakeFetchInvocation::parse(&[
-            "-a".into(),
-            "llvm-11.0.0.src".into(),
-            "-s".into(),
-            "tar.xz zip".into(),
-            "-l".into(),
-            cache.into_os_string(),
-        ])
-        .unwrap_err();
-        assert_eq!(
-            error.diagnostics().diagnostics[0].code,
-            DiagnosticCode::ProducerSourceUse
-        );
-    }
-
-    #[test]
-    fn gnu_format_lists_are_narrowed_to_one_verified_lock_payload() {
+    fn format_lists_are_narrowed_to_one_verified_lock_payload() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = temporary.path().canonicalize().unwrap();
         let bytes = b"selected GNU source";
@@ -924,7 +866,7 @@ mod tests {
             "-l".into(),
             cache.clone().into_os_string(),
         ];
-        let invocation = MetaMakeFetchInvocation::parse_for_lock(&arguments, &selected).unwrap();
+        let invocation = MetaMakeFetchInvocation::parse(&arguments).unwrap();
         let resolved = invocation.resolve(&selected, &cache).unwrap();
         assert_eq!(resolved.filename(), "gcc.tar.xz");
         assert_eq!(resolved.arguments()[3], "tar.xz");
@@ -937,7 +879,7 @@ mod tests {
 
         fs::write(cache.join("gcc.tar.xz"), b"corrupt").unwrap();
         assert!(invocation.resolve(&selected, &cache).is_err());
-        assert!(MetaMakeFetchInvocation::parse_for_lock(&arguments, &lock(bytes)).is_err());
+        assert!(invocation.resolve(&lock(bytes), &cache).is_err());
 
         let mut second = document["sources"][0].clone();
         second["component"] = json!("gcc-format-alternative");
@@ -948,7 +890,30 @@ mod tests {
     }
 
     #[test]
-    fn gnu_cache_location_is_normalized_after_flat_payload_verification() {
+    fn llvm_requests_follow_the_same_rules() {
+        let temporary = tempfile::tempdir().unwrap();
+        let cache = temporary.path().canonicalize().unwrap();
+        let bytes = b"locked LLVM source\n";
+        fs::write(cache.join("llvm-11.0.0.src.tar.xz"), bytes).unwrap();
+        let location = cache.join("llvm");
+        let invocation = MetaMakeFetchInvocation::parse(&[
+            "-a".into(),
+            "llvm-11.0.0.src".into(),
+            "-s".into(),
+            "tar.gz tar.xz".into(),
+            "-l".into(),
+            location.clone().into_os_string(),
+        ])
+        .unwrap();
+        let resolved = invocation.resolve(&lock(bytes), &cache).unwrap();
+        assert_eq!(resolved.filename(), "llvm-11.0.0.src.tar.xz");
+        assert_eq!(resolved.arguments()[3], "tar.xz");
+        assert_eq!(resolved.arguments()[5], cache.as_os_str());
+        assert!(location.is_dir());
+    }
+
+    #[test]
+    fn cache_location_is_normalized_after_flat_payload_verification() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = temporary.path().join("cache");
         fs::create_dir(&cache).unwrap();
@@ -960,9 +925,9 @@ mod tests {
         for location in [
             cache.clone(),
             canonical_cache.clone(),
-            cache.join("stamps/gnu"),
+            cache.join("codesets"),
         ] {
-            let invocation = gnu_invocation(&location, &source_lock);
+            let invocation = invocation(&location);
             let resolved = invocation.resolve(&source_lock, &cache).unwrap();
             assert_eq!(resolved.filename(), "payload.tar.xz");
             assert_eq!(resolved.arguments()[0], "-D");
@@ -977,13 +942,13 @@ mod tests {
             assert_eq!(resolved.arguments()[9], canonical_cache.as_os_str());
         }
 
-        let namespace = cache.join("stamps/gnu");
+        let namespace = cache.join("codesets");
         assert!(namespace.is_dir());
         assert!(!namespace.join("payload.tar.xz").exists());
     }
 
     #[test]
-    fn invalid_gnu_payload_hash_does_not_create_stamp_namespace() {
+    fn invalid_payload_hash_does_not_create_stamp_namespace() {
         let bytes = b"generic locked source payload";
         let filename = "payload.tar.xz";
 
@@ -993,7 +958,7 @@ mod tests {
         fs::write(corrupt_cache.join(filename), b"corrupt payload").unwrap();
         let valid_lock = gnu_lock(bytes, filename);
         let corrupt_path = corrupt_cache.join("stamp-a/one/two");
-        let corrupt_invocation = gnu_invocation(&corrupt_path, &valid_lock);
+        let corrupt_invocation = invocation(&corrupt_path);
         assert!(corrupt_invocation
             .resolve(&valid_lock, &corrupt_cache)
             .is_err());
@@ -1009,7 +974,7 @@ mod tests {
         let wrong_digest_lock =
             SourceLock::parse(&serde_json::to_vec(&wrong_digest).unwrap()).unwrap();
         let wrong_digest_path = digest_cache.join("stamp-b/one/two");
-        let wrong_digest_invocation = gnu_invocation(&wrong_digest_path, &wrong_digest_lock);
+        let wrong_digest_invocation = invocation(&wrong_digest_path);
         assert!(wrong_digest_invocation
             .resolve(&wrong_digest_lock, &digest_cache)
             .is_err());
@@ -1017,7 +982,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unsafe_gnu_stamp_namespaces_without_following_links() {
+    fn rejects_unsafe_stamp_namespaces_without_following_links() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = temporary.path().join("cache");
         let outside = temporary.path().join("outside");
@@ -1037,7 +1002,7 @@ mod tests {
         let bytes = b"generic locked source payload";
         let source_lock = gnu_lock(bytes, "payload.tar.xz");
         let mut too_deep = cache.clone();
-        for index in 0..=MAX_GNU_CACHE_NAMESPACE_COMPONENTS {
+        for index in 0..=MAX_CACHE_NAMESPACE_COMPONENTS {
             too_deep.push(format!("component-{index}"));
         }
         let unsafe_locations = [
@@ -1049,10 +1014,10 @@ mod tests {
             too_deep,
         ];
         for location in unsafe_locations {
-            let invocation = gnu_invocation(&location, &source_lock);
+            let invocation = invocation(&location);
             assert!(
                 invocation.resolve(&source_lock, &cache).is_err(),
-                "accepted unsafe GNU namespace {}",
+                "accepted unsafe namespace {}",
                 location.display()
             );
         }
@@ -1064,28 +1029,6 @@ mod tests {
     }
 
     #[test]
-    fn llvm_rejects_nested_cache_location_without_creating_it() {
-        let temporary = tempfile::tempdir().unwrap();
-        let cache = temporary.path().join("cache");
-        fs::create_dir(&cache).unwrap();
-        let bytes = b"locked LLVM source\n";
-        fs::write(cache.join("llvm-11.0.0.src.tar.xz"), bytes).unwrap();
-        let nested = cache.join("nested/stamp");
-        let invocation = MetaMakeFetchInvocation::parse(&[
-            "-a".into(),
-            "llvm-11.0.0.src".into(),
-            "-s".into(),
-            "tar.xz".into(),
-            "-l".into(),
-            nested.into_os_string(),
-        ])
-        .unwrap();
-
-        assert!(invocation.resolve(&lock(bytes), &cache).is_err());
-        assert!(!cache.join("nested").exists());
-    }
-
-    #[test]
     fn resolved_source_retains_and_revalidates_private_snapshot() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = temporary.path().join("cache");
@@ -1094,7 +1037,7 @@ mod tests {
         let source_lock = gnu_lock(bytes, "payload.tar.xz");
         let cache_payload = cache.join("payload.tar.xz");
         fs::write(&cache_payload, bytes).unwrap();
-        let invocation = gnu_invocation(&cache, &source_lock);
+        let invocation = invocation(&cache);
         let resolved = invocation.resolve(&source_lock, &cache).unwrap();
 
         assert_eq!(resolved.size(), bytes.len() as u64);

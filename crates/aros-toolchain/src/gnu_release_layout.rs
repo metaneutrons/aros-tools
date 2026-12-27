@@ -60,15 +60,14 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::gnu_licenses::PackageNotices;
 use crate::gnu_zstd::{PrivateZstd, ZstdBuild};
 use crate::metamake_fetch::SourceUseLedger;
+use crate::package_licenses::PackageNotices;
 use crate::producer_environment::ProducerEnvironment;
-use crate::source_lock::{CompilerFamily, SourceLock};
+use crate::release_layout::{make_safe_path, neutral_prefix_maps, NEUTRAL_PREFIX};
+use crate::source_lock::SourceLock;
 use crate::ContractError;
 
-/// Neutral configure prefix of every GNU release candidate.
-pub const NEUTRAL_PREFIX: &str = "/aros-toolchain";
 /// Neutral name of the build SDK (`AROS/Developer`) in recorded paths.
 const NEUTRAL_SDK: &str = "/aros-sdk";
 /// Neutral name of the SDK include directory in fixed-header comments.
@@ -130,31 +129,6 @@ pub struct GnuReleaseLayout {
 }
 
 impl GnuReleaseLayout {
-    /// The layout of a GNU build; other families keep upstream's layout.
-    ///
-    /// # Errors
-    ///
-    /// See [`Self::create`].
-    pub fn select(
-        family: CompilerFamily,
-        work_root: &Path,
-        candidate: &Path,
-    ) -> Result<Option<Self>, ContractError> {
-        if family == CompilerFamily::Gnu {
-            Self::create(work_root, candidate).map(Some)
-        } else {
-            Ok(None)
-        }
-    }
-
-    /// Host flags for the AROS configure, which binds them into
-    /// `HOST_*FLAGS`. Host tools see the candidate through the GMP, MPFR,
-    /// MPC and ISL include paths, so its maps follow the producer's.
-    pub fn apply_to_configure(&self, configure: &mut Command, producer_maps: &str) {
-        let maps = self.all_prefix_maps(producer_maps);
-        configure.env("CFLAGS", &maps).env("CXXFLAGS", &maps);
-    }
-
     /// Extract the locked zstd source and return its static-library build;
     /// see [`PrivateZstd::prepare`].
     ///
@@ -190,10 +164,6 @@ impl GnuReleaseLayout {
         self.zstd.install()?;
         seed_checksum_options(build)?;
         compiler.args(self.make_arguments(&self.all_prefix_maps(producer_maps)));
-        // Configure has already bound the host prefix maps in HOST_*FLAGS.
-        // Importing CFLAGS/CXXFLAGS into make retains their export attribute:
-        // source-owned target assignments then leak ISA flags into host tools.
-        compiler.env_remove("CFLAGS").env_remove("CXXFLAGS");
         Ok(())
     }
 
@@ -223,7 +193,8 @@ impl GnuReleaseLayout {
         }))
     }
 
-    fn all_prefix_maps(&self, producer_maps: &str) -> String {
+    /// The producer's prefix maps, followed by the candidate's.
+    pub fn all_prefix_maps(&self, producer_maps: &str) -> String {
         format!("{} {}", producer_maps.trim(), self.candidate_prefix_maps())
     }
 
@@ -247,7 +218,7 @@ impl GnuReleaseLayout {
 
     pub fn describe(work_root: &Path, candidate: &Path) -> Result<Self, ContractError> {
         for (path, label) in [(work_root, "work root"), (candidate, "candidate prefix")] {
-            if !path.is_absolute() || !make_safe_path(path) {
+            if !make_safe_path(path) {
                 return Err(ContractError::invalid(format!(
                     "GNU release {label} is not an absolute path usable in make arguments"
                 )));
@@ -268,28 +239,10 @@ impl GnuReleaseLayout {
         &self.install_dir
     }
 
-    /// The install directory of `layout`, or the candidate itself without one.
-    pub fn install_dir_or<'a>(layout: Option<&'a Self>, candidate: &'a Path) -> &'a Path {
-        layout.map_or(candidate, Self::install_dir)
-    }
-
-    /// Prefix maps that turn every spelling of the candidate into the
-    /// neutral prefix. They must follow the producer's own maps: GCC applies
-    /// the last matching map, and the destination link lies below the work
-    /// root.
+    /// Prefix maps for both spellings of the candidate: the destination link
+    /// lies below the work root.
     pub fn candidate_prefix_maps(&self) -> String {
-        [&self.candidate, &self.install_dir]
-            .into_iter()
-            .flat_map(|from| {
-                let from = from.display();
-                [
-                    format!("-ffile-prefix-map={from}={NEUTRAL_PREFIX}"),
-                    format!("-fdebug-prefix-map={from}={NEUTRAL_PREFIX}"),
-                    format!("-fmacro-prefix-map={from}={NEUTRAL_PREFIX}"),
-                ]
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
+        neutral_prefix_maps(&[&self.candidate, &self.install_dir])
     }
 
     /// MetaMake variables for upstream's `crosstools` target.
@@ -789,17 +742,6 @@ fn require_directory(path: &Path, label: &str) -> Result<(), ContractError> {
             "{label} is not a real directory"
         ))),
     }
-}
-
-/// Paths end up unquoted in make arguments and compiler flags.
-fn make_safe_path(path: &Path) -> bool {
-    path.to_str().is_some_and(|value| {
-        value.bytes().all(|byte| {
-            !byte.is_ascii_whitespace()
-                && !byte.is_ascii_control()
-                && !matches!(byte, b'=' | b'$' | b'"' | b'\'' | b'\\' | b'#' | b'%')
-        })
-    })
 }
 
 #[cfg(test)]

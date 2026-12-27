@@ -440,28 +440,6 @@ fn mkheaders_conf_maps_only_the_sdk_root_in_system_header_dir() {
 }
 
 #[test]
-fn only_gnu_builds_get_the_layout() {
-    let fixture = Fixture::new("select");
-    let work = fixture.root.join("work");
-    let candidate = fixture.root.join("candidate");
-    fs::create_dir_all(&work).unwrap();
-
-    let llvm = GnuReleaseLayout::select(CompilerFamily::Llvm, &work, &candidate).unwrap();
-    assert!(llvm.is_none());
-    assert!(!work.join(DESTDIR_LEAF).exists());
-    assert_eq!(
-        GnuReleaseLayout::install_dir_or(llvm.as_ref(), &candidate),
-        candidate
-    );
-
-    let gnu = GnuReleaseLayout::select(CompilerFamily::Gnu, &work, &candidate).unwrap();
-    assert_eq!(
-        GnuReleaseLayout::install_dir_or(gnu.as_ref(), &candidate),
-        work.join("gnu-release-destdir/aros-toolchain")
-    );
-}
-
-#[test]
 fn gcc_checksum_options_are_seeded_neutral_and_must_survive_the_build() {
     let fixture = Fixture::new("checksum-options");
     let build = fixture.root.join("build");

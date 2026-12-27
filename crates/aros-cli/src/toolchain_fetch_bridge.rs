@@ -35,7 +35,7 @@ pub async fn run(args: &MetaMakeFetchArgs) -> miette::Result<()> {
     let lock = SourceLock::parse(&read_environment_file("AROS_TOOLCHAIN_FETCH_LOCK")?)
         .map_err(|error| miette::miette!("native MetaMake fetch bridge: {error}"))?;
     let checksum_was_supplied = reject_duplicate_checksums(&args.arguments)?;
-    let invocation = MetaMakeFetchInvocation::parse_for_lock(&args.arguments, &lock)
+    let invocation = MetaMakeFetchInvocation::parse(&args.arguments)
         .map_err(|error| miette::miette!("native MetaMake fetch bridge: {error}"))?;
     let cache = environment_path("AROS_TOOLCHAIN_FETCH_CACHE")?;
     let ledger = SourceUseLedger::open(&environment_path("AROS_TOOLCHAIN_FETCH_LEDGER")?)
