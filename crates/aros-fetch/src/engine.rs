@@ -1114,16 +1114,18 @@ fn publish_source_transaction_inner(
                     &destination_before,
                 ) =>
             {
-                // The same archive and patches were published here, every
-                // published entry is still unchanged, and the tree only
-                // gained files. Builds generate headers into port trees and
+                // The same archive and patches were published here and every
+                // published entry still present is unchanged. The tree may
+                // have gained files. Builds generate headers into port trees and
                 // MetaMake re-runs a fetch target for each metatarget that
                 // depends on it; upstream fetch.sh skips once its marker
-                // exists. Keep the tree instead of refusing to replace it.
+                // exists. A recipe may also have moved whole component
+                // directories into its build tree. Keep the tree instead of
+                // refusing to replace it.
                 let _ = logger.event(
                     LogLevel::Info,
                     "archive.reused",
-                    "published archive is intact; files added after publication are kept",
+                    "published archive is unchanged; added files and moved components are left as they are",
                     &DiagnosticContext {
                         output: Some(archive_name.to_owned()),
                         ..DiagnosticContext::default()

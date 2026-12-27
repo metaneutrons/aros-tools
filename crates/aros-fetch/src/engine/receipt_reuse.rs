@@ -15,7 +15,9 @@ use super::{
 use crate::FetchResult;
 
 /// Rebuild the declared payload in a scratch directory and report whether
-/// every entry of it is still present, unchanged, in the destination. Any
+/// every entry of it is still present, unchanged, in the destination. Whole
+/// component directories below the archive root may be absent: the LLVM recipe
+/// moves `llvm`, `lld` and others into its build tree between two fetches. Any
 /// failure to rebuild answers `false`, so the caller keeps its strict path.
 pub(super) fn published_payload_still_present(
     archive: &PreparedPayload,
@@ -46,7 +48,7 @@ pub(super) fn published_payload_still_present(
         return false;
     }
     measure_tree_content_cas(scratch.path())
-        .is_ok_and(|payload| payload.is_payload_subset_of(destination_now))
+        .is_ok_and(|payload| payload.is_payload_subset_of_with_moved_components(destination_now))
 }
 
 /// State of a destination relative to an existing internal source receipt.

@@ -809,6 +809,61 @@ fn rerun_keeps_files_a_build_added_to_an_intact_published_tree() {
 }
 
 #[test]
+fn rerun_keeps_a_published_tree_whose_components_a_recipe_moved() {
+    let root = tempfile::tempdir().unwrap();
+    let origin = root.path().join("origin");
+    fs::create_dir(&origin).unwrap();
+    let archive_path = origin.join("fixture.tar.gz");
+    let mut archive = tar::Builder::new(GzEncoder::new(
+        File::create(&archive_path).unwrap(),
+        Compression::default(),
+    ));
+    for name in ["fixture-src/llvm/a.txt", "fixture-src/lld/b.txt"] {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(name.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        archive
+            .append_data(&mut header, name, name.as_bytes())
+            .unwrap();
+    }
+    archive.into_inner().unwrap().finish().unwrap();
+    let digest = sha256_file(&archive_path).unwrap().digest.to_string();
+    let (arguments, destination) = fetch_into(root.path(), &digest, "moved");
+    let run = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_aros-fetch"))
+            .args(&arguments)
+            .output()
+            .unwrap();
+        (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+    let first = run();
+    assert!(first.0, "{}", first.1);
+    fs::rename(
+        destination.join("fixture-src/llvm"),
+        root.path().join("monotree"),
+    )
+    .unwrap();
+    let retry = run();
+    assert!(retry.0, "{}", retry.1);
+    assert!(!destination.join("fixture-src/llvm").exists());
+
+    fs::remove_file(destination.join("fixture-src/lld/b.txt")).unwrap();
+    let damaged = run();
+    assert!(!damaged.0);
+    assert!(
+        damaged
+            .1
+            .contains("refusing to replace existing destination"),
+        "{}",
+        damaged.1
+    );
+}
+
+#[test]
 fn rerun_refuses_a_published_tree_whose_payload_changed() {
     let (root, digest) = fixture();
     let (arguments, destination) = fetch_into(root.path(), &digest, "edited");
