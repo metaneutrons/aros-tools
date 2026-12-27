@@ -7,6 +7,8 @@ export const TOOL_HOSTS = [
 ];
 export const TOOLCHAIN_HOSTS = ['linux-x86_64', 'linux-aarch64', 'macos-aarch64'];
 export const PROFILES = ['pc-x86_64', 'arm-raspi', 'rpi-aarch64', 'rv32-esp32p4'];
+// Upstream's configure names of these profiles; the SDKs are named after them.
+export const SDK_TARGETS = ['pc-x86_64', 'raspi-armhf', 'raspi-aarch64', 'esp32p4-riscv'];
 export const TOOLCHAIN_INDEX = 'release-index.json';
 const digestPattern = /^sha256:([0-9a-f]{64})$/;
 const commitPattern = /^[0-9a-f]{40}$/;
@@ -105,7 +107,10 @@ export function buildReleaseStatus(toolsRelease, toolchainsRelease, indexBytes) 
     'toolchain index lacks its compiler or SDK list');
   const lanes = new Set();
   for (const item of index.compilers) {
-    const lane = `${item.host}/${item.profile}`;
+    // Releases up to 0.3.0 contain GNU compilers only and do not name the family.
+    const family = item.family ?? 'gnu';
+    assert(['gnu', 'llvm'].includes(family), `unexpected compiler family: ${family}`);
+    const lane = `${family}/${item.host}/${item.profile}`;
     assert(TOOLCHAIN_HOSTS.includes(item.host) && PROFILES.includes(item.profile),
       `unexpected toolchain lane: ${lane}`);
     assert(!lanes.has(lane), `duplicate lane: ${lane}`);
@@ -116,11 +121,11 @@ export function buildReleaseStatus(toolsRelease, toolchainsRelease, indexBytes) 
     lanes.add(lane);
   }
   for (const host of TOOLCHAIN_HOSTS) for (const profile of PROFILES) {
-    assert(lanes.has(`${host}/${profile}`), `missing toolchain lane: ${host}/${profile}`);
+    assert(lanes.has(`gnu/${host}/${profile}`), `missing toolchain lane: ${host}/${profile}`);
   }
   for (const item of index.sdks) {
     assertMeasured(item, `SDK ${item?.target}`);
-    assert(PROFILES.includes(item.target) && item.archive.endsWith(`-${item.target}.tar.xz`),
+    assert(SDK_TARGETS.includes(item.target) && item.archive.endsWith(`-${item.target}.tar.xz`),
       `unexpected SDK archive: ${item.archive}`);
   }
   assertMeasured(index.sources, 'sources');
