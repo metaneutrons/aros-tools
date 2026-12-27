@@ -42,8 +42,10 @@ use diagnostics::{
 mod patch_directory;
 mod payload;
 mod receipt_reuse;
+mod shared_destination;
 use payload::PreparedPayload;
 use receipt_reuse::{published_payload_still_present, source_receipt_matches, ReceiptMatch};
+use shared_destination::{already_applied, earlier_patches};
 mod locking;
 use locking::FetchLock;
 
@@ -1097,7 +1099,11 @@ fn publish_source_transaction_inner(
         .join(RECEIPT_NAMESPACE)
         .join("receipts")
         .join(format!("{contract_id}.json"));
+    // Patches that other declarations of this archive applied to the tree that
+    // is already here. `Some` means: patch that tree instead of unpacking again.
+    let mut unpacked_before = None;
     if !request.force {
+        let earlier = earlier_patches(&destination, &request.base, &declaration);
         match source_receipt_matches(
             &receipt_path,
             &declaration,
@@ -1109,6 +1115,7 @@ fn publish_source_transaction_inner(
                 if published_payload_still_present(
                     archive,
                     extracts_archive,
+                    earlier.as_deref().unwrap_or_default(),
                     patches,
                     &destination,
                     &destination_before,
@@ -1133,7 +1140,19 @@ fn publish_source_transaction_inner(
                 );
                 return Ok(false);
             }
-            ReceiptMatch::ChangedSincePublication | ReceiptMatch::Absent => {}
+            ReceiptMatch::Absent => {
+                unpacked_before = earlier.filter(|earlier| {
+                    published_payload_still_present(
+                        archive,
+                        extracts_archive,
+                        earlier,
+                        &[],
+                        &destination,
+                        &destination_before,
+                    )
+                });
+            }
+            ReceiptMatch::ChangedSincePublication => {}
         }
     }
     let parent = destination.parent().ok_or_else(|| {
@@ -1150,7 +1169,8 @@ fn publish_source_transaction_inner(
         })?;
     copy_tree_contents(&destination, staging.path(), archive_name)?;
 
-    if extracts_archive {
+    let unpacks_archive = extracts_archive && unpacked_before.is_none();
+    if unpacks_archive {
         aros_common::outputln!("Unpacking  `{archive_name}`...");
         let extraction = Builder::new()
             .prefix(".aros-fetch-extract-")
@@ -1166,7 +1186,12 @@ fn publish_source_transaction_inner(
     }
 
     for patch in patches {
-        apply_patch_to(&patch.spec, &patch.payload.path, staging.path())?;
+        if !unpacked_before
+            .as_deref()
+            .is_some_and(|earlier| already_applied(earlier, patch))
+        {
+            apply_patch_to(&patch.spec, &patch.payload.path, staging.path())?;
+        }
     }
 
     let mut post_commit_markers = Vec::new();
@@ -1261,7 +1286,7 @@ fn publish_source_transaction_inner(
         let _ = write_marker(&marker, value);
     }
 
-    if extracts_archive {
+    if unpacks_archive {
         let _ = logger.event(
             LogLevel::Info,
             "archive.extracted",
