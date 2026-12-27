@@ -1071,7 +1071,6 @@ fn native_lifecycle_runs_configure_compiler_and_collector_with_receipt_chain() {
         "--with-toolchain=llvm",
         "--with-llvm-version=11.0.0",
         "--enable-build-type=nightly",
-        "--enable-toolchain-release",
         &format!(
             "--with-portssources={}",
             fixture.root.join("cache").display()
@@ -1193,7 +1192,6 @@ fn native_gnu_lifecycle_builds_locked_rv64_tools_and_binds_collector_layout() {
         "--with-toolchain=gnu",
         "--with-gcc-version=16.2.0",
         "--with-binutils-version=2.47",
-        "--enable-toolchain-release",
         &format!(
             "--with-portssources={}",
             fixture.root.join("cache").display()

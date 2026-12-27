@@ -340,7 +340,6 @@ fn run_owned(
             bound.source_lock(),
             bound.selected_profile(),
         )?)
-        .arg("--enable-toolchain-release")
         .arg(format!(
             "--with-portssources={}",
             request.cache_dir.display()
@@ -390,7 +389,6 @@ fn run_owned(
         .arg("-j")
         .arg(request.jobs.to_string())
         .arg("crosstools")
-        .arg("AROS_TOOLCHAIN_DEFAULT_SYSROOT=")
         .arg(format!("FETCH={fetch}"));
     apply_child_environment(&mut compiler, &environment, &python, &lifecycle);
     native_compiler_cache::apply_environment(compiler_cache, &mut compiler);
