@@ -595,12 +595,36 @@ fn binds_source_commit_profiles_family_recipe_digests_and_patch_closure() {
     assert_message(&error, "different compiler families");
 
     let mut duplicate_profile = fixture();
-    mutate_profiles(&mut duplicate_profile, "llvm-pc", |profiles| {
-        profiles["profiles"][0]["name"] = json!("rv32-aros");
-    });
+    let second = add_group(
+        &mut duplicate_profile.documents,
+        "gnu-second",
+        GNU_SOURCE_COMMIT,
+        gnu_source_lock(),
+        gnu_profiles(),
+    );
+    duplicate_profile.collection["groups"]
+        .as_array_mut()
+        .unwrap()
+        .insert(1, second);
     let error = parse_error(&duplicate_profile);
     assert_code(&error, DiagnosticCode::ProducerContract);
-    assert_message(&error, "globally unique");
+    assert_message(&error, "unique per compiler family");
+}
+
+#[test]
+fn both_compiler_families_may_build_the_same_profile() {
+    let mut shared = fixture();
+    mutate_profiles(&mut shared, "llvm-pc", |profiles| {
+        profiles["profiles"][0]["name"] = json!("rv32-aros");
+    });
+    let inputs = ReleaseInputs::parse(&collection_bytes(&shared), &shared.documents).unwrap();
+    let groups = inputs
+        .expected_lanes()
+        .iter()
+        .filter(|lane| lane.profile() == "rv32-aros" && lane.host() == "linux-x86_64")
+        .map(aros_toolchain::release_inputs::ExpectedLane::group_id)
+        .collect::<Vec<_>>();
+    assert_eq!(groups, ["gnu-riscv", "llvm-pc"]);
 }
 
 #[test]
