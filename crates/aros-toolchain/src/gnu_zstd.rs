@@ -6,7 +6,7 @@
 //! machine and two hosts would build different tools. The engine therefore
 //! builds the source lock's `zstd` archive as a static library in the
 //! private work root, outside the candidate, and points both builds at it
-//! (see [`crate::gnu_release_layout`]). [`crate::gnu_licenses`] puts zstd's
+//! (see [`crate::gnu_release_layout`]). [`crate::package_licenses`] puts zstd's
 //! license file into the candidate.
 
 use std::fs::{self, OpenOptions};

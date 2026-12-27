@@ -30,17 +30,17 @@ use crate::cargo_vendor::{
 };
 use crate::cargo_working_directory::CargoWorkingDirectory;
 use crate::executor::{BuildRequest, BuildResult, Evidence, Output, ResumePhase, ToolObservation};
-use crate::gnu_licenses::PackageNotices;
-use crate::gnu_release_layout::GnuReleaseLayout;
 use crate::gnu_zstd::ZstdBuild;
 use crate::metamake_fetch::SourceUseLedger;
 use crate::native_compiler_cache::{self, HostCompilerLaunchers};
 use crate::native_declaration::NativeExecutorDeclaration;
+use crate::package_licenses::PackageNotices;
 use crate::phase_failure;
 use crate::plan::{self, Identity, PlanRequest};
 use crate::preflight::{self, HostPreflight};
 use crate::producer_environment::{ProducerEnvironment, ReproducibilityRoots};
 use crate::python_environment::PythonEnvironment;
+use crate::release_layout::ReleaseLayout;
 use crate::snapshot::{SourceRole, SourceSnapshot};
 use crate::source_cache;
 use crate::source_cache_request::SourceCacheRequest;
@@ -324,8 +324,7 @@ fn run_owned(
     let build = lifecycle.work_root().join("build");
     fs::create_dir(&build)
         .map_err(|_| ContractError::state("cannot create fresh native configure root"))?;
-    let gnu =
-        GnuReleaseLayout::select(bound.source_lock().family(), lifecycle.work_root(), &prefix)?;
+    let layout = ReleaseLayout::select(bound.source_lock(), lifecycle.work_root(), &prefix)?;
 
     let run = |phase: &'static str, command: &mut Command| {
         run_phase(phase, command, &lifecycle, deadline, cancellation)
@@ -341,23 +340,20 @@ fn run_owned(
             bound.source_lock(),
             bound.selected_profile(),
         )?)
-        .arg("--enable-toolchain-release")
         .arg(format!(
             "--with-portssources={}",
             request.cache_dir.display()
         ))
         .arg(format!(
             "--with-aros-toolchain-install={}",
-            GnuReleaseLayout::install_dir_or(gnu.as_ref(), &prefix).display()
+            layout.install_dir().display()
         ));
     apply_child_environment(&mut configure, &environment, &python, &lifecycle);
-    if let Some(layout) = &gnu {
-        layout.apply_to_configure(&mut configure, environment.prefix_maps());
-    }
+    layout.apply_to_configure(&mut configure, environment.prefix_maps());
     native_compiler_cache::apply_environment(compiler_cache, &mut configure);
     if let Some(launchers) = &host_compilers {
         launchers.apply_compilers(&mut configure);
-    } else if bound.source_lock().family() == crate::source_lock::CompilerFamily::Gnu {
+    } else {
         configure
             .env("CC", host_tool(&host, "cc")?)
             .env("CXX", host_tool(&host, "c++")?);
@@ -379,7 +375,7 @@ fn run_owned(
     let bridge = fetch_bridge(request)?;
     let make = host_tool(&host, "gmake").or_else(|_| host_tool(&host, "make"))?;
     let fetch = shell_fetch_command(&bridge)?;
-    if let Some(layout) = &gnu {
+    if let Some(layout) = layout.gnu() {
         let cc = host_tool(&host, "cc")?;
         let build = ZstdBuild::new(&make, &cc, request.jobs, &environment);
         let lock = bound.source_lock();
@@ -393,13 +389,10 @@ fn run_owned(
         .arg("-j")
         .arg(request.jobs.to_string())
         .arg("crosstools")
-        .arg("AROS_TOOLCHAIN_DEFAULT_SYSROOT=")
         .arg(format!("FETCH={fetch}"));
     apply_child_environment(&mut compiler, &environment, &python, &lifecycle);
     native_compiler_cache::apply_environment(compiler_cache, &mut compiler);
-    if let Some(layout) = &gnu {
-        layout.apply_to_compiler(&mut compiler, &build, environment.prefix_maps())?;
-    }
+    layout.apply_to_compiler(&mut compiler, &build, environment.prefix_maps())?;
     compiler
         .env(
             "AROS_TOOLCHAIN_FETCH_LOCK",
@@ -424,10 +417,7 @@ fn run_owned(
         deadline,
         cancellation,
     };
-    let strip = gnu
-        .as_ref()
-        .map(|layout| layout.finalize(&build, &environment, &notices));
-    if let Some(mut strip) = strip.transpose()?.flatten() {
+    if let Some(mut strip) = layout.finalize(&build, &environment, &notices)? {
         run("compiler-strip", &mut strip)?;
     }
     let compiler_outputs = measured_files(&prefix, "toolchain")?;
@@ -1366,7 +1356,7 @@ fn install_family_collector(
     match bound.source_lock().family() {
         crate::source_lock::CompilerFamily::Llvm => {
             install_collector(target, prefix, bound.selected_profile().name())?;
-            remove_producer_only_llvm_inputs(prefix)
+            remove_llvm_config(prefix)
         }
         crate::source_lock::CompilerFamily::Gnu => {
             crate::native_gnu_collector::install(
@@ -1411,7 +1401,7 @@ fn install_collector(target: &Path, prefix: &Path, profile: &str) -> Result<(), 
     Ok(())
 }
 
-fn remove_producer_only_llvm_inputs(prefix: &Path) -> Result<(), ContractError> {
+fn remove_llvm_config(prefix: &Path) -> Result<(), ContractError> {
     require_real_directory(prefix, "native candidate prefix")?;
     let bin = prefix.join("bin");
     require_real_directory(&bin, "compiler bin directory")?;
@@ -1428,45 +1418,6 @@ fn remove_producer_only_llvm_inputs(prefix: &Path) -> Result<(), ContractError> 
         Err(_) => {
             return Err(ContractError::collector(
                 "cannot inspect producer-only llvm-config",
-            ))
-        }
-    }
-    let lib = prefix.join("lib");
-    match fs::symlink_metadata(&lib) {
-        Ok(_) => require_real_directory(&lib, "compiler lib directory")?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(_) => {
-            return Err(ContractError::collector(
-                "cannot inspect compiler lib directory",
-            ))
-        }
-    }
-    let cmake_root = lib.join("cmake");
-    match fs::symlink_metadata(&cmake_root) {
-        Ok(_) => require_real_directory(&cmake_root, "compiler CMake directory")?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(_) => {
-            return Err(ContractError::collector(
-                "cannot inspect compiler CMake directory",
-            ))
-        }
-    }
-    let cmake = cmake_root.join("llvm");
-    match fs::symlink_metadata(&cmake) {
-        Ok(metadata) if metadata.file_type().is_dir() => {
-            fs::remove_dir_all(&cmake).map_err(|_| {
-                ContractError::collector("cannot remove producer-only LLVM CMake files")
-            })?;
-        }
-        Ok(_) => {
-            return Err(ContractError::collector(
-                "producer-only LLVM CMake path is not a real directory",
-            ))
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => {
-            return Err(ContractError::collector(
-                "cannot inspect producer-only LLVM CMake path",
             ))
         }
     }

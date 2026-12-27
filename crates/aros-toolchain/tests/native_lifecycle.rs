@@ -43,7 +43,7 @@ test "${CFLAGS+set}" = set
 test "${CXXFLAGS+set}" = set
 printf '%s\n' "$@" > configure.args
 printf '%s\n' "$CMAKE_BUILD_PARALLEL_LEVEL" > configure-cmake-jobs
-printf 'crosstools:\n\t@test "$${CFLAGS+set}" = set\n\t@test "$${CXXFLAGS+set}" = set\n\t@$(FETCH) -a llvm-11.0.0.src -s tar.xz -l %s\n\t@printf "%%s\\n" "$${CMAKE_BUILD_PARALLEL_LEVEL}" > native-cmake-jobs\n\t@mkdir -p %s/bin %s/lib/cmake/llvm\n\t@printf compiler > %s/bin/clang\n\t@chmod 755 %s/bin/clang\n\t@printf producer-only > %s/bin/llvm-config\n' "$cache" "$prefix" "$prefix" "$prefix" "$prefix" "$prefix" > Makefile
+printf 'crosstools:\n\t@test "$${CFLAGS+set}" != set\n\t@test "$${CXXFLAGS+set}" != set\n\t@$(FETCH) -a llvm-11.0.0.src -s tar.xz -l %s\n\t@printf "%%s\\n" "$${CMAKE_BUILD_PARALLEL_LEVEL}" > native-cmake-jobs\n\t@mkdir -p %s/bin %s/lib/cmake/llvm\n\t@printf compiler > %s/bin/clang\n\t@chmod 755 %s/bin/clang\n\t@printf producer-only > %s/bin/llvm-config\n' "$cache" "$prefix" "$prefix" "$prefix" "$prefix" "$prefix" > Makefile
 "#;
 
 const GNU_FIXTURE_PATCH: &str = "tools/crosstools/gnu/gcc-16.2.0-aros.diff";
@@ -56,6 +56,21 @@ const GCC_LICENSES: &[&str] = &[
     "libcody/LICENSE",
     "libstdc++-v3/include/pstl/LICENSE.txt",
     "zlib/LICENSE",
+];
+const LLVM_LICENSES: &[&str] = &[
+    "LICENSE.TXT",
+    "clang/LICENSE.TXT",
+    "compiler-rt/LICENSE.TXT",
+    "libcxx/LICENSE.TXT",
+    "libcxxabi/LICENSE.TXT",
+    "libunwind/LICENSE.TXT",
+    "lld/LICENSE.TXT",
+    "llvm/LICENSE.TXT",
+    "llvm/include/llvm/Support/LICENSE.TXT",
+    "llvm/lib/Support/BLAKE3/LICENSE",
+    "llvm/lib/Support/COPYRIGHT.regex",
+    "llvm/lib/Support/ConvertUTF.cpp",
+    "llvm/lib/Support/xxhash.cpp",
 ];
 const BINUTILS_LICENSES: &[&str] = &[
     "COPYING",
@@ -137,7 +152,7 @@ fn v2_llvm_source_lock() -> Vec<u8> {
     serde_json::to_vec(&json!({
         "schema": "aros-toolchain-source-lock-v2", "family": "llvm", "version": "11.0.0",
         "sources": [{
-            "component": "llvm", "version": "11.0.0", "purpose": "toolchain-component",
+            "component": "llvm-project", "version": "11.0.0", "purpose": "toolchain-component",
             "patch": "tools/crosstools/llvm/llvm-11.0.0.src-aros.diff",
             "filename": "llvm-11.0.0.src.tar.xz", "url": "https://example.invalid/llvm.tar.xz",
             "sha256": "a".repeat(64), "size": 1
@@ -260,9 +275,13 @@ impl Fixture {
             "#!/bin/sh\nset -eu\nexit 0\n",
         );
 
-        let source_payload = b"x";
+        let source_payload = license_archive("llvm-11.0.0.src", LLVM_LICENSES, |content| {
+            let mut encoder = xz2::write::XzEncoder::new(Vec::new(), 1);
+            encoder.write_all(content).unwrap();
+            encoder.finish().unwrap()
+        });
         if !gnu {
-            fs::write(cache.join("llvm-11.0.0.src.tar.xz"), source_payload).unwrap();
+            fs::write(cache.join("llvm-11.0.0.src.tar.xz"), &source_payload).unwrap();
         }
         let gcc_payload = license_archive("gcc-16.2.0", GCC_LICENSES, |content| {
             let mut encoder = xz2::write::XzEncoder::new(Vec::new(), 1);
@@ -390,9 +409,9 @@ impl Fixture {
             serde_json::to_vec(&json!({
                 "schema": "aros-toolchain-source-lock-v2", "family": "llvm", "version": "11.0.0",
                 "sources": [{
-                    "component": "llvm", "version": "11.0.0", "purpose": "toolchain-component",
+                    "component": "llvm-project", "version": "11.0.0", "purpose": "toolchain-component",
                     "patch": patch_path, "filename": "llvm-11.0.0.src.tar.xz", "url": "https://example.invalid/llvm.tar.xz",
-                    "sha256": sha256_bytes(source_payload), "size": source_payload.len()
+                    "sha256": sha256_bytes(&source_payload), "size": source_payload.len()
                 }],
                 "host_python_packages": [
                     {"name": "mako", "version": "1.3.10", "filename": "mako.tar.gz", "url": "https://example.invalid/mako.tar.gz", "sha256": sha256_bytes(&mako), "size": mako.len(), "source_root": "mako", "python_path": "."},
@@ -1035,7 +1054,12 @@ fn native_lifecycle_runs_configure_compiler_and_collector_with_receipt_chain() {
     assert!(prefix.join("bin/collect-aros").is_symlink());
     assert!(prefix.join("bin/collect-aros32").is_symlink());
     assert!(!prefix.join("bin/llvm-config").exists());
-    assert!(!prefix.join("lib/cmake/llvm").exists());
+    // Upstream's `make sdk` configures compiler-rt against this package.
+    assert!(prefix.join("lib/cmake/llvm").is_dir());
+    assert!(prefix
+        .join("share/licenses/llvm-project/llvm/LICENSE.TXT")
+        .is_file());
+    assert!(prefix.join("share/licenses/MODIFIED-SOURCES.md").is_file());
     assert!(!fixture
         .root
         .join("output/.aros-native-toolchain-stage")
@@ -1046,7 +1070,7 @@ fn native_lifecycle_runs_configure_compiler_and_collector_with_receipt_chain() {
         "--target=pc-x86_64",
         "--with-toolchain=llvm",
         "--with-llvm-version=11.0.0",
-        "--enable-toolchain-release",
+        "--enable-build-type=nightly",
         &format!(
             "--with-portssources={}",
             fixture.root.join("cache").display()
@@ -1168,7 +1192,6 @@ fn native_gnu_lifecycle_builds_locked_rv64_tools_and_binds_collector_layout() {
         "--with-toolchain=gnu",
         "--with-gcc-version=16.2.0",
         "--with-binutils-version=2.47",
-        "--enable-toolchain-release",
         &format!(
             "--with-portssources={}",
             fixture.root.join("cache").display()

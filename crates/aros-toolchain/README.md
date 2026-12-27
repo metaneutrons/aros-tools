@@ -268,26 +268,25 @@ checks, not authenticated execution or independent A/B evidence.
 The CLI consumer `install`, `list`, `verify` and `path` commands are unchanged.
 `toolchain build` defaults to the native lifecycle and requires a prepared,
 verified source cache, an exact declaration, fresh work/output roots, and
-explicit jobs/deadline. It has no online mode. It invokes unchanged AROS `configure`, MetaMake's
-source-owned `crosstools` target and a hidden Rust fetch bridge that
-serves only declared cache payloads, then builds the exact vendored
+explicit jobs/deadline. It has no online mode. It invokes unchanged AROS
+`configure`, MetaMake's source-owned `crosstools` target and a hidden Rust fetch
+bridge that serves only declared cache payloads, then builds the exact vendored
 `aros-collect`. Every phase writes a canonical self-verifying receipt and the
 candidate selects configure arguments and collector layout from its bound
-compiler family. LLVM removes producer-only configuration inputs; GNU selects
-its locked GCC/binutils versions, atomically replaces both legacy collector
-invocations and measures the adjacent manifests plus the eleven-role tools-v3
-layout, including the prefix-owned `objdump` used for native ELF inspection.
-GNU's source-declared format lists are narrowed to one verified lock entry;
-they cannot select an ambient archive or transport fallback. GNU execution
-requires GNU Make 4.0 or newer and its additional measured host prerequisites.
-There is no legacy execution adapter. No extra executable
-is exposed. `--resume-from compiler` is the sole local recovery boundary: it
-remeasures the retained snapshots and
-compiler output, revalidates every predecessor receipt and starts the collector
-in a fresh Cargo target root. It never reuses a failed compiler tree or applies
-to release work. The finished record measures the complete raw candidate;
-trusted executor origin, real host/profile evidence and release qualification
-remain separate gates.
+compiler family. LLVM builds upstream's nightly variant with a relocatable
+layout; GNU selects its locked GCC/binutils versions, atomically replaces both
+legacy collector invocations and measures the adjacent manifests plus the
+eleven-role tools-v3 layout, including the prefix-owned `objdump` used for
+native ELF inspection. Source-declared format lists are narrowed to one verified
+lock entry; they cannot select an ambient archive or transport fallback.
+Execution requires GNU Make 4.0 or newer and its additional measured host
+prerequisites. There is no legacy execution adapter. No extra executable is
+exposed. `--resume-from compiler` is the sole local recovery boundary: it
+remeasures the retained snapshots and compiler output, revalidates every
+predecessor receipt and starts the collector in a fresh Cargo target root. It
+never reuses a failed compiler tree or applies to release work. The finished
+record measures the complete raw candidate; trusted executor origin, real
+host/profile evidence and release qualification remain separate gates.
 
 See the [producer contract](../../docs/toolchain-producer-contract.md),
 [delivery plan](../../docs/toolchain-producer-plan.md),

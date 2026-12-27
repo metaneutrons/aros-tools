@@ -1,7 +1,7 @@
 //! Compiler-family arguments at the source-owned native build boundary.
 //!
 //! These selections come from the bound lock/profile, never a board name or
-//! executable basename. LLVM retains its existing configure contract; GNU
+//! executable basename. LLVM selects upstream's nightly variant; GNU
 //! selects both independently locked compiler components.
 
 use crate::profiles::Profile;
@@ -26,6 +26,10 @@ pub fn configure_arguments(
         CompilerFamily::Llvm => Ok(vec![
             "--with-toolchain=llvm".to_owned(),
             format!("--with-llvm-version={}", lock.version()),
+            // Upstream's default variant links every LLVM library as a
+            // separate shared object with LTO. The nightly variant installs
+            // the tools with one shared LLVM library.
+            "--enable-build-type=nightly".to_owned(),
         ]),
         CompilerFamily::Gnu => {
             let binutils = lock
@@ -119,11 +123,15 @@ mod tests {
     }
 
     #[test]
-    fn arguments_use_locked_components_without_changing_llvm() {
+    fn arguments_use_locked_components() {
         let (lock, profile) = input("llvm");
         assert_eq!(
             configure_arguments(&lock, &profile).unwrap(),
-            ["--with-toolchain=llvm", "--with-llvm-version=11.0.0"]
+            [
+                "--with-toolchain=llvm",
+                "--with-llvm-version=11.0.0",
+                "--enable-build-type=nightly"
+            ]
         );
         assert_eq!(collector_outputs(&profile), ["bin/aros-collect"]);
         let (lock, profile) = input("gnu");

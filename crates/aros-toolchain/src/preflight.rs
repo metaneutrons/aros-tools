@@ -120,22 +120,17 @@ pub fn inspect(profile: &Profile) -> Result<HostPreflight, ContractError> {
         "make"
     };
     let make = probe(make)?;
-    if profile.family() == crate::source_lock::CompilerFamily::Gnu {
-        require_gnu_make(&make.version)?;
-    }
+    require_gnu_make(&make.version)?;
     tools.push(make);
-    if profile.family() == crate::source_lock::CompilerFamily::Gnu {
-        for name in ["bison", "flex", "patch", "pkg-config", "ninja"] {
-            tools.push(probe(name)?);
-        }
-        let host_cc = tools.iter().find(|tool| tool.name == "cc").ok_or_else(|| {
-            ContractError::prerequisite(
-                "native preflight did not retain the observed host C compiler",
-            )
-        })?;
-        let llvm_archivers = probe_llvm_host_archivers(host_cc, probe)?;
-        tools.extend(llvm_archivers);
+    // AROS's own `crosstools` graph needs these for every compiler family.
+    for name in ["bison", "flex", "patch", "pkg-config", "ninja"] {
+        tools.push(probe(name)?);
     }
+    let host_cc = tools.iter().find(|tool| tool.name == "cc").ok_or_else(|| {
+        ContractError::prerequisite("native preflight did not retain the observed host C compiler")
+    })?;
+    let llvm_archivers = probe_llvm_host_archivers(host_cc, probe)?;
+    tools.extend(llvm_archivers);
     Ok(HostPreflight {
         host,
         profile: profile.name().to_owned(),
@@ -155,7 +150,7 @@ fn require_gnu_make(version: &str) -> Result<(), ContractError> {
     });
     if !supported {
         return Err(ContractError::prerequisite(
-            "native GNU toolchain production requires GNU Make 4.0 or newer; select gmake on macOS",
+            "native toolchain production requires GNU Make 4.0 or newer; select gmake on macOS",
         ));
     }
     Ok(())
@@ -163,7 +158,7 @@ fn require_gnu_make(version: &str) -> Result<(), ContractError> {
 
 /// Probe host archivers selected by AROS's compiler-name/version policy.
 ///
-/// GNU producer profiles can still use an LLVM host compiler. In that case
+/// A producer can use an LLVM host compiler. In that case
 /// `configure.in` selects `llvm-ar` and `llvm-ranlib`, unless the observed
 /// compiler executable is named exactly `gcc`; a later case-insensitive GCC
 /// version match also resets the host tool prefix to GNU. The observed

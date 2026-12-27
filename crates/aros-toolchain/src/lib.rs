@@ -22,12 +22,12 @@ mod error;
 pub mod executor;
 #[cfg(unix)]
 mod filesystem;
-mod gnu_licenses;
 mod gnu_release_layout;
 mod gnu_zstd;
 #[cfg(unix)]
 pub mod idf_bootloader;
 mod inspection;
+mod llvm_release_layout;
 pub mod metamake_fetch;
 #[cfg(unix)]
 pub mod native_candidate;
@@ -47,6 +47,7 @@ pub mod package;
 pub mod package_extract;
 mod package_identity;
 mod package_layout;
+mod package_licenses;
 pub mod package_verify;
 mod phase_failure;
 pub mod plan;
@@ -81,6 +82,7 @@ pub mod release_index_v2_readback;
 #[cfg(unix)]
 pub mod release_index_v2_writer;
 pub mod release_inputs;
+mod release_layout;
 pub mod repackage;
 #[cfg(unix)]
 pub mod repackage_v2;

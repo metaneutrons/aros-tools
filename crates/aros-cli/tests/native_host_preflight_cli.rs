@@ -30,7 +30,7 @@ impl Fixture {
         let cache = root.join("cache");
         fs::create_dir(&tools).unwrap();
         fs::create_dir(&cache).unwrap();
-        write_host_tools(&tools, family, true);
+        write_host_tools(&tools);
         write_python_packages(&cache);
 
         let source_lock = root.join("source-lock.json");
@@ -97,17 +97,26 @@ const fn profile_name(path: &Path) -> &'static str {
     "host-preflight-fixture"
 }
 
-fn write_host_tools(directory: &Path, family: &str, include_llvm_ar: bool) {
+fn write_host_tools(directory: &Path) {
     let python = which::which("python3").expect("system Python 3 is required for this fixture");
     symlink(fs::canonicalize(python).unwrap(), directory.join("python3")).unwrap();
 
-    let mut names = vec!["git", "cmake", "cc", "c++", "rustc", "cargo", "gmake"];
-    if family == "gnu" {
-        names.extend(["bison", "flex", "patch", "pkg-config", "ninja"]);
-        if include_llvm_ar {
-            names.extend(["llvm-ar", "llvm-ranlib"]);
-        }
-    }
+    let names = [
+        "git",
+        "cmake",
+        "cc",
+        "c++",
+        "rustc",
+        "cargo",
+        "gmake",
+        "bison",
+        "flex",
+        "patch",
+        "pkg-config",
+        "ninja",
+        "llvm-ar",
+        "llvm-ranlib",
+    ];
 
     for name in names {
         let version = match name {
@@ -348,16 +357,14 @@ fn imports_locked_packages_for_llvm_and_gnu_profiles_without_compiling() {
         let output = fixture.run_default();
         let report = assert_success(&output);
         assert_python_packages(&report);
-        if family == "gnu" {
-            let tools = report["host_preflight"]["tools"]
-                .as_array()
-                .expect("preflight should report inspected host tools");
-            for name in ["llvm-ar", "llvm-ranlib"] {
-                assert!(
-                    tools.iter().any(|tool| tool["name"] == name),
-                    "GNU profile omitted required host tool {name}"
-                );
-            }
+        let tools = report["host_preflight"]["tools"]
+            .as_array()
+            .expect("preflight should report inspected host tools");
+        for name in ["bison", "ninja", "llvm-ar", "llvm-ranlib"] {
+            assert!(
+                tools.iter().any(|tool| tool["name"] == name),
+                "{family} profile omitted required host tool {name}"
+            );
         }
         assert!(fixture.python_env.is_dir());
     }
@@ -378,12 +385,14 @@ fn accepts_relative_input_documents_without_weakening_output_path_validation() {
 }
 
 #[test]
-fn missing_llvm_ar_fails_gnu_preflight_before_creating_python_environment() {
-    let fixture = Fixture::new("gnu");
-    fs::remove_file(fixture.tools.join("llvm-ar")).unwrap();
+fn missing_llvm_ar_fails_preflight_before_creating_python_environment() {
+    for family in ["llvm", "gnu"] {
+        let fixture = Fixture::new(family);
+        fs::remove_file(fixture.tools.join("llvm-ar")).unwrap();
 
-    assert_failure_contains(&fixture.run_default(), "llvm-ar");
-    assert!(!fixture.python_env.exists());
+        assert_failure_contains(&fixture.run_default(), "llvm-ar");
+        assert!(!fixture.python_env.exists());
+    }
 }
 
 #[test]

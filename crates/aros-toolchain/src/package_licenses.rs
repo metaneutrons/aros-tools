@@ -1,8 +1,10 @@
-//! License texts and change notices inside a GNU compiler package.
+//! License texts and change notices inside a compiler package.
 //!
 //! A GNU package holds programs and target libraries built from GCC and
 //! Binutils, host libraries that GCC links statically (GMP, MPFR, MPC, ISL
-//! and the private zstd) and the `aros-collect` program of this repository.
+//! and the private zstd). An LLVM package holds programs and target libraries
+//! built from the LLVM monorepo. Both hold the `aros-collect` program of this
+//! repository.
 //! The engine puts their license files below `share/licenses/<component>/`.
 //! They come from the archives the source lock names, never from a copy kept
 //! here, so they always belong to the exact version that was built.
@@ -51,7 +53,8 @@ const MAX_ENTRIES: usize = 1_000_000;
 /// files each archive must provide below its top directory.
 ///
 /// GCC links its bundled zlib and libcody into the compilers, and installs
-/// the parallel algorithms (pstl) with the C++ headers.
+/// the parallel algorithms (pstl) with the C++ headers. LLVM keeps the terms
+/// of some foreign code only at the top of the source file itself.
 const PACKAGED_SOURCES: &[(&str, &[&str])] = &[
     (
         "gcc",
@@ -84,6 +87,24 @@ const PACKAGED_SOURCES: &[(&str, &[&str])] = &[
     ("mpc", &["COPYING.LESSER"]),
     ("isl", &["LICENSE"]),
     (crate::gnu_zstd::ZSTD_COMPONENT, &["LICENSE"]),
+    (
+        "llvm-project",
+        &[
+            "LICENSE.TXT",
+            "clang/LICENSE.TXT",
+            "compiler-rt/LICENSE.TXT",
+            "libcxx/LICENSE.TXT",
+            "libcxxabi/LICENSE.TXT",
+            "libunwind/LICENSE.TXT",
+            "lld/LICENSE.TXT",
+            "llvm/LICENSE.TXT",
+            "llvm/include/llvm/Support/LICENSE.TXT",
+            "llvm/lib/Support/BLAKE3/LICENSE",
+            "llvm/lib/Support/COPYRIGHT.regex",
+            "llvm/lib/Support/ConvertUTF.cpp",
+            "llvm/lib/Support/xxhash.cpp",
+        ],
+    ),
 ];
 
 /// The inputs of one build that its license files and notices come from.
@@ -357,5 +378,5 @@ fn change_notice<'a>(
 }
 
 #[cfg(test)]
-#[path = "gnu_licenses_tests.rs"]
+#[path = "package_licenses_tests.rs"]
 mod tests;
