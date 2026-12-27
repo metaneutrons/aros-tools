@@ -44,7 +44,8 @@ reject unknown or duplicate TOML fields. No schema fallback is permitted.
   parsed before selection, including groups not requested by the caller.
   Each parser retains its own 1 MiB limit and semantic bounds.
 - Lock and profiles must declare the same compiler family. Profile names must
-  be unique across all groups, not just within the selected group.
+  be unique across all groups of one compiler family, not just within the
+  selected group. A GNU and an LLVM group may declare the same profile.
 - Exactly one group must match both recipe digests and contain the requested
   `--preset`. A preset from another group or an undeclared digest pair fails.
 - The selected pair passes the existing native binding checks: exact tools

@@ -341,9 +341,11 @@ impl GroupRecord {
                 ));
             }
             for profile in matrix.entries() {
-                if !profile_names.insert(profile.name().to_owned()) {
+                // The recipe digests select the group, so both families may
+                // declare the same profile.
+                if !profile_names.insert((lock.family(), profile.name().to_owned())) {
                     return Err(ContractError::invalid(
-                        "native executor profiles must be unique across input groups",
+                        "native executor profiles must be unique per compiler family across input groups",
                     ));
                 }
             }
@@ -597,7 +599,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_ambiguous_profile_names_even_when_raw_digests_match() {
+    fn both_compiler_families_may_declare_the_same_profile() {
         let mut fixture = GroupFixture::new();
         let original = fixture.documents["toolchains/gnu-profiles.json"].clone();
         let mut value: serde_json::Value = serde_json::from_slice(&original).unwrap();
@@ -607,14 +609,41 @@ mod tests {
             sha256_bytes(&original).as_str(),
             sha256_bytes(&changed).as_str(),
         );
+        fixture.gnu_recipe = recipe(&fixture.documents["toolchains/gnu.sources.json"], &changed);
         fixture
             .documents
             .insert("toolchains/gnu-profiles.json".into(), changed);
+        for (recipe, path) in [
+            (&fixture.gnu_recipe, "toolchains/gnu.sources.json"),
+            (&fixture.llvm_recipe, "toolchains/llvm.sources.json"),
+        ] {
+            let inputs = fixture.select(recipe, "pc-x86_64").unwrap();
+            assert_eq!(inputs.declaration.source_lock_path(), path);
+        }
+    }
+
+    #[test]
+    fn rejects_a_profile_declared_twice_by_one_compiler_family() {
+        let mut fixture = GroupFixture::new();
+        let lock = fixture.documents["toolchains/llvm.sources.json"].clone();
+        let profiles = fixture.documents["toolchains/llvm-profiles.json"].clone();
+        let group = format!(
+            "[[groups]]\nid = 'llvm-second'\nsource_lock = 'toolchains/second.sources.json'\nsource_lock_sha256 = '{}'\nprofiles = 'toolchains/second-profiles.json'\nprofiles_sha256 = '{}'\n",
+            sha256_bytes(&lock),
+            sha256_bytes(&profiles),
+        );
+        fixture.declaration.extend_from_slice(group.as_bytes());
+        fixture
+            .documents
+            .insert("toolchains/second.sources.json".into(), lock);
+        fixture
+            .documents
+            .insert("toolchains/second-profiles.json".into(), profiles);
         let error = fixture
             .select(&fixture.llvm_recipe, "pc-x86_64")
             .err()
             .unwrap();
-        assert!(error.to_string().contains("unique across input groups"));
+        assert!(error.to_string().contains("unique per compiler family"));
     }
 
     #[test]
