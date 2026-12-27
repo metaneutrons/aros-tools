@@ -397,7 +397,7 @@ pub fn normalize_legacy_arguments(arguments: Vec<OsString>) -> Vec<OsString> {
         .collect()
 }
 
-fn parse_patch(value: &str) -> FetchResult<PatchSpec> {
+pub(crate) fn parse_patch(value: &str) -> FetchResult<PatchSpec> {
     let mut fields = value.splitn(3, ':');
     let name = fields.next().unwrap_or_default();
     validate_basename(name, "patch")?;

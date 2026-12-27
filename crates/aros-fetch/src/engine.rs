@@ -17,7 +17,7 @@ use flate2::read::GzDecoder;
 use futures_util::StreamExt;
 use reqwest::redirect::Policy;
 use serde::{Deserialize, Serialize};
-use tempfile::{Builder, TempDir};
+use tempfile::Builder;
 use xz2::read::XzDecoder;
 
 use crate::contract::{ArchivePayloadOptions, FetchRequest, PatchSpec};
@@ -42,8 +42,12 @@ use diagnostics::{
 mod patch_directory;
 mod payload;
 mod receipt_reuse;
+mod shared_destination;
+mod tree_staging;
 use payload::PreparedPayload;
 use receipt_reuse::{published_payload_still_present, source_receipt_matches, ReceiptMatch};
+use shared_destination::{already_applied, earlier_patches};
+use tree_staging::{copy_tree_contents, merge_staged_archive};
 mod locking;
 use locking::FetchLock;
 
@@ -1097,7 +1101,11 @@ fn publish_source_transaction_inner(
         .join(RECEIPT_NAMESPACE)
         .join("receipts")
         .join(format!("{contract_id}.json"));
+    // Patches that other declarations of this archive applied to the tree that
+    // is already here. `Some` means: patch that tree instead of unpacking again.
+    let mut unpacked_before = None;
     if !request.force {
+        let earlier = earlier_patches(&destination, &request.base, &declaration);
         match source_receipt_matches(
             &receipt_path,
             &declaration,
@@ -1109,21 +1117,24 @@ fn publish_source_transaction_inner(
                 if published_payload_still_present(
                     archive,
                     extracts_archive,
+                    earlier.as_deref().unwrap_or_default(),
                     patches,
                     &destination,
                     &destination_before,
                 ) =>
             {
-                // The same archive and patches were published here, every
-                // published entry is still unchanged, and the tree only
-                // gained files. Builds generate headers into port trees and
+                // The same archive and patches were published here and every
+                // published entry still present is unchanged. The tree may
+                // have gained files. Builds generate headers into port trees and
                 // MetaMake re-runs a fetch target for each metatarget that
                 // depends on it; upstream fetch.sh skips once its marker
-                // exists. Keep the tree instead of refusing to replace it.
+                // exists. A recipe may also have moved whole component
+                // directories into its build tree. Keep the tree instead of
+                // refusing to replace it.
                 let _ = logger.event(
                     LogLevel::Info,
                     "archive.reused",
-                    "published archive is intact; files added after publication are kept",
+                    "published archive is unchanged; added files and moved components are left as they are",
                     &DiagnosticContext {
                         output: Some(archive_name.to_owned()),
                         ..DiagnosticContext::default()
@@ -1131,7 +1142,19 @@ fn publish_source_transaction_inner(
                 );
                 return Ok(false);
             }
-            ReceiptMatch::ChangedSincePublication | ReceiptMatch::Absent => {}
+            ReceiptMatch::Absent => {
+                unpacked_before = earlier.filter(|earlier| {
+                    published_payload_still_present(
+                        archive,
+                        extracts_archive,
+                        earlier,
+                        &[],
+                        &destination,
+                        &destination_before,
+                    )
+                });
+            }
+            ReceiptMatch::ChangedSincePublication => {}
         }
     }
     let parent = destination.parent().ok_or_else(|| {
@@ -1148,7 +1171,8 @@ fn publish_source_transaction_inner(
         })?;
     copy_tree_contents(&destination, staging.path(), archive_name)?;
 
-    if extracts_archive {
+    let unpacks_archive = extracts_archive && unpacked_before.is_none();
+    if unpacks_archive {
         aros_common::outputln!("Unpacking  `{archive_name}`...");
         let extraction = Builder::new()
             .prefix(".aros-fetch-extract-")
@@ -1164,7 +1188,12 @@ fn publish_source_transaction_inner(
     }
 
     for patch in patches {
-        apply_patch_to(&patch.spec, &patch.payload.path, staging.path())?;
+        if !unpacked_before
+            .as_deref()
+            .is_some_and(|earlier| already_applied(earlier, patch))
+        {
+            apply_patch_to(&patch.spec, &patch.payload.path, staging.path())?;
+        }
     }
 
     let mut post_commit_markers = Vec::new();
@@ -1259,7 +1288,7 @@ fn publish_source_transaction_inner(
         let _ = write_marker(&marker, value);
     }
 
-    if extracts_archive {
+    if unpacks_archive {
         let _ = logger.event(
             LogLevel::Info,
             "archive.extracted",
@@ -1348,156 +1377,6 @@ fn create_real_directory_chain(root: &Path, target: &Path, name: &str) -> FetchR
                 ))
             }
         }
-    }
-    Ok(())
-}
-
-fn copy_tree_contents(source: &Path, destination: &Path, name: &str) -> FetchResult<()> {
-    fn copy_directory(
-        root: &Path,
-        source: &Path,
-        destination: &Path,
-        name: &str,
-    ) -> FetchResult<()> {
-        for entry in fs::read_dir(source).map_err(|error| {
-            publication_failure(
-                name,
-                format!(
-                    "cannot read existing destination '{}': {error}",
-                    source.display()
-                ),
-            )
-        })? {
-            let entry = entry.map_err(|error| {
-                publication_failure(name, format!("cannot inspect destination entry: {error}"))
-            })?;
-            let source_path = entry.path();
-            let destination_path = destination.join(entry.file_name());
-            let metadata = fs::symlink_metadata(&source_path).map_err(|error| {
-                publication_failure(
-                    name,
-                    format!("cannot inspect '{}': {error}", source_path.display()),
-                )
-            })?;
-            if metadata.file_type().is_symlink() {
-                let target = fs::read_link(&source_path).map_err(|error| {
-                    publication_failure(
-                        name,
-                        format!("cannot read link '{}': {error}", source_path.display()),
-                    )
-                })?;
-                let relative = source_path.strip_prefix(root).map_err(|_| {
-                    publication_failure(name, "destination copy escaped its source root")
-                })?;
-                validate_link_target(relative, &target, name)?;
-                #[cfg(unix)]
-                std::os::unix::fs::symlink(&target, &destination_path).map_err(|error| {
-                    publication_failure(
-                        name,
-                        format!(
-                            "cannot stage link '{}': {error}",
-                            destination_path.display()
-                        ),
-                    )
-                })?;
-                #[cfg(not(unix))]
-                return Err(publication_failure(
-                    name,
-                    "safe symbolic-link staging is unsupported on this host",
-                ));
-            } else if metadata.is_dir() {
-                fs::create_dir(&destination_path).map_err(|error| {
-                    publication_failure(
-                        name,
-                        format!(
-                            "cannot stage directory '{}': {error}",
-                            destination_path.display()
-                        ),
-                    )
-                })?;
-                copy_directory(root, &source_path, &destination_path, name)?;
-                fs::set_permissions(&destination_path, metadata.permissions()).map_err(
-                    |error| {
-                        publication_failure(
-                            name,
-                            format!("cannot preserve '{}': {error}", destination_path.display()),
-                        )
-                    },
-                )?;
-            } else if metadata.is_file() {
-                fs::copy(&source_path, &destination_path).map_err(|error| {
-                    publication_failure(
-                        name,
-                        format!("cannot stage file '{}': {error}", source_path.display()),
-                    )
-                })?;
-                fs::set_permissions(&destination_path, metadata.permissions()).map_err(
-                    |error| {
-                        publication_failure(
-                            name,
-                            format!("cannot preserve '{}': {error}", destination_path.display()),
-                        )
-                    },
-                )?;
-            } else {
-                return Err(publication_failure(
-                    name,
-                    format!(
-                        "existing destination entry '{}' is not a regular file, directory, or symbolic link",
-                        source_path.display()
-                    ),
-                ));
-            }
-        }
-        Ok(())
-    }
-
-    copy_directory(source, source, destination, name)
-}
-
-fn merge_staged_archive(
-    extraction: &TempDir,
-    destination: &Path,
-    force: bool,
-    name: &str,
-) -> FetchResult<()> {
-    let entries = fs::read_dir(extraction.path()).map_err(|error| {
-        extraction_failure(name, format!("cannot inspect staged archive: {error}"))
-    })?;
-    for entry in entries {
-        let entry = entry.map_err(|error| {
-            extraction_failure(name, format!("cannot inspect staged entry: {error}"))
-        })?;
-        let target = destination.join(entry.file_name());
-        if fs::symlink_metadata(&target).is_ok() {
-            if !force {
-                return Err(extraction_failure(
-                    name,
-                    format!(
-                        "refusing to replace existing destination '{}'; remove the stale tree or use --force explicitly",
-                        target.display()
-                    ),
-                ));
-            }
-            remove_path(&target).map_err(|error| {
-                publication_failure(
-                    name,
-                    format!(
-                        "cannot replace staged destination '{}': {error}",
-                        target.display()
-                    ),
-                )
-            })?;
-        }
-        fs::rename(entry.path(), &target).map_err(|error| {
-            publication_failure(
-                name,
-                format!(
-                    "cannot assemble staged destination '{}': {error}",
-                    target.display()
-                ),
-            )
-        })?;
     }
     Ok(())
 }

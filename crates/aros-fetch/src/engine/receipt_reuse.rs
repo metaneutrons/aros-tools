@@ -8,6 +8,7 @@ use tempfile::Builder;
 
 use super::diagnostics::{publication_failure, FailureHint};
 use super::payload::PreparedPayload;
+use super::shared_destination::{already_applied, EarlierPatch};
 use super::{
     apply_patch_to, unpack_archive, PreparedPatch, SourceReceipt, SourceReceiptDeclaration,
     RECEIPT_NAMESPACE,
@@ -15,11 +16,15 @@ use super::{
 use crate::FetchResult;
 
 /// Rebuild the declared payload in a scratch directory and report whether
-/// every entry of it is still present, unchanged, in the destination. Any
-/// failure to rebuild answers `false`, so the caller keeps its strict path.
+/// every entry of it is still present, unchanged, in the destination. Whole
+/// component directories below the archive root may be absent: the LLVM recipe
+/// moves `llvm`, `lld` and others into its build tree between two fetches.
+/// `earlier` holds patches that other declarations applied to the same tree.
+/// Any failure to rebuild answers `false`, so the caller keeps its strict path.
 pub(super) fn published_payload_still_present(
     archive: &PreparedPayload,
     extracts_archive: bool,
+    earlier: &[EarlierPatch],
     patches: &[PreparedPatch],
     destination: &Path,
     destination_now: &TreeContentCas,
@@ -39,14 +44,20 @@ pub(super) fn published_payload_still_present(
     if unpack_archive(&archive.path, &archive.name, scratch.path()).is_err() {
         return false;
     }
-    if patches
+    let own = patches
         .iter()
-        .any(|patch| apply_patch_to(&patch.spec, &patch.payload.path, scratch.path()).is_err())
+        .filter(|patch| !already_applied(earlier, patch))
+        .map(|patch| (&patch.spec, &patch.payload));
+    if earlier
+        .iter()
+        .map(|patch| (&patch.spec, &patch.payload))
+        .chain(own)
+        .any(|(spec, payload)| apply_patch_to(spec, &payload.path, scratch.path()).is_err())
     {
         return false;
     }
     measure_tree_content_cas(scratch.path())
-        .is_ok_and(|payload| payload.is_payload_subset_of(destination_now))
+        .is_ok_and(|payload| payload.is_payload_subset_of_with_moved_components(destination_now))
 }
 
 /// State of a destination relative to an existing internal source receipt.

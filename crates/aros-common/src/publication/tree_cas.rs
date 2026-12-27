@@ -106,12 +106,35 @@ impl TreeContentCas {
     /// changed or retyped entry fails.
     #[must_use]
     pub fn is_payload_subset_of(&self, other: &Self) -> bool {
+        self.entries
+            .iter()
+            .all(|(path, entry)| other.holds_payload_entry(path, entry))
+    }
+
+    /// Like [`Self::is_payload_subset_of`], but a directory directly below a
+    /// top-level directory (`<root>/<component>`) may be absent from `other`
+    /// as a whole. This recognises a source tree whose components a build
+    /// moved elsewhere. A partly missing component, a missing file and a
+    /// missing top-level entry still fail.
+    #[must_use]
+    pub fn is_payload_subset_of_with_moved_components(&self, other: &Self) -> bool {
         self.entries.iter().all(|(path, entry)| {
-            other.entries.get(path).is_some_and(|candidate| {
-                candidate.snapshot.kind == entry.snapshot.kind
-                    && candidate.snapshot.mode & 0o7777 == entry.snapshot.mode & 0o7777
-                    && candidate.content == entry.content
-            })
+            other.holds_payload_entry(path, entry)
+                || component_path(path).is_some_and(|component| {
+                    !other.entries.contains_key(component)
+                        && self
+                            .entries
+                            .get(component)
+                            .is_some_and(|directory| directory.snapshot.kind == 2)
+                })
+        })
+    }
+
+    fn holds_payload_entry(&self, path: &[u8], entry: &TreeContentEntry) -> bool {
+        self.entries.get(path).is_some_and(|candidate| {
+            candidate.snapshot.kind == entry.snapshot.kind
+                && candidate.snapshot.mode & 0o7777 == entry.snapshot.mode & 0o7777
+                && candidate.content == entry.content
         })
     }
 
@@ -196,4 +219,15 @@ impl TreeContentCas {
 fn append_identity(bytes: &mut Vec<u8>, identity: FileIdentity) {
     bytes.extend_from_slice(&identity.device.to_be_bytes());
     bytes.extend_from_slice(&identity.inode.to_be_bytes());
+}
+
+/// The `<root>/<component>` prefix of a path at or below that level.
+fn component_path(path: &[u8]) -> Option<&[u8]> {
+    let root = path.iter().position(|byte| *byte == b'/')?;
+    let component = &path[root + 1..];
+    let end = component
+        .iter()
+        .position(|byte| *byte == b'/')
+        .unwrap_or(component.len());
+    Some(&path[..=root + end])
 }
