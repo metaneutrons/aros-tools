@@ -119,9 +119,12 @@ impl LlvmReleaseLayout {
         ];
         if self.major >= FIRST_UMBRELLA_VERSION {
             // UNIX is what the runtimes test for a system with POSIX threads.
+            // Compiler-rt gets the same variable and would add its JIT
+            // runtime (ORC), which needs builtins that do not exist yet.
             arguments.push(
                 "LLVM_CONFIG_OPT=-DLLVM_CMAKE_DIR=$(CROSSTOOLSDIR)/lib/cmake/llvm -Wno-dev \
-                 -DLLVM_OMIT_EXPORTS_FROM_CONFIG=ON -DCMAKE_SYSTEM_NAME=Generic -DUNIX=ON"
+                 -DLLVM_OMIT_EXPORTS_FROM_CONFIG=ON -DCMAKE_SYSTEM_NAME=Generic -DUNIX=ON \
+                 -DCOMPILER_RT_BUILD_ORC=OFF"
                     .to_owned(),
             );
         }
