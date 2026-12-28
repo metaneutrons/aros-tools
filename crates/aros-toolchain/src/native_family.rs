@@ -30,6 +30,11 @@ pub fn configure_arguments(
             // separate shared object with LTO. The nightly variant installs
             // the tools with one shared LLVM library.
             "--enable-build-type=nightly".to_owned(),
+            // Answer Autoconf's C++11 probe with "none needed". It fails with
+            // a compiler that defaults to C++20 (GCC 16) and then appends
+            // `-std=gnu++11` to CXX. Upstream passes that string to CMake as
+            // the path of the compiler. LLVM selects its own C++ standard.
+            "ac_cv_prog_cxx_cxx11=".to_owned(),
         ]),
         CompilerFamily::Gnu => {
             let binutils = lock
@@ -130,7 +135,8 @@ mod tests {
             [
                 "--with-toolchain=llvm",
                 "--with-llvm-version=11.0.0",
-                "--enable-build-type=nightly"
+                "--enable-build-type=nightly",
+                "ac_cv_prog_cxx_cxx11="
             ]
         );
         assert_eq!(collector_outputs(&profile), ["bin/aros-collect"]);
