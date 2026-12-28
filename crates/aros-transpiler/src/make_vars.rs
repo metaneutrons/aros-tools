@@ -1500,24 +1500,20 @@ fn collect_vars_in_scope(
     let mut halted = false;
 
     for (line_no, raw_line) in lines.iter().copied().enumerate() {
-        let branch_state = context.map_or_else(
-            || {
-                if conditional_depth > 0 {
-                    ConditionalTruth::Unknown
-                } else {
-                    ConditionalTruth::True
-                }
-            },
-            |_| {
-                if halted {
-                    ConditionalTruth::Unknown
-                } else {
-                    conditional_stack
-                        .last()
-                        .map_or(ConditionalTruth::True, |frame| frame.current)
-                }
-            },
-        );
+        let unselected_state = if conditional_depth > 0 {
+            ConditionalTruth::Unknown
+        } else {
+            ConditionalTruth::True
+        };
+        let branch_state = context.map_or(unselected_state, |_| {
+            if halted {
+                ConditionalTruth::Unknown
+            } else {
+                conditional_stack
+                    .last()
+                    .map_or(ConditionalTruth::True, |frame| frame.current)
+            }
+        });
         line_states.push(branch_state);
 
         if let Some(binding) = define_scan.headers[line_no].as_ref() {

@@ -140,7 +140,7 @@ impl TreeContentCas {
 
     /// Number of filesystem objects below the measured root.
     #[must_use]
-    pub fn entry_count(&self) -> usize {
+    pub const fn entry_count(&self) -> usize {
         self.entries.len()
     }
 
