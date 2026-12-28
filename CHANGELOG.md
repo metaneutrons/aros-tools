@@ -4,6 +4,21 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.28](https://github.com/metaneutrons/aros-tools/compare/v0.6.27...v0.6.28) (2026-12-28)
+
+
+### Features
+
+* **toolchain:** build relocatable LLVM packages from upstream AROS ([#665](https://github.com/metaneutrons/aros-tools/issues/665)) ([b5c24e2](https://github.com/metaneutrons/aros-tools/commit/b5c24e2988116d43531115515f1b47c8dcdfd35b))
+
+
+### Bug Fixes
+
+* **docs:** accept the SDK targets of aros-toolchains 0.3.0 ([#666](https://github.com/metaneutrons/aros-tools/issues/666)) ([2f65d34](https://github.com/metaneutrons/aros-tools/commit/2f65d34d6b9a525948a4e2a9825baa1cb2264cb8))
+* **fetch:** accept the way the LLVM recipe shares one source tree ([#669](https://github.com/metaneutrons/aros-tools/issues/669)) ([602de62](https://github.com/metaneutrons/aros-tools/commit/602de62859228cd84b0bc5972f32c7d052509bbf))
+* **toolchain:** let both compiler families build the same profile ([#668](https://github.com/metaneutrons/aros-tools/issues/668)) ([b3c8398](https://github.com/metaneutrons/aros-tools/commit/b3c8398f2c43e6edcc9be988e5993abd3aec97d8))
+* **toolchain:** pass CMake a plain host C++ compiler for LLVM ([#670](https://github.com/metaneutrons/aros-tools/issues/670)) ([a5ee63b](https://github.com/metaneutrons/aros-tools/commit/a5ee63b642616f3db6a79de7d6ef7066a6cec2ed))
+
 ## [0.6.27](https://github.com/metaneutrons/aros-tools/compare/v0.6.26...v0.6.27) (2026-12-26)
 
 
