@@ -12,7 +12,9 @@ kind = "iso9660-el-torito"
 volume_id = "AROSLIVE"
 boot_image_role = "grub-boot-image"
 catalog_path = "boot/grub/boot.catalog"
-max_size_bytes = 536870912
+# The complete system with Developer/ is close to 1 GB. The limit is a
+# single-layer DVD.
+max_size_bytes = 4700372992
 
 [[required_files]]
 role = "bootstrap"
