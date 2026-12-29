@@ -479,7 +479,7 @@ impl<'a> Collector<'_, 'a> {
     }
 
     /// Whether the recipes read so far do nothing.
-    fn is_empty(&self) -> bool {
+    const fn is_empty(&self) -> bool {
         self.copies.is_empty()
             && self.texts.is_empty()
             && self.directories.is_empty()

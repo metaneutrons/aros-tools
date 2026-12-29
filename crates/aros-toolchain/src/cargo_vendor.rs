@@ -235,7 +235,7 @@ impl CargoVendorEnvironment {
 
     /// Count of checksum-validated vendor packages.
     #[must_use]
-    pub fn package_count(&self) -> usize {
+    pub const fn package_count(&self) -> usize {
         self.packages.len()
     }
 

@@ -279,8 +279,8 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
         let use_libs =
             macro_arg(&inv.args, "uselibs").map_or_else(Vec::new, |l| expand_file_list(&l, &vars));
         let is_simple_module = matches!(module_type, ModuleType::SimpleModule);
-        let always_cxx_link = if is_simple_module {
-            match resolve_yes_argument(&inv.args, "alwayscxxlink", scope, dirs, inv.line) {
+        let always_cxx_link = is_simple_module
+            && match resolve_yes_argument(&inv.args, "alwayscxxlink", scope, dirs, inv.line) {
                 Ok(value) => value,
                 Err(reason) => {
                     skipped_programs.push(format!(
@@ -291,18 +291,15 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                     ));
                     continue;
                 }
-            }
-        } else {
-            false
-        };
+            };
         let declared_mod_type = if is_simple_module {
             macro_arg(&inv.args, "modtype")
         } else {
             None
         };
         let is_program_group = matches!(module_type, ModuleType::ProgramGroup);
-        let no_startup = if is_program_group {
-            match resolve_no_argument(&inv.args, "usestartup", scope, dirs, inv.line) {
+        let no_startup = is_program_group
+            && match resolve_no_argument(&inv.args, "usestartup", scope, dirs, inv.line) {
                 Ok(value) => value,
                 Err(reason) => {
                     skipped_programs.push(format!(
@@ -313,12 +310,9 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                     ));
                     continue;
                 }
-            }
-        } else {
-            false
-        };
-        let detach = if is_program_group {
-            match resolve_yes_argument(&inv.args, "detach", scope, dirs, inv.line) {
+            };
+        let detach = is_program_group
+            && match resolve_yes_argument(&inv.args, "detach", scope, dirs, inv.line) {
                 Ok(value) => value,
                 Err(reason) => {
                     skipped_programs.push(format!(
@@ -329,10 +323,7 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                     ));
                     continue;
                 }
-            }
-        } else {
-            false
-        };
+            };
         let target_dir = if is_simple_module {
             match resolve_module_target_dir(
                 &inv.args,

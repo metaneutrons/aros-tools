@@ -477,7 +477,7 @@ fn parse_file_lines(
                 .as_bytes()
                 .iter()
                 .position(|b| *b == b':')
-                .map_or_else(|| next.as_bytes(), |colon| &next.as_bytes()[..colon]);
+                .map_or(next.as_bytes(), |colon| &next.as_bytes()[..colon]);
             let mut parsed = tokenize_make_args(target_text, path)?;
             count_tokens(parsed.len(), tokens_seen, limits)?;
             if parsed.len() != 1 {
