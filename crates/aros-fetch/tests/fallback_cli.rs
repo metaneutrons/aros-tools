@@ -194,3 +194,30 @@ fn a_transient_http_error_is_retried_after_a_pause() {
     assert_eq!(busy.requests(), 2);
     assert_extracted(root.path(), &output);
 }
+
+/// `SourceForge` answers a redirected request that names a referrer with its
+/// download page instead of the file.
+#[test]
+fn a_redirected_request_names_no_referrer() {
+    let root = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut request = [0_u8; 2048];
+            let size = stream.read(&mut request).unwrap();
+            let request = String::from_utf8_lossy(&request[..size]).to_ascii_lowercase();
+            let answer = if !request.starts_with("get /mirror/") {
+                response("302 Found\r\nLocation: /mirror/fixture.tar.gz", b"")
+            } else if request.contains("\r\nreferer:") {
+                response("200 OK", HTML_REDIRECT_PAGE)
+            } else {
+                response("200 OK", &archive(b"trusted payload\n"))
+            };
+            stream.write_all(&answer).unwrap();
+        }
+    });
+    let output = fetch(root.path(), &[format!("http://{address}")], None);
+    assert_extracted(root.path(), &output);
+}

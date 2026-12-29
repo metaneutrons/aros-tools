@@ -155,6 +155,8 @@ pub async fn run_with_archive_payload_options(
     let client = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(TRANSFER_TIMEOUT)
+        // Some download servers answer a request with a referrer with an HTML page.
+        .referer(false)
         .redirect(Policy::limited(10))
         .user_agent(concat!("aros-fetch/", env!("CARGO_PKG_VERSION")))
         .build()
