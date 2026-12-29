@@ -22,7 +22,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const FIXED_DATE: &str = "2020010100000000";
-const MAX_DOCUMENT: u64 = 8 * 1024 * 1024;
+/// The media tree plus the boot catalog.
+const MAX_ISO_FILES: usize = aros_common::media_tree::MAX_MEDIA_TREE_ENTRIES + 1;
+/// The manifest names each file with its digest, about 250 bytes per file.
+const MAX_DOCUMENT: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -426,7 +429,7 @@ pub fn verify_iso_media_artifact(dir: &Path) -> Result<VerifiedMediaArtifact> {
             miette::bail!("Duplicate ISO file listing.");
         }
     }
-    if manifest.files.is_empty() || manifest.files.len() > 20_001 {
+    if manifest.files.is_empty() || manifest.files.len() > MAX_ISO_FILES {
         miette::bail!("Invalid ISO file count.");
     }
     let listed_dirs = xorriso_text(&image_path, &["-find", "/", "-type", "d"])?;
@@ -615,7 +618,7 @@ fn extract_inventory(
     image: &Path,
     paths: &[String],
 ) -> Result<BTreeMap<String, (Sha256Digest, u64)>> {
-    if paths.len() > 20_001 {
+    if paths.len() > MAX_ISO_FILES {
         miette::bail!("ISO extraction exceeds its file limit.");
     }
     let temp = tempfile::tempdir()
