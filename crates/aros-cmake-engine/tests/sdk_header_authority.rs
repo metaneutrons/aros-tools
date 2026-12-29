@@ -1,5 +1,5 @@
-//! Native SDK consumers need explicit include roots to outrank Clang's
-//! built-in sysroot directories; ordinary legacy and GNU builds retain theirs.
+//! The explicit include roots have to outrank the sysroot directories that
+//! Clang adds itself, in every LLVM build. GNU builds keep theirs.
 
 use std::{fs, path::Path, process::Command};
 use tempfile::TempDir;
@@ -46,36 +46,7 @@ set(AROS_SDK_INCLUDE_DIR "${CMAKE_BINARY_DIR}/SYS/Developer/include")
 set(AROS_GENINC_DIR "${CMAKE_BINARY_DIR}/GENINCDIR")
 set(AROS_SOURCE_DIR "@SOURCE@")
 
-if("@MODE@" STREQUAL "sdk")
-    set(AROS_TOOLCHAIN llvm)
-    set(AROS_NATIVE_CONSUMER_CONTRACT fixture-contract)
-    set(AROS_NATIVE_CONSUMER_CONTRACT_VALIDATED TRUE)
-    set(TEST_SOURCE_SELECTION_CURRENT TRUE)
-    set(_schema aros-sdk-consumer-validation-v1)
-elseif("@MODE@" STREQUAL "stale")
-    set(AROS_TOOLCHAIN llvm)
-    set(AROS_NATIVE_CONSUMER_CONTRACT fixture-contract)
-    set(AROS_NATIVE_CONSUMER_CONTRACT_VALIDATED TRUE)
-    set(TEST_SOURCE_SELECTION_CURRENT FALSE)
-    set(_schema aros-sdk-consumer-validation-v1)
-elseif("@MODE@" STREQUAL "gnu")
-    set(AROS_TOOLCHAIN gnu)
-    set(AROS_NATIVE_CONSUMER_CONTRACT fixture-contract)
-    set(AROS_NATIVE_CONSUMER_CONTRACT_VALIDATED TRUE)
-    set(TEST_SOURCE_SELECTION_CURRENT TRUE)
-    set(_schema aros-sdk-consumer-validation-v1)
-elseif("@MODE@" STREQUAL "legacy")
-    set(AROS_TOOLCHAIN llvm)
-    set(TEST_SOURCE_SELECTION_CURRENT FALSE)
-    set(_schema "")
-else()
-    message(FATAL_ERROR "unknown test mode: @MODE@")
-endif()
-
-function(_aros_native_source_selection_validated out_validated)
-    set(${out_validated} "${TEST_SOURCE_SELECTION_CURRENT}" PARENT_SCOPE)
-endfunction()
-set_property(GLOBAL PROPERTY AROS_NATIVE_CONSUMER_VALIDATED_SCHEMA "${_schema}")
+set(AROS_TOOLCHAIN "@MODE@")
 
 @PRODUCTION_FUNCTION@
 _aros_configure_default_sdk_header_context()
@@ -86,9 +57,9 @@ if(NOT _compile_options)
     set(_compile_options "")
 endif()
 list(FIND _compile_options "-nostdlibinc" _nostdlibinc_index)
-if("@MODE@" STREQUAL "sdk")
+if("@MODE@" STREQUAL "llvm")
     if(_nostdlibinc_index EQUAL -1)
-        message(FATAL_ERROR "validated LLVM SDK target lacks -nostdlibinc: ${_compile_options}")
+        message(FATAL_ERROR "LLVM target lacks -nostdlibinc: ${_compile_options}")
     endif()
 else()
     if(NOT _nostdlibinc_index EQUAL -1)
@@ -136,8 +107,8 @@ fn output_text(output: &std::process::Output) -> String {
 }
 
 #[test]
-fn only_current_llvm_sdk_selection_disables_implicit_sysroot_headers() {
-    for mode in ["sdk", "stale", "gnu", "legacy"] {
+fn only_llvm_targets_disable_implicit_sysroot_headers() {
+    for mode in ["llvm", "gnu"] {
         let (_temporary, output) = configure(mode);
         assert!(
             output.status.success(),
