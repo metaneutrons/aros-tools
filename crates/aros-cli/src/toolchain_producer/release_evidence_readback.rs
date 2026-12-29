@@ -349,6 +349,34 @@ fn selected_qualification_readback(
     Ok((bytes, policy))
 }
 
+/// Identity comes only from the independently digest-bound input collection;
+/// the external selection contributes byte expectations, never source/ABI
+/// identity, product membership or execution/authenticity claims.
+fn sdk_requests(
+    args: &EvidenceArgs,
+    inputs: &ReleaseInputs,
+    selection: &Selection,
+) -> BTreeMap<String, SdkVerificationRequest> {
+    inputs
+        .sdks()
+        .iter()
+        .map(|sdk| {
+            let selected = &selection.sdk_packages[sdk.id()];
+            (
+                sdk.id().to_owned(),
+                SdkVerificationRequest {
+                    package_dir: args.directory.clone(),
+                    identity: sdk.identity().clone(),
+                    expected_tree_sha256: selected.tree_sha256.clone(),
+                    expected_archive_sha256: selected.archive_sha256.clone(),
+                    expected_archive_size: selected.archive_size,
+                    forbidden_prefixes: args.forbidden_prefixes.clone(),
+                },
+            )
+        })
+        .collect()
+}
+
 fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result<()> {
     let qualification = match operation {
         Operation::Verify(selected) => Some(selected),
@@ -414,29 +442,8 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
     } else {
         None
     };
-    // Identity comes only from the independently digest-bound input collection;
-    // the external selection contributes byte expectations, never source/ABI
-    // identity, product membership or execution/authenticity claims.
-    let sdk_packages = inputs
-        .sdks()
-        .iter()
-        .map(|sdk| {
-            let selected = &selection.sdk_packages[sdk.id()];
-            (
-                sdk.id().to_owned(),
-                SdkVerificationRequest {
-                    package_dir: args.directory.clone(),
-                    identity: sdk.identity().clone(),
-                    expected_tree_sha256: selected.tree_sha256.clone(),
-                    expected_archive_sha256: selected.archive_sha256.clone(),
-                    expected_archive_size: selected.archive_size,
-                    forbidden_prefixes: args.forbidden_prefixes.clone(),
-                },
-            )
-        })
-        .collect();
     let packages = IndexedPackageReadbackRequestV2 {
-        sdk_packages,
+        sdk_packages: sdk_requests(args, &inputs, &selection),
         directory: args.directory.clone(),
         inputs,
         index,

@@ -346,12 +346,12 @@ pub fn measure_complete_release_inventory(
     let mut assets = Vec::with_capacity(paths.len());
     for (name, path) in &paths {
         let (size, sha256) = measure_release_asset(path)?;
-        if let Some(expected) = expected_checksums.get(name) {
-            if sha256 != *expected {
-                return Err(ContractError::recovery(
-                    "isolated recovery release asset differs from the final checksum document",
-                ));
-            }
+        if let Some(expected) = expected_checksums.get(name)
+            && sha256 != *expected
+        {
+            return Err(ContractError::recovery(
+                "isolated recovery release asset differs from the final checksum document",
+            ));
         }
         assets.push(ReleaseAsset {
             name: name.clone(),

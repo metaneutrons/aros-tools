@@ -302,14 +302,12 @@ pub(crate) fn expand_module_arg(
     if let Some(name) = raw
         .strip_prefix("$(")
         .and_then(|value| value.strip_suffix(')'))
+        && !name.contains(['$', ' ', ')'])
+        && let Some(value) = local(name)
     {
-        if !name.contains(['$', ' ', ')']) {
-            if let Some(value) = local(name) {
-                return dirs.expand_with(&value, &|nested| {
-                    if nested == name { None } else { local(nested) }
-                });
-            }
-        }
+        return dirs.expand_with(&value, &|nested| {
+            if nested == name { None } else { local(nested) }
+        });
     }
 
     dirs.expand_with(raw, &local)

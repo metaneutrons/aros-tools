@@ -199,13 +199,13 @@ impl<'a> Recipes<'a> {
             let Ok(inputs) = evaluate_make_list(rule.rhs, &self.context(rule.line)) else {
                 continue;
             };
-            if let [input] = inputs.as_slice() {
-                if input.starts_with(GEN) {
-                    companions
-                        .entry(input.clone())
-                        .or_default()
-                        .push(file.clone());
-                }
+            if let [input] = inputs.as_slice()
+                && input.starts_with(GEN)
+            {
+                companions
+                    .entry(input.clone())
+                    .or_default()
+                    .push(file.clone());
             }
         }
         self.companions = companions;
@@ -399,12 +399,13 @@ impl Group<'_, '_> {
                 return Err(format!("ambiguous rule for {file}"));
             }
         }
-        if provider.is_none() && !self.products.contains(file) {
-            if let Some((index, stem)) = recipes.pattern(file) {
-                let rule = &recipes.rules[index];
-                let inputs = self.prerequisites(rule, Some(&stem))?;
-                provider = Some((rule, inputs, Some(stem)));
-            }
+        if provider.is_none()
+            && !self.products.contains(file)
+            && let Some((index, stem)) = recipes.pattern(file)
+        {
+            let rule = &recipes.rules[index];
+            let inputs = self.prerequisites(rule, Some(&stem))?;
+            provider = Some((rule, inputs, Some(stem)));
         }
         if let Some((rule, inputs, stem)) = provider {
             // Without `&:` a recipe using `$@` runs once for each target.
@@ -559,11 +560,12 @@ impl Group<'_, '_> {
                     .into_iter()
                     .map(|word| shell_variables(&word, &variables))
                     .collect::<Result<Vec<_>, _>>()?;
-                if let [export, name] = words.as_slice() {
-                    if export == "export" && name == "PYTHONPATH" {
-                        exported = true;
-                        continue;
-                    }
+                if let [export, name] = words.as_slice()
+                    && export == "export"
+                    && name == "PYTHONPATH"
+                {
+                    exported = true;
+                    continue;
                 }
                 if words.iter().all(|word| assignment(word).is_some()) {
                     for (name, value) in words.iter().filter_map(|word| assignment(word)) {

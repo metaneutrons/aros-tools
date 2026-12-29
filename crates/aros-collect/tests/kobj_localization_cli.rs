@@ -263,14 +263,13 @@ void (*entry)(void) __attribute__((section(".aros.set.INITLIB.10"))) = init;
     }
     // Independent literal translation of make.tmpl's awk field-three filter.
     for line in text.lines() {
-        if let Some(name) = line.split_whitespace().nth(2) {
-            if name
+        if let Some(name) = line.split_whitespace().nth(2)
+            && (name
                 .strip_prefix("__")
                 .is_some_and(|tail| tail.ends_with("_LIST__") || tail.ends_with("_END__"))
-                || name.starts_with("__aros_lib")
-            {
-                reference_command.arg("-L").arg(name);
-            }
+                || name.starts_with("__aros_lib"))
+        {
+            reference_command.arg("-L").arg(name);
         }
     }
     run(&mut reference_command);

@@ -306,10 +306,10 @@ fn collect_directory_setups_internal(
             continue;
         }
         if let Some(directive) = conditional_directive(header) {
-            if line_states.is_none() {
-                if let Some(rule) = current.as_mut() {
-                    add_issue(rule, RuleIssue::ConditionalSyntax);
-                }
+            if line_states.is_none()
+                && let Some(rule) = current.as_mut()
+            {
+                add_issue(rule, RuleIssue::ConditionalSyntax);
             }
             match directive {
                 ConditionalDirective::Open => conditional_depth += 1,

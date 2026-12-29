@@ -1213,12 +1213,11 @@ mod tests {
 
         let mut stale = fixture.effects.clone();
         for effect in &mut stale {
-            if effect.endpoint == "kernel-debug-x86_64" {
-                if let ArchEndpointEffectData::ArchModuleObjects { module_sources, .. } =
+            if effect.endpoint == "kernel-debug-x86_64"
+                && let ArchEndpointEffectData::ArchModuleObjects { module_sources, .. } =
                     &mut effect.data
-                {
-                    module_sources[0] = "changed_source".into();
-                }
+            {
+                module_sources[0] = "changed_source".into();
             }
         }
         assert!(

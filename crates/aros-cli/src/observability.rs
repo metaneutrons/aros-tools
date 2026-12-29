@@ -471,10 +471,10 @@ fn process_io_failure(
     timeout: Option<Duration>,
     error: &std::io::Error,
 ) -> ProcessFailure {
-    if error.kind() == std::io::ErrorKind::TimedOut {
-        if let Some(timeout) = timeout {
-            return ProcessFailure::timeout_io(description, tool, timeout, error);
-        }
+    if error.kind() == std::io::ErrorKind::TimedOut
+        && let Some(timeout) = timeout
+    {
+        return ProcessFailure::timeout_io(description, tool, timeout, error);
     }
     ProcessFailure::execution(description, tool, error)
 }

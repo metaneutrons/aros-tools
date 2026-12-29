@@ -204,21 +204,20 @@ pub(super) fn collect_meta_rules(
     // are empty. Record its existence without inventing an executable recipe.
     let mut marker = false;
     for line in mm_content.lines() {
-        if marker {
-            if let Some((name, _)) = line.split_once(':') {
-                if let Some(name) = name.split_whitespace().next().and_then(render_meta_token) {
-                    make_meta_providers.push(name);
-                }
-            }
+        if marker
+            && let Some((name, _)) = line.split_once(':')
+            && let Some(name) = name.split_whitespace().next().and_then(render_meta_token)
+        {
+            make_meta_providers.push(name);
         }
         if let Some(name) = line.trim().strip_prefix("#MM ") {
             // A named no-colon marker is also a nonvirtual Make provider.
             // The closed aggregate scanner verifies its unique source-local
             // ordinary rule; only the bare marker requires the next line.
-            if !name.contains(':') {
-                if let Some(name) = render_meta_token(name.trim()) {
-                    make_meta_providers.push(name);
-                }
+            if !name.contains(':')
+                && let Some(name) = render_meta_token(name.trim())
+            {
+                make_meta_providers.push(name);
             }
         }
         marker = line.trim() == "#MM";

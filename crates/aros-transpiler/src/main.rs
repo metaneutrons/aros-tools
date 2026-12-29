@@ -269,10 +269,10 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     });
     let native_contract =
         load_native_selection(args, target.as_ref()).map_err(native_selection_input_error)?;
-    if native_contract.is_none() {
-        if let Some(cpu32) = args.cpu32.as_deref().filter(|cpu| !cpu.is_empty()) {
-            dirs.bind_engine_companion(cpu32);
-        }
+    if native_contract.is_none()
+        && let Some(cpu32) = args.cpu32.as_deref().filter(|cpu| !cpu.is_empty())
+    {
+        dirs.bind_engine_companion(cpu32);
     }
     if let (Some(contract), Some(target)) = (&native_contract, &mut target) {
         dirs.bind_native_target_tool_roles();
@@ -963,11 +963,12 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         }
     }
 
-    if !args.source_inventory_only && native_contract.is_none() {
-        if let Some(context) = target.as_ref() {
-            for excluded in graph.partition_profile_failures(context, &mut capability_errors) {
-                skipped_programs.push(format!("excluded by architecture: {}", excluded.message));
-            }
+    if !args.source_inventory_only
+        && native_contract.is_none()
+        && let Some(context) = target.as_ref()
+    {
+        for excluded in graph.partition_profile_failures(context, &mut capability_errors) {
+            skipped_programs.push(format!("excluded by architecture: {}", excluded.message));
         }
     }
     if !args.source_inventory_only && native_contract.is_none() && !capability_errors.is_empty() {
@@ -978,20 +979,21 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     graph.add_fetches(aros_transpiler::python_packages::fetches(
         &graph.python_outputs,
     ));
-    if !args.source_inventory_only && native_contract.is_none() {
-        if let Err(errors) = graph.validate_python_output_consumers() {
-            let diagnostics = errors
-                .into_iter()
-                .map(|message| {
-                    Diagnostic::error(
-                        DiagnosticCode::GraphValidation,
-                        DiagnosticStage::GraphValidation,
-                        message,
-                    )
-                })
-                .collect();
-            return Err(diagnostics_error(diagnostics));
-        }
+    if !args.source_inventory_only
+        && native_contract.is_none()
+        && let Err(errors) = graph.validate_python_output_consumers()
+    {
+        let diagnostics = errors
+            .into_iter()
+            .map(|message| {
+                Diagnostic::error(
+                    DiagnosticCode::GraphValidation,
+                    DiagnosticStage::GraphValidation,
+                    message,
+                )
+            })
+            .collect();
+        return Err(diagnostics_error(diagnostics));
     }
 
     if native_contract.is_none() {

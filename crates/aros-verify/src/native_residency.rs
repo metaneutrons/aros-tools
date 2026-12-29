@@ -391,21 +391,21 @@ pub fn check_sram_residency(
             // Ignore a stale XIP annotation only for a memory dereference whose
             // base and effective address are both proven SRAM through the
             // AUIPC/ADDI/MV provenance chain.
-            if let Some(base) = memory_register(instruction.operands) {
-                if let (Some(value), Some(offset)) = (
+            if let Some(base) = memory_register(instruction.operands)
+                && let (Some(value), Some(offset)) = (
                     known.get(base),
                     memory_offset(instruction.operands)
                         .and_then(|text| parse_number(text).ok().flatten()),
-                ) {
-                    let effective = wrapping_add(value.address, offset);
-                    if value.auipc_origin
-                        && value.auipc_addi
-                        && value.auipc_mv
-                        && sram.contains(value.address)
-                        && sram.contains(effective)
-                    {
-                        candidate = false;
-                    }
+                )
+            {
+                let effective = wrapping_add(value.address, offset);
+                if value.auipc_origin
+                    && value.auipc_addi
+                    && value.auipc_mv
+                    && sram.contains(value.address)
+                    && sram.contains(effective)
+                {
+                    candidate = false;
                 }
             }
         }

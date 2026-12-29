@@ -527,10 +527,10 @@ fn place_readonly(images: &[Image], bootstrap_word: u64) -> (Vec<Placement>, Vec
 fn traced_instructions(asm: &str) -> BTreeMap<u64, Vec<u8>> {
     let mut found = BTreeMap::new();
     for line in asm.lines() {
-        if let Some((address, bytes)) = traced_block(line) {
-            if !bytes.is_empty() {
-                found.entry(address).or_insert(bytes);
-            }
+        if let Some((address, bytes)) = traced_block(line)
+            && !bytes.is_empty()
+        {
+            found.entry(address).or_insert(bytes);
         }
     }
     found

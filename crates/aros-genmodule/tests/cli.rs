@@ -45,10 +45,10 @@ fn find_path_containing(root: &Path, fragment: &str) -> Option<PathBuf> {
         if entry.file_name().to_string_lossy().contains(fragment) {
             return Some(path);
         }
-        if path.is_dir() {
-            if let Some(found) = find_path_containing(&path, fragment) {
-                return Some(found);
-            }
+        if path.is_dir()
+            && let Some(found) = find_path_containing(&path, fragment)
+        {
+            return Some(found);
         }
     }
     None

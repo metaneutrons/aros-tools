@@ -1428,12 +1428,12 @@ fn source_role_overrides(
         {
             return Some("source undefines archive command role `AR`/`RANLIB` or `NOP`".into());
         }
-        if let Some((_, rhs)) = line.split_once(':') {
-            if assignment_name(rhs).is_some_and(is_archive_role) {
-                return Some(
-                    "source contains a target-specific `AR`, `RANLIB`, or `NOP` override".into(),
-                );
-            }
+        if let Some((_, rhs)) = line.split_once(':')
+            && assignment_name(rhs).is_some_and(is_archive_role)
+        {
+            return Some(
+                "source contains a target-specific `AR`, `RANLIB`, or `NOP` override".into(),
+            );
         }
     }
     None
@@ -1498,10 +1498,10 @@ fn hidden_make_lines(lines: &[&str]) -> Vec<bool> {
             }
         }
     }
-    if depth > 0 {
-        if let Some(first) = hidden.iter().position(|value| *value) {
-            hidden[first..].fill(true);
-        }
+    if depth > 0
+        && let Some(first) = hidden.iter().position(|value| *value)
+    {
+        hidden[first..].fill(true);
     }
     hidden
 }

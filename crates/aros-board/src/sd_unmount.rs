@@ -1112,10 +1112,8 @@ fn scan_macos_inventory() -> Result<Vec<DeviceState>> {
                 break;
             }
         }
-        if complete {
-            if let Some(state) = macos_state_from_info(&root_info, &descendants, &infos) {
-                states.push(state);
-            }
+        if complete && let Some(state) = macos_state_from_info(&root_info, &descendants, &infos) {
+            states.push(state);
         }
     }
     Ok(states)

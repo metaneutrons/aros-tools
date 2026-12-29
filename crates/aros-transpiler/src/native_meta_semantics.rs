@@ -311,16 +311,14 @@ impl NativeOwnerProjection {
                         source_edge,
                         &qualified_physical_parents,
                         &mut template_definitions,
-                    )? {
-                        if native_meta_edges
-                            .contains(&(target.clone(), source_edge.concrete.clone()))
-                        {
-                            seeds
-                                .entry((target.clone(), source_edge.concrete.clone()))
-                                .or_default()
-                                .insert(proof.recipe.clone());
-                            evidence.verified_template_hooks.insert(proof);
-                        }
+                    )? && native_meta_edges
+                        .contains(&(target.clone(), source_edge.concrete.clone()))
+                    {
+                        seeds
+                            .entry((target.clone(), source_edge.concrete.clone()))
+                            .or_default()
+                            .insert(proof.recipe.clone());
+                        evidence.verified_template_hooks.insert(proof);
                     }
                 }
             }

@@ -1087,10 +1087,10 @@ fn hidden_make_lines(lines: &[&str]) -> Vec<bool> {
             }
         }
     }
-    if depth > 0 {
-        if let Some(first) = hidden.iter().position(|value| *value) {
-            hidden[first..].fill(true);
-        }
+    if depth > 0
+        && let Some(first) = hidden.iter().position(|value| *value)
+    {
+        hidden[first..].fill(true);
     }
     hidden
 }
@@ -1155,10 +1155,9 @@ fn shadowed_commands(
         }
         if let Some(name) =
             assignment_name(line).or_else(|| line.strip_prefix("undefine ").map(str::trim))
+            && let Some(command) = command_name(name)
         {
-            if let Some(command) = command_name(name) {
-                output.insert(command);
-            }
+            output.insert(command);
         }
     }
     output

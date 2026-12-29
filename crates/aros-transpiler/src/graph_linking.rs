@@ -157,10 +157,11 @@ impl DependencyGraph {
             {
                 continue;
             }
-            if let Some(metadata) = target.genmodule_linklibs.as_mut() {
-                if metadata.has_relative && metadata.inputs_exact {
-                    metadata.enabled = true;
-                }
+            if let Some(metadata) = target.genmodule_linklibs.as_mut()
+                && metadata.has_relative
+                && metadata.inputs_exact
+            {
+                metadata.enabled = true;
             }
         }
 
@@ -204,10 +205,10 @@ impl DependencyGraph {
                                 .is_some_and(|metadata| metadata.enabled)) =>
                 {
                     let mut names = vec![target.target_name.clone()];
-                    if let Some(alias) = &target.linklib_name {
-                        if !names.contains(alias) {
-                            names.push(alias.clone());
-                        }
+                    if let Some(alias) = &target.linklib_name
+                        && !names.contains(alias)
+                    {
+                        names.push(alias.clone());
                     }
                     let mut providers = vec![(format!("{mmake}-linklib"), names.clone())];
                     if target
@@ -318,44 +319,43 @@ impl DependencyGraph {
             }
             let explicitly_linked: std::collections::HashSet<String> =
                 requested.iter().cloned().collect();
-            let mut link_flag_libraries: Vec<String> = if target.host_compiler
-                && target.module_type == ModuleType::Program
-            {
-                let mut libraries = Vec::new();
-                for option in target.link_options.iter().chain(&target.host_link_options) {
-                    if let Some(name) = option
-                        .strip_prefix("-l")
-                        .filter(|name| !name.is_empty() && !name.starts_with(':'))
-                    {
-                        libraries.push(name.to_owned());
+            let mut link_flag_libraries: Vec<String> =
+                if target.host_compiler && target.module_type == ModuleType::Program {
+                    let mut libraries = Vec::new();
+                    for option in target.link_options.iter().chain(&target.host_link_options) {
+                        if let Some(name) = option
+                            .strip_prefix("-l")
+                            .filter(|name| !name.is_empty() && !name.starts_with(':'))
+                        {
+                            libraries.push(name.to_owned());
+                        }
                     }
-                }
-                let mut options = target
-                    .host_link_options
-                    .iter()
-                    .chain(&target.link_options)
-                    .peekable();
-                while let Some(option) = options.next() {
-                    if option == "-l" {
-                        if let Some(name) = options.peek().filter(|name| !name.starts_with('-')) {
+                    let mut options = target
+                        .host_link_options
+                        .iter()
+                        .chain(&target.link_options)
+                        .peekable();
+                    while let Some(option) = options.next() {
+                        if option == "-l"
+                            && let Some(name) = options.peek().filter(|name| !name.starts_with('-'))
+                        {
                             libraries.push((**name).clone());
                             options.next();
                         }
                     }
-                }
-                libraries.extend(target.host_link_libs.iter().cloned());
-                libraries
-            } else if matches!(target.module_type, ModuleType::LinkLib | ModuleType::Abi) {
-                Vec::new()
-            } else {
-                target
-                    .link_options
-                    .iter()
-                    .filter_map(|option| option.strip_prefix("-l"))
-                    .filter(|name| !name.is_empty() && !name.starts_with(':'))
-                    .map(str::to_owned)
-                    .collect()
-            };
+                    libraries.extend(target.host_link_libs.iter().cloned());
+                    libraries
+                } else if matches!(target.module_type, ModuleType::LinkLib | ModuleType::Abi) {
+                    Vec::new()
+                } else {
+                    target
+                        .link_options
+                        .iter()
+                        .filter_map(|option| option.strip_prefix("-l"))
+                        .filter(|name| !name.is_empty() && !name.starts_with(':'))
+                        .map(str::to_owned)
+                        .collect()
+                };
             link_flag_libraries.sort();
             link_flag_libraries.dedup();
             requested.extend(link_flag_libraries.iter().cloned());
@@ -562,10 +562,10 @@ impl DependencyGraph {
             }
         }
         for mmake in promote_canonical {
-            if let Some(target) = self.targets.get_mut(&mmake) {
-                if target.canonical_linklib_eligible {
-                    target.canonical_linklib_output = true;
-                }
+            if let Some(target) = self.targets.get_mut(&mmake)
+                && target.canonical_linklib_eligible
+            {
+                target.canonical_linklib_output = true;
             }
         }
         for (consumer, provider) in link_option_edges {
@@ -594,12 +594,11 @@ impl DependencyGraph {
                     self.explicit_meta_edges.iter().any(|(owner, dependency)| {
                         owner == &consumer && dependency == &generated_spelling
                     });
-                if !explicitly_declared {
-                    if let Some(dependencies) = self.meta_targets.get_mut(&consumer) {
-                        if dependencies.remove(&generated_spelling) {
-                            dependencies.insert(archive.clone());
-                        }
-                    }
+                if !explicitly_declared
+                    && let Some(dependencies) = self.meta_targets.get_mut(&consumer)
+                    && dependencies.remove(&generated_spelling)
+                {
+                    dependencies.insert(archive.clone());
                 }
             }
         }
@@ -700,10 +699,10 @@ impl DependencyGraph {
         }
 
         for mmake in promote_canonical {
-            if let Some(target) = self.targets.get_mut(&mmake) {
-                if target.canonical_linklib_eligible {
-                    target.canonical_linklib_output = true;
-                }
+            if let Some(target) = self.targets.get_mut(&mmake)
+                && target.canonical_linklib_eligible
+            {
+                target.canonical_linklib_output = true;
             }
         }
         self.default_link_set = resolved;

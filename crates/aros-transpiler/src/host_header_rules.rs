@@ -679,10 +679,10 @@ fn parse_rules(content: &str, line_states: Option<&[ConditionalTruth]>) -> Vec<R
             continue;
         }
         if let Some(directive) = conditional_directive(text) {
-            if line_states.is_none() {
-                if let Some(rule) = current.as_mut() {
-                    rule.conditional_syntax = true;
-                }
+            if line_states.is_none()
+                && let Some(rule) = current.as_mut()
+            {
+                rule.conditional_syntax = true;
             }
             match directive {
                 ConditionalDirective::Open => conditional_depth += 1,

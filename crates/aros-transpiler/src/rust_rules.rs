@@ -248,11 +248,12 @@ pub(crate) fn collect(
         });
     }
     for (owner, inputs) in aliases {
-        if let [file] = inputs.as_slice() {
-            if file.strip_suffix(".a").is_some() && providers.contains(file) {
-                plan.archives.insert(owner, file.clone());
-                continue;
-            }
+        if let [file] = inputs.as_slice()
+            && file.strip_suffix(".a").is_some()
+            && providers.contains(file)
+        {
+            plan.archives.insert(owner, file.clone());
+            continue;
         }
         if inputs.iter().all(|f| providers.contains(f)) {
             plan.aggregates.insert(owner, inputs);

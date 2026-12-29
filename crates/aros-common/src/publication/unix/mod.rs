@@ -1031,10 +1031,10 @@ fn rollback_operation(operation: &JournalOperation) -> std::io::Result<()> {
             (Ok(_), Err(())) => {}
         }
     }
-    if let Some(stage) = &operation.stage {
-        if let Err(error) = remove_owned_stage(operation, stage) {
-            errors.push(format!("remove stage: {error}"));
-        }
+    if let Some(stage) = &operation.stage
+        && let Err(error) = remove_owned_stage(operation, stage)
+    {
+        errors.push(format!("remove stage: {error}"));
     }
     if errors.is_empty() {
         Ok(())
@@ -1072,10 +1072,10 @@ fn remove_owned_stage(operation: &JournalOperation, stage: &Path) -> std::io::Re
 fn cleanup_stages(operations: &[JournalOperation]) -> Vec<String> {
     let mut errors = Vec::new();
     for operation in operations {
-        if let Some(stage) = &operation.stage {
-            if let Err(error) = remove_owned_stage(operation, stage) {
-                errors.push(format!("{}: {error}", stage.display()));
-            }
+        if let Some(stage) = &operation.stage
+            && let Err(error) = remove_owned_stage(operation, stage)
+        {
+            errors.push(format!("{}: {error}", stage.display()));
         }
     }
     errors
@@ -1272,21 +1272,19 @@ fn test_pause_point(point: &str) {
     if test_point_matches("AROS_PUBLICATION_TEST_PAUSE_AT", point) {
         if crate::test_fault::var("AROS_PUBLICATION_TEST_PAUSE_READY_AT")
             .is_some_and(|ready_at| ready_at == point)
-        {
-            if let Some(marker) =
+            && let Some(marker) =
                 crate::test_fault::var_os("AROS_PUBLICATION_TEST_PAUSE_READY_FILE")
-            {
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(&marker)
-                    .unwrap_or_else(|error| {
-                        panic!(
-                            "cannot create test pause ready marker '{}': {error}",
-                            Path::new(&marker).display()
-                        )
-                    });
-            }
+        {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&marker)
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "cannot create test pause ready marker '{}': {error}",
+                        Path::new(&marker).display()
+                    )
+                });
         }
         let millis = crate::test_fault::var("AROS_PUBLICATION_TEST_PAUSE_MS")
             .and_then(|value| value.parse::<u64>().ok())

@@ -1108,14 +1108,13 @@ fn run(args: &Args) -> std::result::Result<(), VerifyFailure> {
         if architecture.is_some() && !declared.contains(mmake.as_str()) {
             continue;
         }
-        if let Some(shape) = shapes.get(mmake) {
-            if let Some(expected) = &shape.progname {
-                if !expected.eq_ignore_ascii_case(target) {
-                    wrong_name.push(format!(
-                        "{mmake}: reference builds {expected}, we build {target}"
-                    ));
-                }
-            }
+        if let Some(shape) = shapes.get(mmake)
+            && let Some(expected) = &shape.progname
+            && !expected.eq_ignore_ascii_case(target)
+        {
+            wrong_name.push(format!(
+                "{mmake}: reference builds {expected}, we build {target}"
+            ));
         }
     }
 
@@ -1535,11 +1534,11 @@ fn collect_ours(generated: &str) -> BTreeMap<String, String> {
 
         if let Some(mmake) = mmake {
             out.insert(mmake, target.unwrap_or_default());
-        } else if matches!(function, "aros_make_package" | "aros_link_kickstart") {
-            if let Some(name) = name {
-                // A package has no build name of its own.
-                out.entry(name).or_default();
-            }
+        } else if matches!(function, "aros_make_package" | "aros_link_kickstart")
+            && let Some(name) = name
+        {
+            // A package has no build name of its own.
+            out.entry(name).or_default();
         }
     }
     out

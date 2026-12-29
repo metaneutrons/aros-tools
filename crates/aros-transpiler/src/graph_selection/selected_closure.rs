@@ -29,15 +29,14 @@ fn traced(
         .as_ref()
         .and_then(|ctx| ctx.target.as_deref())
         .and_then(|raw| endpoint(raw, context).ok())
+        && parents.contains_key(&name)
     {
-        if parents.contains_key(&name) {
-            use std::fmt::Write as _;
-            let _ = write!(
-                diagnostic.message,
-                " (path: {})",
-                dependency_path(parents, &name)
-            );
-        }
+        use std::fmt::Write as _;
+        let _ = write!(
+            diagnostic.message,
+            " (path: {})",
+            dependency_path(parents, &name)
+        );
     }
     diagnostic
 }

@@ -44,10 +44,11 @@ pub struct MakeOptsFile {
 #[must_use]
 pub fn active_arch_tags(platform: Option<&str>, cpu: Option<&str>) -> Vec<String> {
     let mut tags = Vec::new();
-    if let (Some(platform), Some(cpu)) = (platform, cpu) {
-        if !platform.is_empty() && !cpu.is_empty() {
-            tags.push(format!("{platform}-{cpu}"));
-        }
+    if let (Some(platform), Some(cpu)) = (platform, cpu)
+        && !platform.is_empty()
+        && !cpu.is_empty()
+    {
+        tags.push(format!("{platform}-{cpu}"));
     }
     for value in [platform, cpu].into_iter().flatten() {
         if !value.is_empty() {
@@ -238,11 +239,10 @@ pub(crate) fn collect_joined_make_opts(
                     && !pattern.contains(['*', '?', '['])
                     && states[index] == crate::make_vars::ConditionalTruth::True
                     && !rel_str.starts_with("arch/")
+                    && let Some(flags) = literal_flag_appends(&body)
                 {
-                    if let Some(flags) = literal_flag_appends(&body) {
-                        projections.push((index, flags));
-                        continue;
-                    }
+                    projections.push((index, flags));
+                    continue;
                 }
             } else {
                 skipped.push(format!("{rel_str}: cannot read option file"));

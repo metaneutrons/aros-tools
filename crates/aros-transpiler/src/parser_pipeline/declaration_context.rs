@@ -83,10 +83,11 @@ impl<'a> DeclarationInputs<'a> {
         if self.joined.contains("$(CP) $< $@") && crate::parser::macro_arg(args, "srcdir").is_none()
         {
             for stem in &mut sources.c {
-                if !stem.contains('/') && !self.parent_dir.join(format!("{stem}.c")).exists() {
-                    if let Some(path) = literal_source_copy(*self, stem) {
-                        *stem = path;
-                    }
+                if !stem.contains('/')
+                    && !self.parent_dir.join(format!("{stem}.c")).exists()
+                    && let Some(path) = literal_source_copy(*self, stem)
+                {
+                    *stem = path;
                 }
             }
         }

@@ -1078,12 +1078,12 @@ pub(crate) fn parse_rules(lines: Vec<LogicalLine>) -> Vec<Rule> {
 fn owner_hint(content: &str) -> String {
     for line in content.lines() {
         let line = line.trim();
-        if line.contains(".includes-generated") {
-            if let Some((owner, _)) = line.split_once(':') {
-                let owner = owner.trim();
-                if safe_target_name(owner) {
-                    return owner.to_owned();
-                }
+        if line.contains(".includes-generated")
+            && let Some((owner, _)) = line.split_once(':')
+        {
+            let owner = owner.trim();
+            if safe_target_name(owner) {
+                return owner.to_owned();
             }
         }
     }

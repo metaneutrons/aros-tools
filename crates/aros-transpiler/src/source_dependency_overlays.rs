@@ -790,11 +790,10 @@ impl ControlScanner {
                 if self.definitions.is_empty()
                     && kind == DefinitionEnd::Make
                     && line.state != ConditionalTruth::False
+                    && let Some(reason) = recipe_prefix_definition_reason(statement)
                 {
-                    if let Some(reason) = recipe_prefix_definition_reason(statement) {
-                        self.rejections
-                            .push(rejection(file, line.start_line + 1, reason));
-                    }
+                    self.rejections
+                        .push(rejection(file, line.start_line + 1, reason));
                 }
                 let valid_name = match kind {
                     DefinitionEnd::Make => define_name(statement).is_some(),

@@ -1202,15 +1202,15 @@ fn parse_rules(lines: &[LogicalLine]) -> Vec<Rule> {
     let mut current: Option<Rule> = None;
     for line in lines {
         if line.text.starts_with('\t') {
-            if let Some(rule) = current.as_mut() {
-                if line.state != ConditionalTruth::False {
-                    rule.recipes.push(Recipe {
-                        text: line.text.trim().to_owned(),
-                        state: line.state,
-                        conditional_syntax: line.conditional_syntax,
-                    });
-                    rule.conditional_syntax |= line.conditional_syntax;
-                }
+            if let Some(rule) = current.as_mut()
+                && line.state != ConditionalTruth::False
+            {
+                rule.recipes.push(Recipe {
+                    text: line.text.trim().to_owned(),
+                    state: line.state,
+                    conditional_syntax: line.conditional_syntax,
+                });
+                rule.conditional_syntax |= line.conditional_syntax;
             }
             continue;
         }

@@ -537,20 +537,18 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
         let genmodule_abi = inv.name != "build_module_library" && config_facts.is_some();
         if !supports_genmodule_client_archives(&module_type)
             && module_type != ModuleType::ModuleHeaders
+            && let Some(facts) = config_facts.as_ref()
+            && facts.forces_client_archive
         {
-            if let Some(facts) = config_facts.as_ref() {
-                if facts.forces_client_archive {
-                    skipped_client_archives.push(format!(
-                        "{}:{}: %{} mmake={mmake_raw} modname={mod_raw} modtype={mod_type_owned}: \
+            skipped_client_archives.push(format!(
+                "{}:{}: %{} mmake={mmake_raw} modname={mod_raw} modtype={mod_type_owned}: \
                          config states `options stubs` or `options autoinit`, so upstream builds \
                         lib{mod_name}.a; the generated client sources are unsupported for \
                          this module builder",
-                        rel_dir.display(),
-                        inv.line + 1,
-                        inv.name
-                    ));
-                }
-            }
+                rel_dir.display(),
+                inv.line + 1,
+                inv.name
+            ));
         }
         // A runtime-only declaration cannot request generated client code.
         // Only libraries inherit genmodule's stub and autoinit defaults.

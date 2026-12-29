@@ -837,14 +837,14 @@ fn is_known_flag(option: &str) -> bool {
 }
 
 fn validate_sysroot(request: &EngineRequest) -> Result<()> {
-    if let Some(root) = &request.sysroot {
-        if !root.is_absolute() {
-            bail!("--sysroot must be absolute, got {}", root.display());
-        }
-        // Compiler drivers can suppress default libraries without forwarding
-        // those driver flags here. Validate collector-added files only when a
-        // discovered requirement actually needs one.
+    if let Some(root) = &request.sysroot
+        && !root.is_absolute()
+    {
+        bail!("--sysroot must be absolute, got {}", root.display());
     }
+    // Compiler drivers can suppress default libraries without forwarding
+    // those driver flags here. Validate collector-added files only when a
+    // discovered requirement actually needs one.
     Ok(())
 }
 

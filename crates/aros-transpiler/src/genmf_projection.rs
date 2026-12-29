@@ -451,97 +451,95 @@ impl TemplateLoader {
         while index < lines.len() {
             let line = &lines[index];
             self.budget.charge_work(line.len(), self.limits)?;
-            if let Some(rest) = line.strip_prefix("%include") {
-                if rest.chars().next().is_some_and(is_python_whitespace) {
-                    let include_name = unquote_path(trim_python_whitespace(rest));
-                    if include_name.is_empty() {
-                        return Err(error(
-                            Some(file.to_path_buf()),
-                            Some(index + 1),
-                            "%include requires a file name",
-                        ));
-                    }
-                    let include_path = Path::new(include_name);
-                    let resolved = if include_path.is_absolute() {
-                        include_path.to_path_buf()
-                    } else {
-                        file.parent()
-                            .unwrap_or_else(|| Path::new("."))
-                            .join(include_path)
-                    };
-                    self.read_file(&resolved, include_depth + 1)?;
-                    index += 1;
-                    continue;
+            if let Some(rest) = line.strip_prefix("%include")
+                && rest.chars().next().is_some_and(is_python_whitespace)
+            {
+                let include_name = unquote_path(trim_python_whitespace(rest));
+                if include_name.is_empty() {
+                    return Err(error(
+                        Some(file.to_path_buf()),
+                        Some(index + 1),
+                        "%include requires a file name",
+                    ));
                 }
+                let include_path = Path::new(include_name);
+                let resolved = if include_path.is_absolute() {
+                    include_path.to_path_buf()
+                } else {
+                    file.parent()
+                        .unwrap_or_else(|| Path::new("."))
+                        .join(include_path)
+                };
+                self.read_file(&resolved, include_depth + 1)?;
+                index += 1;
+                continue;
             }
-            if let Some(rest) = line.strip_prefix("%define") {
-                if rest.chars().next().is_some_and(is_python_whitespace) {
-                    let header_line = index + 1;
-                    let (header, last_header_line) =
-                        self.join_header_continuations(file, lines, index)?;
-                    let header_body = trim_python_whitespace(
-                        header
-                            .strip_prefix("%define")
-                            .expect("matched GenMF definition prefix"),
-                    );
-                    let (name, arguments, multi_argument) = parse_definition_header(header_body)
-                        .map_err(|detail| {
-                            error(Some(file.to_path_buf()), Some(header_line), detail)
-                        })?;
-                    index = last_header_line + 1;
-                    let body_start = index;
-                    while index < lines.len() && !lines[index].starts_with("%end") {
-                        self.budget.charge_work(lines[index].len(), self.limits)?;
-                        index += 1;
-                    }
-                    if index == lines.len() {
-                        return Err(error(
-                            Some(file.to_path_buf()),
-                            Some(header_line),
-                            "end of template file inside definition",
-                        ));
-                    }
-                    let body = lines[body_start..index].to_vec();
-                    let byte_size = body.iter().try_fold(0usize, |total, body_line| {
-                        total.checked_add(body_line.len())
-                    });
-                    let Some(byte_size) = byte_size else {
-                        return Err(error(
-                            Some(file.to_path_buf()),
-                            Some(header_line),
-                            "template body byte accounting overflow",
-                        ));
-                    };
-                    let Some(definition_count) = self.budget.definitions.checked_add(1) else {
-                        return Err(error(
-                            Some(file.to_path_buf()),
-                            Some(header_line),
-                            "template definition accounting overflow",
-                        ));
-                    };
-                    if definition_count > self.limits.max_definitions {
-                        return Err(error(
-                            Some(file.to_path_buf()),
-                            Some(header_line),
-                            "template definition budget exceeded",
-                        ));
-                    }
-                    self.budget.definitions = definition_count;
-                    self.templates.insert(
-                        name,
-                        Template {
-                            arguments,
-                            multi_argument,
-                            body,
-                            source: file.to_path_buf(),
-                            line: header_line,
-                            body_start_line: body_start + 1,
-                            byte_size,
-                        },
-                    );
+            if let Some(rest) = line.strip_prefix("%define")
+                && rest.chars().next().is_some_and(is_python_whitespace)
+            {
+                let header_line = index + 1;
+                let (header, last_header_line) =
+                    self.join_header_continuations(file, lines, index)?;
+                let header_body = trim_python_whitespace(
+                    header
+                        .strip_prefix("%define")
+                        .expect("matched GenMF definition prefix"),
+                );
+                let (name, arguments, multi_argument) = parse_definition_header(header_body)
+                    .map_err(|detail| error(Some(file.to_path_buf()), Some(header_line), detail))?;
+                index = last_header_line + 1;
+                let body_start = index;
+                while index < lines.len() && !lines[index].starts_with("%end") {
+                    self.budget.charge_work(lines[index].len(), self.limits)?;
                     index += 1;
-                    continue;
                 }
+                if index == lines.len() {
+                    return Err(error(
+                        Some(file.to_path_buf()),
+                        Some(header_line),
+                        "end of template file inside definition",
+                    ));
+                }
+                let body = lines[body_start..index].to_vec();
+                let byte_size = body.iter().try_fold(0usize, |total, body_line| {
+                    total.checked_add(body_line.len())
+                });
+                let Some(byte_size) = byte_size else {
+                    return Err(error(
+                        Some(file.to_path_buf()),
+                        Some(header_line),
+                        "template body byte accounting overflow",
+                    ));
+                };
+                let Some(definition_count) = self.budget.definitions.checked_add(1) else {
+                    return Err(error(
+                        Some(file.to_path_buf()),
+                        Some(header_line),
+                        "template definition accounting overflow",
+                    ));
+                };
+                if definition_count > self.limits.max_definitions {
+                    return Err(error(
+                        Some(file.to_path_buf()),
+                        Some(header_line),
+                        "template definition budget exceeded",
+                    ));
+                }
+                self.budget.definitions = definition_count;
+                self.templates.insert(
+                    name,
+                    Template {
+                        arguments,
+                        multi_argument,
+                        body,
+                        source: file.to_path_buf(),
+                        line: header_line,
+                        body_start_line: body_start + 1,
+                        byte_size,
+                    },
+                );
+                index += 1;
+                continue;
             }
             index += 1;
         }
@@ -691,10 +689,11 @@ fn parse_definition_header(header: &str) -> Result<DefinitionHeader, String> {
                 break;
             }
         }
-        if let Some(value) = &mut default {
-            if value.starts_with('"') && value.len() >= 2 {
-                *value = value[1..value.len() - 1].to_owned();
-            }
+        if let Some(value) = &mut default
+            && value.starts_with('"')
+            && value.len() >= 2
+        {
+            *value = value[1..value.len() - 1].to_owned();
         }
         arguments.insert(
             arg_name,

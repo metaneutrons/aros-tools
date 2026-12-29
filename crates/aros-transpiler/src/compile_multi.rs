@@ -768,10 +768,10 @@ fn check_scope(
             }
             continue;
         }
-        if let Some((_, rhs)) = text.split_once(':') {
-            if rhs.contains('=') {
-                return Err("compile-multi scope has inherited target-specific assignments".into());
-            }
+        if let Some((_, rhs)) = text.split_once(':')
+            && rhs.contains('=')
+        {
+            return Err("compile-multi scope has inherited target-specific assignments".into());
         }
     }
     for name in [

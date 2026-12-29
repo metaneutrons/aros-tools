@@ -227,10 +227,10 @@ fn receipt(args: &ImageReceiptArgs) -> Result<()> {
     verify_media_build_identity(&receipt, &args.source_root, &args.toolchain_root)
         .map_err(|error| miette::miette!("Media build identity changed: {error}"))?;
     let path = root.join("media-build-receipt.json");
-    if let Ok(metadata) = std::fs::symlink_metadata(&path) {
-        if !metadata.file_type().is_file() {
-            miette::bail!("Media build receipt destination is not a regular file.");
-        }
+    if let Ok(metadata) = std::fs::symlink_metadata(&path)
+        && !metadata.file_type().is_file()
+    {
+        miette::bail!("Media build receipt destination is not a regular file.");
     }
     let mut serialized = serde_json::to_vec(&receipt)
         .map_err(|error| miette::miette!("Cannot serialize media build receipt: {error}"))?;

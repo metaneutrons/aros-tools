@@ -508,16 +508,16 @@ async fn fetch_candidates(
                         // reach the cache; the next declared source may
                         // still have the real archive.
                         let mut rejection = foreign_archive_payload(candidate, &payload.path)?;
-                        if rejection.is_none() {
-                            if let Err(error) = verify(
+                        if rejection.is_none()
+                            && let Err(error) = verify(
                                 candidate,
                                 &payload,
                                 request.checksums.get(candidate),
                                 logger,
-                            ) {
-                                rejection = Some(error.diagnostic().message.clone());
-                                integrity.get_or_insert(error);
-                            }
+                            )
+                        {
+                            rejection = Some(error.diagnostic().message.clone());
+                            integrity.get_or_insert(error);
                         }
                         if let Some(reason) = rejection {
                             drop(payload);

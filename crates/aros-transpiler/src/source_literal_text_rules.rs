@@ -146,8 +146,8 @@ pub(crate) fn collect_with_context(
             // An inline metadata edge that points into the generated tree is
             // a plausible producer claim, but it is not the closed ordinary
             // aggregate shape this capability represents.
-            if let Some((owner, prerequisites)) = parse_inline_meta_edge(&line.text) {
-                if prerequisites.iter().any(|word| {
+            if let Some((owner, prerequisites)) = parse_inline_meta_edge(&line.text)
+                && prerequisites.iter().any(|word| {
                     literal_candidate_output(
                         word,
                         line.position,
@@ -158,14 +158,14 @@ pub(crate) fn collect_with_context(
                         dirs,
                         &file,
                     )
-                }) {
-                    rejections.push(rejection(
-                        &owner,
-                        &file,
-                        line.position + 1,
-                        "literal text aggregate requires a bare `#MM` marker before an ordinary rule",
-                    ));
-                }
+                })
+            {
+                rejections.push(rejection(
+                    &owner,
+                    &file,
+                    line.position + 1,
+                    "literal text aggregate requires a bare `#MM` marker before an ordinary rule",
+                ));
             }
             continue;
         }

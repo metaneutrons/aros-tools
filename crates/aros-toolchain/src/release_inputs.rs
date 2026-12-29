@@ -756,22 +756,20 @@ fn bind_sdk_selections(
         if let Some(previous) = source_trees.insert(
             identity.source.commit.clone(),
             identity.source.git_tree.clone(),
-        ) {
-            if previous != identity.source.git_tree {
-                return Err(ContractError::identity(
-                    "SDK source Git tree contradicts another selection of the same commit",
-                ));
-            }
+        ) && previous != identity.source.git_tree
+        {
+            return Err(ContractError::identity(
+                "SDK source Git tree contradicts another selection of the same commit",
+            ));
         }
         if let Some(previous) = source_contents.insert(
             identity.source.git_tree.clone(),
             identity.source.content_sha256.clone(),
-        ) {
-            if previous != identity.source.content_sha256 {
-                return Err(ContractError::identity(
-                    "SDK source content contradicts another selection of the same Git tree",
-                ));
-            }
+        ) && previous != identity.source.content_sha256
+        {
+            return Err(ContractError::identity(
+                "SDK source content contradicts another selection of the same Git tree",
+            ));
         }
         let mut compiler_profiles = Vec::with_capacity(record.compiler_profiles.len());
         for reference in record.compiler_profiles {

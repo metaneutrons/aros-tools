@@ -1105,10 +1105,10 @@ fn validate_link_paths(
             && resolved
                 .extension()
                 .is_some_and(|extension| extension == "a");
-        if resolved.starts_with(sdk) {
-            if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
-                sdk_libraries.insert(name.to_owned());
-            }
+        if resolved.starts_with(sdk)
+            && let Some(name) = path.file_name().and_then(|name| name.to_str())
+        {
+            sdk_libraries.insert(name.to_owned());
         }
         linked_inputs += 1;
     }

@@ -654,7 +654,7 @@ fn rejects_independent_package_profile_engine_source_environment_and_ports_chang
         "wrong independent SDK source tree",
         "native compatibility receipt package, profile, preset, or SDK source binding differs from expected inputs",
         |_, expected, _| {
-            expected.sdk_consumer_source_tree_sha256 = sha256_bytes(b"other SDK source")
+            expected.sdk_consumer_source_tree_sha256 = sha256_bytes(b"other SDK source");
         },
     );
     assert_rejected_without_mutation(
@@ -677,7 +677,7 @@ fn rejects_independent_package_profile_engine_source_environment_and_ports_chang
         "native compatibility SDK phase host-tool or environment identity differs from independent expectation",
         |_, expected, _| {
             expected.host_tools.values_mut().next().unwrap().sha256 =
-                sha256_bytes(b"other host tool")
+                sha256_bytes(b"other host tool");
         },
     );
     assert_rejected_without_mutation(

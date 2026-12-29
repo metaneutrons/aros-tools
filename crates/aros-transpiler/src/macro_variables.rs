@@ -44,10 +44,10 @@ impl<'a> MacroVariables<'a> {
                 continue;
             }
             let state = open.last().map_or(Truth::True, |frame| frame.current);
-            if state != Truth::False {
-                if let Some((name, value, kind)) = variable_assignment(line) {
-                    this.assign(name, value, kind, state == Truth::True);
-                }
+            if state != Truth::False
+                && let Some((name, value, kind)) = variable_assignment(line)
+            {
+                this.assign(name, value, kind, state == Truth::True);
             }
         }
         this

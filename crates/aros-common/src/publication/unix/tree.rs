@@ -996,13 +996,13 @@ fn directory_entry_names_capped(
         if matches!(entry.file_name().to_bytes(), b"." | b"..") {
             continue;
         }
-        if let Some(limit) = limit {
-            if names.len() == limit {
-                return Err(std::io::Error::new(
-                    ErrorKind::InvalidInput,
-                    format!("tree directory exceeds the {limit}-entry traversal limit"),
-                ));
-            }
+        if let Some(limit) = limit
+            && names.len() == limit
+        {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidInput,
+                format!("tree directory exceeds the {limit}-entry traversal limit"),
+            ));
         }
         names.insert(OsStr::from_bytes(entry.file_name().to_bytes()).to_os_string());
     }
@@ -1034,16 +1034,16 @@ impl TreeMeasurementBudget {
     }
 
     fn consume_entry(&mut self) -> std::io::Result<()> {
-        if let Some(limits) = self.limits {
-            if self.entries == limits.max_entries {
-                return Err(std::io::Error::new(
-                    ErrorKind::InvalidInput,
-                    format!(
-                        "tree exceeds the {}-entry traversal limit",
-                        limits.max_entries
-                    ),
-                ));
-            }
+        if let Some(limits) = self.limits
+            && self.entries == limits.max_entries
+        {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidInput,
+                format!(
+                    "tree exceeds the {}-entry traversal limit",
+                    limits.max_entries
+                ),
+            ));
         }
         self.entries = self
             .entries
@@ -1063,16 +1063,16 @@ impl TreeMeasurementBudget {
             .regular_file_bytes
             .checked_add(size)
             .ok_or_else(|| std::io::Error::other("tree regular-file byte count overflowed"))?;
-        if let Some(limits) = self.limits {
-            if next > limits.max_regular_file_bytes {
-                return Err(std::io::Error::new(
-                    ErrorKind::InvalidInput,
-                    format!(
-                        "tree exceeds the {}-byte regular-file traversal limit",
-                        limits.max_regular_file_bytes
-                    ),
-                ));
-            }
+        if let Some(limits) = self.limits
+            && next > limits.max_regular_file_bytes
+        {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidInput,
+                format!(
+                    "tree exceeds the {}-byte regular-file traversal limit",
+                    limits.max_regular_file_bytes
+                ),
+            ));
         }
         self.regular_file_bytes = next;
         Ok(())

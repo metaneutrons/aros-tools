@@ -569,10 +569,8 @@ fn build_tree_exclusions(
             .symlink_metadata()
             .is_ok_and(|metadata| metadata.is_dir())
             && path.join("CMakeCache.txt").is_file();
-        if configured {
-            if let Ok(sibling) = path.strip_prefix(source) {
-                excluded.insert(relative_text(sibling)?);
-            }
+        if configured && let Ok(sibling) = path.strip_prefix(source) {
+            excluded.insert(relative_text(sibling)?);
         }
     }
     Ok(excluded)

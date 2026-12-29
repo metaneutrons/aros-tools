@@ -966,13 +966,13 @@ fn find_default_pattern_rule(
     let mut candidates: Vec<PatternRule> = Vec::new();
     let mut active: Option<usize> = None;
     for (line, raw) in lines.iter().enumerate() {
-        if let Some(index) = active {
-            if let Some(recipe) = raw.strip_prefix('\t') {
-                candidates[index]
-                    .recipes
-                    .push((recipe.trim().to_owned(), state_at(line_states, line)));
-                continue;
-            }
+        if let Some(index) = active
+            && let Some(recipe) = raw.strip_prefix('\t')
+        {
+            candidates[index]
+                .recipes
+                .push((recipe.trim().to_owned(), state_at(line_states, line)));
+            continue;
         }
         active = None;
         let clean = strip_make_comment(raw).trim();

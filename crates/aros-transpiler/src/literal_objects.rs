@@ -1553,15 +1553,15 @@ fn scan_source_controls(lines: &[&str]) -> SourceControls {
             *item = false;
         }
     }
-    if !definitions.is_empty() {
-        if let Some(start) = lines.iter().position(|line| {
+    if !definitions.is_empty()
+        && let Some(start) = lines.iter().position(|line| {
             let trimmed = line.trim_start();
             make_define_header(trimmed).is_some() || trimmed.starts_with("%define ")
-        }) {
-            for index in start..lines.len() {
-                suppressed[index] = true;
-                valid[index] = false;
-            }
+        })
+    {
+        for index in start..lines.len() {
+            suppressed[index] = true;
+            valid[index] = false;
         }
     }
     if let Some(start) = malformed_from {
@@ -1600,34 +1600,34 @@ fn driver_binding_issue(
             }
             continue;
         }
-        if let Some(rest) = make_define_header(clean) {
-            if define_name(rest).is_some_and(is_driver_role) {
-                return Some((line, "source defines the target compiler role".into()));
-            }
+        if let Some(rest) = make_define_header(clean)
+            && define_name(rest).is_some_and(is_driver_role)
+        {
+            return Some((line, "source defines the target compiler role".into()));
         }
-        if let Some((name, value, kind)) = variable_assignment(clean) {
-            if is_driver_role(name) {
-                if state == ConditionalTruth::True
-                    && name == "TARGET_CC"
-                    && kind == crate::make_vars::AssignmentKind::RecursiveSet
-                    && value.trim() == "$(NATIVE_TARGET_CC)"
-                    && dirs.expand("$(NATIVE_TARGET_CC)").as_deref() == Some("${CMAKE_C_COMPILER}")
-                {
-                    continue;
-                }
-                return Some((
-                    line,
-                    format!("source locally assigns the compiler role `{name}`"),
-                ));
+        if let Some((name, value, kind)) = variable_assignment(clean)
+            && is_driver_role(name)
+        {
+            if state == ConditionalTruth::True
+                && name == "TARGET_CC"
+                && kind == crate::make_vars::AssignmentKind::RecursiveSet
+                && value.trim() == "$(NATIVE_TARGET_CC)"
+                && dirs.expand("$(NATIVE_TARGET_CC)").as_deref() == Some("${CMAKE_C_COMPILER}")
+            {
+                continue;
             }
+            return Some((
+                line,
+                format!("source locally assigns the compiler role `{name}`"),
+            ));
         }
-        if let Ok(Some(name)) = undefine_directive(clean) {
-            if is_driver_role(name) {
-                return Some((
-                    line,
-                    format!("source locally undefines the compiler role `{name}`"),
-                ));
-            }
+        if let Ok(Some(name)) = undefine_directive(clean)
+            && is_driver_role(name)
+        {
+            return Some((
+                line,
+                format!("source locally undefines the compiler role `{name}`"),
+            ));
         }
         if is_include_directive(clean) {
             return Some((

@@ -88,15 +88,15 @@ pub(super) fn parse_mmakefile_impl(
     let mut capability_errors: Vec<Diagnostic> = Vec::new();
     // Invalid explicit toolchain settings are configuration errors.
     // Recipe incompatibilities remain owned by the selected product.
-    if rel_dir == Path::new(crate::capability::llvm::DIRECTORY) {
-        if let Some(context) = target {
-            crate::capability::llvm::require_supported_version(context).map_err(|message| {
-                aros_common::ArosError::Configuration {
-                    file: relative_path.display().to_string(),
-                    message,
-                }
-            })?;
-        }
+    if rel_dir == Path::new(crate::capability::llvm::DIRECTORY)
+        && let Some(context) = target
+    {
+        crate::capability::llvm::require_supported_version(context).map_err(|message| {
+            aros_common::ArosError::Configuration {
+                file: relative_path.display().to_string(),
+                message,
+            }
+        })?;
     }
     let llvm_capability =
         crate::capability::llvm::admit(root, &rel_dir, target).unwrap_or_else(|message| {
@@ -476,12 +476,12 @@ pub(super) fn parse_mmakefile_impl(
     if let Some(context) = native_arch_context.filter(|ctx| !ctx.native_include_routes.is_empty()) {
         for decl in &mut arch_decls {
             let endpoint = format!("{}-{}-set-archincludes", decl.mainmmake, decl.tag);
-            if let Some(tag) = context.native_include_routes.get(&endpoint) {
-                if context.native_arch_include_effects.iter().any(|effect| {
+            if let Some(tag) = context.native_include_routes.get(&endpoint)
+                && context.native_arch_include_effects.iter().any(|effect| {
                     effect.endpoint == endpoint && Path::new(&effect.recipe) == relative_path
-                }) {
-                    decl.tag.clone_from(tag);
-                }
+                })
+            {
+                decl.tag.clone_from(tag);
             }
         }
     }

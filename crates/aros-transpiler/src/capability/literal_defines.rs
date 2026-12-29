@@ -348,10 +348,10 @@ pub(crate) fn collect_active_literal_defines(
                 continue;
             }
             let uncommented = strip_make_comment(trimmed).trim();
-            if let Some((output, prerequisites)) = uncommented.split_once(':') {
-                if prerequisites.trim().is_empty() {
-                    rule = Some((index + 1, output.trim().to_owned()));
-                }
+            if let Some((output, prerequisites)) = uncommented.split_once(':')
+                && prerequisites.trim().is_empty()
+            {
+                rule = Some((index + 1, output.trim().to_owned()));
             }
             continue;
         }

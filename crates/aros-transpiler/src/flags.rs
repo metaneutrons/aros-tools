@@ -395,44 +395,44 @@ fn simple_define(body: &str) -> Option<String> {
     // do the escaping. Anything else containing quotes is refused: the same
     // shape appears in arguments meant for a nested CMake build, such as
     // -DCMAKE_CXX_FLAGS="...".
-    if let Some(v) = value {
-        if let Some(inner) = string_literal_value(v) {
-            let name = resolve_vars(name)?;
-            if !is_identifier_shaped(&name) {
-                return None;
-            }
-            // A build-date stamp is the one $(shell ...) form worth carrying
-            // over; everything else stays unresolved and gets reported.
-            let inner = if inner == "\x60date +%-d.%-m.%Y\x60" {
-                "${AROS_BUILD_DATE_DMY_SHORT}".to_owned()
-            } else if inner.contains("$(shell ") {
-                map_shell_date(&inner)?
-            } else {
-                resolve_vars(&inner)?
-            };
-            // CMake passes compile definitions without a shell, but semicolon
-            // still separates list elements and `$` can begin a generator
-            // expression.  Keep the accepted payload printable and literal;
-            // paths, URLs and Amiga volume names legitimately use `/` and `:`.
-            let probe = inner
-                .replace("${AROS_TARGET_PLATFORM}", "x")
-                .replace("${AROS_TARGET_LEGACY_PLATFORM}", "x")
-                .replace("${AROS_TARGET_CPU}", "x")
-                .replace("${AROS_TARGET_CPU32}", "x")
-                .replace("${AROS_TARGET_FAMILY}", "x")
-                .replace("${AROS_TARGET_VARIANT}", "x")
-                .replace("${AROS_TARGET_ICONSET}", "x")
-                .replace("${AROS_BUILD_DATE_DMY}", "x")
-                .replace("${AROS_BUILD_DATE_DMY_SHORT}", "x")
-                .replace("${AROS_BUILD_DATE_ISO}", "x");
-            if probe.contains(['"', '\\', ';', '$', '`'])
-                || probe.contains(char::is_whitespace)
-                || probe.chars().any(char::is_control)
-            {
-                return None;
-            }
-            return Some(format!("{name}=\"{inner}\""));
+    if let Some(v) = value
+        && let Some(inner) = string_literal_value(v)
+    {
+        let name = resolve_vars(name)?;
+        if !is_identifier_shaped(&name) {
+            return None;
         }
+        // A build-date stamp is the one $(shell ...) form worth carrying
+        // over; everything else stays unresolved and gets reported.
+        let inner = if inner == "\x60date +%-d.%-m.%Y\x60" {
+            "${AROS_BUILD_DATE_DMY_SHORT}".to_owned()
+        } else if inner.contains("$(shell ") {
+            map_shell_date(&inner)?
+        } else {
+            resolve_vars(&inner)?
+        };
+        // CMake passes compile definitions without a shell, but semicolon
+        // still separates list elements and `$` can begin a generator
+        // expression.  Keep the accepted payload printable and literal;
+        // paths, URLs and Amiga volume names legitimately use `/` and `:`.
+        let probe = inner
+            .replace("${AROS_TARGET_PLATFORM}", "x")
+            .replace("${AROS_TARGET_LEGACY_PLATFORM}", "x")
+            .replace("${AROS_TARGET_CPU}", "x")
+            .replace("${AROS_TARGET_CPU32}", "x")
+            .replace("${AROS_TARGET_FAMILY}", "x")
+            .replace("${AROS_TARGET_VARIANT}", "x")
+            .replace("${AROS_TARGET_ICONSET}", "x")
+            .replace("${AROS_BUILD_DATE_DMY}", "x")
+            .replace("${AROS_BUILD_DATE_DMY_SHORT}", "x")
+            .replace("${AROS_BUILD_DATE_ISO}", "x");
+        if probe.contains(['"', '\\', ';', '$', '`'])
+            || probe.contains(char::is_whitespace)
+            || probe.chars().any(char::is_control)
+        {
+            return None;
+        }
+        return Some(format!("{name}=\"{inner}\""));
     }
 
     // Quotes and backslashes otherwise mean shell/Make quoting we will not
@@ -524,10 +524,10 @@ fn collect_conditional(
                     expand_scoped(value, scope, binding, key, 8),
                 ));
             }
-        } else if stack.is_empty() {
-            if let Ok(Some(key)) = crate::make_vars::undefine_directive(text) {
-                out.retain(|(name, _, _)| *name != key);
-            }
+        } else if stack.is_empty()
+            && let Ok(Some(key)) = crate::make_vars::undefine_directive(text)
+        {
+            out.retain(|(name, _, _)| *name != key);
         }
     }
     (
@@ -733,15 +733,14 @@ pub(crate) fn collect_named_link_flags_at(
                 set.link_options.push(tok[4..].to_owned());
                 continue;
             }
-            if tok == "-L" {
-                if let Some(directory) = tokens
+            if tok == "-L"
+                && let Some(directory) = tokens
                     .peek()
                     .and_then(|path| safe_link_directory(path, directory))
-                {
-                    push_unique(&mut set.link_options, format!("-L{directory}"));
-                    tokens.next();
-                    continue;
-                }
+            {
+                push_unique(&mut set.link_options, format!("-L{directory}"));
+                tokens.next();
+                continue;
             }
             classify_link(tok, &mut set, directory);
         }
@@ -940,11 +939,11 @@ fn classify(tok: &str, set: &mut FlagSet) {
     // as `'-D__FBSDID(x)='`; the shell quotes must not become part of the
     // compiler argument.
     let unquoted = unquote_simple_shell_token(tok).unwrap_or(tok);
-    if let Some(body) = unquoted.strip_prefix("-D") {
-        if empty_function_like_define(body) {
-            push_unique(&mut set.compile_options, unquoted.to_owned());
-            return;
-        }
+    if let Some(body) = unquoted.strip_prefix("-D")
+        && empty_function_like_define(body)
+    {
+        push_unique(&mut set.compile_options, unquoted.to_owned());
+        return;
     }
 
     // A bare variable reference: only an allowlisted codegen flag survives.

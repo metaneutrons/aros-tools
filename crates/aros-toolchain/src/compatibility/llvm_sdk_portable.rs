@@ -909,12 +909,11 @@ fn validate_trace_and_map(
                     if let Some(name) = Path::new(raw_path)
                         .file_name()
                         .and_then(|part| part.to_str())
+                        && selected_archives.contains(name)
                     {
-                        if selected_archives.contains(name) {
-                            return Err(error(
-                                "source-declared LLVM SDK library resolved from the compiler tree",
-                            ));
-                        }
+                        return Err(error(
+                            "source-declared LLVM SDK library resolved from the compiler tree",
+                        ));
                     }
                     linked_inputs = linked_inputs.saturating_add(1);
                     continue;
@@ -941,10 +940,9 @@ fn validate_trace_and_map(
                 if let Some(name) = Path::new(relative_sdk)
                     .file_name()
                     .and_then(|part| part.to_str())
+                    && selected_archives.contains(name)
                 {
-                    if selected_archives.contains(name) {
-                        sdk_archives.insert(name.to_owned());
-                    }
+                    sdk_archives.insert(name.to_owned());
                 }
             }
             linked_inputs = linked_inputs.saturating_add(1);

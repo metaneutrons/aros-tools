@@ -156,10 +156,9 @@ pub fn validate_generators(
                 return Err("host generator input needs one immutable HTTPS file URL without credentials/query/fragment/latest".into());
             }
             if let Some(previous) = cache_inputs.insert(input.filename.to_ascii_lowercase(), input)
+                && previous != input
             {
-                if previous != input {
-                    return Err("host generators disagree on a shared cache filename".into());
-                }
+                return Err("host generators disagree on a shared cache filename".into());
             }
         }
     }

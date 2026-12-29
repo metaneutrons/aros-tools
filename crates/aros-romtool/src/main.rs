@@ -301,8 +301,8 @@ fn main() -> ExitCode {
 
     match result {
         Ok(outcome) => {
-            if outcome.recovery.recovered() {
-                if let Err(error) = logger.event(
+            if outcome.recovery.recovered()
+                && let Err(error) = logger.event(
                     LogLevel::Warn,
                     "publication.recovery",
                     &format!(
@@ -310,14 +310,14 @@ fn main() -> ExitCode {
                         outcome.recovery.as_str()
                     ),
                     &context,
-                ) {
-                    let mut stderr = std::io::stderr().lock();
-                    let _ = writeln!(
-                        stderr,
-                        "warning: publication recovery completed ({}) but recovery logging failed: {error}",
-                        outcome.recovery.as_str()
-                    );
-                }
+                )
+            {
+                let mut stderr = std::io::stderr().lock();
+                let _ = writeln!(
+                    stderr,
+                    "warning: publication recovery completed ({}) but recovery logging failed: {error}",
+                    outcome.recovery.as_str()
+                );
             }
             if let Err(error) = logger.event(
                 LogLevel::Info,

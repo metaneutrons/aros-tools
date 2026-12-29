@@ -68,10 +68,10 @@ impl DependencyGraph {
                 continue;
             };
             for dependency in dependencies {
-                if let Ok(bound) = endpoint(dependency, context) {
-                    if !report.reachable.contains(&bound) {
-                        parents.entry(bound).or_insert_with(|| name.clone());
-                    }
+                if let Ok(bound) = endpoint(dependency, context)
+                    && !report.reachable.contains(&bound)
+                {
+                    parents.entry(bound).or_insert_with(|| name.clone());
                 }
                 pending.insert(dependency.clone());
             }

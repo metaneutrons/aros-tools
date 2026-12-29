@@ -325,18 +325,17 @@ impl VarScope {
             .and_then(|history| history.iter().rev().find(|(at, _)| *at < line));
         // An unread import may rebind a previously undefined name. Do not
         // propagate its synthetic empty assignment across that boundary.
-        if let Some((at, _)) = binding {
-            if self
+        if let Some((at, _)) = binding
+            && self
                 .undefinitions
                 .get(name)
                 .is_some_and(|history| history.contains(at))
-                && self
-                    .unresolved_include_imports
-                    .iter()
-                    .any(|import| at < import && *import < line)
-            {
-                return None;
-            }
+            && self
+                .unresolved_include_imports
+                .iter()
+                .any(|import| at < import && *import < line)
+        {
+            return None;
         }
         binding
             .map(|(_, v)| v.as_str())
@@ -1516,16 +1515,16 @@ fn collect_vars_in_scope(
         });
         line_states.push(branch_state);
 
-        if let Some(binding) = define_scan.headers[line_no].as_ref() {
-            if branch_state != ConditionalTruth::False {
-                match binding {
-                    DefineBinding::Known(name) => scope
-                        .opaque_assignments
-                        .entry(name.clone())
-                        .or_default()
-                        .push(line_no),
-                    DefineBinding::Unknown => scope.opaque_all_assignments.push(line_no),
-                }
+        if let Some(binding) = define_scan.headers[line_no].as_ref()
+            && branch_state != ConditionalTruth::False
+        {
+            match binding {
+                DefineBinding::Known(name) => scope
+                    .opaque_assignments
+                    .entry(name.clone())
+                    .or_default()
+                    .push(line_no),
+                DefineBinding::Unknown => scope.opaque_all_assignments.push(line_no),
             }
         }
 
@@ -1598,21 +1597,20 @@ fn collect_vars_in_scope(
             continue;
         }
         if trimmed == "else" || trimmed.starts_with("else ") {
-            if let Some(context) = context {
-                if let Some(frame) = conditional_stack.last_mut() {
-                    let tail = trimmed.strip_prefix("else").unwrap().trim();
-                    if tail.is_empty() {
-                        frame.otherwise();
-                    } else if let Some((directive, args)) = ["ifeq", "ifneq", "ifdef", "ifndef"]
-                        .into_iter()
-                        .find_map(|word| directive_tail(tail, word).map(|args| (word, args)))
-                    {
-                        let condition =
-                            evaluate_conditional(directive, args, &scope, context, line_no);
-                        frame.else_if(condition);
-                    } else {
-                        frame.else_if(ConditionalTruth::Unknown);
-                    }
+            if let Some(context) = context
+                && let Some(frame) = conditional_stack.last_mut()
+            {
+                let tail = trimmed.strip_prefix("else").unwrap().trim();
+                if tail.is_empty() {
+                    frame.otherwise();
+                } else if let Some((directive, args)) = ["ifeq", "ifneq", "ifdef", "ifndef"]
+                    .into_iter()
+                    .find_map(|word| directive_tail(tail, word).map(|args| (word, args)))
+                {
+                    let condition = evaluate_conditional(directive, args, &scope, context, line_no);
+                    frame.else_if(condition);
+                } else {
+                    frame.else_if(ConditionalTruth::Unknown);
                 }
             }
             continue;

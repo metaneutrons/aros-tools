@@ -371,13 +371,13 @@ fn validate_config(label: &str, config: &ArosConfig) -> Result<()> {
                 )));
             }
         }
-        if let Some(abi) = &target.bootstrap_abi {
-            if !matches!(abi.flavour.as_str(), "native" | "standalone" | "emulation") {
-                return Err(invalid(format!(
-                    "target {:?} has an unsupported bootstrap_abi.flavour",
-                    target.name
-                )));
-            }
+        if let Some(abi) = &target.bootstrap_abi
+            && !matches!(abi.flavour.as_str(), "native" | "standalone" | "emulation")
+        {
+            return Err(invalid(format!(
+                "target {:?} has an unsupported bootstrap_abi.flavour",
+                target.name
+            )));
         }
         for (field, path) in [
             ("native_build_contract", &target.native_build_contract),

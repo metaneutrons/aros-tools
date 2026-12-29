@@ -27,10 +27,11 @@ pub(super) fn normalize_url(value: &str) -> String {
             normalize_authority(authority)
         );
     }
-    if let Some((authority, path)) = normalized.split_once(':') {
-        if authority.contains('@') && !path.is_empty() {
-            return format!("{}:{path}", normalize_authority(authority));
-        }
+    if let Some((authority, path)) = normalized.split_once(':')
+        && authority.contains('@')
+        && !path.is_empty()
+    {
+        return format!("{}:{path}", normalize_authority(authority));
     }
     normalized
 }

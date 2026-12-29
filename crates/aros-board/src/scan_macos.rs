@@ -66,10 +66,9 @@ fn parse_ioreg(output: &str) -> Vec<UsbEcmAdapter> {
         if matches!(
             node.class.as_str(),
             "IOEthernetInterface" | "IOSkywalkNetworkInterface"
-        ) {
-            if let Some(interface) = string_property(&node.properties, &["BSD Name"]) {
-                device.interfaces.insert(interface);
-            }
+        ) && let Some(interface) = string_property(&node.properties, &["BSD Name"])
+        {
+            device.interfaces.insert(interface);
         }
 
         if device.interface_mac.is_none() {

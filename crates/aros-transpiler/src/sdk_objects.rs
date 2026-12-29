@@ -271,12 +271,11 @@ pub(crate) fn collect_from_snapshot(
         for prerequisite in &aggregate.prerequisites {
             if let Ok(ObjectPath::Intermediate { path, .. }) =
                 parse_selected_object_path(prerequisite, &configured_lib, &local_generated, dirs)
+                && (aggregate.state != ConditionalTruth::True || !aggregate.control_valid)
             {
-                if aggregate.state != ConditionalTruth::True || !aggregate.control_valid {
-                    conditional_intermediates
-                        .entry(path)
-                        .or_insert_with(|| (aggregate.owner.clone(), aggregate.line));
-                }
+                conditional_intermediates
+                    .entry(path)
+                    .or_insert_with(|| (aggregate.owner.clone(), aggregate.line));
             }
         }
     }
@@ -440,14 +439,13 @@ pub(crate) fn collect_from_snapshot(
             };
             if let Some(previous) =
                 lane_for_basename.insert(candidate.output.clone(), candidate.intermediate.clone())
+                && previous != candidate.intermediate
             {
-                if previous != candidate.intermediate {
-                    failure = Some(format!(
-                        "aggregate names both `{previous}` and `{}` for `{basename}`; the implicit lane proof conflicts",
-                        candidate.intermediate
-                    ));
-                    continue;
-                }
+                failure = Some(format!(
+                    "aggregate names both `{previous}` and `{}` for `{basename}`; the implicit lane proof conflicts",
+                    candidate.intermediate
+                ));
+                continue;
             }
             if let Some(reason) = candidate.rejection_reason() {
                 failure = Some(reason);
@@ -1274,15 +1272,15 @@ fn scan_source_controls(lines: &[&str]) -> SourceControls {
             *is_valid = false;
         }
     }
-    if !definitions.is_empty() {
-        if let Some(start) = lines.iter().position(|line| {
+    if !definitions.is_empty()
+        && let Some(start) = lines.iter().position(|line| {
             let trimmed = line.trim_start();
             make_define_header(trimmed).is_some() || trimmed.starts_with("%define ")
-        }) {
-            for line in start..lines.len() {
-                suppressed[line] = true;
-                valid[line] = false;
-            }
+        })
+    {
+        for line in start..lines.len() {
+            suppressed[line] = true;
+            valid[line] = false;
         }
     }
     SourceControls {

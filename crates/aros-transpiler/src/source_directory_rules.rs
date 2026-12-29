@@ -777,14 +777,14 @@ fn parse_rules(lines: &[LogicalLine], states: &[ConditionalTruth]) -> ParseResul
         }
 
         if logical.text.starts_with('\t') {
-            if let Some(rule) = current.as_mut() {
-                if line_state != ConditionalTruth::False {
-                    rule.recipes.push(RecipeLine {
-                        text: logical.text.trim_start_matches('\t').to_owned(),
-                        source_line,
-                        state: line_state,
-                    });
-                }
+            if let Some(rule) = current.as_mut()
+                && line_state != ConditionalTruth::False
+            {
+                rule.recipes.push(RecipeLine {
+                    text: logical.text.trim_start_matches('\t').to_owned(),
+                    source_line,
+                    state: line_state,
+                });
             }
             continue;
         }

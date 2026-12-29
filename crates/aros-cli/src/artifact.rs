@@ -126,15 +126,15 @@ pub fn verify_archive(
     if !metadata.is_file() || metadata.file_type().is_symlink() {
         bail!("archive '{}' is not a regular file", path.display());
     }
-    if let Some(expected) = expected_size {
-        if metadata.len() != expected {
-            bail!(
-                "archive '{}' has size {}, expected {}",
-                path.display(),
-                metadata.len(),
-                expected
-            );
-        }
+    if let Some(expected) = expected_size
+        && metadata.len() != expected
+    {
+        bail!(
+            "archive '{}' has size {}, expected {}",
+            path.display(),
+            metadata.len(),
+            expected
+        );
     }
     let actual = sha256_file(path)?;
     if !actual.eq_ignore_ascii_case(expected_sha256) {

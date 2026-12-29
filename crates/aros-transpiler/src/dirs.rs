@@ -457,21 +457,22 @@ impl DirVars {
             if define_depth > 0 {
                 if !continued_from_previous && define_variable_name(line).is_some() {
                     define_depth = define_depth.saturating_add(1);
-                    if source_branch_certainty(&source_conditions) != BranchCertainty::Inactive {
-                        if let Some(name) = define_variable_name(line) {
-                            self.mark_unproven(name);
-                        }
+                    if source_branch_certainty(&source_conditions) != BranchCertainty::Inactive
+                        && let Some(name) = define_variable_name(line)
+                    {
+                        self.mark_unproven(name);
                     }
                 } else if !continued_from_previous && line == "endef" {
                     define_depth -= 1;
                     if define_depth == 0 {
-                        if define_is_active && define_may_evaluate {
-                            if let Some(name) = define_name.take() {
-                                if define_is_simple {
-                                    self.mark_source_evaluation_unproven();
-                                } else {
-                                    self.mark_dynamic_variable(&mut dynamic_variables, name);
-                                }
+                        if define_is_active
+                            && define_may_evaluate
+                            && let Some(name) = define_name.take()
+                        {
+                            if define_is_simple {
+                                self.mark_source_evaluation_unproven();
+                            } else {
+                                self.mark_dynamic_variable(&mut dynamic_variables, name);
                             }
                         }
                         define_name = None;
@@ -652,14 +653,14 @@ impl DirVars {
                     // spelling without admitting it as source proof. The old
                     // splitter trimmed all trailing colons; native consumers
                     // must not inherit that unsupported Make interpretation.
-                    if taken.iter().all(|branch_taken| *branch_taken) {
-                        if let Some((name, value, _)) = split_assignment_details(line) {
-                            if value.contains('@') {
-                                self.unresolved
-                                    .push(format!("{name} = {value} (configure placeholder)"));
-                            } else if !SEEDS.iter().any(|(seed, _)| *seed == name) {
-                                self.resolved.insert(name.to_owned(), value.to_owned());
-                            }
+                    if taken.iter().all(|branch_taken| *branch_taken)
+                        && let Some((name, value, _)) = split_assignment_details(line)
+                    {
+                        if value.contains('@') {
+                            self.unresolved
+                                .push(format!("{name} = {value} (configure placeholder)"));
+                        } else if !SEEDS.iter().any(|(seed, _)| *seed == name) {
+                            self.resolved.insert(name.to_owned(), value.to_owned());
                         }
                     }
                     continue;
@@ -694,10 +695,10 @@ impl DirVars {
                     self.mark_unproven(name);
                     continue;
                 }
-                if continued_from_previous || continuation_pending {
-                    if let Some(name) = assignment_target_name(line) {
-                        self.mark_unproven(name);
-                    }
+                if (continued_from_previous || continuation_pending)
+                    && let Some(name) = assignment_target_name(line)
+                {
+                    self.mark_unproven(name);
                 }
             }
 
@@ -1598,41 +1599,40 @@ fn make_expansion_names(raw: &str) -> Option<BTreeSet<String>> {
             cursor += 2;
             continue;
         }
-        if matches!(bytes[cursor], b')' | b'}') {
-            if let Some((close, start)) = stack.last().copied() {
-                if bytes[cursor] == close {
-                    stack.pop();
-                    let expression = raw.get(start..cursor)?.trim_start();
-                    let mut parts = expression
-                        .split(|character: char| character.is_whitespace() || character == ',');
-                    let name = parts.next()?;
-                    if !name.is_empty() {
-                        name_bytes = name_bytes.checked_add(name.len())?;
-                        if name_bytes > MAX_SOURCE_DEPENDENCY_BYTES {
-                            return None;
-                        }
-                        names.insert(name.to_owned());
-                    }
-                    if name == "call" {
-                        if let Some(macro_name) = parts.next() {
-                            if !macro_name.is_empty() {
-                                name_bytes = name_bytes.checked_add(macro_name.len())?;
-                                if name_bytes > MAX_SOURCE_DEPENDENCY_BYTES {
-                                    return None;
-                                }
-                                names.insert(macro_name.to_owned());
-                            }
-                        }
-                    }
-                    if names.len() > MAX_EXPANSION_LIST_ITEMS {
+        if matches!(bytes[cursor], b')' | b'}')
+            && let Some((close, start)) = stack.last().copied()
+        {
+            if bytes[cursor] == close {
+                stack.pop();
+                let expression = raw.get(start..cursor)?.trim_start();
+                let mut parts = expression
+                    .split(|character: char| character.is_whitespace() || character == ',');
+                let name = parts.next()?;
+                if !name.is_empty() {
+                    name_bytes = name_bytes.checked_add(name.len())?;
+                    if name_bytes > MAX_SOURCE_DEPENDENCY_BYTES {
                         return None;
                     }
-                } else if stack.iter().any(|(expected, _)| *expected == bytes[cursor]) {
-                    // A close matching an outer frame before the current frame
-                    // is malformed nesting. Fail closed instead of losing an
-                    // inner eval while scanning its enclosing function call.
+                    names.insert(name.to_owned());
+                }
+                if name == "call"
+                    && let Some(macro_name) = parts.next()
+                    && !macro_name.is_empty()
+                {
+                    name_bytes = name_bytes.checked_add(macro_name.len())?;
+                    if name_bytes > MAX_SOURCE_DEPENDENCY_BYTES {
+                        return None;
+                    }
+                    names.insert(macro_name.to_owned());
+                }
+                if names.len() > MAX_EXPANSION_LIST_ITEMS {
                     return None;
                 }
+            } else if stack.iter().any(|(expected, _)| *expected == bytes[cursor]) {
+                // A close matching an outer frame before the current frame
+                // is malformed nesting. Fail closed instead of losing an
+                // inner eval while scanning its enclosing function call.
+                return None;
             }
         }
         cursor += 1;

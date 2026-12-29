@@ -47,14 +47,16 @@ fn expand_file_list_depth(
         // A plain `$(VAR)` expands to its list, whose items may be references
         // in turn.
         if let Some(name) = cleaned.strip_prefix("$(").and_then(|t| t.strip_suffix(')')) {
-            if depth > 0 && !name.contains(' ') && !name.contains(',') {
-                if let Some(list) = vars.get(name) {
-                    for item in list {
-                        if item.contains("$(") {
-                            result.extend(expand_file_list_depth(item, vars, depth - 1));
-                        } else if keep_source_name(item) {
-                            result.push(item.clone());
-                        }
+            if depth > 0
+                && !name.contains(' ')
+                && !name.contains(',')
+                && let Some(list) = vars.get(name)
+            {
+                for item in list {
+                    if item.contains("$(") {
+                        result.extend(expand_file_list_depth(item, vars, depth - 1));
+                    } else if keep_source_name(item) {
+                        result.push(item.clone());
                     }
                 }
             }
@@ -250,25 +252,25 @@ fn expand_source_fragments(raw: &str, context: &MakeExprContext<'_>, depth: usiz
     }
     let mut output = Vec::new();
     for fragment in split_make_fragments(raw) {
-        if let Some(name) = simple_make_variable_reference(&fragment) {
-            if let Some(value) = context.safe_local_raw(name) {
-                output.extend(expand_source_fragments(&value, context, depth - 1));
-                continue;
-            }
+        if let Some(name) = simple_make_variable_reference(&fragment)
+            && let Some(value) = context.safe_local_raw(name)
+        {
+            output.extend(expand_source_fragments(&value, context, depth - 1));
+            continue;
         }
         // A literal suffix substitution distributes over the words of a
         // source list. Preserve each independent fragment, so one cold port
         // does not discard inventory ownership for the remaining fragments.
         // Pattern/variable substitutions stay with the full Make evaluator.
-        if let Some((name, from, to)) = literal_suffix_reference(&fragment) {
-            if let Some(value) = context.safe_local_raw(name) {
-                output.extend(
-                    expand_source_fragments(&value, context, depth - 1)
-                        .into_iter()
-                        .map(|part| format!("$(patsubst %{from},%{to},{part})")),
-                );
-                continue;
-            }
+        if let Some((name, from, to)) = literal_suffix_reference(&fragment)
+            && let Some(value) = context.safe_local_raw(name)
+        {
+            output.extend(
+                expand_source_fragments(&value, context, depth - 1)
+                    .into_iter()
+                    .map(|part| format!("$(patsubst %{from},%{to},{part})")),
+            );
+            continue;
         }
         output.push(fragment);
     }
@@ -384,18 +386,18 @@ pub(crate) fn evaluate_macro_sources_with_files(
             continue;
         }
         sources.declared = true;
-        if key == "files" {
-            if let Some(values) = resolved_files {
-                for value in values {
-                    if value.is_empty() || value.contains(';') {
-                        return Err(format!("files={raw} produced an invalid source `{value}`"));
-                    }
-                    if !sources.c.contains(value) {
-                        sources.c.push(value.clone());
-                    }
+        if key == "files"
+            && let Some(values) = resolved_files
+        {
+            for value in values {
+                if value.is_empty() || value.contains(';') {
+                    return Err(format!("files={raw} produced an invalid source `{value}`"));
                 }
-                continue;
+                if !sources.c.contains(value) {
+                    sources.c.push(value.clone());
+                }
             }
+            continue;
         }
         arguments.push((key, raw));
     }
@@ -411,10 +413,10 @@ pub(crate) fn evaluate_macro_sources_with_files(
                     return Err(format!("{key}={raw} cannot be evaluated: {error}"));
                 }
                 Err(error) => {
-                    if let MakeExprError::DeferredWildcard { pattern } = &error {
-                        if !sources.deferred_wildcards.contains(pattern) {
-                            sources.deferred_wildcards.push(pattern.clone());
-                        }
+                    if let MakeExprError::DeferredWildcard { pattern } = &error
+                        && !sources.deferred_wildcards.contains(pattern)
+                    {
+                        sources.deferred_wildcards.push(pattern.clone());
                     }
                     let old_values = if contains_make_function(&fragment) {
                         Vec::new()
@@ -437,10 +439,10 @@ pub(crate) fn evaluate_macro_sources_with_files(
                 }
             }
         }
-        if values.is_empty() {
-            if let Some(error) = first_error {
-                unresolved_lanes.push(error);
-            }
+        if values.is_empty()
+            && let Some(error) = first_error
+        {
+            unresolved_lanes.push(error);
         }
         let lane = sources
             .lane_mut(key)
@@ -459,10 +461,11 @@ pub(crate) fn evaluate_macro_sources_with_files(
     // patterns so the configure-time inventory pass can find the real fetch
     // owner. The parser still omits the empty module; this is not permission
     // to publish a generated-only or incomplete compilation target.
-    if sources.is_empty() && sources.deferred_wildcards.is_empty() {
-        if let Some(error) = unresolved_lanes.into_iter().next() {
-            return Err(error);
-        }
+    if sources.is_empty()
+        && sources.deferred_wildcards.is_empty()
+        && let Some(error) = unresolved_lanes.into_iter().next()
+    {
+        return Err(error);
     }
     Ok(sources)
 }

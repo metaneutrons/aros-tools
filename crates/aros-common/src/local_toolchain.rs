@@ -181,13 +181,12 @@ impl LocalToolchainDescriptor {
         reject_release_manifest(&root)?;
         self.validate()?;
         validate_optional_local_descriptor(&root)?;
-        if let Some(on_disk) = read_optional_descriptor(&root)? {
-            if on_disk != *self {
-                return Err(
-                    "on-disk local toolchain descriptor differs from the selected descriptor"
-                        .into(),
-                );
-            }
+        if let Some(on_disk) = read_optional_descriptor(&root)?
+            && on_disk != *self
+        {
+            return Err(
+                "on-disk local toolchain descriptor differs from the selected descriptor".into(),
+            );
         }
 
         let (tree_sha256, files) =

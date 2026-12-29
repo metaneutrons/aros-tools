@@ -534,10 +534,10 @@ impl Board {
         if let Some(prefix) = &self.config.tftp_prefix {
             validate_relative_path(prefix, "tftp_prefix")?;
         }
-        if let Some(power_control) = &self.config.power_control {
-            if power_control.trim().is_empty() {
-                miette::bail!("Board '{}' has an empty power_control value.", self.name);
-            }
+        if let Some(power_control) = &self.config.power_control
+            && power_control.trim().is_empty()
+        {
+            miette::bail!("Board '{}' has an empty power_control value.", self.name);
         }
         if let Some(network) = &self.config.network {
             validate_distinct_addresses(
@@ -553,12 +553,12 @@ impl Board {
             {
                 miette::bail!("network.interface must not be empty when present.");
             }
-            if let Some(mac) = &network.expected_target_mac {
-                if parse_unicast_mac(mac).is_none() {
-                    miette::bail!(
-                        "network.expected_target_mac '{mac}' must be a six-octet unicast MAC address."
-                    );
-                }
+            if let Some(mac) = &network.expected_target_mac
+                && parse_unicast_mac(mac).is_none()
+            {
+                miette::bail!(
+                    "network.expected_target_mac '{mac}' must be a six-octet unicast MAC address."
+                );
             }
         }
         if let Some(usb_ecm) = &self.config.usb_ecm {

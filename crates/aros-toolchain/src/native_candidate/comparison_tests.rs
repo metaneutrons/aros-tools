@@ -543,7 +543,7 @@ fn final_readback(
         if name == CHECKSUMS_NAME {
             continue;
         }
-        let mut bytes = if name == crate::release_index_v2::INDEX_NAME {
+        let original = if name == crate::release_index_v2::INDEX_NAME {
             index_bytes.clone()
         } else if name == INPUTS_NAME {
             inputs.collection.clone()
@@ -573,11 +573,13 @@ fn final_readback(
         } else {
             panic!("unexpected release inventory member: {name}");
         };
-        if let Some((replacement_name, replacement_bytes)) = replacement {
-            if name == replacement_name {
-                bytes = replacement_bytes.to_vec();
-            }
-        }
+        let bytes = if let Some((replacement_name, replacement_bytes)) = replacement
+            && name == replacement_name
+        {
+            replacement_bytes.to_vec()
+        } else {
+            original
+        };
         fs::write(directory.path().join(name), &bytes).unwrap();
         checksum_lines.push(format!("{}  {name}\n", sha256_bytes(&bytes)));
     }

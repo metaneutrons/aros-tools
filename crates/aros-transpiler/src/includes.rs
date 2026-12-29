@@ -348,12 +348,11 @@ fn tokens_to_dirs(tokens: &[String], rel_dir: &Path, set: &mut IncludeSet) {
             continue;
         }
         // A bare $(TARGET_X_INCLUDES) reference asks for architecture includes.
-        if let Some(name) = tok.strip_prefix("$(").and_then(|t| t.strip_suffix(')')) {
-            if let Some(module) = arch_include_var(name) {
-                if !set.arch_modules.contains(&module) {
-                    set.arch_modules.push(module);
-                }
-            }
+        if let Some(name) = tok.strip_prefix("$(").and_then(|t| t.strip_suffix(')'))
+            && let Some(module) = arch_include_var(name)
+            && !set.arch_modules.contains(&module)
+        {
+            set.arch_modules.push(module);
         }
     }
 }
@@ -530,13 +529,12 @@ fn expand_scoped_tokens(
             }
             if !guard.iter().any(|item| item == name)
                 && !scope.conditionally_assigned_before(name, line)
+                && let Some(value) = scope.raw_at(name, line)
             {
-                if let Some(value) = scope.raw_at(name, line) {
-                    guard.push(name.to_owned());
-                    expand_scoped_tokens(&value, scope, line, depth - 1, guard, output);
-                    guard.pop();
-                    continue;
-                }
+                guard.push(name.to_owned());
+                expand_scoped_tokens(&value, scope, line, depth - 1, guard, output);
+                guard.pop();
+                continue;
             }
         }
         output.push(substitute_inline_scoped(token, scope, line, depth, guard));
@@ -625,10 +623,10 @@ fn substitute_inline_scoped_impl(
 /// Records `%get_archincludes modname=<x>` requests.
 fn collect_get_archincludes(content: &str, set: &mut IncludeSet) {
     for raw in directive_bodies(content, "%get_archincludes") {
-        if let Some(modname) = arg_value(&raw, "modname") {
-            if !set.arch_modules.contains(&modname) {
-                set.arch_modules.push(modname);
-            }
+        if let Some(modname) = arg_value(&raw, "modname")
+            && !set.arch_modules.contains(&modname)
+        {
+            set.arch_modules.push(modname);
         }
     }
 }
@@ -805,10 +803,10 @@ fn directive_bodies(content: &str, directive: &str) -> Vec<String> {
 pub(crate) fn arg_value(body: &str, key: &str) -> Option<String> {
     let needle = format!("{key}=");
     for tok in body.split_whitespace() {
-        if let Some(v) = tok.strip_prefix(needle.as_str()) {
-            if !v.is_empty() {
-                return Some(v.trim_matches('"').to_owned());
-            }
+        if let Some(v) = tok.strip_prefix(needle.as_str())
+            && !v.is_empty()
+        {
+            return Some(v.trim_matches('"').to_owned());
         }
     }
     None

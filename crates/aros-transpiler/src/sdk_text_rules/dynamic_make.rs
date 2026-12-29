@@ -333,10 +333,10 @@ fn simple_make_variable_references(text: &str) -> Vec<String> {
             continue;
         };
         let end = start + relative_end;
-        if let Ok(name) = std::str::from_utf8(&bytes[start..end]) {
-            if safe_make_variable_name(name) {
-                names.push(name.to_owned());
-            }
+        if let Ok(name) = std::str::from_utf8(&bytes[start..end])
+            && safe_make_variable_name(name)
+        {
+            names.push(name.to_owned());
         }
         index += 2;
     }

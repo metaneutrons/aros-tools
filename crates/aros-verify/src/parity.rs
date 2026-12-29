@@ -108,10 +108,9 @@ fn relocate(value: &str, root: Option<&Path>) -> Result<String> {
         if let Some(tail) = value
             .strip_prefix(flag)
             .and_then(|path| path.strip_prefix(root))
+            && (tail.is_empty() || tail.starts_with('/'))
         {
-            if tail.is_empty() || tail.starts_with('/') {
-                return Ok(format!("{flag}<BUILD>{tail}"));
-            }
+            return Ok(format!("{flag}<BUILD>{tail}"));
         }
     }
     Ok(value.to_owned())

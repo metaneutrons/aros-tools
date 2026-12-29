@@ -1533,10 +1533,10 @@ impl<'a> ScopedSourceBuilder<'a> {
 fn include_directive(line: &str) -> Option<(bool, &str)> {
     let trimmed = strip_make_comment(line).trim();
     for (word, optional) in [("-include", true), ("sinclude", true), ("include", false)] {
-        if let Some(tail) = trimmed.strip_prefix(word) {
-            if tail.chars().next().is_some_and(char::is_whitespace) {
-                return Some((optional, tail.trim()));
-            }
+        if let Some(tail) = trimmed.strip_prefix(word)
+            && tail.chars().next().is_some_and(char::is_whitespace)
+        {
+            return Some((optional, tail.trim()));
         }
     }
     None

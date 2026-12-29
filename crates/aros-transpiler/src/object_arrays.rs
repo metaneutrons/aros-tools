@@ -586,12 +586,10 @@ fn parse_rules(joined: &str) -> Vec<Rule> {
     let mut active = false;
     for (line, raw) in joined.lines().enumerate() {
         if let Some(recipe) = raw.strip_prefix('\t') {
-            if active {
-                if let Some(rule) = rules.last_mut() {
-                    let recipe = recipe.trim();
-                    if !recipe.is_empty() {
-                        rule.recipes.push(recipe.to_owned());
-                    }
+            if active && let Some(rule) = rules.last_mut() {
+                let recipe = recipe.trim();
+                if !recipe.is_empty() {
+                    rule.recipes.push(recipe.to_owned());
                 }
             }
             continue;
