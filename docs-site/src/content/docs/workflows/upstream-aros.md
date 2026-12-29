@@ -1,11 +1,10 @@
 ---
 title: Pristine upstream AROS
-description: Use the tools beside canonical AROS while keeping the full-product compatibility boundary explicit.
+description: Use the tools beside a canonical AROS checkout or your own fork.
 ---
 
 The tools discover an AROS source tree from its layout, not its directory
-name. They do not require AROS-NX metadata just to initialize or inspect a
-checkout.
+name. They need no files of their own in the checkout.
 
 ## Create a checkout
 
@@ -32,14 +31,10 @@ is authoritative and must validate; it is not silently ignored when malformed.
 
 ## Full product builds
 
-:::caution[Full product builds]
-The tools can inspect pristine upstream source. Their integrated CMake build
-still needs compatible recipes and a selected cross-toolchain.
-:::
-
-Use upstream's documented configure/MetaMake path for a complete pristine
-product. For the currently integrated tools-driven path, follow
-[AROS-NX](/aros-tools/workflows/aros-nx/).
+The engine builds AROS from the source's own MetaMake recipes. It needs an
+explicit cross-toolchain; [Build AROS](/aros-tools/workflows/build/) describes
+the steps and which targets are confirmed. Upstream's documented
+configure/MetaMake path remains available in the same checkout.
 
 An explicit local AROS-built cross-toolchain can be inspected with:
 

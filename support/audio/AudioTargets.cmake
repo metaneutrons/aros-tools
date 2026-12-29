@@ -1,6 +1,6 @@
 # Optional CMAKE_PROJECT_INCLUDE for the engine. Keep external providers
 # outside source discovery and never fall back to host libraries.
-if(NOT PROJECT_NAME STREQUAL "AROS-NX")
+if(NOT PROJECT_NAME STREQUAL "AROS-Engine")
     return()
 endif()
 include_guard(GLOBAL)

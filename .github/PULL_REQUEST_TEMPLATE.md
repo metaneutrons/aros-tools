@@ -18,7 +18,7 @@ Use “not applicable” with a reason where a matrix lane cannot apply.
 - [ ] The pull-request title follows Conventional Commits and represents the squash commit.
 - [ ] Tests cover the success path, failure path, stable diagnostic, and any mutation boundary.
 - [ ] Existing destinations and user state remain safe on error or interruption.
-- [ ] Pristine upstream AROS and AROS-NX behavior remain explicitly separated.
+- [ ] The change works with a pristine upstream AROS checkout.
 - [ ] User and developer documentation matches the implemented behavior.
 - [ ] No credential, private URL, personal data, assistant attribution, or `Co-Authored-By` trailer is included.
 - [ ] Formatting, architecture, Clippy, Rustdoc, audit, deny, tests, and relevant documentation/release gates pass.

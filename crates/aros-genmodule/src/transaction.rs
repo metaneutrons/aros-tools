@@ -23,7 +23,7 @@ impl FileTransaction {
 
     /// Create one transaction covering every explicitly selected output.
     ///
-    /// AROS-NX places `SDK/include`, generated private headers, link-library
+    /// The CMake engine places `SDK/include`, generated private headers, link-library
     /// sources, and the library-base inventory in different subdirectories of
     /// one build tree. The required include output defines that stable build
     /// root: `<build>/SDK/include` anchors at `<build>`, while a standalone

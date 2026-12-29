@@ -1,8 +1,7 @@
 # Contributing to aros-tools
 
 `aros-tools` accepts focused changes that preserve compatibility with pristine
-upstream AROS and keep AROS-NX-specific extensions explicit. A pull request is
-ready for review only when its behavior, failure contract, tests and user
+upstream AROS. A pull request is ready for review only when its behavior, failure contract, tests and user
 documentation agree.
 
 For ongoing implementation work, use the project issues as the live execution
@@ -196,7 +195,7 @@ producer; advancing development integration does not retarget that release.
 capability probes.
 
 The source-coupled Rust tests and the source-dependent CMake engine fixtures
-were qualified against the retired AROS-NX tree. Against upstream AROS they do
+were qualified against a retired fork of AROS. Against upstream AROS they do
 not pass yet; re-qualifying them is milestone U2 of the
 [upstream-only plan](docs/upstream-only-plan.md). Until then CI compiles them
 and runs `scripts/check-workspace.sh portable-test` on every lane.
@@ -250,7 +249,7 @@ identical binaries across different toolchains or compiler flags.
   return a non-zero status and one stable `aros-tool-diagnostics-v1` document.
 - Add a process-boundary regression test for CLI parsing, exit status, JSON
   diagnostics and destructive or publication behavior.
-- Keep pristine-upstream behavior independent from optional AROS-NX bridges.
+- Keep pristine-upstream behavior independent of any one fork of AROS.
 - Do not add automated-assistant authorship, `Co-Authored-By` trailers or
   generated-by marketing to commits, source files or generated artifacts.
 

@@ -1,6 +1,7 @@
 # Upstream AROS as the only source
 
-Status: planned on 2026-12-07; U5 in progress since 2026-12-08.
+Status: planned on 2026-12-07; U3, U4 and U5 done, U6 in progress (2026-12-29).
+The sections below describe the state measured on 2026-12-07.
 
 ## Outcome
 

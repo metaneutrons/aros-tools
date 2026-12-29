@@ -4,10 +4,14 @@ import starlight from '@astrojs/starlight';
 export default defineConfig({
   site: 'https://aros.metaneutrons.cc',
   base: '/aros-tools',
+  redirects: {
+    // Published links used the name of the retired fork.
+    '/workflows/aros-nx': '/aros-tools/workflows/build/',
+  },
   integrations: [
     starlight({
       title: 'AROS tools',
-      description: 'Reproducible host-side tools for upstream AROS and AROS-NX.',
+      description: 'Reproducible host-side tools for upstream AROS.',
       disable404Route: true,
       customCss: ['./src/styles/custom.css'],
       editLink: { baseUrl: 'https://github.com/metaneutrons/aros-tools/edit/main/docs-site/' },
@@ -44,7 +48,7 @@ export default defineConfig({
             { label: 'Inspect cache state', slug: 'workflows/cache' },
             { label: 'Build a local toolchain candidate', slug: 'workflows/toolchain-producer' },
             { label: 'Pristine upstream AROS', slug: 'workflows/upstream-aros' },
-            { label: 'Build with AROS-NX', slug: 'workflows/aros-nx' },
+            { label: 'Build AROS', slug: 'workflows/build' },
             { label: 'Cross-development', slug: 'workflows/cross-development' },
             { label: 'Physical boards', slug: 'workflows/boards' },
           ],

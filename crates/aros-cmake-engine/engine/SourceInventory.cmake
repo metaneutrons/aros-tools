@@ -73,7 +73,7 @@ function(aros_fetch_source_inventory)
     # tree upgrades without weakening the fetcher's no-clobber policy.
     file(REMOVE "${_legacy_completion_stamp}")
     message(STATUS
-        "🌐 AROS-NX: fetching ${SI_NAME} to determine its source/header inventory")
+        "🌐 AROS engine: fetching ${SI_NAME} to determine its source/header inventory")
     set(_fetch_policy_args "")
     if(AROS_FETCH_OFFLINE)
         list(APPEND _fetch_policy_args --offline)

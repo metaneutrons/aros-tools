@@ -4,7 +4,7 @@
 if(NOT DEFINED AROS_CMAKE_ENGINE_DIR OR "${AROS_CMAKE_ENGINE_DIR}" STREQUAL "")
     set(AROS_CMAKE_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 endif()
-# AROS-NX Core CMake Module (v0.1.0)
+# AROS engine: core CMake module (v0.1.0)
 # Modern Multi-Platform Build System for AROS
 
 include(CMakeParseArguments)
@@ -317,7 +317,7 @@ if(NOT AROS_CROSS_TOOLCHAIN_ROOT AND
             endif()
         endforeach()
         message(STATUS
-            "AROS-NX direct build uses LLVM target utilities from "
+            "The AROS engine uses LLVM target utilities from "
             "${_aros_development_llvm_bin}")
     endif()
 endif()
@@ -413,7 +413,7 @@ if(_aros_module_linker)
     aros_path_is_executable("${AROS_COLLECT_BIN}" _aros_collect_executable)
     if(NOT _aros_collect_executable)
         message(FATAL_ERROR
-            "AROS-NX requires executable aros-collect at ${AROS_COLLECT_BIN}. "
+            "The AROS engine requires executable aros-collect at ${AROS_COLLECT_BIN}. "
             "Install aros-tools, or set AROS_COLLECT_BIN explicitly. Without "
             "it every symbol set links empty.")
     endif()
@@ -2984,7 +2984,7 @@ endfunction()
 #
 # Downloading is delegated to the validated Rust aros-fetch tool. The upstream
 # scripts/fetch.sh remains available to the unmodified GNU Make build, but the
-# AROS-NX CMake path never silently falls back to the shell implementation.
+# The CMake path never silently falls back to the shell implementation.
 # These targets are deliberately NOT part of `all`: fetching
 # reaches out to the network, so it stays an explicit step.
 #

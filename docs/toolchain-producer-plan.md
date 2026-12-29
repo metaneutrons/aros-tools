@@ -174,7 +174,7 @@ Baseline discrepancies to resolve during the migration:
 | `aros-fetch` | Verified transport/extraction/patch primitives | A second, independently maintained source-lock authority |
 | `aros-release` | Existing tools-suite distribution contract; consume any genuinely shared extracted primitives | Reinterpreting its native-suite manifest as a toolchain manifest |
 | `aros-toolchains` repository | Reviewed recipes/locks/profile matrix, workflow policy, release assets and evidence | A second implementation of native producer algorithms |
-| AROS / AROS-NX | Configure/MetaMake compiler and runtime rules, source patches | Tools-owned CLI, embedded consumer engine or release-service credentials |
+| AROS | Configure/MetaMake compiler and runtime rules, source patches | Tools-owned CLI, embedded consumer engine or release-service credentials |
 
 Dependency direction is `aros-cli -> aros-toolchain -> aros-common/aros-fetch`.
 `aros-toolchain` must not depend on `aros-cli` or the product-specific
@@ -329,8 +329,8 @@ An explicit pristine-upstream checkout is a valid input to inspection, but it
 is not automatically a qualified source for the release-specific graph.
 Check the actual configure/MetaMake capabilities and required declared patches.
 If the selected source lacks them, report the missing contract and an explicit
-supported path. Do not silently patch the checkout, switch to AROS-NX, select
-another commit, or replace `crosstools-release` with a broader target.
+supported path. Do not silently patch the checkout, select
+another source or commit, or replace `crosstools-release` with a broader target.
 
 Keep three claims separate in tests and documentation: the tools can inspect
 upstream sources; a source supports the producer recipe; an already-built
