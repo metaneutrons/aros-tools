@@ -397,6 +397,8 @@ fn direct_https_client() -> FetchResult<reqwest::Client> {
         .no_brotli()
         .no_deflate()
         .no_zstd()
+        // Some download servers answer a request with a referrer with an HTML page.
+        .referer(false)
         .redirect(Policy::custom(|attempt| {
             if attempt.url().scheme() == "https" {
                 attempt.follow()

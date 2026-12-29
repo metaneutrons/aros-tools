@@ -205,6 +205,8 @@ pub async fn obtain_archive(
     let client = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(TRANSFER_TIMEOUT)
+        // Some download servers answer a request with a referrer with an HTML page.
+        .referer(false)
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= MAX_REDIRECTS {
                 return attempt.error("too many redirects");
