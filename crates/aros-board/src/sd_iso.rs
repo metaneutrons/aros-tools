@@ -93,7 +93,7 @@ where
     };
     if plan.medium != "iso9660-el-torito"
         || plan.files.is_empty()
-        || plan.files.len() > 20_000
+        || plan.files.len() > aros_common::media_tree::MAX_MEDIA_TREE_ENTRIES
         || plan.total_payload_bytes > *max_size_bytes
         || plan.raw_image_size_bytes.is_some()
         || plan.image_capacity_bytes != Some(*max_size_bytes)
