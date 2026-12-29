@@ -467,16 +467,6 @@ fn llvm_provisioning_context_is_structural_not_pinned() {
         &make_config,
         cmake_lists,
     ));
-    let alternate_product_name = if cmake_lists.contains("project(AROS-NX") {
-        cmake_lists.replace("project(AROS-NX", "project(AROS-NG")
-    } else {
-        cmake_lists.replace("project(AROS-NG", "project(AROS-NX")
-    };
-    assert!(llvm_provisioning_context_matches_sources(
-        &mmake,
-        &make_config,
-        &alternate_product_name,
-    ));
 }
 
 #[test]
@@ -602,9 +592,7 @@ fn llvm_provisioning_contract_mutations_fail_closed() {
     assert_context_rejected(
         &mmake,
         &make_config,
-        &cmake_lists
-            .replace("project(AROS-NG", "project(AROS-Other")
-            .replace("project(AROS-NX", "project(AROS-Other"),
+        &cmake_lists.replace("project(AROS-Engine", "project(AROS-Other"),
     );
 
     let declarations = collect_declarations(

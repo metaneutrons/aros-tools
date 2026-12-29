@@ -599,11 +599,7 @@ impl NativeOwnerProjection {
                 || origin.source_path.as_ref() != Some(&caller.template_path)
                 || origin.template_path.as_ref() != Some(&caller.template_path)
                 || origin.template_definition_line != Some(caller.definition_line)
-                || !raw.is_some_and(|raw| {
-                    LINKLIB_SDK_HEADER_EDGES
-                        .iter()
-                        .any(|(expression, _)| raw == format!("#MM %(mmake) : {expression}"))
-                })
+                || raw.is_none_or(|raw| raw != format!("#MM %(mmake) : {LINKLIB_SDK_HEADER_EDGE}"))
             {
                 return Ok(None);
             }
@@ -622,12 +618,8 @@ impl NativeOwnerProjection {
                 )?;
             }
             if !declaration.dependencies.iter().any(|edge| {
-                LINKLIB_SDK_HEADER_EDGES
-                    .iter()
-                    .any(|(expression, concrete)| {
-                        edge.raw_expression == *expression
-                            && concrete.contains(&edge.concrete.as_str())
-                    })
+                edge.raw_expression == LINKLIB_SDK_HEADER_EDGE
+                    && edge.concrete == LINKLIB_SDK_HEADER_EDGE
             }) {
                 return Ok(None);
             }
@@ -641,16 +633,8 @@ impl NativeOwnerProjection {
     }
 }
 
-/// The single SDK-header edge of a reviewed build_linklib block, raw and
-/// concrete: upstream's includes-generate-deps, or AROS-NX's selection by
-/// AROS_TOOLCHAIN_RELEASE (0 normally, 1 for the compiler-only release).
-const LINKLIB_SDK_HEADER_EDGES: &[(&str, &[&str])] = &[
-    ("includes-generate-deps", &["includes-generate-deps"]),
-    (
-        "sdk-includes-$(AROS_TOOLCHAIN_RELEASE)",
-        &["sdk-includes-0", "sdk-includes-1"],
-    ),
-];
+/// The single SDK-header edge of a reviewed build_linklib block.
+const LINKLIB_SDK_HEADER_EDGE: &str = "includes-generate-deps";
 
 fn source_supplemental_provider_rule(
     root: &Path,

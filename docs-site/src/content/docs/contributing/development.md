@@ -63,7 +63,7 @@ Use its `[integration]` pin, or `[source]` for an older contract without that
 table. The `[source]`/`[producer]` pair records the qualified toolchain producer;
 it is not changed merely to advance development tests.
 
-The source-coupled tests were qualified against the retired AROS-NX tree and
+The source-coupled tests were qualified against a retired AROS fork and
 do not pass against upstream AROS yet; re-qualifying them is milestone U2 of the
 upstream-only plan. Until then CI runs `portable-test` on every lane. The Mesa 26
 input is the same checkout:

@@ -24,7 +24,7 @@ body:
       label: Source compatibility boundary
       options:
         - Pristine upstream AROS
-        - AROS-NX extension
+        - AROS fork or local extension
         - Both
         - Not source-specific
     validations:

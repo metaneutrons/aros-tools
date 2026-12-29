@@ -87,7 +87,7 @@ endif()
 # those values together with CFLAGS/CXXFLAGS/ASMFLAGS into its cache.
 aros_register_sdk_consumer_compiler_option_overrides()
 
-project(AROS-NX
+project(AROS-Engine
     VERSION 0.1.0
     LANGUAGES C CXX ASM
 )
@@ -157,7 +157,7 @@ aros_lock_build_tree_toolchain()
 
 include("${AROS_CMAKE_ENGINE_DIR}/EnableLLVMObjectiveC.cmake")
 
-message(STATUS "🚀 Initializing AROS-NX (v0.1.0) Build Engine...")
+message(STATUS "🚀 Initializing the AROS build engine (v0.1.0)...")
 message(STATUS "Target: ${AROS_TARGET_CPU}-${AROS_TARGET_PLATFORM}")
 
 # A target is described by two variables. AROS_TARGET_CPU is the instruction
@@ -306,12 +306,12 @@ set(GENERATED_TARGETS_CMAKE "${CMAKE_BINARY_DIR}/generated_targets.cmake")
 aros_path_is_executable("${TRANSPILER_BIN}" _aros_transpiler_executable)
 if(NOT _aros_transpiler_executable)
     message(FATAL_ERROR
-        "AROS-NX requires the executable aros-transpiler at ${TRANSPILER_BIN}. "
+        "The AROS engine requires the executable aros-transpiler at ${TRANSPILER_BIN}. "
         "Install a complete aros-tools release, or set AROS_RUST_TOOLS_DIR / "
         "AROS_TRANSPILER_BIN explicitly.")
 endif()
 
-message(STATUS "⚡ AROS-NX: Running Rust aros-transpiler on mmakefile tree...")
+message(STATUS "⚡ AROS engine: Running Rust aros-transpiler on mmakefile tree...")
 aros_native_transpiler_arguments(_aros_native_transpiler_args)
 if(AROS_ENABLE_MMU)
     set(_aros_transpiler_use_mmu "1")
@@ -353,7 +353,7 @@ if(NOT TRANSPILER_RES EQUAL 0 OR NOT EXISTS "${_aros_source_inventory_manifest}"
    (NOT AROS_NATIVE_BUILD_CONTRACT AND NOT AROS_NATIVE_CONSUMER_CONTRACT AND
     NOT EXISTS "${GENERATED_TARGETS_CMAKE}"))
     message(FATAL_ERROR
-        "AROS-NX source inventory preparation failed (${TRANSPILER_RES}): "
+        "AROS engine: source inventory preparation failed (${TRANSPILER_RES}): "
         "${_aros_source_inventory_manifest}.\n${_aros_transpiler_error}")
 endif()
 
@@ -409,7 +409,7 @@ if(AROS_NATIVE_BUILD_CONTRACT OR AROS_NATIVE_CONSUMER_CONTRACT OR
         ERROR_VARIABLE _aros_transpiler_error)
     if(NOT TRANSPILER_RES EQUAL 0 OR NOT EXISTS "${GENERATED_TARGETS_CMAKE}")
         message(FATAL_ERROR
-            "AROS-NX transpiler failed after fetching source inventories "
+            "AROS engine: transpiler failed after fetching source inventories "
             "(${TRANSPILER_RES}).\n${_aros_transpiler_error}")
     endif()
     include("${_aros_source_inventory_manifest}")
@@ -776,7 +776,7 @@ else()
 endif()
 if(_n_icon_targets OR _n_icon_outputs)
     message(STATUS
-        "🖼️  AROS-NX: ${_n_icon_targets} icon target(s), "
+        "🖼️  AROS engine: ${_n_icon_targets} icon target(s), "
         "${_n_icon_outputs} unique .info output rule(s)")
 endif()
 
@@ -834,7 +834,7 @@ if(_foreign)
     string(REPLACE ";" "\n" _foreign_body "${_foreign}")
     file(WRITE "${_foreign_report}" "${_foreign_body}\n")
     message(STATUS
-        "🚫 AROS-NX: ${_n_foreign} target(s) kept out of `all` (other architecture) -> "
+        "🚫 AROS engine: ${_n_foreign} target(s) kept out of `all` (other architecture) -> "
         "${_foreign_report}")
 else()
     # Removed when empty. A report left behind outlives its cause and the next
@@ -846,7 +846,7 @@ endif()
 #    generated_targets.cmake above).
 get_property(_staged GLOBAL PROPERTY AROS_STAGED_HEADERS)
 get_property(_empty GLOBAL PROPERTY AROS_STAGED_RULES_EMPTY)
-message(STATUS "📥 AROS-NX: staged ${_staged} SDK header(s); ${_empty} staging rule(s) matched nothing")
+message(STATUS "📥 AROS engine: staged ${_staged} SDK header(s); ${_empty} staging rule(s) matched nothing")
 
 # Hand-written header staging rules nobody has accounted for. Treated as a
 # warning rather than a note: an unhandled rule means a header silently never
@@ -910,7 +910,7 @@ get_property(_foreign_staging GLOBAL PROPERTY AROS_STAGING_FOREIGN_ARCH)
 if(_foreign_staging)
     list(LENGTH _foreign_staging _n_fs)
     message(STATUS
-        "🚫 AROS-NX: ${_n_fs} header staging rule(s) skipped (other architecture)")
+        "🚫 AROS engine: ${_n_fs} header staging rule(s) skipped (other architecture)")
 endif()
 
 # 5c. `ninja verify` compares what we emitted against the historic build's own
@@ -953,7 +953,7 @@ get_property(_fetch_targets GLOBAL PROPERTY AROS_FETCH_TARGETS)
 if(_fetch_targets)
     add_custom_target(fetch-ports DEPENDS ${_fetch_targets})
     list(LENGTH _fetch_targets _n_fetch)
-    message(STATUS "🌐 AROS-NX: ${_n_fetch} third-party fetch target(s); run 'ninja fetch-ports' to download")
+    message(STATUS "🌐 AROS engine: ${_n_fetch} third-party fetch target(s); run 'ninja fetch-ports' to download")
 endif()
 
 # 7. Kickstart packages. Must come after generated_targets.cmake, because the
@@ -1080,7 +1080,7 @@ if(_outside_default_root)
     file(WRITE "${_outside_default_root_report}"
         "${_outside_default_root_body}\n")
     message(STATUS
-        "🚧 AROS-NX: ${_outside_default_root_count} explicit/manual target(s) "
+        "🚧 AROS engine: ${_outside_default_root_count} explicit/manual target(s) "
         "kept out of MetaMake's default AROS closure -> "
         "${_outside_default_root_report}")
 else()
@@ -1088,4 +1088,4 @@ else()
         "${CMAKE_BINARY_DIR}/generated_targets.outside-default-root.txt")
 endif()
 
-message(STATUS "✅ AROS-NX (v0.1.0) Configuration Complete.")
+message(STATUS "✅ AROS engine (v0.1.0): configuration complete.")

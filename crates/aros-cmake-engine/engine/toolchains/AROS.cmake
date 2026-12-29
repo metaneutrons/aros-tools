@@ -1,4 +1,4 @@
-# AROS-NX release-toolchain contract.
+# AROS engine: release-toolchain contract.
 #
 # This file is loaded by CMake before project(), so the selected compiler can
 # never drift to a host installation after a build tree has been configured.

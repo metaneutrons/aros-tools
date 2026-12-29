@@ -157,9 +157,8 @@ pub struct TargetProfile {
     /// possible so a future platform is not forced through this default.
     #[serde(default)]
     pub bootloader: Option<String>,
-    /// Complete MetaMake selector context. New checkout contracts should
-    /// declare this directly; older AROS-NX checkouts may be bridged from a
-    /// separately validated CMake preset by the source orchestrator.
+    /// Complete MetaMake selector context. Source synchronization
+    /// refuses a profile that does not declare it.
     #[serde(default)]
     pub transpiler: Option<TranspilerProfile>,
     /// Source-owned public ABI decisions used while bootstrapping SDK headers.

@@ -48,7 +48,7 @@ const DOCUMENTED_AROS_EXAMPLE_PAGES: &[(&str, &str)] = &[
         "observability_cli.rs::command_failure_and_local_jsonl_log_are_structured_and_separate",
     ),
     (
-        "workflows/aros-nx.md",
+        "workflows/build.md",
         "source_cli.rs, public_cli_semantics.rs, observability_cli.rs",
     ),
     (
