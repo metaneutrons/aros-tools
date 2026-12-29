@@ -60,6 +60,19 @@ class EnvironmentContractTests(unittest.TestCase):
             )
 
             source.write_text(
+                source.read_text(encoding="utf-8")
+                + 'let _ = aros_common::test_fault::var("AROS_FAULT");\n',
+                encoding="utf-8",
+            )
+            self.assertIn("AROS_FAULT", "\n".join(MODULE.validate(repository, contract)))
+            source.write_text(
+                source.read_text(encoding="utf-8").replace(
+                    'let _ = aros_common::test_fault::var("AROS_FAULT");\n', ""
+                ),
+                encoding="utf-8",
+            )
+
+            source.write_text(
                 source.read_text(encoding="utf-8").replace(
                     'let _ = std::env::var("AROS_UNDECLARED");\n', ""
                 ),

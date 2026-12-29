@@ -1409,17 +1409,17 @@ mod tests {
 
         // The variable has to be real, so the check runs in a child process.
         if std::env::var_os(CHILD).is_none() {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
                 .args([
                     "--exact",
                     "toolchain::tests::build_resolution_never_infers_a_legacy_host_compiler_default",
                 ])
                 .env(CHILD, "1")
-                .env("AROS_HOST_COMPILER_DIR", legacy.path())
-                .output()
-                .unwrap();
-            let report = String::from_utf8_lossy(&output.stdout);
-            assert!(output.status.success(), "{report}");
+                .env("AROS_HOST_COMPILER_DIR", legacy.path());
+            let report =
+                crate::observability::capture_stdout(&mut child, "legacy host compiler check")
+                    .unwrap();
             assert!(report.contains("1 passed"), "{report}");
             return;
         }
