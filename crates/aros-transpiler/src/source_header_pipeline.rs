@@ -1746,21 +1746,17 @@ fn split_rule(statement: &str) -> Option<(&str, &str, bool)> {
 }
 
 fn line_state(states: Option<&[ConditionalTruth]>, index: usize, nested: bool) -> ConditionalTruth {
-    states.map_or_else(
-        || {
-            if nested {
-                ConditionalTruth::Unknown
-            } else {
-                ConditionalTruth::True
-            }
-        },
-        |states| {
-            states
-                .get(index)
-                .copied()
-                .unwrap_or(ConditionalTruth::Unknown)
-        },
-    )
+    let unselected_state = if nested {
+        ConditionalTruth::Unknown
+    } else {
+        ConditionalTruth::True
+    };
+    states.map_or(unselected_state, |states| {
+        states
+            .get(index)
+            .copied()
+            .unwrap_or(ConditionalTruth::Unknown)
+    })
 }
 
 use crate::make_lines::combine_state;

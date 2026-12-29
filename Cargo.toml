@@ -21,12 +21,11 @@ members = [
 [workspace.package]
 version = "0.6.28"
 edition = "2021"
-rust-version = "1.100"
+rust-version = "1.101"
 authors = ["AROS Development Team <core@aros.org>", "Fabian Schmieder <@metaneutrons>"]
 license = "GPL-3.0-or-later"
 homepage = "https://aros.metaneutrons.cc/aros-tools/"
 repository = "https://github.com/metaneutrons/aros-tools"
-readme = "README.md"
 
 # Bounded source/archive checks hash full bytes even in debug builds. The SHA-2
 # software backend otherwise dominates those checks on hosts without SHA CPU

@@ -445,12 +445,10 @@ fn filter_conditionals(joined: &str, context: &IconTargetScenario) -> Result<Str
         let trimmed = line.trim();
         if let Some((want_equal, arguments)) = conditional_directive(trimmed) {
             let parent_active = stack.last().is_none_or(ConditionalFrame::active);
-            let condition = if parent_active {
-                evaluate_conditional(arguments, want_equal, context)
-                    .map_err(|reason| format!("line {} (`{trimmed}`): {reason}", line_number + 1))?
-            } else {
-                false
-            };
+            let condition = parent_active
+                && evaluate_conditional(arguments, want_equal, context).map_err(|reason| {
+                    format!("line {} (`{trimmed}`): {reason}", line_number + 1)
+                })?;
             stack.push(ConditionalFrame {
                 parent_active,
                 condition,

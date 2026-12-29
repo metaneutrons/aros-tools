@@ -751,10 +751,10 @@ fn validate_contract(
     validate_package(&contract.package, &inputs, &invalid)?;
     validate_media(&contract.media, &inputs, &invalid)?;
     if matches!(contract.media.layout, NativeMediaLayout::Embedded { .. }) {
-        crate::target::validate_preset(profile, &contract.make_variables).map_err(&invalid)?;
+        crate::target::validate_preset(profile, &contract.make_variables).map_err(invalid)?;
         return embedded::validate(root, producer, contract)
             .map(Some)
-            .map_err(&invalid);
+            .map_err(invalid);
     }
     Ok(None)
 }

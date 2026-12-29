@@ -961,32 +961,29 @@ pub(crate) fn logical_lines(
             index += 1;
             break;
         }
-        let line_state = line_states.map_or_else(
-            || ConditionalTruth::True,
-            |states| {
-                let mut seen_true = false;
-                let mut seen_false = false;
-                let mut seen_unknown = false;
-                for source_line in &physical_lines {
-                    match states
-                        .get(*source_line)
-                        .copied()
-                        .unwrap_or(ConditionalTruth::Unknown)
-                    {
-                        ConditionalTruth::True => seen_true = true,
-                        ConditionalTruth::False => seen_false = true,
-                        ConditionalTruth::Unknown => seen_unknown = true,
-                    }
+        let line_state = line_states.map_or(ConditionalTruth::True, |states| {
+            let mut seen_true = false;
+            let mut seen_false = false;
+            let mut seen_unknown = false;
+            for source_line in &physical_lines {
+                match states
+                    .get(*source_line)
+                    .copied()
+                    .unwrap_or(ConditionalTruth::Unknown)
+                {
+                    ConditionalTruth::True => seen_true = true,
+                    ConditionalTruth::False => seen_false = true,
+                    ConditionalTruth::Unknown => seen_unknown = true,
                 }
-                if seen_unknown || (seen_true && seen_false) {
-                    ConditionalTruth::Unknown
-                } else if seen_false {
-                    ConditionalTruth::False
-                } else {
-                    ConditionalTruth::True
-                }
-            },
-        );
+            }
+            if seen_unknown || (seen_true && seen_false) {
+                ConditionalTruth::Unknown
+            } else if seen_false {
+                ConditionalTruth::False
+            } else {
+                ConditionalTruth::True
+            }
+        });
         let directive = conditional_word(text.trim()).map(str::to_owned);
         let conditional_syntax = line_states.is_none() && conditional_depth > 0;
         result.push(LogicalLine {
