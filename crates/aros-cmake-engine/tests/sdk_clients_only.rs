@@ -367,14 +367,18 @@ fn library_backed_module_wrappers_build_clients_without_runtime_sources() {
             .output()
             .unwrap();
         assert!(build.status.success(), "{mode}: {}", output_text(&build));
-        assert!(fixture
-            .build
-            .join(format!("lib/libfixture.{mode}.a"))
-            .is_file());
-        assert!(fixture
-            .build
-            .join(format!("lib/libfixture_rel.{mode}.a"))
-            .is_file());
+        assert!(
+            fixture
+                .build
+                .join(format!("lib/libfixture.{mode}.a"))
+                .is_file()
+        );
+        assert!(
+            fixture
+                .build
+                .join(format!("lib/libfixture_rel.{mode}.a"))
+                .is_file()
+        );
         assert!(!fixture.build.join("lib/libfixture.a").exists());
         assert!(!fixture.build.join("lib/libfixture_rel.a").exists());
     }

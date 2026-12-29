@@ -10,22 +10,22 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use aros_common::sdk_consumer_contract::{
-    load_bound_sdk_consumer_contract, LoadedSdkConsumerContract, SDK_CONSUMER_CONTRACT_SCHEMA,
+    LoadedSdkConsumerContract, SDK_CONSUMER_CONTRACT_SCHEMA, load_bound_sdk_consumer_contract,
 };
 use aros_common::sdk_manifest::SdkTarget;
 use aros_common::{
-    measure_tree_content_cas_bounded, run_output_with_input_and_control, sha256_bytes,
     CancellationToken, Sha256Digest, TreeContentCas, TreeTraversalLimits,
+    measure_tree_content_cas_bounded, run_output_with_input_and_control, sha256_bytes,
 };
 use serde::{Deserialize, Serialize};
 
 use super::{
+    CompatibilityPreparation, CompletedLlvmSdkLinks, LlvmSdkDriverBinding, LlvmSdkLinkRequest,
     checked_directory, execute_llvm_sdk_links, llvm_sdk_application, read_regular_bounded,
-    readback_llvm_sdk_links, validate_preparation, CompatibilityPreparation, CompletedLlvmSdkLinks,
-    LlvmSdkDriverBinding, LlvmSdkLinkRequest,
+    readback_llvm_sdk_links, validate_preparation,
 };
 use crate::sdk_source::VerifiedSdkSource;
-use crate::{canonical, ContractError};
+use crate::{ContractError, canonical};
 
 const BINDING_FILE: &str = "aros-native-consumer-binding.json";
 const SDK_LIMITS: TreeTraversalLimits = TreeTraversalLimits {

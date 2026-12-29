@@ -2,9 +2,9 @@
 
 use aros_common::diagnostic::{DiagnosticCode, DiagnosticSet};
 use aros_common::digest::sha256_bytes;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::{canonical, Recipe};
+use crate::{Recipe, canonical};
 
 fn material() -> Value {
     json!({
@@ -29,10 +29,12 @@ fn rejected(bytes: &[u8], code: DiagnosticCode) {
     assert_eq!(envelope.schema, DiagnosticSet::SCHEMA);
     assert_eq!(envelope.diagnostics.len(), 1);
     assert_eq!(envelope.diagnostics[0].code, code);
-    assert!(envelope.diagnostics[0]
-        .hint
-        .as_ref()
-        .is_some_and(|hint| !hint.is_empty()));
+    assert!(
+        envelope.diagnostics[0]
+            .hint
+            .as_ref()
+            .is_some_and(|hint| !hint.is_empty())
+    );
     let rendered = serde_json::to_vec(envelope).unwrap();
     assert_eq!(
         serde_json::from_slice::<Value>(&rendered).unwrap()["schema"],

@@ -1,6 +1,6 @@
 //! Passive cache-status rendering shared by the cache command families.
 
-use aros_cache::{cache_status, CacheFamilyStatus, CacheStatus};
+use aros_cache::{CacheFamilyStatus, CacheStatus, cache_status};
 use miette::Result;
 
 use crate::toolchain_management::ResultFormat;

@@ -123,28 +123,32 @@ fn parser_pipeline_entrypoint_uses_the_rejected_rule_line() {
     )
     .unwrap();
     assert_eq!(result.owner, "library-owner");
-    assert!(attribute_rejected_rule_line(
-        &joined,
-        &scope,
-        &dirs,
-        root.path(),
-        Path::new("fixture"),
-        Some(&states),
-        3,
-    )
-    .is_none());
+    assert!(
+        attribute_rejected_rule_line(
+            &joined,
+            &scope,
+            &dirs,
+            root.path(),
+            Path::new("fixture"),
+            Some(&states),
+            3,
+        )
+        .is_none()
+    );
 }
 
 #[test]
 fn build_prog_explicit_inputs_do_not_prove_implicit_consumer_closure() {
     let source = "obj/unit.o: src/unit.c\nobj/extra.o: src/extra.c\n%build_prog mmake=build-owner progname=app files=src/unit objs=obj/extra.o objdir=obj\n";
     for output in ["obj/unit.o", "obj/extra.o"] {
-        assert!(fixture(
-            source,
-            output,
-            VerifiedMacros::from_forms(&[MacroForm::BuildProg]),
-        )
-        .is_none());
+        assert!(
+            fixture(
+                source,
+                output,
+                VerifiedMacros::from_forms(&[MacroForm::BuildProg]),
+            )
+            .is_none()
+        );
     }
 }
 
@@ -191,7 +195,9 @@ fn direct_meta_owner_on_rejected_target_is_exact_proof() {
 
 #[test]
 fn define_bodies_are_opaque_to_rules_meta_owners_and_macros() {
-    let source = with_clean_macro_configuration("override define hidden_rules\nphantom.o: rejected.o\n#MM phantom-owner : rejected.o\n%build_prog mmake=macro-owner progname=phantom files=phantom objdir=obj\nexport define nested_hidden\nnested.o: rejected.o\n#MM nested-owner : rejected.o\n%rule_compile_multi mmake=nested-output basenames=nested targetdir=obj\nendef\nendef\nrejected.o: source.c\n#MM real-owner : rejected.o\n");
+    let source = with_clean_macro_configuration(
+        "override define hidden_rules\nphantom.o: rejected.o\n#MM phantom-owner : rejected.o\n%build_prog mmake=macro-owner progname=phantom files=phantom objdir=obj\nexport define nested_hidden\nnested.o: rejected.o\n#MM nested-owner : rejected.o\n%rule_compile_multi mmake=nested-output basenames=nested targetdir=obj\nendef\nendef\nrejected.o: source.c\n#MM real-owner : rejected.o\n",
+    );
     let root = tempdir().unwrap();
     let joined = crate::parser::join_continuations(&source);
     let (scope, states) =
@@ -365,69 +371,85 @@ fn paired_compile_sidecars_require_exact_full_invocation_and_closed_consumers() 
     assert_eq!(proofs[0].chain, ["unit-a.o", "compile-owner"]);
     // The unconsumed unit-b.d is attributed through its paired object's
     // real chain; no synthetic `unit-b.d -> unit-b.o` edge is reported.
-    assert!(!proofs
-        .iter()
-        .any(|proof| proof.chain.first().is_some_and(|id| id == "unit-b.d")));
+    assert!(
+        !proofs
+            .iter()
+            .any(|proof| proof.chain.first().is_some_and(|id| id == "unit-b.d"))
+    );
     assert!(owners_fixture_with_verified(source, rejected, VerifiedMacros::default()).is_none());
 
     let partial = "#MM compile-owner : unit-a.o unit-b.o\n%rule_compile_multi basenames=\"unit-a unit-b\"\nunit-a.o unit-a.d : | obj\n";
-    assert!(owners_fixture_with_verified(
-        partial,
-        "unit-a.o unit-a.d",
-        VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
-    )
-    .is_none());
+    assert!(
+        owners_fixture_with_verified(
+            partial,
+            "unit-a.o unit-a.d",
+            VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
+        )
+        .is_none()
+    );
 
     let extra = "#MM compile-owner : unit-a.o unit-b.o extra\n%rule_compile_multi basenames=\"unit-a unit-b\"\nunit-a.o unit-b.o unit-a.d unit-b.d extra : | obj\n";
-    assert!(owners_fixture_with_verified(
-        extra,
-        "unit-a.o unit-b.o unit-a.d unit-b.d extra",
-        VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
-    )
-    .is_none());
+    assert!(
+        owners_fixture_with_verified(
+            extra,
+            "unit-a.o unit-b.o unit-a.d unit-b.d extra",
+            VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
+        )
+        .is_none()
+    );
 
     let ambiguous = "#MM compile-owner : unit-a.o unit-b.o\n%rule_compile_multi basenames=\"unit-a unit-b\"\n%rule_compile_multi basenames=\"unit-a unit-b\"\nunit-a.o unit-b.o unit-a.d unit-b.d : | obj\n";
-    assert!(owners_fixture_with_verified(
-        ambiguous,
-        rejected,
-        VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
-    )
-    .is_none());
+    assert!(
+        owners_fixture_with_verified(
+            ambiguous,
+            rejected,
+            VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
+        )
+        .is_none()
+    );
 
     let extra_recipe = "#MM compile-owner : unit-a.o unit-b.o\n%rule_compile_multi basenames=\"unit-a unit-b\"\nunit-a.o unit-b.o unit-a.d unit-b.d : | obj\n\t@printf alternate-producer\n";
-    assert!(owners_fixture_with_verified(
-        extra_recipe,
-        rejected,
-        VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
-    )
-    .is_none());
+    assert!(
+        owners_fixture_with_verified(
+            extra_recipe,
+            rejected,
+            VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
+        )
+        .is_none()
+    );
 
     let competing_pattern = "#MM compile-owner : unit-a.o unit-b.o\n%rule_compile_multi basenames=\"unit-a unit-b\"\nunit-a.o unit-b.o unit-a.d unit-b.d : | obj\n%.d : %.source\n";
-    assert!(owners_fixture_with_verified(
-        competing_pattern,
-        rejected,
-        VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
-    )
-    .is_none());
+    assert!(
+        owners_fixture_with_verified(
+            competing_pattern,
+            rejected,
+            VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
+        )
+        .is_none()
+    );
 
     let partial_objects = "#MM compile-owner : unit-a.o\n%rule_compile_multi basenames=\"unit-a unit-b\"\nunit-a.o unit-b.o unit-a.d unit-b.d : | obj\n";
-    assert!(owners_fixture_with_verified(
-        partial_objects,
-        rejected,
-        VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
-    )
-    .is_none());
+    assert!(
+        owners_fixture_with_verified(
+            partial_objects,
+            rejected,
+            VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
+        )
+        .is_none()
+    );
 }
 
 #[test]
 fn paired_compile_sidecars_reject_unknown_or_cyclic_depfile_consumers() {
     let unknown = "#MM compile-owner : unit-a.o unit-b.o\n%rule_compile_multi basenames=\"unit-a unit-b\"\nunit-a.o unit-b.o unit-a.d unit-b.d : | obj\nifeq ($(UNKNOWN),yes)\n#MM conditional-depfile-owner : unit-a.d\nendif\n";
-    assert!(owners_fixture_with_verified(
-        unknown,
-        "unit-a.o unit-b.o unit-a.d unit-b.d",
-        VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
-    )
-    .is_none());
+    assert!(
+        owners_fixture_with_verified(
+            unknown,
+            "unit-a.o unit-b.o unit-a.d unit-b.d",
+            VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
+        )
+        .is_none()
+    );
 
     let cycle = "#MM compile-owner : unit-a.o unit-b.o\n#MM depfile-owner : unit-a.d\n#MM unit-a.d : depfile-owner\n%rule_compile_multi basenames=\"unit-a unit-b\"\nunit-a.o unit-b.o unit-a.d unit-b.d : | obj\n";
     let (graph, rejected_line, outputs) = source_graph_fixture(
@@ -515,13 +537,15 @@ fn paired_fallback_does_not_reset_budget_after_ordinary_trace() {
     )
     .unwrap();
 
-    assert!(trace_all_then_paired(
-        &graph,
-        &outputs,
-        rejected_line,
-        &mut DiagnosticBudget::default(),
-    )
-    .is_some());
+    assert!(
+        trace_all_then_paired(
+            &graph,
+            &outputs,
+            rejected_line,
+            &mut DiagnosticBudget::default(),
+        )
+        .is_some()
+    );
 
     let mut nearly_exhausted = DiagnosticBudget {
         work: MAX_DIAGNOSTIC_WORK - 1,
@@ -542,12 +566,14 @@ fn paired_compile_sidecar_fallback_respects_macro_identity_budget() {
     let source = format!(
         "BASENAMES := {basenames}\n#MM compile-owner : probe.o\n%rule_compile_multi basenames=\"$(BASENAMES)\" targetdir=gen\nprobe.o probe.d : | gen\n"
     );
-    assert!(owners_fixture_with_verified(
-        &source,
-        "probe.o probe.d",
-        VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
-    )
-    .is_none());
+    assert!(
+        owners_fixture_with_verified(
+            &source,
+            "probe.o probe.d",
+            VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
+        )
+        .is_none()
+    );
 
     let long_targetdir = "x".repeat(4_000);
     let many_basenames = (0..300)
@@ -609,12 +635,14 @@ fn link_binary_does_not_bypass_unsealed_program_context() {
     assert!(fixture(source, "generated/arch/boot/vesa.o", macros).is_none());
 
     let missing_program = "%rule_link_binary mmake=bootstrap-owner file=obj/vesa.bin.o name=vesa files=vesa\nobj/vesa.o: src/vesa.c\n#MM binary-owner : obj/vesa.bin.o\n";
-    assert!(fixture(
-        missing_program,
-        "obj/vesa.o",
-        VerifiedMacros::from_forms(&[MacroForm::LinkBinary])
-    )
-    .is_none());
+    assert!(
+        fixture(
+            missing_program,
+            "obj/vesa.o",
+            VerifiedMacros::from_forms(&[MacroForm::LinkBinary])
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -674,10 +702,10 @@ fn hash_bound_macro_contracts_reject_unknown_or_missing_required_arguments() {
     // Python's GenMF lexer recognizes Unicode whitespace. Do not let
     // the narrower byte lexer consume a second token as part of a value.
     for separator in ['\u{00a0}', '\u{2003}', '\u{2028}'] {
-        assert!(closed_macro_arguments(&format!(
-            "basenames=unit-a{separator}unit-b targetdir=obj"
-        ))
-        .is_none());
+        assert!(
+            closed_macro_arguments(&format!("basenames=unit-a{separator}unit-b targetdir=obj"))
+                .is_none()
+        );
     }
 
     let build_prog = test_macro_contract(MacroForm::BuildProg as usize).unwrap();
@@ -709,12 +737,14 @@ fn hash_bound_macro_contracts_reject_unknown_or_missing_required_arguments() {
     // progname is required by GenMF even if `files` would otherwise
     // provide an output stem to this bounded projection.
     let missing_progname = "obj/unit.o: src/unit.c\n#MM build-owner : obj/unit.o\n%build_prog mmake=build-owner files=src/unit objdir=obj\n";
-    assert!(fixture(
-        missing_progname,
-        "obj/unit.o",
-        VerifiedMacros::from_forms(&[MacroForm::BuildProg]),
-    )
-    .is_none());
+    assert!(
+        fixture(
+            missing_progname,
+            "obj/unit.o",
+            VerifiedMacros::from_forms(&[MacroForm::BuildProg]),
+        )
+        .is_none()
+    );
 }
 
 fn synthetic_macro_definitions(template: &str) -> NativeMacroDefinitions {
@@ -873,30 +903,36 @@ fn default_and_explicit_macro_flags_cannot_hide_eval_side_effects() {
     let (scope, _) = collect_vars_impl(&joined, Some(&crate::parser::TargetContext::default()));
     let dirs = DirVars::load(root.path());
     let contract = test_macro_contract(MacroForm::CompileMulti as usize).unwrap();
-    assert!(effective_macro_arguments(
-        "basenames=unit targetdir=obj",
-        &contract,
-        &scope,
-        &dirs,
-        root.path(),
-        Path::new("fixture"),
-        0,
-    )
-    .is_none());
-    assert!(owners_fixture_with_verified(
-        hidden_default,
-        "obj/unit.o obj/unit.d",
-        VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
-    )
-    .is_none());
+    assert!(
+        effective_macro_arguments(
+            "basenames=unit targetdir=obj",
+            &contract,
+            &scope,
+            &dirs,
+            root.path(),
+            Path::new("fixture"),
+            0,
+        )
+        .is_none()
+    );
+    assert!(
+        owners_fixture_with_verified(
+            hidden_default,
+            "obj/unit.o obj/unit.d",
+            VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
+        )
+        .is_none()
+    );
 
     let hidden_explicit = "define HIDDEN\n$(eval #MM hidden-owner : obj/unit.o)\nendef\n%rule_compile_multi basenames=unit targetdir=obj cflags=$(HIDDEN)\n#MM compile-owner : obj/unit.o\nobj/unit.o obj/unit.d : | obj\n";
-    assert!(owners_fixture_with_verified(
-        hidden_explicit,
-        "obj/unit.o obj/unit.d",
-        VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
-    )
-    .is_none());
+    assert!(
+        owners_fixture_with_verified(
+            hidden_explicit,
+            "obj/unit.o obj/unit.d",
+            VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -905,8 +941,7 @@ fn unmodeled_active_macro_vetoes_owner_attribution_even_with_literal_arguments()
         "object.o: source.c\n#MM object-owner : object.o\n%unverified_macro output=object.o\n";
     assert!(fixture(source, "object.o", VerifiedMacros::default()).is_none());
 
-    let inactive =
-        "ifeq (0,1)\n%unverified_macro output=object.o\nendif\nobject.o: source.c\n#MM object-owner : object.o\n";
+    let inactive = "ifeq (0,1)\n%unverified_macro output=object.o\nendif\nobject.o: source.c\n#MM object-owner : object.o\n";
     assert_eq!(
         fixture(inactive, "object.o", VerifiedMacros::default())
             .unwrap()
@@ -914,8 +949,7 @@ fn unmodeled_active_macro_vetoes_owner_attribution_even_with_literal_arguments()
         "object-owner"
     );
 
-    let inert =
-        "define HIDDEN\n%unverified_macro output=object.o\nendef\nobject.o: source.c\n#MM object-owner : object.o\n";
+    let inert = "define HIDDEN\n%unverified_macro output=object.o\nendef\nobject.o: source.c\n#MM object-owner : object.o\n";
     assert_eq!(
         fixture(inert, "object.o", VerifiedMacros::default())
             .unwrap()
@@ -931,12 +965,14 @@ fn inline_genmf_macros_veto_but_make_comments_do_not() {
     assert!(fixture(&inline_unmodeled, "object.o", VerifiedMacros::default(),).is_none());
 
     let inline_modeled = format!("{chain}prefix %rule_compile_multi basenames=unit\n");
-    assert!(fixture(
-        &inline_modeled,
-        "object.o",
-        VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
-    )
-    .is_none());
+    assert!(
+        fixture(
+            &inline_modeled,
+            "object.o",
+            VerifiedMacros::from_forms(&[MacroForm::CompileMulti]),
+        )
+        .is_none()
+    );
 
     let comment = format!("{chain}# this is a Make comment %rule_compile output=object.o\n");
     assert_eq!(
@@ -997,12 +1033,14 @@ fn quoted_and_nested_fake_macro_fields_cannot_select_outputs_or_owners() {
         "cflags=\"$(if 1, mmake=fake-owner ,)\" mmake=real-owner progname=app files=unit objdir=obj",
     ).unwrap();
     assert_eq!(macro_value(&arguments, "mmake"), Some("real-owner"));
-    assert!(fixture(
-        fake_mmake,
-        "obj/unit.o",
-        VerifiedMacros::from_forms(&[MacroForm::BuildProg])
-    )
-    .is_none());
+    assert!(
+        fixture(
+            fake_mmake,
+            "obj/unit.o",
+            VerifiedMacros::from_forms(&[MacroForm::BuildProg])
+        )
+        .is_none()
+    );
 
     let fake_binary = "obj/unit.o: src/unit.c\n#MM real-owner : bin/real.o\n%rule_link_binary ldflags=\"$(if 1, file=bin/fake.o ,)\" file=bin/real.o name=real objs=obj/unit.o mmake=link-namespace\n";
     assert_eq!(
@@ -1089,12 +1127,14 @@ fn unowned_consumer_branch_and_cycles_refuse_partial_attribution() {
 #[test]
 fn distinct_owners_for_one_output_are_ambiguous() {
     let source = "obj/shared.o: src/shared.c\n%build_prog mmake=first progname=one files=src/shared objdir=obj\n%build_prog mmake=second progname=two files=src/shared objdir=obj\n";
-    assert!(fixture(
-        source,
-        "obj/shared.o",
-        VerifiedMacros::from_forms(&[MacroForm::BuildProg]),
-    )
-    .is_none());
+    assert!(
+        fixture(
+            source,
+            "obj/shared.o",
+            VerifiedMacros::from_forms(&[MacroForm::BuildProg]),
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -1109,12 +1149,14 @@ fn unresolved_or_conditional_edges_never_bridge_owners() {
     assert!(fixture(unresolved, "obj/unit.o", VerifiedMacros::default()).is_none());
 
     let unresolved_target = "$(UNKNOWN_OUTPUT).o: src/unit.c\n#MM owner : $(UNKNOWN_OUTPUT).o\n";
-    assert!(fixture(
-        unresolved_target,
-        "$(UNKNOWN_OUTPUT).o",
-        VerifiedMacros::default(),
-    )
-    .is_none());
+    assert!(
+        fixture(
+            unresolved_target,
+            "$(UNKNOWN_OUTPUT).o",
+            VerifiedMacros::default(),
+        )
+        .is_none()
+    );
 
     let joined = crate::parser::join_continuations(
         "obj/unit.o: src/unit.c\nifeq ($(UNKNOWN),yes)\n#MM owner : obj/unit.o\nendif\n",
@@ -1123,16 +1165,18 @@ fn unresolved_or_conditional_edges_never_bridge_owners() {
     let (scope, states) = collect_vars_impl(&joined, None);
     let dirs = DirVars::load(root.path());
     let output_line = 1;
-    assert!(attribute_with_verified_macros(
-        &joined,
-        &scope,
-        &dirs,
-        (root.path(), Path::new("fixture")),
-        Some(&states),
-        ("obj/unit.o", output_line),
-        VerifiedMacros::default(),
-    )
-    .is_none());
+    assert!(
+        attribute_with_verified_macros(
+            &joined,
+            &scope,
+            &dirs,
+            (root.path(), Path::new("fixture")),
+            Some(&states),
+            ("obj/unit.o", output_line),
+            VerifiedMacros::default(),
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -1150,12 +1194,14 @@ fn unknown_conditional_rule_cannot_hide_a_second_consumer() {
 #[test]
 fn unknown_conditional_macro_cannot_hide_a_second_consumer() {
     let source = "obj/unit.o: src/unit.c\narchive.a: obj/unit.o\n#MM owner-a : archive.a\nifeq ($(UNKNOWN),yes)\n%rule_link_binary mmake=owner-b file=bin/conditional.o objs=obj/unit.o\nendif\n#MM owner-b : bin/conditional.o\n";
-    assert!(fixture(
-        source,
-        "obj/unit.o",
-        VerifiedMacros::from_forms(&[MacroForm::LinkBinary]),
-    )
-    .is_none());
+    assert!(
+        fixture(
+            source,
+            "obj/unit.o",
+            VerifiedMacros::from_forms(&[MacroForm::LinkBinary]),
+        )
+        .is_none()
+    );
 }
 
 #[test]

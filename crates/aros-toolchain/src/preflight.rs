@@ -13,8 +13,8 @@ use std::time::Duration;
 use aros_common::run_output_with_timeout;
 use serde::Serialize;
 
-use crate::profiles::Profile;
 use crate::ContractError;
+use crate::profiles::Profile;
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const CAPTURE_LIMIT: usize = 16 * 1024;
@@ -275,11 +275,11 @@ mod tests {
     use tempfile::tempdir;
 
     use super::{
-        inspect, probe_llvm_host_archivers, probe_selected, require_gnu_make, HostPreflight,
-        HostTool,
+        HostPreflight, HostTool, inspect, probe_llvm_host_archivers, probe_selected,
+        require_gnu_make,
     };
-    use crate::profiles::Profiles;
     use crate::ContractError;
+    use crate::profiles::Profiles;
 
     #[test]
     fn gnu_make_gate_accepts_file_function_versions_and_rejects_legacy_or_unknown() {
@@ -430,10 +430,12 @@ mod tests {
         .unwrap();
         let preflight = inspect(profiles.select("pc-x86_64").unwrap()).unwrap();
         assert!(preflight.tools.iter().all(|tool| tool.path.is_absolute()));
-        assert!(preflight
-            .tools
-            .iter()
-            .all(|tool| tool.invocation_path.is_absolute()));
+        assert!(
+            preflight
+                .tools
+                .iter()
+                .all(|tool| tool.invocation_path.is_absolute())
+        );
         assert!(preflight.tools.iter().all(|tool| !tool.version.is_empty()));
         assert!(!preflight.tool_directories().is_empty());
     }

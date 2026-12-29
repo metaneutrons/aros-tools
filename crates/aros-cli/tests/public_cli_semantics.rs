@@ -213,7 +213,9 @@ fn cargo_cache_lifecycle_is_exact_retained_and_preview_applied() {
     assert_eq!(status["schema"], "aros-cache-cargo-status-v1");
     assert_eq!(
         status["capabilities"],
-        serde_json::json!(["status", "list", "fetch", "verify", "keep", "release", "remove"])
+        serde_json::json!([
+            "status", "list", "fetch", "verify", "keep", "release", "remove"
+        ])
     );
 
     let mut fetch_arguments = vec!["cache", "cargo", "fetch"];
@@ -245,14 +247,18 @@ fn cargo_cache_lifecycle_is_exact_retained_and_preview_applied() {
         blocked["preview"]["blockers"][0]["name"],
         "release-candidate"
     );
-    assert!(blocked["recoverability"]
-        .as_str()
-        .expect("Cargo preview reports recovery")
-        .contains("cache cargo fetch"));
-    assert!(blocked["offline_impact"]
-        .as_str()
-        .expect("Cargo preview reports offline impact")
-        .contains("offline"));
+    assert!(
+        blocked["recoverability"]
+            .as_str()
+            .expect("Cargo preview reports recovery")
+            .contains("cache cargo fetch")
+    );
+    assert!(
+        blocked["offline_impact"]
+            .as_str()
+            .expect("Cargo preview reports offline impact")
+            .contains("offline")
+    );
 
     let released = run(&[
         "cache",
@@ -748,10 +754,12 @@ fn source_cache_lifecycle_retains_a_closed_selection_and_removes_only_one_role()
         blocked["preview"]["blockers"][0]["name"],
         "release-candidate"
     );
-    assert!(blocked["recoverability"]
-        .as_str()
-        .unwrap()
-        .contains("same reviewed selector"));
+    assert!(
+        blocked["recoverability"]
+            .as_str()
+            .unwrap()
+            .contains("same reviewed selector")
+    );
 
     let released = run(&[
         "cache",
@@ -920,7 +928,9 @@ fn archive_cache_uses_one_explicit_cross_host_selection_without_installing() {
     assert_eq!(status["root"]["state"], "missing");
     assert_eq!(
         status["capabilities"],
-        serde_json::json!(["status", "list", "fetch", "verify", "keep", "release", "remove"])
+        serde_json::json!([
+            "status", "list", "fetch", "verify", "keep", "release", "remove"
+        ])
     );
     assert_eq!(status["side_effects"]["creates_state"], false);
     assert!(
@@ -1033,11 +1043,13 @@ fn archive_cache_uses_one_explicit_cross_host_selection_without_installing() {
         verified["verification_scope"],
         "archive_bytes_exact_size_and_sha256"
     );
-    assert!(verified["not_verified"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|value| value == "payload tree identity"));
+    assert!(
+        verified["not_verified"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|value| value == "payload tree identity")
+    );
 
     let kept = Command::new(aros())
         .env("AROS_CACHE_DIR", &cache_root)
@@ -1291,10 +1303,12 @@ fn archive_cache_uses_one_explicit_cross_host_selection_without_installing() {
         overridden_host_compiler["selection"]["transport_source"],
         "AROS_HOST_COMPILER_URL"
     );
-    assert!(overridden_host_compiler["selection"]["url"]
-        .as_str()
-        .unwrap()
-        .starts_with("https://mirror.example.invalid/llvm/"));
+    assert!(
+        overridden_host_compiler["selection"]["url"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://mirror.example.invalid/llvm/")
+    );
 
     let rejected_override = Command::new(aros())
         .env("AROS_CACHE_DIR", &cache_root)
@@ -1714,9 +1728,11 @@ esac
         clear_preview["schema"],
         "aros-cache-compiler-clear-preview-v1"
     );
-    assert!(clear_preview["preview"]["data_scope"]["entry_count"]
-        .as_u64()
-        .is_some_and(|entries| entries > 0));
+    assert!(
+        clear_preview["preview"]["data_scope"]["entry_count"]
+            .as_u64()
+            .is_some_and(|entries| entries > 0)
+    );
     let clear_token = clear_preview["preview"]["apply_token"]
         .as_str()
         .expect("clear preview token");

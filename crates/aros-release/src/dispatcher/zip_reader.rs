@@ -10,7 +10,7 @@ use zip::{CompressionMethod, ZipArchive};
 
 use super::claim::sha256_hex;
 use super::json::is_hex;
-use super::{fail, integrity, require, Result, MAX_BUNDLE, MAX_RECORD};
+use super::{MAX_BUNDLE, MAX_RECORD, Result, fail, integrity, require};
 
 pub const RECORD_BASENAME: &str = "compiler-sdk-release-start-v2.json";
 pub const BUNDLE_BASENAME: &str = "compiler-sdk-release-start-v2.sigstore.json";

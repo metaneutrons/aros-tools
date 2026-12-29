@@ -8,27 +8,27 @@ use crate::capability::{external_cmake, literal_defines};
 use crate::collector::{all_sources_are_fetch_owned, declaration_owned_port_scope};
 use crate::copy_directories;
 use crate::copy_includes::collect_copy_includes_with_scope;
-use crate::fetch::{collect_source_fetches, FetchDecl};
-use crate::flags::{collect_named_link_flags_at, FlagSet};
+use crate::fetch::{FetchDecl, collect_source_fetches};
+use crate::flags::{FlagSet, collect_named_link_flags_at};
 use crate::flexcat::collect_flexcat_source_rules;
 use crate::genmodule_linklibs::resolve_generated_linklib_sources;
 use crate::ilbm::collect_ilbm_sources;
 use crate::includes::{collect_arch_decls, collect_includes};
 use crate::local_make_includes::{
-    inline_local_make_includes, LocalMakeFragmentPolicy, LocalMakeIncludeLimits,
+    LocalMakeFragmentPolicy, LocalMakeIncludeLimits, inline_local_make_includes,
 };
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
-use crate::make_vars::{collect_vars, collect_vars_impl, ConditionalTruth, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
+use crate::make_vars::{ConditionalTruth, VarScope, collect_vars, collect_vars_impl};
 use crate::module_paths::{
     implicit_module_meta_rules, is_explicit_genmodule_only, resolve_module_suffix,
     resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
 };
 use crate::sources::{
-    evaluate_linklib_list, evaluate_macro_sources, evaluate_macro_sources_with_files,
-    expand_file_list, map_linklib_object_sources, EvaluatedSources,
+    EvaluatedSources, evaluate_linklib_list, evaluate_macro_sources,
+    evaluate_macro_sources_with_files, expand_file_list, map_linklib_object_sources,
 };
-use aros_common::{read_source, Result};
 use aros_common::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage, SourceLocation};
+use aros_common::{Result, read_source};
 use regex::Regex;
 use std::collections::BTreeSet;
 use std::fs;
@@ -260,7 +260,7 @@ fn read_genmodule_linklib_config_files(
             return Err(format!(
                 "cannot read module configuration {}: {e}",
                 config.display()
-            ))
+            ));
         }
     };
     if let Some(override_config) = override_config {
@@ -1089,10 +1089,12 @@ mod source_inventory_tests {
         assert_eq!(identity.module_type, ModuleType::Library);
         assert_eq!(identity.module_macro, Some(ModuleMacroForm::Full));
         assert_eq!(identity.use_libs, ["posixc"]);
-        assert!(parsed
-            .meta_rules
-            .iter()
-            .any(|rule| { rule.name == "workbench-libs-cold-zstd" }));
+        assert!(
+            parsed
+                .meta_rules
+                .iter()
+                .any(|rule| { rule.name == "workbench-libs-cold-zstd" })
+        );
 
         let [need] = parsed.source_inventory_needs.as_slice() else {
             panic!(

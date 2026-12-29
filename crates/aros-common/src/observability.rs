@@ -503,7 +503,7 @@ impl Logger {
 
 #[cfg(unix)]
 fn open_log_file(path: &Path) -> std::io::Result<File> {
-    use rustix::fs::{fchmod, fstat, open, FileType, Mode, OFlags};
+    use rustix::fs::{FileType, Mode, OFlags, fchmod, fstat, open};
 
     let descriptor = open(
         path,
@@ -656,11 +656,13 @@ mod tests {
         assert_eq!(diagnostic.code, DiagnosticCode::CliObservability);
         assert!(diagnostic.message.contains("PermissionDenied"));
         assert!(diagnostic.message.contains("fixture output denied"));
-        assert!(take_stdout_failure_diagnostic(
-            DiagnosticCode::CliObservability,
-            DiagnosticStage::Observability,
-        )
-        .is_none());
+        assert!(
+            take_stdout_failure_diagnostic(
+                DiagnosticCode::CliObservability,
+                DiagnosticStage::Observability,
+            )
+            .is_none()
+        );
     }
 
     #[test]
@@ -699,7 +701,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn log_file_is_private_and_leaf_symlinks_are_rejected() {
-        use std::os::unix::fs::{symlink, PermissionsExt as _};
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
 
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("private.log");

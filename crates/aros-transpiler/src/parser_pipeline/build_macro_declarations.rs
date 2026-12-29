@@ -1,16 +1,16 @@
 //! Remaining build-macro declarations (`%build_progs`, `%build_linklib`, `%build_module_simple`, ...).
 
-use super::declaration_context::{host_compiler_options, DeclarationInputs, DeclarationOutputs};
+use super::declaration_context::{DeclarationInputs, DeclarationOutputs, host_compiler_options};
 use super::{
-    all_sources_are_fetch_owned, declaration_global_link_options, evaluate_make_expr,
-    evaluate_name, evaluate_output_directory, expand_file_list, macro_arg, merge_named_link_flags,
-    record_partial_source_lists, resolve_generated_linklib_sources, resolve_module_suffix,
-    resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
-    safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, MakeExprContext,
-    ModuleType, TargetDefinition,
+    MakeExprContext, ModuleType, TargetDefinition, all_sources_are_fetch_owned,
+    declaration_global_link_options, evaluate_make_expr, evaluate_name, evaluate_output_directory,
+    expand_file_list, macro_arg, merge_named_link_flags, record_partial_source_lists,
+    resolve_generated_linklib_sources, resolve_module_suffix, resolve_module_target_dir,
+    resolve_no_argument, resolve_yes_argument, safe_build_tree_output_directory, sanitize_ident,
+    wildcard_c_sources,
 };
 use crate::ast::ModuleMacroForm;
-use crate::collector::port_inventory::{rejected_inventory, RejectedInventory};
+use crate::collector::port_inventory::{RejectedInventory, rejected_inventory};
 
 pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: DeclarationOutputs<'_>) {
     let DeclarationInputs {

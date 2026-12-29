@@ -1,6 +1,6 @@
 //! Parser-only coverage for the explicit legacy-v1 and family-v2 repackage modes.
 
-use clap::{error::ErrorKind, CommandFactory, Parser};
+use clap::{CommandFactory, Parser, error::ErrorKind};
 
 use crate::Cli;
 

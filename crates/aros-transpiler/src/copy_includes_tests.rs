@@ -250,9 +250,11 @@ fn promotes_the_real_tiff_sdk_header_copies_without_recipe_echo_suppression() {
             .unwrap_or_else(|| panic!("missing transform for {header}: {transforms:?}"));
         assert_eq!(transform.name, "workbench-libs-tiff-generated");
         assert!(transform.copy_only);
-        assert!(transform
-            .input
-            .ends_with(&format!("/workbench/libs/tiff/{header}")));
+        assert!(
+            transform
+                .input
+                .ends_with(&format!("/workbench/libs/tiff/{header}"))
+        );
     }
     assert!(
         adhoc.iter().all(
@@ -650,10 +652,12 @@ FT2SVC_INCLUDE_FILES := $(notdir $(call WILDCARD, $(FT2SRCDIR)/include/freetype/
         .find(|decl| decl.dest == "freetype/config")
         .expect("freetype config header group");
     assert_eq!(config.excludes, ["ftoption.h"]);
-    assert!(decls
-        .iter()
-        .filter(|decl| decl.dest != "freetype/config")
-        .all(|decl| decl.excludes.is_empty()));
+    assert!(
+        decls
+            .iter()
+            .filter(|decl| decl.dest != "freetype/config")
+            .all(|decl| decl.excludes.is_empty())
+    );
 }
 
 #[test]
@@ -830,10 +834,11 @@ fn vc4_cle_stdout_generators_are_modelled_exactly() {
     assert!(v21.stdout);
     assert_eq!(v21.arguments.last().map(String::as_str), Some("21"));
     assert!(v21.script.ends_with("/src/broadcom/cle/gen_pack_header.py"));
-    assert!(v21
-        .depends
-        .iter()
-        .any(|path| path.ends_with("vc4_packet.xml")));
+    assert!(
+        v21.depends
+            .iter()
+            .any(|path| path.ends_with("vc4_packet.xml"))
+    );
     assert!(v21.working_directory.is_none());
     assert!(
         !scan
@@ -931,7 +936,9 @@ fn generator_cleanup_cannot_claim_unrelated_files() {
         "$(GENDIR)/other.h: $(GENDIR)/unit.c\n\tother recipe",
         "$(GENDIR)/other.h: unrelated.c",
     ] {
-        let src = format!("$(GENDIR)/unit.c: make.py\n\t$(PYTHON) $< $(GENDIR)/other.h $@ || ($(RM) $(GENDIR)/other.h $@; false)\n{companion}\n");
+        let src = format!(
+            "$(GENDIR)/unit.c: make.py\n\t$(PYTHON) $< $(GENDIR)/other.h $@ || ($(RM) $(GENDIR)/other.h $@; false)\n{companion}\n"
+        );
         let scan = collect_copy_includes(&src, Path::new("module"));
         assert!(scan.script_outputs.is_empty());
         assert_eq!(scan.skipped_script_outputs.len(), 1);

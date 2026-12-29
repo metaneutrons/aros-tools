@@ -14,7 +14,7 @@
 //! require an exact native object-compilation binding and must not be
 //! represented by an alias to the module target.
 
-use crate::make_expr::{evaluate_make_expr, MakeExprContext, MakeExprError};
+use crate::make_expr::{MakeExprContext, MakeExprError, evaluate_make_expr};
 use crate::make_vars::{ConditionalTruth, VarScope};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -741,7 +741,7 @@ fn parse_arch_includes(
         Some("no") => {
             return Err(
                 "genincdir=no leaves the generated include directory externally owned".into(),
-            )
+            );
         }
         Some(_) => return Err("genincdir= must be the literal yes when supplied".into()),
     }
@@ -1134,9 +1134,11 @@ mod tests {
         assert_eq!(result.rejected.len(), 1);
         assert_eq!(result.rejected[0].line, 4);
         assert_eq!(result.rejected[0].endpoint.as_deref(), Some("m-pc"));
-        assert!(result.rejected[0]
-            .reason
-            .contains("conditional branch not proven active"));
+        assert!(
+            result.rejected[0]
+                .reason
+                .contains("conditional branch not proven active")
+        );
     }
 
     #[test]
@@ -1156,9 +1158,11 @@ mod tests {
         assert_eq!(result.rejected.len(), 1);
         assert_eq!(result.rejected[0].line, 4);
         assert_eq!(result.rejected[0].endpoint.as_deref(), Some("m-pc"));
-        assert!(result.rejected[0]
-            .reason
-            .contains("unresolved source list variable LATE"));
+        assert!(
+            result.rejected[0]
+                .reason
+                .contains("unresolved source list variable LATE")
+        );
     }
 
     #[test]
@@ -1212,10 +1216,12 @@ mod tests {
         );
         assert!(result.rejected.is_empty(), "{:?}", result.rejected);
         assert_eq!(result.effects.len(), 2);
-        assert!(result
-            .effects
-            .iter()
-            .any(|effect| effect.endpoint == "m-pc-linklib"));
+        assert!(
+            result
+                .effects
+                .iter()
+                .any(|effect| effect.endpoint == "m-pc-linklib")
+        );
         let objects = result
             .effects
             .iter()
@@ -1268,8 +1274,7 @@ mod tests {
             ArchEndpointEffectData::EmptyLinklibAggregate { .. }
         )));
 
-        let input =
-            "EMPTY :=\n%build_archspecific mainmmake=m maindir=rom/module arch=pc files=module linklibobjs=$(EMPTY)\n";
+        let input = "EMPTY :=\n%build_archspecific mainmmake=m maindir=rom/module arch=pc files=module linklibobjs=$(EMPTY)\n";
         let result = scan(input, "arch/all-pc/module/mmakefile.src");
         assert!(result.rejected.is_empty(), "{:?}", result.rejected);
         assert!(result.effects.iter().any(|effect| matches!(
@@ -1302,9 +1307,11 @@ mod tests {
         );
         assert!(result.effects.is_empty());
         assert_eq!(result.rejected.len(), 1);
-        assert!(result.rejected[0]
-            .reason
-            .contains("unresolved source list variable"));
+        assert!(
+            result.rejected[0]
+                .reason
+                .contains("unresolved source list variable")
+        );
         assert_eq!(result.rejected[0].endpoint.as_deref(), Some("m-pc"));
     }
 
@@ -1400,7 +1407,9 @@ mod tests {
     #[test]
     fn host_and_kernel_lanes_do_not_invent_target_compilation_effects() {
         for compiler in ["host", "kernel"] {
-            let input = format!("%build_archspecific mainmmake=m maindir=rom/module arch=pc files=module compiler={compiler}\n");
+            let input = format!(
+                "%build_archspecific mainmmake=m maindir=rom/module arch=pc files=module compiler={compiler}\n"
+            );
             let result = scan(&input, "arch/all-pc/module/mmakefile.src");
             assert!(result.rejected.is_empty());
             assert_eq!(result.effects.len(), 1);
@@ -1412,7 +1421,10 @@ mod tests {
 
     #[test]
     fn custom_object_root_and_unselected_architecture_are_not_inferred() {
-        let result = scan("%build_archspecific mainmmake=m maindir=rom/module arch=pc files=module objdir=custom\n", "arch/all-pc/module/mmakefile.src");
+        let result = scan(
+            "%build_archspecific mainmmake=m maindir=rom/module arch=pc files=module objdir=custom\n",
+            "arch/all-pc/module/mmakefile.src",
+        );
         assert!(result.effects.is_empty());
         assert_eq!(result.rejected.len(), 1);
         let result = scan(
@@ -1424,10 +1436,12 @@ mod tests {
             platform: Some("esp32p4".into()),
             ..crate::TargetContext::default()
         };
-        assert!(result
-            .effects
-            .iter()
-            .all(|effect| !effect.applies_to(&context)));
+        assert!(
+            result
+                .effects
+                .iter()
+                .all(|effect| !effect.applies_to(&context))
+        );
     }
 
     #[test]

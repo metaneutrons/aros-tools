@@ -60,13 +60,13 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::ContractError;
 use crate::gnu_zstd::{PrivateZstd, ZstdBuild};
 use crate::metamake_fetch::SourceUseLedger;
 use crate::package_licenses::PackageNotices;
 use crate::producer_environment::ProducerEnvironment;
-use crate::release_layout::{make_safe_path, neutral_prefix_maps, NEUTRAL_PREFIX};
+use crate::release_layout::{NEUTRAL_PREFIX, make_safe_path, neutral_prefix_maps};
 use crate::source_lock::SourceLock;
-use crate::ContractError;
 
 /// Neutral name of the build SDK (`AROS/Developer`) in recorded paths.
 const NEUTRAL_SDK: &str = "/aros-sdk";
@@ -327,8 +327,12 @@ fn linux_x86_host_library_options() -> [String; 2] {
     const FLAGS: &str = "CFLAGS='-std=gnu17 -O2 -march=x86-64 -mtune=generic'";
     const TRIPLE: &str = "x86_64-pc-linux-gnu";
     [
-        format!("crosstools-gmp--config_opts=--prefix=$(crosstools-gmp--aros_prefix) --build={TRIPLE} --host={TRIPLE} {FLAGS}"),
-        format!("crosstools-isl--config_opts=--prefix=$(crosstools-isl--aros_prefix) --without-gcc-arch {FLAGS}"),
+        format!(
+            "crosstools-gmp--config_opts=--prefix=$(crosstools-gmp--aros_prefix) --build={TRIPLE} --host={TRIPLE} {FLAGS}"
+        ),
+        format!(
+            "crosstools-isl--config_opts=--prefix=$(crosstools-isl--aros_prefix) --without-gcc-arch {FLAGS}"
+        ),
     ]
 }
 

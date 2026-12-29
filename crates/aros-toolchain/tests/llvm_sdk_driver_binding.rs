@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use aros_common::sdk_manifest::{SdkAbiValue, SdkTarget};
 use aros_common::{ArosCompilerIdentity, CancellationToken};
-use aros_toolchain::compatibility::{inspect_llvm_sdk_drivers, LlvmSdkDriverRequest};
+use aros_toolchain::compatibility::{LlvmSdkDriverRequest, inspect_llvm_sdk_drivers};
 
 #[test]
 #[ignore = "requires an explicitly selected installed LLVM payload; never discovers host tools"]

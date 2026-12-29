@@ -2,13 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 
-use super::{mismatch, Budget, MAX_BLOB_BYTES, MAX_INVENTORY_BYTES};
+use super::{Budget, MAX_BLOB_BYTES, MAX_INVENTORY_BYTES, mismatch};
 use crate::{
-    inspection::Checkout,
-    recipe::{safe_relative_path, GitObjectId},
     ContractError,
+    inspection::Checkout,
+    recipe::{GitObjectId, safe_relative_path},
 };
 
 #[derive(Clone)]

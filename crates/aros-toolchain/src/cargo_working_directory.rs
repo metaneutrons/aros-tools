@@ -128,7 +128,7 @@ fn checked_cargo_directory(
         Err(_) => {
             return Err(ContractError::environment(
                 "cannot inspect root Cargo configuration directory",
-            ))
+            ));
         }
     };
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
@@ -152,13 +152,13 @@ fn reject_root_configurations(root: &Path) -> Result<(), ContractError> {
             Ok(_) => {
                 return Err(ContractError::environment(
                     "root Cargo configuration is excluded by the native producer boundary",
-                ))
+                ));
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => {
                 return Err(ContractError::environment(
                     "cannot inspect root Cargo configuration",
-                ))
+                ));
             }
         }
     }
@@ -168,7 +168,7 @@ fn reject_root_configurations(root: &Path) -> Result<(), ContractError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     #[test]
     fn accepts_absent_and_trusted_empty_configuration_parents() {

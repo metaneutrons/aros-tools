@@ -1,7 +1,7 @@
 //! Explicit source-bound compiler contexts for SDK companion objects.
 use super::{
-    evaluate_make_list, parse_compile_flags, safe_target_name, BTreeMap, CompileFlags, DirVars,
-    MakeExprContext, Path, VarScope,
+    BTreeMap, CompileFlags, DirVars, MakeExprContext, Path, VarScope, evaluate_make_list,
+    parse_compile_flags, safe_target_name,
 };
 
 pub(super) fn companion_compile_role(

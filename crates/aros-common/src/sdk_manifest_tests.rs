@@ -1,8 +1,8 @@
 use super::{
-    validate_inventory, SdkAbiValue, SdkIdentity, SdkManifest, SdkSourceIdentity, SdkTarget,
-    SDK_MANIFEST_SCHEMA, SDK_MAX_METADATA_BYTES, SDK_MAX_REGULAR_BYTES,
+    SDK_MANIFEST_SCHEMA, SDK_MAX_METADATA_BYTES, SDK_MAX_REGULAR_BYTES, SdkAbiValue, SdkIdentity,
+    SdkManifest, SdkSourceIdentity, SdkTarget, validate_inventory,
 };
-use crate::{sha256_bytes, toolchain_inventory_sha256, ArosToolchainManifestEntry, Sha256Digest};
+use crate::{ArosToolchainManifestEntry, Sha256Digest, sha256_bytes, toolchain_inventory_sha256};
 use std::collections::BTreeMap;
 
 fn minimal_sdk_identity() -> SdkIdentity {
@@ -438,26 +438,32 @@ fn link_parent_components_do_not_hide_missing_or_non_directory_traversal() {
             "{target}"
         );
     }
-    assert!(validate_inventory(&sorted(vec![
-        directory("real"),
-        file("tool", 1),
-        symlink("alias", "real"),
-        symlink("link", "alias/../tool")
-    ]))
-    .is_ok());
-    assert!(validate_inventory(&sorted(vec![
-        directory("real"),
-        directory("real/sub"),
-        file("real/tool", 1),
-        file("tool", 1),
-        symlink("alias", "real/sub"),
-        symlink("link", "alias/../tool")
-    ]))
-    .is_ok());
-    assert!(validate_inventory(&sorted(vec![
-        file("tool", 1),
-        symlink("alias", "missing"),
-        symlink("link", "alias/../tool")
-    ]))
-    .is_err());
+    assert!(
+        validate_inventory(&sorted(vec![
+            directory("real"),
+            file("tool", 1),
+            symlink("alias", "real"),
+            symlink("link", "alias/../tool")
+        ]))
+        .is_ok()
+    );
+    assert!(
+        validate_inventory(&sorted(vec![
+            directory("real"),
+            directory("real/sub"),
+            file("real/tool", 1),
+            file("tool", 1),
+            symlink("alias", "real/sub"),
+            symlink("link", "alias/../tool")
+        ]))
+        .is_ok()
+    );
+    assert!(
+        validate_inventory(&sorted(vec![
+            file("tool", 1),
+            symlink("alias", "missing"),
+            symlink("link", "alias/../tool")
+        ]))
+        .is_err()
+    );
 }

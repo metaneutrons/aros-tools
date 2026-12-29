@@ -18,7 +18,7 @@
 
 use crate::dirs::DirVars;
 use crate::make_vars::VarScope;
-use glob::{glob_with, MatchOptions, Pattern};
+use glob::{MatchOptions, Pattern, glob_with};
 use std::cell::RefCell;
 use std::fmt;
 use std::path::{Path, PathBuf};

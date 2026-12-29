@@ -1,6 +1,6 @@
 //! Positional projection of imported directory aliases for compiler includes.
 use super::{
-    include_operand, scoped_include_tokens, substitute_inline_scoped_impl, to_cmake_path, VarScope,
+    VarScope, include_operand, scoped_include_tokens, substitute_inline_scoped_impl, to_cmake_path,
 };
 use std::path::Path;
 
@@ -23,7 +23,7 @@ impl<'a> ImportedPaths<'a> {
         original: &str,
         owners: &'a [crate::fetch::FetchDecl],
     ) -> Option<Self> {
-        use crate::make_vars::{collect_port_scope, ConditionalTruth};
+        use crate::make_vars::{ConditionalTruth, collect_port_scope};
         use crate::parser::{join_continuations, macro_invocations};
         if !target.native_configuration_inputs.is_empty()
             || candidate.fragments.is_empty()
@@ -395,7 +395,7 @@ mod tests {
     use crate::{
         dirs::DirVars,
         parser::parse_mmakefile_with_dirs_and_context,
-        testing::{target_context, TempTree},
+        testing::{TempTree, target_context},
     };
     use std::fs;
 
@@ -545,7 +545,9 @@ USER_CPPFLAGS += -DLOCAL
         let config = "USER_CPPFLAGS = -DUNRELATED\nUSER_CFLAGS := -fno-common\nEXTRA := -DFROM_FRAGMENT\nprivate := $(GENDIR)/private\n";
         let include = "include $(SRCDIR)/$(CURDIR)/paths.cfg";
         let declaration = r#"%build_module mmake=demo modname=demo modtype=library files="demo""#;
-        let input = format!("{include}\nUSER_CPPFLAGS += -DBEFORE $(EXTRA) -DAFTER\nUSER_LDFLAGS += -L$(private)\n{declaration}\n");
+        let input = format!(
+            "{include}\nUSER_CPPFLAGS += -DBEFORE $(EXTRA) -DAFTER\nUSER_LDFLAGS += -L$(private)\n{declaration}\n"
+        );
         let target = declarations(config, &input).remove(0);
         assert_eq!(target.defines, ["BEFORE", "FROM_FRAGMENT", "AFTER"]);
         assert!(target.compile_options.is_empty());
@@ -579,9 +581,11 @@ USER_LDFLAGS := -L$(private) -Wl,--whole-archive -lx -Wl,--no-whole-archive
             "private := $(GENDIR)/lib -ly\n",
             "private := /outside\n",
         ] {
-            assert!(options(bad)
-                .iter()
-                .all(|w| !w.starts_with("-L") && w != "-ly"));
+            assert!(
+                options(bad)
+                    .iter()
+                    .all(|w| !w.starts_with("-L") && w != "-ly")
+            );
         }
     }
 

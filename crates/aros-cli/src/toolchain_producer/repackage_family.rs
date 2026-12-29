@@ -5,13 +5,13 @@ use std::path::PathBuf;
 use aros_common::Sha256Digest;
 use clap::Args;
 
+use super::RepackageArgs;
 #[cfg(unix)]
 use super::qualification_bytes::QualificationArgs;
 #[cfg(unix)]
 use super::recovery_family::RecoveryArgs;
 #[cfg(unix)]
 use super::release_evidence::EvidenceArgs;
-use super::RepackageArgs;
 
 /// Conditional V2 inputs; never an optional flatten of required arguments.
 #[derive(Args)]

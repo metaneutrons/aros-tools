@@ -6,8 +6,8 @@
 //! or shell commands and does not infer the source producer of a copied file.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
-use crate::make_vars::{variable_assignment, ConditionalTruth, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
+use crate::make_vars::{ConditionalTruth, VarScope, variable_assignment};
 use crate::parser::{macro_arg, macro_invocations};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
@@ -1087,10 +1087,10 @@ fn hidden_make_lines(lines: &[&str]) -> Vec<bool> {
             }
         }
     }
-    if depth > 0 {
-        if let Some(first) = hidden.iter().position(|value| *value) {
-            hidden[first..].fill(true);
-        }
+    if depth > 0
+        && let Some(first) = hidden.iter().position(|value| *value)
+    {
+        hidden[first..].fill(true);
     }
     hidden
 }
@@ -1155,10 +1155,9 @@ fn shadowed_commands(
         }
         if let Some(name) =
             assignment_name(line).or_else(|| line.strip_prefix("undefine ").map(str::trim))
+            && let Some(command) = command_name(name)
         {
-            if let Some(command) = command_name(name) {
-                output.insert(command);
-            }
+            output.insert(command);
         }
     }
     output

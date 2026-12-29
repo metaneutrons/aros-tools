@@ -1,10 +1,10 @@
 use super::{
-    SdkArtifactDigest, SdkReleaseLock, SDK_RELEASE_LOCK_MAX_BYTES, SDK_RELEASE_LOCK_SCHEMA,
+    SDK_RELEASE_LOCK_MAX_BYTES, SDK_RELEASE_LOCK_SCHEMA, SdkArtifactDigest, SdkReleaseLock,
 };
 use crate::sdk_manifest::{
-    SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget, SDK_MAX_METADATA_BYTES,
+    SDK_MAX_METADATA_BYTES, SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget,
 };
-use crate::{sha256_bytes, Sha256Digest};
+use crate::{Sha256Digest, sha256_bytes};
 use std::collections::BTreeMap;
 
 fn identity() -> SdkIdentity {

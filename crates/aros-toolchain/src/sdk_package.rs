@@ -10,24 +10,24 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as
 use std::path::{Component, Path, PathBuf};
 
 use aros_common::sdk_manifest::{
-    SdkIdentity, SdkManifest, SDK_MANIFEST_FILE, SDK_MANIFEST_SCHEMA, SDK_MAX_ENTRIES,
-    SDK_MAX_METADATA_BYTES, SDK_MAX_REGULAR_BYTES,
+    SDK_MANIFEST_FILE, SDK_MANIFEST_SCHEMA, SDK_MAX_ENTRIES, SDK_MAX_METADATA_BYTES,
+    SDK_MAX_REGULAR_BYTES, SdkIdentity, SdkManifest,
 };
 use aros_common::sdk_release_lock::SdkReleaseLock;
 use aros_common::{
+    ArosToolchainManifestEntry, Sha256Digest, TreeContentCas, TreeTraversalLimits,
     directory_entry_names_nofollow_bounded, finish_sha256, measure_tree_content_cas_bounded,
     open_regular_file_nofollow, publish_prepared_tree_noclobber, sha256_bytes,
-    toolchain_inventory_sha256, ArosToolchainManifestEntry, Sha256Digest, TreeContentCas,
-    TreeTraversalLimits,
+    toolchain_inventory_sha256,
 };
 use sha2::{Digest, Sha256};
 use tempfile::{Builder as TempDirBuilder, TempDir};
 
+use crate::ContractError;
 use crate::package::{pretty_json, write_payload_archive};
 use crate::package_verify::{
-    extract_payload_archive, verify_payload_archive, PayloadArchiveContract, PayloadArchiveReadback,
+    PayloadArchiveContract, PayloadArchiveReadback, extract_payload_archive, verify_payload_archive,
 };
-use crate::ContractError;
 
 const ARCHIVE_ROOT: &str = "sdk";
 pub(crate) const MAX_ARCHIVE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
@@ -1519,9 +1519,11 @@ mod manifest_size_tests {
                 .expect("small manifest should serialize within its limit");
             assert!(bytes.ends_with(b"\n"));
             if path.contains('é') {
-                assert!(bytes
-                    .windows(b"\\u00e9\\ud83d\\ude00".len())
-                    .any(|window| window == b"\\u00e9\\ud83d\\ude00"));
+                assert!(
+                    bytes
+                        .windows(b"\\u00e9\\ud83d\\ude00".len())
+                        .any(|window| window == b"\\u00e9\\ud83d\\ude00")
+                );
             }
         }
     }
@@ -1582,11 +1584,11 @@ mod manifest_size_tests {
 mod selected_member_verifier_tests {
     use std::collections::BTreeMap;
     use std::fs;
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::{PermissionsExt, symlink};
     use std::path::PathBuf;
 
     use aros_common::sdk_manifest::{SdkAbiValue, SdkSourceIdentity, SdkTarget};
-    use aros_common::{sha256_bytes, toolchain_tree_inventory_excluding, Sha256Digest};
+    use aros_common::{Sha256Digest, sha256_bytes, toolchain_tree_inventory_excluding};
 
     use super::*;
 

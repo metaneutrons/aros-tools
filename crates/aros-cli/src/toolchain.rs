@@ -1,21 +1,21 @@
 //! Locked AROS cross-toolchain installation, resolution, and verification.
 
 use crate::artifact::{
-    aros_home, command_exists, commit_staging, extract_to_staging, obtain_archive,
-    require_absolute_state_path, INSTALL_COMPLETE_FILE,
+    INSTALL_COMPLETE_FILE, aros_home, command_exists, commit_staging, extract_to_staging,
+    obtain_archive, require_absolute_state_path,
 };
 use crate::host_compiler::host_platform_key;
 use crate::toolchain_management::ResultFormat;
-use aros_common::local_toolchain::{LocalToolchainDescriptor, LOCAL_TOOLCHAIN_DESCRIPTOR_FILE};
+use aros_common::local_toolchain::{LOCAL_TOOLCHAIN_DESCRIPTOR_FILE, LocalToolchainDescriptor};
 use aros_common::target::TargetProfile;
-use aros_common::toolchain_layout::{ToolchainToolLayout, TOOLCHAIN_TOOLS_FILE};
+use aros_common::toolchain_layout::{TOOLCHAIN_TOOLS_FILE, ToolchainToolLayout};
 use aros_common::toolchain_manifest::{
-    ArosCompilerIdentity, ArosToolchainArtifact, ArosToolchainLock, ArosToolchainManifest,
-    AROS_TOOLCHAIN_MANIFEST_FILE,
+    AROS_TOOLCHAIN_MANIFEST_FILE, ArosCompilerIdentity, ArosToolchainArtifact, ArosToolchainLock,
+    ArosToolchainManifest,
 };
 use aros_common::toolchain_tree_inventory;
-use console::{style, Emoji};
-use miette::{bail, IntoDiagnostic, Result, WrapErr};
+use console::{Emoji, style};
+use miette::{IntoDiagnostic, Result, WrapErr, bail};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1112,12 +1112,9 @@ fn smoke_toolchain_tools_with_timeout(
 mod tests {
     use super::*;
     use aros_common::toolchain_manifest::{
-        ArosToolchainManifestEntry, AROS_TOOLCHAIN_MANIFEST_SCHEMA,
+        AROS_TOOLCHAIN_MANIFEST_SCHEMA, ArosToolchainManifestEntry,
     };
     use serde_json::json;
-    use std::ffi::{OsStr, OsString};
-
-    static ENVIRONMENT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     #[cfg(unix)]
     #[test]
@@ -1158,29 +1155,6 @@ mod tests {
         fs::write(root.path().join(TOOLCHAIN_TOOLS_FILE), changed).unwrap();
         let error = manifest_tool_paths(root.path(), &manifest, None).unwrap_err();
         assert!(error.to_string().contains("layout bytes do not match"));
-    }
-
-    struct ScopedEnvironment {
-        name: &'static str,
-        original: Option<OsString>,
-    }
-
-    impl ScopedEnvironment {
-        fn set(name: &'static str, value: &OsStr) -> Self {
-            let original = std::env::var_os(name);
-            std::env::set_var(name, value);
-            Self { name, original }
-        }
-    }
-
-    impl Drop for ScopedEnvironment {
-        fn drop(&mut self) {
-            if let Some(original) = &self.original {
-                std::env::set_var(self.name, original);
-            } else {
-                std::env::remove_var(self.name);
-            }
-        }
     }
 
     #[cfg(unix)]
@@ -1341,11 +1315,13 @@ mod tests {
         assert_eq!(resolved.source, ToolchainSource::LocalCompilerOnly);
         assert_eq!(resolved.target_triple, "riscv-aros");
         assert_eq!(resolved.release_id, None);
-        assert!(resolved
-            .paths
-            .executable_roles
-            .iter()
-            .any(|(role, _)| *role == "objdump"));
+        assert!(
+            resolved
+                .paths
+                .executable_roles
+                .iter()
+                .any(|(role, _)| *role == "objdump")
+        );
     }
 
     #[cfg(unix)]
@@ -1406,7 +1382,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn build_resolution_never_infers_a_legacy_host_compiler_default() {
-        let _environment = ENVIRONMENT_LOCK.lock().await;
+        const CHILD: &str = "AROS_TEST_LEGACY_HOST_COMPILER_CHILD";
         let checkout = tempfile::tempdir().unwrap();
         fs::write(
             checkout.path().join("aros-targets.toml"),
@@ -1431,7 +1407,23 @@ mod tests {
             fs::write(legacy.path().join("lib").join(library), b"fixture\n").unwrap();
         }
 
-        let _default = ScopedEnvironment::set("AROS_HOST_COMPILER_DIR", legacy.path().as_os_str());
+        // The variable has to be real, so the check runs in a child process.
+        if std::env::var_os(CHILD).is_none() {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
+                .args([
+                    "--exact",
+                    "toolchain::tests::build_resolution_never_infers_a_legacy_host_compiler_default",
+                ])
+                .env(CHILD, "1")
+                .env("AROS_HOST_COMPILER_DIR", legacy.path());
+            let report =
+                crate::observability::capture_stdout(&mut child, "legacy host compiler check")
+                    .unwrap();
+            assert!(report.contains("1 passed"), "{report}");
+            return;
+        }
+
         let explicit = resolve_for_build(checkout.path(), "pc-x86_64", Some(legacy.path()), true)
             .await
             .unwrap();
@@ -1440,9 +1432,11 @@ mod tests {
         let error = resolve_for_build(checkout.path(), "pc-x86_64", None, true)
             .await
             .unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("failed to load AROS toolchain lock"));
+        assert!(
+            error
+                .to_string()
+                .contains("failed to load AROS toolchain lock")
+        );
     }
 
     #[test]
@@ -1536,11 +1530,10 @@ mod tests {
                 .unwrap()
                 .collect_aros32
         );
-        assert!(validate_manifest_collector_contract(
-            &collector_manifest("pc-x86_64", false),
-            None
-        )
-        .is_err());
+        assert!(
+            validate_manifest_collector_contract(&collector_manifest("pc-x86_64", false), None)
+                .is_err()
+        );
         assert!(
             validate_manifest_collector_contract(&collector_manifest("arm-raspi", true), None)
                 .is_err()

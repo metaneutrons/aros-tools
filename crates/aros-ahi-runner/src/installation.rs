@@ -12,8 +12,8 @@ use std::process::ExitStatus;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use aros_common::{
-    bounded_output_detail, measure_regular_file, publication_journal_path, run_output, Diagnostic,
-    DiagnosticCode, DiagnosticContext, DiagnosticStage, DurableFileSet, FileIdentity,
+    Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage, DurableFileSet, FileIdentity,
+    bounded_output_detail, measure_regular_file, publication_journal_path, run_output,
 };
 
 use crate::contract::{Contract, ProductKind};

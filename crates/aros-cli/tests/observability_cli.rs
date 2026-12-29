@@ -490,9 +490,11 @@ fn info_never_falls_back_to_a_relative_state_directory() {
 
     assert!(output.stdout.is_empty());
     let value = json(&output);
-    assert!(value["diagnostics"][0]["message"]
-        .as_str()
-        .is_some_and(|message| message.contains("HOME is unset")));
+    assert!(
+        value["diagnostics"][0]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("HOME is unset"))
+    );
 }
 
 #[test]
@@ -521,9 +523,11 @@ fn repository_configuration_is_loaded_from_the_discovered_root() {
 
     assert!(output.status.success());
     assert!(output.stderr.is_empty());
-    assert!(String::from_utf8(output.stdout)
-        .unwrap()
-        .contains("Configured targets:     pc-x86_64"));
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("Configured targets:     pc-x86_64")
+    );
 }
 
 #[test]
@@ -560,9 +564,11 @@ fn info_fails_closed_before_output_for_an_invalid_target_configuration() {
     let value = json(&output);
     assert_eq!(value["diagnostics"][0]["code"], "AR0201");
     assert_eq!(value["diagnostics"][0]["stage"], "configuration");
-    assert!(value["diagnostics"][0]["message"]
-        .as_str()
-        .is_some_and(|message| message.contains("enabled_typo")));
+    assert!(
+        value["diagnostics"][0]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("enabled_typo"))
+    );
 }
 
 #[test]
@@ -585,9 +591,11 @@ fn info_fails_closed_before_output_for_an_invalid_toolchain_lock() {
     let value = json(&output);
     assert_eq!(value["diagnostics"][0]["code"], "AR0201");
     assert_eq!(value["diagnostics"][0]["stage"], "configuration");
-    assert!(value["diagnostics"][0]["message"]
-        .as_str()
-        .is_some_and(|message| message.contains("unexpected_policy")));
+    assert!(
+        value["diagnostics"][0]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("unexpected_policy"))
+    );
 }
 
 #[test]
@@ -624,9 +632,11 @@ fn command_failure_and_local_jsonl_log_are_structured_and_separate() {
     assert_eq!(records[0]["event"], "invocation.start");
     assert_eq!(records[1]["event"], "diagnostic");
     assert_eq!(records[1]["diagnostic_code"], "AR0401");
-    assert!(records
-        .iter()
-        .all(|record| record.get("timestamp").is_none()));
+    assert!(
+        records
+            .iter()
+            .all(|record| record.get("timestamp").is_none())
+    );
 }
 
 #[test]
@@ -640,9 +650,11 @@ fn help_succeeds_without_repository_discovery() {
 
     assert!(output.status.success());
     assert!(output.stderr.is_empty());
-    assert!(String::from_utf8(output.stdout)
-        .unwrap()
-        .contains("OBSERVABILITY:"));
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("OBSERVABILITY:")
+    );
 }
 
 #[test]
@@ -675,10 +687,12 @@ fn board_is_the_only_physical_board_command() {
     assert!(pi.stdout.is_empty());
     let value = json(&pi);
     assert_eq!(value["diagnostics"][0]["code"], "AR0001");
-    assert!(value["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("unrecognized subcommand 'pi'"));
+    assert!(
+        value["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("unrecognized subcommand 'pi'")
+    );
 }
 
 #[test]
@@ -696,10 +710,12 @@ fn clean_rejects_a_preset_path_before_touching_the_filesystem() {
     assert!(output.stdout.is_empty());
     let value = json(&output);
     assert_eq!(value["diagnostics"][0]["code"], "AR0901");
-    assert!(value["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("Invalid CMake preset"));
+    assert!(
+        value["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Invalid CMake preset")
+    );
 }
 
 #[cfg(unix)]
@@ -729,9 +745,11 @@ fn legacy_ccache_subcommand_is_rejected_without_starting_a_backend() {
     let diagnostics = value["diagnostics"].as_array().unwrap();
     assert_eq!(diagnostics.len(), 1);
     assert_eq!(diagnostics[0]["code"], "AR0001");
-    assert!(diagnostics[0]["message"]
-        .as_str()
-        .is_some_and(|message| message.contains("unrecognized subcommand 'ccache'")));
+    assert!(
+        diagnostics[0]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("unrecognized subcommand 'ccache'"))
+    );
     assert!(
         !marker.exists(),
         "the removed legacy frontend must fail before a backend is discovered or started"
@@ -796,9 +814,11 @@ fn boot_test_rejects_an_early_qemu_exit_without_positive_evidence() {
         "diagnostic={value}; stdout={stdout}"
     );
     assert_eq!(value["diagnostics"][0]["context"]["exit_code"], 42);
-    assert!(value["diagnostics"][0]["context"]["tool"]
-        .as_str()
-        .is_some_and(|tool| tool.ends_with("qemu-system-x86_64")));
+    assert!(
+        value["diagnostics"][0]["context"]["tool"]
+            .as_str()
+            .is_some_and(|tool| tool.ends_with("qemu-system-x86_64"))
+    );
 
     let runs = fs::read_dir(&evidence_root)
         .unwrap()

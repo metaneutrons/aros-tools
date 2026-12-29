@@ -11,15 +11,15 @@ use std::fs;
 use std::io::Read as _;
 use std::path::Path;
 
-use aros_common::{open_regular_file_nofollow, sha256_bytes, sha256_reader, Sha256Digest};
+use aros_common::{Sha256Digest, open_regular_file_nofollow, sha256_bytes, sha256_reader};
 use serde::{Deserialize, Serialize};
 
+use crate::ContractError;
 use crate::qualification_evidence::{
     AttestationClaim, EvidenceCoverage, EvidencePolicy, QualificationEvidence,
 };
 use crate::recipe::GitObjectId;
-use crate::release_index::{NativeReleaseIndex, ACTIVE_V1_HOSTS, V1_HOSTS, V1_PROFILES};
-use crate::ContractError;
+use crate::release_index::{ACTIVE_V1_HOSTS, NativeReleaseIndex, V1_HOSTS, V1_PROFILES};
 
 const CHECKSUMS_NAME: &str = "SHA256SUMS";
 const INDEX_NAME: &str = "toolchain-index-v1.json";
@@ -346,12 +346,12 @@ pub fn measure_complete_release_inventory(
     let mut assets = Vec::with_capacity(paths.len());
     for (name, path) in &paths {
         let (size, sha256) = measure_release_asset(path)?;
-        if let Some(expected) = expected_checksums.get(name) {
-            if sha256 != *expected {
-                return Err(ContractError::recovery(
-                    "isolated recovery release asset differs from the final checksum document",
-                ));
-            }
+        if let Some(expected) = expected_checksums.get(name)
+            && sha256 != *expected
+        {
+            return Err(ContractError::recovery(
+                "isolated recovery release asset differs from the final checksum document",
+            ));
         }
         assets.push(ReleaseAsset {
             name: name.clone(),
@@ -736,23 +736,23 @@ fn safe_asset_name(value: &str) -> bool {
 mod tests {
     use std::collections::BTreeMap;
 
-    use aros_common::{sha256_bytes, DiagnosticCode, Sha256Digest};
-    use serde_json::{json, Map};
+    use aros_common::{DiagnosticCode, Sha256Digest, sha256_bytes};
+    use serde_json::{Map, json};
 
     use super::{
-        evaluate_recovery, AttestationClaim, EvidenceCoverage, EvidencePolicy, FailedStage,
-        GitObjectId, NativeReleaseIndex, ObservedTag, QualificationEvidence, RecoveryHandoff,
-        RecoveryOperation, RecoveryRequest, ReleaseAsset, ReleaseAssetKind, ReleaseHandoffState,
-        CHECKSUMS_NAME, INDEX_NAME, PROVENANCE_NAME,
+        AttestationClaim, CHECKSUMS_NAME, EvidenceCoverage, EvidencePolicy, FailedStage,
+        GitObjectId, INDEX_NAME, NativeReleaseIndex, ObservedTag, PROVENANCE_NAME,
+        QualificationEvidence, RecoveryHandoff, RecoveryOperation, RecoveryRequest, ReleaseAsset,
+        ReleaseAssetKind, ReleaseHandoffState, evaluate_recovery,
     };
-    use crate::package::{package, PackageRequest};
-    use crate::package_verify::{verify, PackageVerificationRequest};
-    use crate::profiles::{Profile, Profiles};
-    use crate::qualification_evidence::{QualificationLane, QUALIFICATION_EVIDENCE_SCHEMA};
-    use crate::qualification_evidence::{ReleaseEvidence, SourceRunIdentity};
-    use crate::release_index::{NativeReleaseArtifact, ACTIVE_V1_HOSTS, V1_HOSTS, V1_PROFILES};
-    use crate::source_lock::SourceLock;
     use crate::Recipe;
+    use crate::package::{PackageRequest, package};
+    use crate::package_verify::{PackageVerificationRequest, verify};
+    use crate::profiles::{Profile, Profiles};
+    use crate::qualification_evidence::{QUALIFICATION_EVIDENCE_SCHEMA, QualificationLane};
+    use crate::qualification_evidence::{ReleaseEvidence, SourceRunIdentity};
+    use crate::release_index::{ACTIVE_V1_HOSTS, NativeReleaseArtifact, V1_HOSTS, V1_PROFILES};
+    use crate::source_lock::SourceLock;
 
     fn digest(value: u64) -> Sha256Digest {
         Sha256Digest::parse(&format!("{value:064x}")).unwrap()

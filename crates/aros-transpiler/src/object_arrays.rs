@@ -33,8 +33,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
-use crate::make_vars::{strip_make_comment, variable_assignment, ConditionalTruth, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
+use crate::make_vars::{ConditionalTruth, VarScope, strip_make_comment, variable_assignment};
 
 const SOURCE_ALIAS: &str = "${AROS_SOURCE_DIR}";
 const GENERATED_ALIAS: &str = "${AROS_BUILD_DIR}/gen";
@@ -444,7 +444,9 @@ fn byte_array_recipe(
         [command] => command,
         [message, command] if is_message(message) => command,
         _ => {
-            return Err("byte-array recipe must be one subshell, optionally after a message".into())
+            return Err(
+                "byte-array recipe must be one subshell, optionally after a message".into(),
+            );
         }
     };
     let body = command
@@ -584,12 +586,10 @@ fn parse_rules(joined: &str) -> Vec<Rule> {
     let mut active = false;
     for (line, raw) in joined.lines().enumerate() {
         if let Some(recipe) = raw.strip_prefix('\t') {
-            if active {
-                if let Some(rule) = rules.last_mut() {
-                    let recipe = recipe.trim();
-                    if !recipe.is_empty() {
-                        rule.recipes.push(recipe.to_owned());
-                    }
+            if active && let Some(rule) = rules.last_mut() {
+                let recipe = recipe.trim();
+                if !recipe.is_empty() {
+                    rule.recipes.push(recipe.to_owned());
                 }
             }
             continue;

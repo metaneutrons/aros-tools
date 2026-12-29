@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::thread;
@@ -15,16 +15,16 @@ use std::time::{Duration, Instant, SystemTime};
 
 use aros_common::sdk_manifest::SdkIdentity;
 use aros_common::{
-    sha256_bytes, toolchain_tree_inventory_excluding, ArosCompilerIdentity, Sha256Digest,
+    ArosCompilerIdentity, Sha256Digest, sha256_bytes, toolchain_tree_inventory_excluding,
 };
 use aros_toolchain::canonical;
-use aros_toolchain::package::{package_with_format, PackageFormat, PackageRequest};
+use aros_toolchain::package::{PackageFormat, PackageRequest, package_with_format};
 use aros_toolchain::profiles::Profile;
-use aros_toolchain::release_inputs::{ReleaseInputs, ACTIVE_HOSTS};
+use aros_toolchain::release_inputs::{ACTIVE_HOSTS, ReleaseInputs};
 use aros_toolchain::sdk_package::{self, SdkPackageRequest, SdkVerificationRequest};
 use aros_toolchain::sdk_sbom::build_measured_sdk_sbom;
 use aros_toolchain::source_lock::{CompilerFamily, SourceLock};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
 const RELEASE_ID: &str = "release-2026.10-cli-fixture";
@@ -1385,9 +1385,11 @@ fn family_v2_index_cli_binds_staged_outputs_and_rejects_invalid_process_inputs()
     assert!(pre_directory.join("toolchain-index-v2.json").is_file());
     assert!(subject_manifest.is_file());
     assert!(!pre_directory.join("SHA256SUMS").exists());
-    assert!(!pre_directory
-        .join("toolchain-provenance.sigstore.json")
-        .exists());
+    assert!(
+        !pre_directory
+            .join("toolchain-provenance.sigstore.json")
+            .exists()
+    );
     assert_eq!(inventory_count(&pre_directory), 58);
     let subject_text = fs::read_to_string(&subject_manifest).unwrap();
     assert_eq!(subject_text.lines().count(), 58);
@@ -1651,11 +1653,13 @@ fn family_v2_index_cli_binds_staged_outputs_and_rejects_invalid_process_inputs()
 
     let (directory, _, manifest) = pre_stage_case(&fixture, "fifo-lane-input", &canonical_lanes);
     let fifo_lanes = fixture.root.join("fifo-lanes.json");
-    assert!(Command::new("mkfifo")
-        .arg(&fifo_lanes)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("mkfifo")
+            .arg(&fifo_lanes)
+            .status()
+            .unwrap()
+            .success()
+    );
     let fifo_before = path_snapshot(&fifo_lanes);
     let fifo_release_before = snapshot(&directory);
     let fifo_output = invoke_with_timeout(

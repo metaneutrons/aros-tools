@@ -9,15 +9,15 @@
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use aros_common::{toolchain_tree_inventory, ArosToolchainManifest};
+use aros_common::{ArosToolchainManifest, toolchain_tree_inventory};
 
+use crate::ContractError;
 use crate::filesystem::open_directory;
 use crate::package::PackageFormat;
 use crate::package_verify::{
-    extract_verified_archive, measure_archive, verify_with_format, PackageVerificationRequest,
-    VerifiedPackage,
+    PackageVerificationRequest, VerifiedPackage, extract_verified_archive, measure_archive,
+    verify_with_format,
 };
-use crate::ContractError;
 
 /// Inputs for one fresh extraction of a complete native package set.
 #[derive(Debug, Clone)]

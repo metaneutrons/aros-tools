@@ -15,17 +15,17 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::claim::{
-    claim_bytes, sha256_hex, Dispatcher, CLAIM_NAME, JOB as DISPATCH_JOB,
-    WORKFLOW as DISPATCH_WORKFLOW,
+    CLAIM_NAME, Dispatcher, JOB as DISPATCH_JOB, WORKFLOW as DISPATCH_WORKFLOW, claim_bytes,
+    sha256_hex,
 };
 use super::json::canonical_line;
 use super::provider::{Attestation, Provider};
 use super::start::{INPUT_PATHS, JOB as START_JOB, RUNTIME_LOCK_INPUT, WORKFLOW as START_WORKFLOW};
 use super::zip_reader::{BUNDLE_BASENAME, RECORD_BASENAME};
-use super::{integrity, Result};
+use super::{Result, integrity};
 
 pub const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 pub const REPO: &str = "metaneutrons/aros-toolchains";

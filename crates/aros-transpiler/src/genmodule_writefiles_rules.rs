@@ -5,9 +5,9 @@
 //! its likely owner so graph selection can fail closed when the owner is used.
 
 use crate::genmodule_header_rules::{
-    confined_source_file, evaluate_at_line, logical_lines, parse_rules, safe_basename, safe_echo,
-    safe_relative_directory, safe_target_name, source_local_config_path,
-    GenmoduleHeaderRuleRejection, GenmoduleType,
+    GenmoduleHeaderRuleRejection, GenmoduleType, confined_source_file, evaluate_at_line,
+    logical_lines, parse_rules, safe_basename, safe_echo, safe_relative_directory,
+    safe_target_name, source_local_config_path,
 };
 use crate::make_vars::ConditionalTruth;
 use serde::{Deserialize, Serialize};
@@ -645,9 +645,11 @@ mod tests {
         let result = scan(&unsafe_stamp, &tree, None);
         assert!(result.declarations.is_empty());
         assert_eq!(result.rejected.len(), 1);
-        assert!(result.rejected[0]
-            .reason
-            .contains("literal safe subdirectory"));
+        assert!(
+            result.rejected[0]
+                .reason
+                .contains("literal safe subdirectory")
+        );
 
         let wrong_destination = SUBDIR_RECIPE.replace(
             "-d $(GENDIR)/$(CURDIR)/lfa writefiles",
@@ -656,9 +658,11 @@ mod tests {
         let result = scan(&wrong_destination, &tree, None);
         assert!(result.declarations.is_empty());
         assert_eq!(result.rejected.len(), 1);
-        assert!(result.rejected[0]
-            .reason
-            .contains("canonical local module directory"));
+        assert!(
+            result.rejected[0]
+                .reason
+                .contains("canonical local module directory")
+        );
 
         let wrong_order_only = SUBDIR_RECIPE.replace(
             ": | $(GENDIR)/$(CURDIR)/lfa\n",
@@ -673,9 +677,11 @@ mod tests {
         let result = scan(&missing_order_only, &tree, None);
         assert!(result.declarations.is_empty());
         assert_eq!(result.rejected.len(), 1);
-        assert!(result.rejected[0]
-            .reason
-            .contains("order-only prerequisite"));
+        assert!(
+            result.rejected[0]
+                .reason
+                .contains("order-only prerequisite")
+        );
     }
 
     #[test]
@@ -716,23 +722,29 @@ mod tests {
         let result = scan(&repeated, &tree, None);
         assert!(result.declarations.is_empty());
         assert_eq!(result.rejected.len(), 1);
-        assert!(result.rejected[0]
-            .reason
-            .contains("multiple rule definitions"));
+        assert!(
+            result.rejected[0]
+                .reason
+                .contains("multiple rule definitions")
+        );
 
         let multiple_owners =
             format!("{RECIPE}other-stubs-owner: $(GENDIR)/$(CURDIR)/.stubs-generated\n");
         let result = scan(&multiple_owners, &tree, None);
         assert!(result.declarations.is_empty());
         assert_eq!(result.rejected.len(), 2);
-        assert!(result
-            .rejected
-            .iter()
-            .any(|rejection| rejection.owner == "generic-stubs-owner"));
-        assert!(result
-            .rejected
-            .iter()
-            .any(|rejection| rejection.owner == "other-stubs-owner"));
+        assert!(
+            result
+                .rejected
+                .iter()
+                .any(|rejection| rejection.owner == "generic-stubs-owner")
+        );
+        assert!(
+            result
+                .rejected
+                .iter()
+                .any(|rejection| rejection.owner == "other-stubs-owner")
+        );
     }
 
     #[test]

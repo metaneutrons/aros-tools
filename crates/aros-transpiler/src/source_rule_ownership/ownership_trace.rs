@@ -1,8 +1,8 @@
 //! Owner tracing and diagnostic budgeting over the source graph.
 
 use super::{
-    pattern_stem, safe_identity, CompileMultiGroup, SourceGraph, SourceRuleOwnership,
-    MAX_DIAGNOSTIC_PATH_BYTES, MAX_DIAGNOSTIC_WORK, MAX_IDENTITIES, MAX_LINES,
+    CompileMultiGroup, MAX_DIAGNOSTIC_PATH_BYTES, MAX_DIAGNOSTIC_WORK, MAX_IDENTITIES, MAX_LINES,
+    SourceGraph, SourceRuleOwnership, pattern_stem, safe_identity,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 

@@ -409,7 +409,7 @@ pub fn sources(m: &ModuleFacts<'_>, funcs: &[Function], is_rel: bool) -> Vec<(St
 
 #[cfg(test)]
 mod tests {
-    use super::{autoinit, getlibbase, resolved_version, sources, stack_stub, ModuleFacts};
+    use super::{ModuleFacts, autoinit, getlibbase, resolved_version, sources, stack_stub};
     use crate::varargs::Function;
 
     fn facts() -> ModuleFacts<'static> {

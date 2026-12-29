@@ -11,23 +11,23 @@ use std::path::{Path, PathBuf};
 use aros_common::sdk_consumer_contract::SDK_CONSUMER_CONTRACT_SCHEMA;
 use aros_common::sdk_manifest::SdkIdentity;
 use aros_common::{
-    publish_atomic_file, sha256_bytes, AtomicFilePolicy, CancellationToken, Sha256Digest,
+    AtomicFilePolicy, CancellationToken, Sha256Digest, publish_atomic_file, sha256_bytes,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::compatibility::{
+    NativeCompatibilityExecutionExport, NativeCompatibilityReport, NativeCompatibilityRequest,
     derive_native_compatibility_environment_identity_with_epoch,
     execute_native_compatibility_with_export, execute_native_compatibility_with_readback,
-    readback_generated_sdk_root, NativeCompatibilityExecutionExport, NativeCompatibilityReport,
-    NativeCompatibilityRequest,
+    readback_generated_sdk_root,
 };
 use crate::profiles::Profiles;
 use crate::sdk_package::{self, SdkPackageOutput, SdkPackageRequest, SdkVerificationRequest};
 use crate::sdk_source::VerifiedSdkSource;
-use crate::{canonical, inspection, ContractError};
+use crate::{ContractError, canonical, inspection};
 
 mod readback;
-pub use readback::{readback_generation, SdkGenerationReadback, SdkGenerationReadbackRequest};
+pub use readback::{SdkGenerationReadback, SdkGenerationReadbackRequest, readback_generation};
 
 /// Independent selection for executing and recording one source-owned SDK.
 #[derive(Debug, Clone)]

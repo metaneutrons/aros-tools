@@ -16,8 +16,8 @@
 
 use crate::ast::TargetDefinition;
 use crate::dirs::DirVars;
-use crate::make_vars::{strip_make_comment, ConditionalTruth, VarScope};
-use crate::source_archive_rules::{collect_from_snapshot, ArchiveMembers};
+use crate::make_vars::{ConditionalTruth, VarScope, strip_make_comment};
+use crate::source_archive_rules::{ArchiveMembers, collect_from_snapshot};
 use std::path::Path;
 
 /// Whether every object of the directory is compiled with the default command.

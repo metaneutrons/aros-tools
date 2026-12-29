@@ -250,10 +250,10 @@ mod tests {
             provided_library: "unit".into(),
             provider_target: "external-provider-alias".into(),
             library_products: vec![
-                "${AROS_BUILD_DIR}/gen/external-install/unit/lib/libunit.a".into()
+                "${AROS_BUILD_DIR}/gen/external-install/unit/lib/libunit.a".into(),
             ],
             header_products: vec![
-                "${AROS_BUILD_DIR}/gen/external-install/unit/include/unit.h".into()
+                "${AROS_BUILD_DIR}/gen/external-install/unit/include/unit.h".into(),
             ],
             auxiliary_products: vec![
                 "${AROS_BUILD_DIR}/gen/external-install/unit/lib/pkgconfig/unit.pc".into(),
@@ -300,9 +300,11 @@ mod tests {
         .collect();
         let outputs = collect(&graph, &selected);
 
-        assert!(outputs
-            .files
-            .contains(&("unit-package".into(), "${AROS_ARCH_DIR}/unit.pkg".into())));
+        assert!(
+            outputs
+                .files
+                .contains(&("unit-package".into(), "${AROS_ARCH_DIR}/unit.pkg".into()))
+        );
         assert!(outputs.files.contains(&(
             "external-workflow".into(),
             "${AROS_BUILD_DIR}/gen/external-install/unit/lib/libunit.a".into()
@@ -326,10 +328,12 @@ mod tests {
                 .count(),
             3
         );
-        assert!(outputs
-            .files
-            .iter()
-            .all(|(owner, _)| owner != "external-provider-alias"));
+        assert!(
+            outputs
+                .files
+                .iter()
+                .all(|(owner, _)| owner != "external-provider-alias")
+        );
     }
 
     #[test]
@@ -389,9 +393,11 @@ mod tests {
             "unit-fetch".into(),
             "${AROS_BUILD_DIR}/cache/unit.tgz".into()
         )));
-        assert!(outputs
-            .trees
-            .contains(&("unit-fetch".into(), "${AROS_BUILD_DIR}/ports/unit".into())));
+        assert!(
+            outputs
+                .trees
+                .contains(&("unit-fetch".into(), "${AROS_BUILD_DIR}/ports/unit".into()))
+        );
         assert!(outputs.trees.contains(&(
             "unit-fetch".into(),
             "${AROS_BUILD_DIR}/ports/unit/.aros-fetch".into()

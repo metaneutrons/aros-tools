@@ -6,31 +6,31 @@
 //! native macros whose definitions are verified by SHA-256 before use.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
-use crate::make_vars::{strip_make_comment, variable_assignment, ConditionalTruth, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
+use crate::make_vars::{ConditionalTruth, VarScope, strip_make_comment, variable_assignment};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 mod macro_edges;
 mod native_macros;
 pub use native_macros::{
-    verified_arch_dependency_helper, ARCH_WITH_DEP_INCLUDE, BUILD_ARCHSPECIFIC_SHA256,
+    ARCH_WITH_DEP_INCLUDE, BUILD_ARCHSPECIFIC_SHA256, verified_arch_dependency_helper,
 };
 mod ownership_trace;
 
 use macro_edges::add_verified_macro_edges;
-use native_macros::verify_native_macros;
 pub use native_macros::CompileMultiTemplateContract;
+use native_macros::verify_native_macros;
 use ownership_trace::attribute_graph_outputs;
 #[cfg(test)]
 use {
     macro_edges::{closed_macro_arguments, macro_value, multi_compile_pairs},
     native_macros::{
+        COMPILE_MULTI_SHA256, MacroForm, NativeMacroDefinitions, VerifiedMacros,
         effective_macro_arguments, parse_native_macro_file, test_macro_contract, verified_macro,
-        verified_macro_closure_with_hashes, MacroForm, NativeMacroDefinitions, VerifiedMacros,
-        COMPILE_MULTI_SHA256,
+        verified_macro_closure_with_hashes,
     },
-    ownership_trace::{trace_all_owners, trace_all_then_paired, DiagnosticBudget},
+    ownership_trace::{DiagnosticBudget, trace_all_owners, trace_all_then_paired},
 };
 
 const MAX_SNAPSHOT_BYTES: usize = 2 * 1024 * 1024;

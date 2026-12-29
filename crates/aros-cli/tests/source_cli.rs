@@ -549,10 +549,12 @@ fn source_init_never_reuses_an_existing_destination() {
     let value = diagnostic(&output);
 
     assert_eq!(value["diagnostics"][0]["code"], "AR0116");
-    assert!(value["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("already exists"));
+    assert!(
+        value["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("already exists")
+    );
     assert_eq!(
         fs::read_to_string(destination.join("keep")).unwrap(),
         "do not touch"
@@ -622,10 +624,12 @@ fn source_init_classifies_post_rename_durability_failure_and_retains_complete_tr
         value["diagnostics"][0]["context"]["commit_state"],
         "indeterminate"
     );
-    assert!(value["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("CommitStateUncertain"));
+    assert!(
+        value["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("CommitStateUncertain")
+    );
     assert_eq!(
         fs::read_to_string(destination.join("external/component/payload")).unwrap(),
         "submodule payload\n"
@@ -796,14 +800,18 @@ fn sync_materialization_failure_restores_ref_without_destructive_reset() {
         value["diagnostics"][0]["context"]["commit_state"],
         "rolled_back"
     );
-    assert!(value["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("branch, index, and submodule snapshot was restored"));
+    assert!(
+        value["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("branch, index, and submodule snapshot was restored")
+    );
     assert!(marker.is_file(), "materialization failure hook ran");
-    assert!(!fs::read_to_string(&invocations)
-        .unwrap()
-        .contains("reset --hard"));
+    assert!(
+        !fs::read_to_string(&invocations)
+            .unwrap()
+            .contains("reset --hard")
+    );
     assert_eq!(git(&checkout, ["rev-parse", "HEAD"]), before_head);
     assert_eq!(git(&checkout, ["write-tree"]), before_index);
     assert_eq!(
@@ -944,10 +952,12 @@ fn source_init_requires_honest_ref_and_transport_semantics_without_leaking_crede
         .args(["--ref", "master"]));
     let ambiguous = diagnostic(&ambiguous);
     assert_eq!(ambiguous["diagnostics"][0]["code"], "AR0111");
-    assert!(ambiguous["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("refs/heads/NAME"));
+    assert!(
+        ambiguous["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("refs/heads/NAME")
+    );
 
     let credential = run(Command::new(aros())
         .args(["--diagnostic-format=json", "source", "init"])
@@ -964,10 +974,12 @@ fn source_init_requires_honest_ref_and_transport_semantics_without_leaking_crede
         .args(["--upstream", "ext::sh -c exploit"]));
     let helper = diagnostic(&helper);
     assert_eq!(helper["diagnostics"][0]["code"], "AR0111");
-    assert!(helper["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("unsupported Git transport"));
+    assert!(
+        helper["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("unsupported Git transport")
+    );
 }
 
 #[test]
@@ -1022,10 +1034,12 @@ fn source_transport_ignores_global_url_rewrites_and_rejects_local_network_overri
         .arg(&upstream.remote));
     let rejected = diagnostic(&rejected);
     assert_eq!(rejected["diagnostics"][0]["code"], "AR0114");
-    assert!(rejected["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("network-affecting configuration"));
+    assert!(
+        rejected["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("network-affecting configuration")
+    );
 }
 
 #[test]
@@ -1217,10 +1231,12 @@ fn sync_rejects_repository_replace_refs_before_candidate_validation() {
     let output = diagnostic(&output);
 
     assert_eq!(output["diagnostics"][0]["code"], "AR0114");
-    assert!(output["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("replacement refs"));
+    assert!(
+        output["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("replacement refs")
+    );
     assert_eq!(git(&checkout, ["rev-parse", "HEAD"]), before);
 }
 
@@ -1350,10 +1366,12 @@ fn sync_rejects_ignored_files_inside_recursive_submodules() {
         .arg(&upstream.remote));
     let output = diagnostic(&output);
     assert_eq!(output["diagnostics"][0]["code"], "AR0114");
-    assert!(output["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("submodule worktree is not clean"));
+    assert!(
+        output["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("submodule worktree is not clean")
+    );
 }
 
 #[test]
@@ -1374,11 +1392,13 @@ fn sync_materializes_a_new_submodule_from_the_validated_candidate() {
         fs::read_to_string(checkout.join("external/component/payload")).unwrap(),
         "submodule payload\n"
     );
-    assert!(!git(
-        &checkout.join("external/component"),
-        ["remote", "get-url", "origin"]
-    )
-    .contains("aros-sync-candidate"));
+    assert!(
+        !git(
+            &checkout.join("external/component"),
+            ["remote", "get-url", "origin"]
+        )
+        .contains("aros-sync-candidate")
+    );
 }
 
 #[test]
@@ -1421,10 +1441,12 @@ fn sync_rejects_a_replaced_kernel_lock_before_branch_cas() {
     let output = diagnostic(&output);
 
     assert_eq!(output["diagnostics"][0]["code"], "AR0116");
-    assert!(output["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("replaced or modified"));
+    assert!(
+        output["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("replaced or modified")
+    );
     assert_eq!(git(&checkout, ["rev-parse", "HEAD"]), before);
 }
 

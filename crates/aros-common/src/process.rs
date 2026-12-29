@@ -7,8 +7,8 @@
 
 use std::io::{self, Read, Write};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -570,7 +570,7 @@ enum UnixExitObservation {
 
 #[cfg(unix)]
 fn observe_unix_exit(child: &mut Child, nonblocking: bool) -> io::Result<UnixExitObservation> {
-    use rustix::process::{waitid, Pid, WaitId, WaitIdOptions};
+    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
 
     let mut options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
     if nonblocking {
@@ -689,7 +689,7 @@ fn configure_process_group(_command: &mut Command) {}
 /// because the PID stays pinned until `child.wait()` below releases it.
 #[cfg(unix)]
 fn sweep_exited_process_group(child: &Child) -> io::Result<()> {
-    use rustix::process::{kill_process_group, Pid, Signal};
+    use rustix::process::{Pid, Signal, kill_process_group};
 
     match kill_process_group(Pid::from_child(child), Signal::KILL) {
         Ok(()) | Err(rustix::io::Errno::SRCH | rustix::io::Errno::PERM) => Ok(()),
@@ -699,7 +699,7 @@ fn sweep_exited_process_group(child: &Child) -> io::Result<()> {
 
 #[cfg(unix)]
 fn kill_process_group(child: &Child) -> io::Result<()> {
-    use rustix::process::{kill_process_group, Pid, Signal};
+    use rustix::process::{Pid, Signal, kill_process_group};
 
     match kill_process_group(Pid::from_child(child), Signal::KILL) {
         Ok(()) | Err(rustix::io::Errno::SRCH) => Ok(()),
@@ -788,7 +788,7 @@ trait PipeReadiness {
 #[cfg(unix)]
 impl<T: std::os::fd::AsFd> PipeReadiness for T {
     fn wait_for_io(&self, writing: bool) -> io::Result<()> {
-        use rustix::event::{poll, PollFd, PollFlags, Timespec};
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
         let flags = if writing {
             PollFlags::OUT
         } else {
@@ -806,7 +806,7 @@ impl<T: std::os::fd::AsFd> PipeReadiness for T {
     }
 
     fn writers_closed(&self) -> io::Result<bool> {
-        use rustix::event::{poll, PollFd, PollFlags, Timespec};
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
         let mut descriptors = [PollFd::new(self, PollFlags::IN)];
         let timeout = Timespec {
             tv_sec: 0,
@@ -906,8 +906,10 @@ fn check_pipe_deadline(finished: &AtomicBool, finished_at: &mut Option<Instant>)
     if finished.load(Ordering::Acquire) {
         let since = *finished_at.get_or_insert_with(Instant::now);
         if since.elapsed() >= Duration::from_secs(1) {
-            return Err(io::Error::new(io::ErrorKind::TimedOut,
-                "pipe remained open after child cleanup; a descendant may have escaped the process group and require separate cleanup"));
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "pipe remained open after child cleanup; a descendant may have escaped the process group and require separate cleanup",
+            ));
         }
     }
     Ok(())
@@ -946,7 +948,7 @@ fn write_complete(
                 return Err(io::Error::new(
                     io::ErrorKind::WriteZero,
                     "child stdin accepted no bytes",
-                ))
+                ));
             }
             Ok(written) => input = &input[written..],
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}

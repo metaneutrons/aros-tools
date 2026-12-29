@@ -75,12 +75,14 @@ fn selected_p4_export_binds_every_actual_source_input() {
     // next declares a live pkgconfig owner. It must not be excused as disabled.
     let recipe = "workbench/libs/tiff/mmakefile.src";
     let tiff = fs::read_to_string(root.join(recipe)).unwrap();
-    assert!(tiff
-        .lines()
-        .any(|l| l == "#MM- linklibs-tiff : workbench-libs-tiff-pkgconfig"));
-    assert!(tiff
-        .lines()
-        .any(|l| l == "#MM workbench-libs-tiff-pkgconfig : libtiff-fetch"));
+    assert!(
+        tiff.lines()
+            .any(|l| l == "#MM- linklibs-tiff : workbench-libs-tiff-pkgconfig")
+    );
+    assert!(
+        tiff.lines()
+            .any(|l| l == "#MM workbench-libs-tiff-pkgconfig : libtiff-fetch")
+    );
     assert!(!loaded
         .contract
         .optional_meta_dependencies
@@ -118,11 +120,13 @@ fn selected_p4_export_binds_every_actual_source_input() {
         "rom/aros/mmakefile.src",
         "rom/aros/arosinquirea.c",
     ] {
-        assert!(loaded
-            .contract
-            .inputs
-            .iter()
-            .any(|input| input.path == required));
+        assert!(
+            loaded
+                .contract
+                .inputs
+                .iter()
+                .any(|input| input.path == required)
+        );
     }
     let generate = |root: &Path| {
         aros_common::esp_partition::encode_bound_native_partition_table(
@@ -171,9 +175,11 @@ fn selected_p4_export_binds_every_actual_source_input() {
             "partition generation accepted altered {}",
             input.path
         );
-        assert!(resolve(isolated.path(), isolated.path())
-            .unwrap_err()
-            .contains("SHA-256 differs"));
+        assert!(
+            resolve(isolated.path(), isolated.path())
+                .unwrap_err()
+                .contains("SHA-256 differs")
+        );
         fs::write(path, original).unwrap();
     }
     assert_eq!(

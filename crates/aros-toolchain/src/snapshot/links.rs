@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::{
-    source_audit::{material::Inventory, Budget},
     ContractError,
+    source_audit::{Budget, material::Inventory},
 };
 
 pub(super) fn target(bytes: &[u8]) -> Result<&str, ContractError> {
@@ -76,7 +76,9 @@ fn resolve(
 }
 
 fn invalid() -> ContractError {
-    ContractError::identity("snapshot symlink must resolve inside its selected input; absolute/unsafe targets, escapes, missing targets, non-directory traversal and more than 40 link expansions are rejected")
+    ContractError::identity(
+        "snapshot symlink must resolve inside its selected input; absolute/unsafe targets, escapes, missing targets, non-directory traversal and more than 40 link expansions are rejected",
+    )
 }
 
 #[cfg(test)]

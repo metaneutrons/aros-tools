@@ -95,10 +95,12 @@ fn selector_owner_contract_must_match_the_concrete_native_owner() {
         "is not declared by this bound source recipe",
         "graph_validation",
     );
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -117,10 +119,12 @@ fn selector_contract_cannot_reclassify_the_same_nonvirtual_owner_as_optional() {
         "cannot reclassify a mandatory source dependency",
         "graph_validation",
     );
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -151,10 +155,12 @@ fn selector_contract_cannot_waive_the_same_raw_edge_from_another_sealed_recipe()
         "source declaration without explicit optionality",
         "graph_validation",
     );
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -183,8 +189,10 @@ fn selector_contract_cannot_waive_a_distinct_expression_for_the_same_concrete_le
         "missing-fixture-riscv-",
         "graph_validation",
     );
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }

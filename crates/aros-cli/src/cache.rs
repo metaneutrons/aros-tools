@@ -21,33 +21,33 @@ use crate::toolchain;
 use crate::toolchain_management::ResultFormat;
 use crate::{CacheArchiveSelector, CacheCargoSelector, CacheGenmfSelector, CacheSourceSelector};
 use aros_cache::{
+    CacheCapability, CacheFamily, CacheRemovalPreview, CacheRemovalResult, CacheRetentionRecord,
+    CacheRetentionRelease, CacheRetentionReleasePreview, CacheSideEffects, RootObservation,
     apply_removal, apply_retention_release, cache_status, keep_validated, preview_removal,
-    preview_retention_release, CacheCapability, CacheFamily, CacheRemovalPreview,
-    CacheRemovalResult, CacheRetentionRecord, CacheRetentionRelease, CacheRetentionReleasePreview,
-    CacheSideEffects, RootObservation,
+    preview_retention_release,
 };
 use aros_toolchain::{
+    ContractError,
     cargo_vendor::{
+        CARGO_VENDOR_FETCH_SCHEMA, CARGO_VENDOR_LIST_SCHEMA, CARGO_VENDOR_VERIFY_SCHEMA,
+        CargoVendorGeneration, CargoVendorRequest, CargoVendorSelection, CargoVendorStatus,
         cargo_vendor_status, fetch_vendor_generation, list_vendor_generation,
         retain_vendor_generation, select_vendor_generation, select_vendor_lifecycle_object,
-        verify_vendor_generation, CargoVendorGeneration, CargoVendorRequest, CargoVendorSelection,
-        CargoVendorStatus, CARGO_VENDOR_FETCH_SCHEMA, CARGO_VENDOR_LIST_SCHEMA,
-        CARGO_VENDOR_VERIFY_SCHEMA,
+        verify_vendor_generation,
     },
     source_cache::{
-        fetch_request, list as list_source_cache, retain_request, select_lifecycle_object,
-        status as source_cache_status, verify_request, SourceCacheFetch, SourceCacheList,
-        SourceCacheStatus, SourceCacheVerification, SOURCE_CACHE_KEEP_SCHEMA,
+        SOURCE_CACHE_KEEP_SCHEMA, SourceCacheFetch, SourceCacheList, SourceCacheStatus,
+        SourceCacheVerification, fetch_request, list as list_source_cache, retain_request,
+        select_lifecycle_object, status as source_cache_status, verify_request,
     },
-    source_cache_request::{read_selector, SourceCacheRequest},
-    ContractError,
+    source_cache_request::{SourceCacheRequest, read_selector},
 };
 use aros_verify::genmf_cache::{
+    GENMF_KEEP_SCHEMA, GenmfCacheEntrySelection, GenmfCacheError, GenmfCacheList,
+    GenmfCacheRequest, GenmfCacheSelection, GenmfCacheStatus, GenmfCacheVerification,
     list as list_genmf_cache, refresh as refresh_genmf_cache, retain as retain_genmf_cache,
     select_lifecycle_object as select_genmf_lifecycle_object, status as genmf_cache_status,
-    verify as verify_genmf_cache, GenmfCacheEntrySelection, GenmfCacheError, GenmfCacheList,
-    GenmfCacheRequest, GenmfCacheSelection, GenmfCacheStatus, GenmfCacheVerification,
-    GENMF_KEEP_SCHEMA,
+    verify as verify_genmf_cache,
 };
 use miette::Result;
 use serde::Serialize;
@@ -490,9 +490,9 @@ pub fn source_release(
 ) -> Result<()> {
     render_retention_release(
         &CacheRetentionRelease {
-        family: CacheFamily::Sources,
-        cache_root: dir.to_path_buf(),
-        name: name.to_owned(),
+            family: CacheFamily::Sources,
+            cache_root: dir.to_path_buf(),
+            name: name.to_owned(),
         },
         apply_token,
         format,
@@ -674,9 +674,9 @@ pub fn cargo_release(
 ) -> Result<()> {
     render_retention_release(
         &CacheRetentionRelease {
-        family: CacheFamily::Cargo,
-        cache_root: dir.to_owned(),
-        name: name.to_owned(),
+            family: CacheFamily::Cargo,
+            cache_root: dir.to_owned(),
+            name: name.to_owned(),
         },
         apply_token,
         format,
@@ -866,9 +866,9 @@ pub fn genmf_release(
 ) -> Result<()> {
     render_retention_release(
         &CacheRetentionRelease {
-        family: CacheFamily::Genmf,
-        cache_root: dir.to_path_buf(),
-        name: name.to_owned(),
+            family: CacheFamily::Genmf,
+            cache_root: dir.to_path_buf(),
+            name: name.to_owned(),
         },
         apply_token,
         format,
@@ -1117,9 +1117,9 @@ pub fn archive_release(name: &str, apply_token: Option<&str>, format: ResultForm
     let cache_root = aros_cache::archive_cache_root().map_err(|error| miette::miette!(error))?;
     render_retention_release(
         &CacheRetentionRelease {
-        family: CacheFamily::Archives,
-        cache_root,
-        name: name.to_owned(),
+            family: CacheFamily::Archives,
+            cache_root,
+            name: name.to_owned(),
         },
         apply_token,
         format,

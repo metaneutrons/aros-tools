@@ -2,21 +2,21 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt as _};
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::time::Duration;
 
 use aros_common::{
-    elf::{AROS_ABI_VERSION, OS_ABI_AROS},
     CancellationToken, DiagnosticCode,
+    elf::{AROS_ABI_VERSION, OS_ABI_AROS},
 };
 
 use super::{
-    prepare, prepare_host_tool_closure, run_probe, run_probe_set, verify_materialized_engine,
-    verify_standalone_outputs, CompatibilityCommand, CompatibilityEnvironment,
+    C_COLLECTOR_SYMBOL, CXX_COLLECTOR_SYMBOL, CompatibilityCommand, CompatibilityEnvironment,
     CompatibilityHostTool, CompatibilityPhase, CompatibilityPreparation,
     CompatibilityPreparationRequest, CompatibilityProbeReport, CompatibilityProbeRequest,
-    CompatibilityProbeSetRequest, HostToolClosureRequest, StandaloneOutputRequest,
-    StandaloneTargetArtifacts, CXX_COLLECTOR_SYMBOL, C_COLLECTOR_SYMBOL, REQUIRED_HELPERS,
+    CompatibilityProbeSetRequest, HostToolClosureRequest, REQUIRED_HELPERS,
+    StandaloneOutputRequest, StandaloneTargetArtifacts, prepare, prepare_host_tool_closure,
+    run_probe, run_probe_set, verify_materialized_engine, verify_standalone_outputs,
 };
 
 fn request(root: &std::path::Path) -> CompatibilityPreparationRequest {
@@ -170,10 +170,12 @@ fn preparation_materializes_only_the_embedded_engine_and_exact_helpers() {
     assert!(prepared.engine_root.join("AROS.cmake").is_file());
     assert_eq!(prepared.helpers.len(), REQUIRED_HELPERS.len());
     let helpers_root = request.helpers_root.canonicalize().unwrap();
-    assert!(prepared
-        .helpers
-        .values()
-        .all(|helper| helper.path.starts_with(&helpers_root)));
+    assert!(
+        prepared
+            .helpers
+            .values()
+            .all(|helper| helper.path.starts_with(&helpers_root))
+    );
     assert!(!request.source_root.join("cmake").exists());
 }
 
@@ -319,14 +321,18 @@ fn probe_batch_binds_each_command_and_retains_failed_command_logs() {
     });
     let report = run_probe(&successful, &CancellationToken::default()).unwrap();
     assert_eq!(report.commands.len(), 2);
-    assert!(successful
-        .reports_root
-        .join("standalone-c.1.stdout.log")
-        .is_file());
-    assert!(successful
-        .reports_root
-        .join("standalone-c.2.stderr.log")
-        .is_file());
+    assert!(
+        successful
+            .reports_root
+            .join("standalone-c.1.stdout.log")
+            .is_file()
+    );
+    assert!(
+        successful
+            .reports_root
+            .join("standalone-c.2.stderr.log")
+            .is_file()
+    );
 
     let failing_root = tempfile::tempdir().unwrap();
     let failing_request = request(failing_root.path());
@@ -356,18 +362,24 @@ fn probe_batch_binds_each_command_and_retains_failed_command_logs() {
         .expect("failed command identity");
     assert_eq!(context.exit_code, Some(7));
     assert_eq!(context.tool.as_deref(), Some("standalone-cxx-2"));
-    assert!(failing
-        .reports_root
-        .join("standalone-cxx.1.stdout.log")
-        .is_file());
-    assert!(failing
-        .reports_root
-        .join("standalone-cxx.2.stderr.log")
-        .is_file());
-    assert!(!failing
-        .reports_root
-        .join("standalone-cxx.report.json")
-        .exists());
+    assert!(
+        failing
+            .reports_root
+            .join("standalone-cxx.1.stdout.log")
+            .is_file()
+    );
+    assert!(
+        failing
+            .reports_root
+            .join("standalone-cxx.2.stderr.log")
+            .is_file()
+    );
+    assert!(
+        !failing
+            .reports_root
+            .join("standalone-cxx.report.json")
+            .exists()
+    );
     let stale_retry = probe_request(
         failing_root.path(),
         failing.preparation.clone(),
@@ -421,30 +433,38 @@ fn probe_batch_binds_each_command_and_retains_failed_command_logs() {
             // launched. Assert retention only for processes that started.
             for started in 1..=index {
                 for stream in ["stdout", "stderr"] {
-                    assert!(deadline
-                        .reports_root
-                        .join(format!("standalone-c.{started}.{stream}.log"))
-                        .is_file());
+                    assert!(
+                        deadline
+                            .reports_root
+                            .join(format!("standalone-c.{started}.{stream}.log"))
+                            .is_file()
+                    );
                 }
             }
             if index == 1 {
                 for stream in ["stdout", "stderr"] {
-                    assert!(!deadline
-                        .reports_root
-                        .join(format!("standalone-c.2.{stream}.log"))
-                        .exists());
+                    assert!(
+                        !deadline
+                            .reports_root
+                            .join(format!("standalone-c.2.{stream}.log"))
+                            .exists()
+                    );
                 }
             }
         } else {
-            assert!(diagnostic
-                .message
-                .contains("exhausted its explicit deadline before starting the next command"));
+            assert!(
+                diagnostic
+                    .message
+                    .contains("exhausted its explicit deadline before starting the next command")
+            );
             // Expiry during preparation must not invent command-two logs.
             for stream in ["stdout", "stderr"] {
-                assert!(!deadline
-                    .reports_root
-                    .join(format!("standalone-c.2.{stream}.log"))
-                    .exists());
+                assert!(
+                    !deadline
+                        .reports_root
+                        .join(format!("standalone-c.2.{stream}.log"))
+                        .exists()
+                );
             }
             // Command one may not have started either. If it did, retain
             // both streams instead of requiring logs for an unstarted job.
@@ -459,10 +479,12 @@ fn probe_batch_binds_each_command_and_retains_failed_command_logs() {
                     .is_file(),
             );
         }
-        assert!(!deadline
-            .reports_root
-            .join("standalone-c.report.json")
-            .exists());
+        assert!(
+            !deadline
+                .reports_root
+                .join("standalone-c.report.json")
+                .exists()
+        );
     }
 
     let changed_root = tempfile::tempdir().unwrap();
@@ -490,18 +512,24 @@ fn probe_batch_binds_each_command_and_retains_failed_command_logs() {
     });
     let error = run_probe(&changed, &CancellationToken::default()).unwrap_err();
     assert_compatibility(&error);
-    assert!(changed
-        .reports_root
-        .join("standalone-c.1.stdout.log")
-        .is_file());
-    assert!(!changed
-        .reports_root
-        .join("standalone-c.2.stdout.log")
-        .exists());
-    assert!(!changed
-        .reports_root
-        .join("standalone-c.report.json")
-        .exists());
+    assert!(
+        changed
+            .reports_root
+            .join("standalone-c.1.stdout.log")
+            .is_file()
+    );
+    assert!(
+        !changed
+            .reports_root
+            .join("standalone-c.2.stdout.log")
+            .exists()
+    );
+    assert!(
+        !changed
+            .reports_root
+            .join("standalone-c.report.json")
+            .exists()
+    );
 
     let moved_root = tempfile::tempdir().unwrap();
     let moved_request = request(moved_root.path());
@@ -525,10 +553,12 @@ fn probe_batch_binds_each_command_and_retains_failed_command_logs() {
     });
     let error = run_probe(&moved, &CancellationToken::default()).unwrap_err();
     assert_compatibility(&error);
-    assert!(!moved
-        .reports_root
-        .join("standalone-c.2.stdout.log")
-        .exists());
+    assert!(
+        !moved
+            .reports_root
+            .join("standalone-c.2.stdout.log")
+            .exists()
+    );
 }
 
 #[test]
@@ -549,14 +579,18 @@ fn probe_preserves_diagnostics_for_exit_timeout_and_cancellation() {
     );
     let error = run_probe(&failing, &CancellationToken::default()).unwrap_err();
     assert_compatibility(&error);
-    assert!(failing
-        .reports_root
-        .join("cmake-consumer.stderr.log")
-        .is_file());
-    assert!(!failing
-        .reports_root
-        .join("cmake-consumer.report.json")
-        .exists());
+    assert!(
+        failing
+            .reports_root
+            .join("cmake-consumer.stderr.log")
+            .is_file()
+    );
+    assert!(
+        !failing
+            .reports_root
+            .join("cmake-consumer.report.json")
+            .exists()
+    );
 
     let timed = probe_request(
         temporary.path(),
@@ -575,10 +609,12 @@ fn probe_preserves_diagnostics_for_exit_timeout_and_cancellation() {
         fs::read(timed.reports_root.join("upstream-configure.stdout.log")).unwrap(),
         b"started"
     );
-    assert!(!timed
-        .reports_root
-        .join("upstream-configure.report.json")
-        .exists());
+    assert!(
+        !timed
+            .reports_root
+            .join("upstream-configure.report.json")
+            .exists()
+    );
 
     let cancelled = probe_request(
         temporary.path(),
@@ -591,10 +627,12 @@ fn probe_preserves_diagnostics_for_exit_timeout_and_cancellation() {
     cancellation.cancel();
     let error = run_probe(&cancelled, &cancellation).unwrap_err();
     assert_compatibility(&error);
-    assert!(!cancelled
-        .reports_root
-        .join("standalone-c.report.json")
-        .exists());
+    assert!(
+        !cancelled
+            .reports_root
+            .join("standalone-c.report.json")
+            .exists()
+    );
 }
 
 #[test]
@@ -691,9 +729,11 @@ fn probe_set_requires_every_phase_once_and_stops_after_a_failure() {
     )
     .unwrap();
     assert_eq!(completed.reports.len(), 6);
-    assert!(completed
-        .reports
-        .contains_key(&CompatibilityPhase::StandaloneCxx));
+    assert!(
+        completed
+            .reports
+            .contains_key(&CompatibilityPhase::StandaloneCxx)
+    );
 
     let incomplete = CompatibilityProbeSetRequest {
         probes: successful[..5].to_vec(),

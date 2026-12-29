@@ -9,8 +9,8 @@ use std::path::PathBuf;
 use aros_common::CancellationToken;
 use serde::Serialize;
 
-use crate::plan::Identity;
 use crate::ContractError;
+use crate::plan::Identity;
 
 /// Explicit inputs for one local native build.
 #[derive(Debug, Clone)]

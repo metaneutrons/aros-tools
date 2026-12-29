@@ -1,8 +1,8 @@
 //! Exact, sealed native source-option includes. No legacy glob discovery.
 
 use super::{
-    issue, parse_include_directive, ExpansionState, IncludeDirective, LocalMakeIncludeIssue,
-    LocalMakeIncludeIssueKind, LocalMakeIncludeScan,
+    ExpansionState, IncludeDirective, LocalMakeIncludeIssue, LocalMakeIncludeIssueKind,
+    LocalMakeIncludeScan, issue, parse_include_directive,
 };
 use crate::make_vars::ConditionalTruth;
 use std::fs;
@@ -121,7 +121,7 @@ pub(super) fn resolve(
             return Err(fail(
                 LocalMakeIncludeIssueKind::UnresolvedPath,
                 "native source options include is inside an unresolved Make conditional".into(),
-            ))
+            ));
         }
         ConditionalTruth::True => {}
     }

@@ -50,9 +50,11 @@ fn missing_generation_selectors_fail_before_filesystem_access() {
     let output = cli().args(["sdk", "verify-generation"]).output().unwrap();
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
-    assert!(String::from_utf8(output.stderr)
-        .unwrap()
-        .contains("--selection-sha256"));
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("--selection-sha256")
+    );
 }
 
 #[test]

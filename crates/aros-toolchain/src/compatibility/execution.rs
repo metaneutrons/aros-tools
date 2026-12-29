@@ -13,25 +13,24 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use aros_common::toolchain_layout::ToolchainToolLayout;
-use aros_common::{sha256_bytes, ArosCompilerIdentity, CancellationToken, Sha256Digest};
+use aros_common::{ArosCompilerIdentity, CancellationToken, Sha256Digest, sha256_bytes};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    checked_executable, run_probe_set, verify_standalone_outputs,
-    verify_standalone_outputs_with_compilers, CompatibilityCommand, CompatibilityPhase,
-    CompatibilityPreparation, CompatibilityProbeRequest, CompatibilityProbeSet,
-    CompatibilityProbeSetRequest, HostToolClosure, StandaloneOutputReport, StandaloneOutputRequest,
-    StandaloneTargetArtifacts, TwoRootRelocation,
+    CompatibilityCommand, CompatibilityPhase, CompatibilityPreparation, CompatibilityProbeRequest,
+    CompatibilityProbeSet, CompatibilityProbeSetRequest, HostToolClosure, StandaloneOutputReport,
+    StandaloneOutputRequest, StandaloneTargetArtifacts, TwoRootRelocation, checked_executable,
+    run_probe_set, verify_standalone_outputs, verify_standalone_outputs_with_compilers,
 };
 use crate::compatibility_ports::{
-    safe_fetch_marker_path, safe_relative_path, CompatibilityPortsPayload,
-    CompatibilityPortsSources,
+    CompatibilityPortsPayload, CompatibilityPortsSources, safe_fetch_marker_path,
+    safe_relative_path,
 };
 use crate::profiles::Profile;
 use crate::python_environment::PythonEnvironment;
 use crate::recipe::GitObjectId;
 use crate::source_audit::{self, Budget as SourceAuditBudget};
-use crate::{canonical, inspection, ContractError};
+use crate::{ContractError, canonical, inspection};
 
 const MAX_MAKE_JOBS: usize = 64;
 const UPSTREAM_SOURCE_AUDIT_TIMEOUT: Duration = Duration::from_mins(5);
@@ -50,9 +49,9 @@ pub use llvm_sdk::LlvmSdkCompatibilityReport;
 #[path = "execution_receipt_readback.rs"]
 mod receipt_readback;
 pub use receipt_readback::{
-    readback_native_compatibility_receipt, NativeCompatibilityCommandLogs,
-    NativeCompatibilityExpectedPackage, NativeCompatibilityExpectedPortSource,
-    NativeCompatibilityReceiptReadback, NativeCompatibilityReceiptReadbackRequest,
+    NativeCompatibilityCommandLogs, NativeCompatibilityExpectedPackage,
+    NativeCompatibilityExpectedPortSource, NativeCompatibilityReceiptReadback,
+    NativeCompatibilityReceiptReadbackRequest, readback_native_compatibility_receipt,
 };
 
 #[path = "execution_retained.rs"]
@@ -64,17 +63,17 @@ pub use retained::{
 #[path = "execution_portable.rs"]
 mod portable;
 pub use portable::{
-    export_retained_native_compatibility, readback_portable_native_compatibility,
-    NativeCompatibilityReceiptExpectations, PortableNativeCompatibilityExport,
-    PortableNativeCompatibilityReadback, PortableNativeCompatibilityRequest,
-    PORTABLE_NATIVE_COMPATIBILITY_MANIFEST,
+    NativeCompatibilityReceiptExpectations, PORTABLE_NATIVE_COMPATIBILITY_MANIFEST,
+    PortableNativeCompatibilityExport, PortableNativeCompatibilityReadback,
+    PortableNativeCompatibilityRequest, export_retained_native_compatibility,
+    readback_portable_native_compatibility,
 };
 
 #[path = "execution_observation.rs"]
 mod observation;
 pub use observation::{
-    execute_native_compatibility_with_export, NativeCompatibilityExecutionExport,
-    NativeCompatibilityInputClaims,
+    NativeCompatibilityExecutionExport, NativeCompatibilityInputClaims,
+    execute_native_compatibility_with_export,
 };
 
 /// Explicit C and C++ fixture files compiled through the installed drivers.
@@ -770,7 +769,9 @@ impl CompatibilityReceiptDocument {
                 .as_ref()
                 .is_some_and(|sdk| sdk.entries == 0 || sdk.entries > 100_000)
         {
-            return Err(ContractError::compatibility("native compatibility receipt lacks its mandatory ordinary SDK proof or mixes legacy schemas"));
+            return Err(ContractError::compatibility(
+                "native compatibility receipt lacks its mandatory ordinary SDK proof or mixes legacy schemas",
+            ));
         }
         if (self.schema == LLVM_SDK_COMPATIBILITY_RECEIPT_SCHEMA) != self.llvm_sdk.is_some()
             || self.llvm_sdk.as_ref().is_some_and(|sdk| {
@@ -1541,7 +1542,7 @@ fn cmake_command(
                 _ => {
                     return Err(ContractError::compatibility(
                         "LLVM SDK source lost its ABI platform SMP fact",
-                    ))
+                    ));
                 }
             };
             command.arguments.extend([

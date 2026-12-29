@@ -5,45 +5,45 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Component, Path, PathBuf};
 
 use aros_common::publication::{
-    publish_atomic_file, validate_existing_directory_prefix_nofollow, AtomicFilePolicy,
-    PortableOutputName,
+    AtomicFilePolicy, PortableOutputName, publish_atomic_file,
+    validate_existing_directory_prefix_nofollow,
 };
 use aros_common::sdk_manifest::SdkIdentity;
 use aros_common::{
-    measure_regular_file_bounded, open_regular_file_nofollow, sha256_bytes, Sha256Digest,
+    Sha256Digest, measure_regular_file_bounded, open_regular_file_nofollow, sha256_bytes,
 };
 use aros_toolchain::compatibility::{
     NativeCompatibilityExpectedPackage, NativeCompatibilityInputClaims,
     PortableNativeCompatibilityRequest,
 };
 use aros_toolchain::native_candidate::{
-    readback_release_compatibility_v2, ReleaseBuildLaneRequestV2, ReleaseBuildReadbackRequestV2,
-    ReleaseBuildSideRequestV2, ReleaseCompatibilityReadbackRequestV2,
+    ReleaseBuildLaneRequestV2, ReleaseBuildReadbackRequestV2, ReleaseBuildSideRequestV2,
+    ReleaseCompatibilityReadbackRequestV2, readback_release_compatibility_v2,
 };
 use aros_toolchain::plan::{Executor, Identity};
 use aros_toolchain::qualification_evidence::EvidencePolicy;
 use aros_toolchain::qualification_evidence_v2::{CompilerRunIdentityV2, SourceRunIdentityV2};
 use aros_toolchain::qualification_readback_v2::{
-    readback_qualification_bytes_v2, QualificationByteReadbackRequestV2,
+    QualificationByteReadbackRequestV2, readback_qualification_bytes_v2,
 };
 use aros_toolchain::qualification_recording_v2::{
-    record_qualification_bytes_v2, QualificationRecordingRequestV2,
+    QualificationRecordingRequestV2, record_qualification_bytes_v2,
 };
 use aros_toolchain::recovery_v2::{
-    readback_recovery_bytes_v2, RecoveryByteReadbackRequestV2, RecoveryRequestV2,
+    RecoveryByteReadbackRequestV2, RecoveryRequestV2, readback_recovery_bytes_v2,
 };
-use aros_toolchain::release_index_v2::{NativeReleaseIndexV2, INDEX_NAME};
+use aros_toolchain::release_index_v2::{INDEX_NAME, NativeReleaseIndexV2};
 use aros_toolchain::release_index_v2_readback::{
-    readback_indexed_packages, IndexedPackageReadbackRequestV2, IndexedPackageReadbackV2,
+    IndexedPackageReadbackRequestV2, IndexedPackageReadbackV2, readback_indexed_packages,
 };
-use aros_toolchain::release_inputs::{BoundSdk, ReleaseInputs, ACTIVE_HOSTS};
+use aros_toolchain::release_inputs::{ACTIVE_HOSTS, BoundSdk, ReleaseInputs};
 use aros_toolchain::repackage_v2::{
-    repackage_verified_package_v2, VerifiedPackageRepackageRequestV2,
+    VerifiedPackageRepackageRequestV2, repackage_verified_package_v2,
 };
 use aros_toolchain::sdk_generation::SdkGenerationReadbackRequest;
 use aros_toolchain::sdk_generation_lanes::ExpectedSdkGenerationLane;
 use aros_toolchain::sdk_generation_matrix::{
-    readback_sdk_generation_matrix, SdkGenerationMatrixReadbackRequest,
+    SdkGenerationMatrixReadbackRequest, readback_sdk_generation_matrix,
 };
 use aros_toolchain::sdk_package::SdkVerificationRequest;
 use aros_toolchain::source_lock::CompilerFamily;
@@ -52,7 +52,7 @@ use super::qualification_bytes::QualificationArgs;
 use super::recovery_family::RecoveryArgs;
 use super::release_evidence::EvidenceArgs;
 use super::release_evidence_selection::{self, SdkGenerationSelection, Selection};
-use super::{native_error, print_json, RecordQualificationArgs, RepackageArgs, ResultFormat};
+use super::{RecordQualificationArgs, RepackageArgs, ResultFormat, native_error, print_json};
 
 const MAX_METADATA_BYTES: u64 = 16 * 1024 * 1024;
 const INPUTS_NAME: &str = "toolchain-release-inputs-v2.json";
@@ -349,6 +349,34 @@ fn selected_qualification_readback(
     Ok((bytes, policy))
 }
 
+/// Identity comes only from the independently digest-bound input collection;
+/// the external selection contributes byte expectations, never source/ABI
+/// identity, product membership or execution/authenticity claims.
+fn sdk_requests(
+    args: &EvidenceArgs,
+    inputs: &ReleaseInputs,
+    selection: &Selection,
+) -> BTreeMap<String, SdkVerificationRequest> {
+    inputs
+        .sdks()
+        .iter()
+        .map(|sdk| {
+            let selected = &selection.sdk_packages[sdk.id()];
+            (
+                sdk.id().to_owned(),
+                SdkVerificationRequest {
+                    package_dir: args.directory.clone(),
+                    identity: sdk.identity().clone(),
+                    expected_tree_sha256: selected.tree_sha256.clone(),
+                    expected_archive_sha256: selected.archive_sha256.clone(),
+                    expected_archive_size: selected.archive_size,
+                    forbidden_prefixes: args.forbidden_prefixes.clone(),
+                },
+            )
+        })
+        .collect()
+}
+
 fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result<()> {
     let qualification = match operation {
         Operation::Verify(selected) => Some(selected),
@@ -414,29 +442,8 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
     } else {
         None
     };
-    // Identity comes only from the independently digest-bound input collection;
-    // the external selection contributes byte expectations, never source/ABI
-    // identity, product membership or execution/authenticity claims.
-    let sdk_packages = inputs
-        .sdks()
-        .iter()
-        .map(|sdk| {
-            let selected = &selection.sdk_packages[sdk.id()];
-            (
-                sdk.id().to_owned(),
-                SdkVerificationRequest {
-                    package_dir: args.directory.clone(),
-                    identity: sdk.identity().clone(),
-                    expected_tree_sha256: selected.tree_sha256.clone(),
-                    expected_archive_sha256: selected.archive_sha256.clone(),
-                    expected_archive_size: selected.archive_size,
-                    forbidden_prefixes: args.forbidden_prefixes.clone(),
-                },
-            )
-        })
-        .collect();
     let packages = IndexedPackageReadbackRequestV2 {
-        sdk_packages,
+        sdk_packages: sdk_requests(args, &inputs, &selection),
         directory: args.directory.clone(),
         inputs,
         index,
@@ -749,7 +756,8 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
     let sdk_packages = readback.builds().sdk_packages();
     if !sdk_generations.is_empty() {
         result["sdk_generation_count"] = serde_json::json!(sdk_generations.len());
-        result["sdk_generations"] = serde_json::json!(sdk_generations
+        result["sdk_generations"] =
+            serde_json::json!(sdk_generations
             .iter()
             .map(|joined| {
                 let lane = joined.lane();
@@ -770,21 +778,23 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
         // authenticated owning-job evidence. Compiler-only result bytes stay
         // unchanged when no SDK products were selected.
         result["sdk_count"] = serde_json::json!(sdk_packages.len());
-        result["sdks"] = serde_json::json!(sdk_packages
-            .iter()
-            .map(|sdk| {
-                let lock = sdk.lock();
-                serde_json::json!({
-                    "sdk_id":lock.identity.sdk_id,
-                    "identity":lock.identity,
-                    "tree_sha256":lock.tree_sha256,
-                    "archive_sha256":sdk.package().archive_sha256,
-                    "archive_size":sdk.package().archive_size,
-                    "manifest_sha256":lock.manifest.sha256,
-                    "manifest_size":lock.manifest.size,
+        result["sdks"] = serde_json::json!(
+            sdk_packages
+                .iter()
+                .map(|sdk| {
+                    let lock = sdk.lock();
+                    serde_json::json!({
+                        "sdk_id":lock.identity.sdk_id,
+                        "identity":lock.identity,
+                        "tree_sha256":lock.tree_sha256,
+                        "archive_sha256":sdk.package().archive_sha256,
+                        "archive_size":sdk.package().archive_size,
+                        "manifest_sha256":lock.manifest.sha256,
+                        "manifest_size":lock.manifest.size,
+                    })
                 })
-            })
-            .collect::<Vec<_>>());
+                .collect::<Vec<_>>()
+        );
     }
     if let Some(selected) = qualification {
         result["qualification_sha256"] = serde_json::json!(selected.qualification_sha256);
@@ -852,7 +862,12 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
     match args.format {
         ResultFormat::Json => print_json(&result),
         ResultFormat::Human => {
-            aros_common::outputln!("Complete family-v2 byte read-back: {} lanes, {} builds\nChecksums SHA-256: {}\nExecution, signatures and publication are not authenticated by this operation.", readback.builds().lanes().len(), readback.builds().lanes().len() * 2, readback.builds().checksums_sha256());
+            aros_common::outputln!(
+                "Complete family-v2 byte read-back: {} lanes, {} builds\nChecksums SHA-256: {}\nExecution, signatures and publication are not authenticated by this operation.",
+                readback.builds().lanes().len(),
+                readback.builds().lanes().len() * 2,
+                readback.builds().checksums_sha256()
+            );
             if let Operation::Record(selected) = operation {
                 aros_common::outputln!(
                     "Qualification claims recorded: {}",
@@ -860,7 +875,13 @@ fn run_selected(args: &EvidenceArgs, operation: Operation<'_>) -> miette::Result
                 );
             }
             if let Operation::Repackage(_, execution) = operation {
-                aros_common::outputln!("Local family-v2 repackage: {}\nFirst package: {}\nSecond package: {}\nComparison receipt: {}\nThese are packaging operations, not new compiler A/B builds.", result["release_id"].as_str().unwrap_or_default(), execution.first_output_dir.display(), execution.second_output_dir.display(), execution.comparison_output.display());
+                aros_common::outputln!(
+                    "Local family-v2 repackage: {}\nFirst package: {}\nSecond package: {}\nComparison receipt: {}\nThese are packaging operations, not new compiler A/B builds.",
+                    result["release_id"].as_str().unwrap_or_default(),
+                    execution.first_output_dir.display(),
+                    execution.second_output_dir.display(),
+                    execution.comparison_output.display()
+                );
             }
             Ok(())
         }
@@ -958,7 +979,9 @@ fn recording_preflight(
     let protected = selected_evidence_paths(args, selection);
     for path in protected {
         if super::compatibility_export::filesystem_overlap(output, path)? {
-            return Err(miette::miette!("qualification output must remain outside all selected release, package, compatibility and input paths"));
+            return Err(miette::miette!(
+                "qualification output must remain outside all selected release, package, compatibility and input paths"
+            ));
         }
     }
     Ok(())
@@ -991,7 +1014,9 @@ fn repackage_preflight(
             .chain(protected.iter().copied())
         {
             if super::compatibility_export::filesystem_overlap(output, path)? {
-                return Err(miette::miette!("repackage destinations must remain outside each other and all selected evidence paths"));
+                return Err(miette::miette!(
+                    "repackage destinations must remain outside each other and all selected evidence paths"
+                ));
             }
         }
     }
@@ -1202,7 +1227,9 @@ fn require_independent_document(
         }));
     for root in roots {
         if super::compatibility_export::filesystem_overlap(document, root)? {
-            return Err(miette::miette!("independent evidence inputs must remain outside all selected release, package and compatibility roots"));
+            return Err(miette::miette!(
+                "independent evidence inputs must remain outside all selected release, package and compatibility roots"
+            ));
         }
     }
     Ok(())
@@ -1237,7 +1264,9 @@ fn read_selected(path: &Path, expected: &Sha256Digest) -> miette::Result<Vec<u8>
     if (identity.device(), identity.inode()) != (metadata.dev(), metadata.ino())
         || sha256_bytes(&bytes) != *expected
     {
-        return Err(miette::miette!("selected evidence metadata differs from its independently retained raw digest or identity"));
+        return Err(miette::miette!(
+            "selected evidence metadata differs from its independently retained raw digest or identity"
+        ));
     }
     Ok(bytes)
 }
@@ -1275,10 +1304,10 @@ mod tests {
 
     use super::lane_llvm_sdk_identity;
     use crate::toolchain_producer::release_evidence_selection::{
-        require_lane_compatibility, Selection,
+        Selection, require_lane_compatibility,
     };
     use aros_common::sha256_bytes;
-    use aros_toolchain::release_inputs::{ReleaseInputs, ACTIVE_HOSTS};
+    use aros_toolchain::release_inputs::{ACTIVE_HOSTS, ReleaseInputs};
 
     fn llvm_inputs() -> ReleaseInputs {
         inputs_with_pc_group("llvm-pc", true)
@@ -1521,14 +1550,16 @@ mod tests {
                 .unwrap()
                 .unwrap();
         assert_eq!(identity.sdk_id, "llvm-sdk");
-        assert!(lane_llvm_sdk_identity(
-            &inputs,
-            Some("llvm-sdk"),
-            false,
-            "llvm-alt",
-            "pc-alt-x86_64",
-        )
-        .is_err());
+        assert!(
+            lane_llvm_sdk_identity(
+                &inputs,
+                Some("llvm-sdk"),
+                false,
+                "llvm-alt",
+                "pc-alt-x86_64",
+            )
+            .is_err()
+        );
         assert!(
             lane_llvm_sdk_identity(&inputs, Some("llvm-sdk"), false, "llvm-pc", "pc-aarch64",)
                 .is_err()

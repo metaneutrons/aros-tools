@@ -8,9 +8,9 @@
 //! generic names, never as inferred producers.
 
 use crate::dirs::DirVars;
-use crate::genmodule_header_rules::{logical_lines, parse_rules, Rule};
-use crate::make_expr::{evaluate_make_list, MakeExprContext};
-use crate::make_vars::{strip_make_comment, variable_assignment, ConditionalTruth, VarScope};
+use crate::genmodule_header_rules::{Rule, logical_lines, parse_rules};
+use crate::make_expr::{MakeExprContext, evaluate_make_list};
+use crate::make_vars::{ConditionalTruth, VarScope, strip_make_comment, variable_assignment};
 use crate::parser::TargetContext;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -1038,10 +1038,10 @@ fn rejected_candidates(
 
 #[cfg(test)]
 mod tests {
-    use super::{collect, LayeredHeaderCopyDecl};
+    use super::{LayeredHeaderCopyDecl, collect};
     use crate::dirs::DirVars;
     use crate::make_vars::collect_vars_impl;
-    use crate::parser::{join_continuations, TargetContext};
+    use crate::parser::{TargetContext, join_continuations};
     use crate::testing::TempTree;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -1127,7 +1127,7 @@ mod tests {
         }
 
         fn root(&self) -> &Path {
-            &self.0 .0
+            &self.0.0
         }
 
         fn run(&self, source: &str) -> (Vec<LayeredHeaderCopyDecl>, Vec<super::Rejection>) {
@@ -1178,32 +1178,44 @@ mod tests {
             ]
         );
         assert_eq!(declaration.copies.len(), 8);
-        assert!(!declaration
-            .copies
-            .iter()
-            .any(|copy| copy.source_relative.ends_with("api/arch.h")));
-        assert!(!declaration
-            .copies
-            .iter()
-            .any(|copy| copy.source_relative.ends_with("api/family.hpp")));
-        assert!(!declaration
-            .copies
-            .iter()
-            .any(|copy| copy.source_relative.ends_with("root.hpp")));
-        assert!(declaration.copies[..4]
-            .iter()
-            .all(|copy| copy.output_alias.starts_with("${AROS_SDK_INCLUDE_DIR}/")));
-        assert!(declaration.copies[4..]
-            .iter()
-            .all(|copy| copy.output_alias.starts_with("${AROS_GENINC_DIR}/")));
+        assert!(
+            !declaration
+                .copies
+                .iter()
+                .any(|copy| copy.source_relative.ends_with("api/arch.h"))
+        );
+        assert!(
+            !declaration
+                .copies
+                .iter()
+                .any(|copy| copy.source_relative.ends_with("api/family.hpp"))
+        );
+        assert!(
+            !declaration
+                .copies
+                .iter()
+                .any(|copy| copy.source_relative.ends_with("root.hpp"))
+        );
+        assert!(
+            declaration.copies[..4]
+                .iter()
+                .all(|copy| copy.output_alias.starts_with("${AROS_SDK_INCLUDE_DIR}/"))
+        );
+        assert!(
+            declaration.copies[4..]
+                .iter()
+                .all(|copy| copy.output_alias.starts_with("${AROS_GENINC_DIR}/"))
+        );
         assert_eq!(
             declaration.unresolved_prerequisites,
             ["setup", "includes-execbase_h"]
         );
-        assert!(!declaration
-            .copies
-            .iter()
-            .any(|copy| copy.source_relative.ends_with("execbase.h")));
+        assert!(
+            !declaration
+                .copies
+                .iter()
+                .any(|copy| copy.source_relative.ends_with("execbase.h"))
+        );
     }
 
     #[test]
@@ -1341,19 +1353,25 @@ mod tests {
             "{:#?}",
             native_configuration.issues
         );
-        assert!(!native_configuration
-            .expanded
-            .contains("include $(SRCDIR)/config/aros.cfg"));
-        assert!(!native_configuration
-            .expanded
-            .contains("include $(TOP)/$(CURDIR)/geninc.cfg"));
+        assert!(
+            !native_configuration
+                .expanded
+                .contains("include $(SRCDIR)/config/aros.cfg")
+        );
+        assert!(
+            !native_configuration
+                .expanded
+                .contains("include $(TOP)/$(CURDIR)/geninc.cfg")
+        );
         let literal_joined = join_continuations(&native_configuration.expanded);
         let (scope, states) = collect_vars_impl(&literal_joined, Some(&target));
         // GNU Make starts a comment at the SMP define's '#' even inside quotes.
         assert_eq!(target.variant.as_deref(), Some("smp"));
-        assert!(native_configuration
-            .expanded
-            .contains(r##"EXECSMP="#define __AROSEXEC_SMP__""##));
+        assert!(
+            native_configuration
+                .expanded
+                .contains(r##"EXECSMP="#define __AROSEXEC_SMP__""##)
+        );
         assert_eq!(scope.raw_at("EXECSMP", usize::MAX).as_deref(), Some("\""));
         let dirs = DirVars::load(&source_root);
         let (declarations, rejected) = collect(
@@ -1375,9 +1393,11 @@ mod tests {
             declaration.unresolved_prerequisites,
             ["setup", "includes-execbase_h"]
         );
-        assert!(!declaration
-            .copies
-            .iter()
-            .any(|copy| copy.source_relative.ends_with("execbase.h")));
+        assert!(
+            !declaration
+                .copies
+                .iter()
+                .any(|copy| copy.source_relative.ends_with("execbase.h"))
+        );
     }
 }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use aros_common::sha256_bytes;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const PRESET: &str = "source-rv32";
 const COMPILER: &str = "compiler-rv32";

@@ -1,6 +1,6 @@
 use super::{cmake_arg, cmake_literal_arg, emit_configure_builds};
 use crate::ast::ModuleType;
-use crate::graph::{supports_genmodule_client_archives, DependencyGraph};
+use crate::graph::{DependencyGraph, supports_genmodule_client_archives};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -260,11 +260,11 @@ pub(super) fn emit_concrete_targets(
             }
         }
 
-        if target.module_type == ModuleType::Program {
-            if let Some(names) = graph.external_uselibs.get(&target.mmake_name) {
-                let names: Vec<_> = names.iter().map(|name| cmake_arg(name)).collect();
-                writeln!(out, "    EXTERNAL_USELIBS {}", names.join(" ")).unwrap();
-            }
+        if target.module_type == ModuleType::Program
+            && let Some(names) = graph.external_uselibs.get(&target.mmake_name)
+        {
+            let names: Vec<_> = names.iter().map(|name| cmake_arg(name)).collect();
+            writeln!(out, "    EXTERNAL_USELIBS {}", names.join(" ")).unwrap();
         }
         if !target.use_libs.is_empty() {
             writeln!(out, "    USELIBS {}", target.use_libs.join(" ")).unwrap();

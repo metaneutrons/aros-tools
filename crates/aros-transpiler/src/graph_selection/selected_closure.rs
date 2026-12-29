@@ -1,8 +1,8 @@
 //! Selected dependency closure and retained native selection.
 
 use super::{
-    endpoint, failure, supports_genmodule_client_archives, ArosError, BTreeMap, BTreeSet,
-    DependencyGraph, Diagnostic, DiagnosticSet, ModuleType, Result, SelectionEdges, TargetContext,
+    ArosError, BTreeMap, BTreeSet, DependencyGraph, Diagnostic, DiagnosticSet, ModuleType, Result,
+    SelectionEdges, TargetContext, endpoint, failure, supports_genmodule_client_archives,
 };
 
 pub(super) fn dependency_path(parents: &BTreeMap<String, String>, name: &str) -> String {
@@ -29,15 +29,14 @@ fn traced(
         .as_ref()
         .and_then(|ctx| ctx.target.as_deref())
         .and_then(|raw| endpoint(raw, context).ok())
+        && parents.contains_key(&name)
     {
-        if parents.contains_key(&name) {
-            use std::fmt::Write as _;
-            let _ = write!(
-                diagnostic.message,
-                " (path: {})",
-                dependency_path(parents, &name)
-            );
-        }
+        use std::fmt::Write as _;
+        let _ = write!(
+            diagnostic.message,
+            " (path: {})",
+            dependency_path(parents, &name)
+        );
     }
     diagnostic
 }

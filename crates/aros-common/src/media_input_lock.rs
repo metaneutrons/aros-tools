@@ -4,8 +4,8 @@
 //! redistribute, license-check or authenticate upstream hosting. A caller must
 //! bind the raw lock digest to a reviewed media profile before using any file.
 
-use crate::media_profile::{valid_slug, ResolvedMediaProfile};
-use crate::{open_regular_file_nofollow, sha256_bytes, sha256_reader, Sha256Digest};
+use crate::media_profile::{ResolvedMediaProfile, valid_slug};
+use crate::{Sha256Digest, open_regular_file_nofollow, sha256_bytes, sha256_reader};
 use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -311,11 +311,13 @@ external_input = {{ lock_id = "firmware-test", file_id = "firmware-start" }}
         assert!(
             bind_profile_media_input_locks(&resolved, &[("firmware-test", b"changed")]).is_err()
         );
-        assert!(bind_profile_media_input_locks(
-            &resolved,
-            &[("firmware-test", &lock), ("firmware-test", &lock)]
-        )
-        .is_err());
+        assert!(
+            bind_profile_media_input_locks(
+                &resolved,
+                &[("firmware-test", &lock), ("firmware-test", &lock)]
+            )
+            .is_err()
+        );
 
         let bad_file = profile.replace("file_id = \"firmware-start\"", "file_id = \"missing\"");
         let parsed = parse_media_profile("test", &bad_file).expect("syntactically valid profile");
@@ -394,31 +396,39 @@ external_input = {{ lock_id = "second-lock", file_id = "second-file" }}
         let expected = sha256_bytes(&bytes).to_string();
         assert!(bind_media_input_lock("wrong", &expected, &bytes).is_err());
         assert!(bind_media_input_lock("firmware-test", &"0".repeat(64), &bytes).is_err());
-        assert!(bind_media_input_lock(
-            "firmware-test",
-            &expected,
-            text.replace("test-revision", "changed-revision").as_bytes(),
-        )
-        .is_err());
-        assert!(parse_media_input_lock(
-            text.replace("size_bytes = 13", "size_bytes = 0").as_bytes()
-        )
-        .is_err());
-        assert!(parse_media_input_lock(
-            text.replace("license_id =", "command = \"sh\"\nlicense_id =")
-                .as_bytes()
-        )
-        .is_err());
-        assert!(parse_media_input_lock(
-            text.replace("firmware/start4.elf", "firmware/start4.elf?token=secret")
-                .as_bytes()
-        )
-        .is_err());
-        assert!(parse_media_input_lock(
-            text.replace("https://downloads.example.com", "http://localhost")
-                .as_bytes()
-        )
-        .is_err());
+        assert!(
+            bind_media_input_lock(
+                "firmware-test",
+                &expected,
+                text.replace("test-revision", "changed-revision").as_bytes(),
+            )
+            .is_err()
+        );
+        assert!(
+            parse_media_input_lock(text.replace("size_bytes = 13", "size_bytes = 0").as_bytes())
+                .is_err()
+        );
+        assert!(
+            parse_media_input_lock(
+                text.replace("license_id =", "command = \"sh\"\nlicense_id =")
+                    .as_bytes()
+            )
+            .is_err()
+        );
+        assert!(
+            parse_media_input_lock(
+                text.replace("firmware/start4.elf", "firmware/start4.elf?token=secret")
+                    .as_bytes()
+            )
+            .is_err()
+        );
+        assert!(
+            parse_media_input_lock(
+                text.replace("https://downloads.example.com", "http://localhost")
+                    .as_bytes()
+            )
+            .is_err()
+        );
         for host in ["localhost", "localhost.", "firmware.local", "intranet"] {
             assert!(
                 parse_media_input_lock(text.replace("downloads.example.com", host).as_bytes())

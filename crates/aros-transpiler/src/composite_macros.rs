@@ -5,7 +5,7 @@
 //! tree's own templates, so the parser meets the same inner macros a recipe
 //! could have written itself and needs no second model of the outer one.
 
-use crate::genmf_projection::{expand_text, ExpandedText, Limits, MacroExpansionFrame};
+use crate::genmf_projection::{ExpandedText, Limits, MacroExpansionFrame, expand_text};
 use crate::parser::{join_continuations, macro_arg, macro_invocations};
 use std::borrow::Cow;
 use std::fmt::Write as _;

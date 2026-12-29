@@ -9,7 +9,7 @@
 
 use super::require_exact_macro_arguments;
 use crate::ast::ConfigureBuildDecl;
-use crate::parser::{macro_arg, Invocation, TargetContext};
+use crate::parser::{Invocation, TargetContext, macro_arg};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path};
@@ -347,14 +347,16 @@ mod wireless_argument_tests {
     #[test]
     fn accepts_only_the_two_audited_wireless_forms() {
         assert!(require_wireless_arguments(&invocation("")).is_ok());
-        assert!(require_wireless_arguments(&invocation(
-            "extracflags=\"$(OPTIMIZATION_CFLAGS) -MD\""
-        ))
-        .is_ok());
+        assert!(
+            require_wireless_arguments(&invocation("extracflags=\"$(OPTIMIZATION_CFLAGS) -MD\""))
+                .is_ok()
+        );
         assert!(require_wireless_arguments(&invocation("extracflags=\"-O0 -MD\"")).is_err());
-        assert!(require_wireless_arguments(&invocation(
-            "extracflags=\"$(OPTIMIZATION_CFLAGS) -MD\" extra=unexpected"
-        ))
-        .is_err());
+        assert!(
+            require_wireless_arguments(&invocation(
+                "extracflags=\"$(OPTIMIZATION_CFLAGS) -MD\" extra=unexpected"
+            ))
+            .is_err()
+        );
     }
 }

@@ -4,13 +4,13 @@
 
 use aros_board::config::{BoardId, Transport};
 use aros_common::{
-    effective_log_level, render_diagnostics, requested_diagnostic_format, Diagnostic,
-    DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet, DiagnosticStage, LogFormat,
-    LogLevel, Logger,
+    Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet,
+    DiagnosticStage, LogFormat, LogLevel, Logger, effective_log_level, render_diagnostics,
+    requested_diagnostic_format,
 };
 use clap::{
-    error::ErrorKind, parser::ValueSource, Args, CommandFactory, FromArgMatches, Parser,
-    Subcommand, ValueEnum,
+    Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum, error::ErrorKind,
+    parser::ValueSource,
 };
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -64,10 +64,10 @@ use cache_command::{
     CacheCommand, CacheCompilerBackend, CacheCompilerCommand, CacheGenmfCommand,
     CacheGenmfSelector, CacheSourceSelector, CacheSourcesCommand, ManagedCompilerBackend,
 };
-use cli_board_registry::{embedded_board_registry, BoardIdValueParser};
+use cli_board_registry::{BoardIdValueParser, embedded_board_registry};
 use cli_contract::{
-    parse_opaque_scan_id, parse_positive_usize, resolve_repository, BoardProfileSelection,
-    GoldenAction,
+    BoardProfileSelection, GoldenAction, parse_opaque_scan_id, parse_positive_usize,
+    resolve_repository,
 };
 use completion_model::CompletionShell;
 
@@ -749,108 +749,106 @@ fn command_boundary(command: &Commands) -> (observability::ErrorBoundary, Diagno
                 "inspect the named missing or unhealthy helper, then rebuild the required build tools",
             ),
         },
-        Commands::Toolchain { command } => {
-            match command {
-                ToolchainCommands::Plan(args) => (
-                    DiagnosticCode::CliToolchain,
-                    DiagnosticStage::ToolResolution,
-                    "toolchain.plan",
-                    Some(args.preset().to_owned()),
-                    "inspect the selected producer inputs and resolve the named readiness failure before building",
-                ),
-                ToolchainCommands::Build(toolchain_build::BuildArgs { preset, .. }) => (
-                    DiagnosticCode::CliToolchain,
-                    DiagnosticStage::ToolResolution,
-                    "toolchain.build",
-                    Some(preset.clone()),
-                    "prepare the exact producer cache closure, then inspect the named build or compatibility failure",
-                ),
-                ToolchainCommands::Producer(args) => (
-                    DiagnosticCode::CliToolchain,
-                    DiagnosticStage::ToolResolution,
-                    args.diagnostic_mode(),
-                    None,
-                    "inspect the named producer input, receipt, or retained output before retrying the exact stage",
-                ),
-                ToolchainCommands::MetaMakeFetch(_) => (
-                    DiagnosticCode::CliToolchain,
-                    DiagnosticStage::ToolResolution,
-                    "toolchain.__metamake-fetch",
-                    None,
-                    "run the owning native MetaMake lifecycle; this bridge is not a user-facing recovery command",
-                ),
-                ToolchainCommands::Install { preset, .. } => (
-                    DiagnosticCode::CliToolchain,
-                    DiagnosticStage::ToolResolution,
-                    "toolchain.install",
-                    Some(preset.clone()),
-                    "verify the selected lock artifact, local prefix, cache policy, and installation destination",
-                ),
-                ToolchainCommands::List { .. } => (
-                    DiagnosticCode::CliToolchain,
-                    DiagnosticStage::ToolResolution,
-                    "toolchain.list",
-                    None,
-                    "verify the release lock and current-host artifact matrix",
-                ),
-                ToolchainCommands::Inventory(_) => (
-                    DiagnosticCode::CliToolchain,
-                    DiagnosticStage::ToolResolution,
-                    "toolchain.inventory",
-                    None,
-                    "inspect the managed-store root and correct the named receipt or containment failure",
-                ),
-                ToolchainCommands::Import(_) => (
-                    DiagnosticCode::CliPublication,
-                    DiagnosticStage::Publication,
-                    "toolchain.import",
-                    None,
-                    "re-run the preview, preserve any indeterminate receipt, and apply only its current token",
-                ),
-                ToolchainCommands::Register(_) => (
-                    DiagnosticCode::CliPublication,
-                    DiagnosticStage::Publication,
-                    "toolchain.register",
-                    None,
-                    "re-run the preview and apply only the current registration token after fixing the named verification failure",
-                ),
-                ToolchainCommands::Select(_) => (
-                    DiagnosticCode::CliPublication,
-                    DiagnosticStage::Publication,
-                    "toolchain.select",
-                    None,
-                    "re-run the preview and apply only the current selection token after checking the candidate lock",
-                ),
-                ToolchainCommands::Remove(_) => (
-                    DiagnosticCode::CliPublication,
-                    DiagnosticStage::Publication,
-                    "toolchain.remove",
-                    None,
-                    "preserve an indeterminate removal journal; otherwise re-run the preview before applying its current token",
-                ),
-                ToolchainCommands::Gc(_) => (
-                    DiagnosticCode::CliPublication,
-                    DiagnosticStage::Publication,
-                    "toolchain.gc",
-                    None,
-                    "inspect the listed blockers, then re-run the preview before applying its current token",
-                ),
-                ToolchainCommands::Verify { preset, .. } => (
-                    DiagnosticCode::CliToolchain,
-                    DiagnosticStage::ToolResolution,
-                    "toolchain.verify",
-                    Some(preset.clone()),
-                    "repair or reinstall the exact named toolchain artifact, then verify it again",
-                ),
-                ToolchainCommands::Path { preset, .. } => (
-                    DiagnosticCode::CliToolchain,
-                    DiagnosticStage::ToolResolution,
-                    "toolchain.path",
-                    Some(preset.clone()),
-                    "install or repair the exact named toolchain before requesting its verified path",
-                ),
-            }
-        }
+        Commands::Toolchain { command } => match command {
+            ToolchainCommands::Plan(args) => (
+                DiagnosticCode::CliToolchain,
+                DiagnosticStage::ToolResolution,
+                "toolchain.plan",
+                Some(args.preset().to_owned()),
+                "inspect the selected producer inputs and resolve the named readiness failure before building",
+            ),
+            ToolchainCommands::Build(toolchain_build::BuildArgs { preset, .. }) => (
+                DiagnosticCode::CliToolchain,
+                DiagnosticStage::ToolResolution,
+                "toolchain.build",
+                Some(preset.clone()),
+                "prepare the exact producer cache closure, then inspect the named build or compatibility failure",
+            ),
+            ToolchainCommands::Producer(args) => (
+                DiagnosticCode::CliToolchain,
+                DiagnosticStage::ToolResolution,
+                args.diagnostic_mode(),
+                None,
+                "inspect the named producer input, receipt, or retained output before retrying the exact stage",
+            ),
+            ToolchainCommands::MetaMakeFetch(_) => (
+                DiagnosticCode::CliToolchain,
+                DiagnosticStage::ToolResolution,
+                "toolchain.__metamake-fetch",
+                None,
+                "run the owning native MetaMake lifecycle; this bridge is not a user-facing recovery command",
+            ),
+            ToolchainCommands::Install { preset, .. } => (
+                DiagnosticCode::CliToolchain,
+                DiagnosticStage::ToolResolution,
+                "toolchain.install",
+                Some(preset.clone()),
+                "verify the selected lock artifact, local prefix, cache policy, and installation destination",
+            ),
+            ToolchainCommands::List { .. } => (
+                DiagnosticCode::CliToolchain,
+                DiagnosticStage::ToolResolution,
+                "toolchain.list",
+                None,
+                "verify the release lock and current-host artifact matrix",
+            ),
+            ToolchainCommands::Inventory(_) => (
+                DiagnosticCode::CliToolchain,
+                DiagnosticStage::ToolResolution,
+                "toolchain.inventory",
+                None,
+                "inspect the managed-store root and correct the named receipt or containment failure",
+            ),
+            ToolchainCommands::Import(_) => (
+                DiagnosticCode::CliPublication,
+                DiagnosticStage::Publication,
+                "toolchain.import",
+                None,
+                "re-run the preview, preserve any indeterminate receipt, and apply only its current token",
+            ),
+            ToolchainCommands::Register(_) => (
+                DiagnosticCode::CliPublication,
+                DiagnosticStage::Publication,
+                "toolchain.register",
+                None,
+                "re-run the preview and apply only the current registration token after fixing the named verification failure",
+            ),
+            ToolchainCommands::Select(_) => (
+                DiagnosticCode::CliPublication,
+                DiagnosticStage::Publication,
+                "toolchain.select",
+                None,
+                "re-run the preview and apply only the current selection token after checking the candidate lock",
+            ),
+            ToolchainCommands::Remove(_) => (
+                DiagnosticCode::CliPublication,
+                DiagnosticStage::Publication,
+                "toolchain.remove",
+                None,
+                "preserve an indeterminate removal journal; otherwise re-run the preview before applying its current token",
+            ),
+            ToolchainCommands::Gc(_) => (
+                DiagnosticCode::CliPublication,
+                DiagnosticStage::Publication,
+                "toolchain.gc",
+                None,
+                "inspect the listed blockers, then re-run the preview before applying its current token",
+            ),
+            ToolchainCommands::Verify { preset, .. } => (
+                DiagnosticCode::CliToolchain,
+                DiagnosticStage::ToolResolution,
+                "toolchain.verify",
+                Some(preset.clone()),
+                "repair or reinstall the exact named toolchain artifact, then verify it again",
+            ),
+            ToolchainCommands::Path { preset, .. } => (
+                DiagnosticCode::CliToolchain,
+                DiagnosticStage::ToolResolution,
+                "toolchain.path",
+                Some(preset.clone()),
+                "install or repair the exact named toolchain before requesting its verified path",
+            ),
+        },
         Commands::Image { command } => (
             DiagnosticCode::CliMediaSafety,
             DiagnosticStage::MediaSafety,
@@ -886,38 +884,36 @@ fn command_boundary(command: &Commands) -> (observability::ErrorBoundary, Diagno
                 Some(board.profile.clone()),
                 "validate the board profile, build artifact, and deployment destination before retrying",
             ),
-            BoardCommand::Sd { command } => {
-                match command {
-                    SdCommand::Image { board, .. } => (
-                        DiagnosticCode::CliMediaSafety,
-                        DiagnosticStage::MediaSafety,
-                        "board.sd.image",
-                        Some(board.profile.clone()),
-                        "re-run the dry run and satisfy every boot-bundle or media-safety check before creating an image",
-                    ),
-                    SdCommand::Scan { .. } => (
-                        DiagnosticCode::CliMediaSafety,
-                        DiagnosticStage::MediaSafety,
-                        "board.sd.scan",
-                        None,
-                        "verify removable-media discovery prerequisites, then re-run the non-mutating scan",
-                    ),
-                    SdCommand::Unmount { .. } => (
-                        DiagnosticCode::CliMediaSafety,
-                        DiagnosticStage::MediaSafety,
-                        "board.sd.unmount",
-                        None,
-                        "re-run the scan and use only its current opaque disk identifier",
-                    ),
-                    SdCommand::Write { board, .. } => (
-                        DiagnosticCode::CliMediaSafety,
-                        DiagnosticStage::MediaSafety,
-                        "board.sd.write",
-                        Some(board.profile.clone()),
-                        "re-run the scan and dry run; use only the current opaque disk identifier and write token",
-                    ),
-                }
-            }
+            BoardCommand::Sd { command } => match command {
+                SdCommand::Image { board, .. } => (
+                    DiagnosticCode::CliMediaSafety,
+                    DiagnosticStage::MediaSafety,
+                    "board.sd.image",
+                    Some(board.profile.clone()),
+                    "re-run the dry run and satisfy every boot-bundle or media-safety check before creating an image",
+                ),
+                SdCommand::Scan { .. } => (
+                    DiagnosticCode::CliMediaSafety,
+                    DiagnosticStage::MediaSafety,
+                    "board.sd.scan",
+                    None,
+                    "verify removable-media discovery prerequisites, then re-run the non-mutating scan",
+                ),
+                SdCommand::Unmount { .. } => (
+                    DiagnosticCode::CliMediaSafety,
+                    DiagnosticStage::MediaSafety,
+                    "board.sd.unmount",
+                    None,
+                    "re-run the scan and use only its current opaque disk identifier",
+                ),
+                SdCommand::Write { board, .. } => (
+                    DiagnosticCode::CliMediaSafety,
+                    DiagnosticStage::MediaSafety,
+                    "board.sd.write",
+                    Some(board.profile.clone()),
+                    "re-run the scan and dry run; use only the current opaque disk identifier and write token",
+                ),
+            },
             BoardCommand::Init { profile, .. } => (
                 DiagnosticCode::CliBoard,
                 DiagnosticStage::BoardOperation,

@@ -1,17 +1,17 @@
 use super::{
-    capability_diagnostic, capability_diagnostic_for_target, capability_diagnostics_for_targets,
-    collect_vars, collect_vars_impl, evaluate_macro_sources, exact_mmake_target,
-    implicit_module_meta_rules, is_explicit_genmodule_only, join_continuations,
-    join_mm_continuations, macro_arg, macro_argument_names, macro_invocations, render_meta_token,
-    render_meta_token_with, resolve_module_suffix, resolve_module_target_dir, sanitize_ident,
-    select_target_invocations, MakeExprContext, TargetContext, META_RULE_RE,
+    META_RULE_RE, MakeExprContext, TargetContext, capability_diagnostic,
+    capability_diagnostic_for_target, capability_diagnostics_for_targets, collect_vars,
+    collect_vars_impl, evaluate_macro_sources, exact_mmake_target, implicit_module_meta_rules,
+    is_explicit_genmodule_only, join_continuations, join_mm_continuations, macro_arg,
+    macro_argument_names, macro_invocations, render_meta_token, render_meta_token_with,
+    resolve_module_suffix, resolve_module_target_dir, sanitize_ident, select_target_invocations,
 };
 use crate::ast::{ModuleMacroForm, ModuleType};
 use crate::capability::external_cmake;
 use crate::dirs::DirVars;
 use crate::make_vars::collect_vars_with_context;
-use crate::testing::{dirs, root, target_context, TempTree};
-use aros_common::{read_source, DiagnosticCode, DiagnosticStage};
+use crate::testing::{TempTree, dirs, root, target_context};
+use aros_common::{DiagnosticCode, DiagnosticStage, read_source};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -359,11 +359,13 @@ fn module_macro_form_preserves_invocation_spelling_and_defaults_for_legacy_json(
     assert!(!find("runtime").genmodule_abi);
 
     let mut legacy_json = serde_json::to_value(find("full")).unwrap();
-    assert!(legacy_json
-        .as_object_mut()
-        .unwrap()
-        .remove("module_macro")
-        .is_some());
+    assert!(
+        legacy_json
+            .as_object_mut()
+            .unwrap()
+            .remove("module_macro")
+            .is_some()
+    );
     let legacy: crate::ast::TargetDefinition = serde_json::from_value(legacy_json).unwrap();
     assert_eq!(legacy.module_macro, None);
     assert!(legacy.kobj_scoped_inputs.is_none());
@@ -450,13 +452,15 @@ fn native_kobj_inputs_retain_declaration_scope_and_computed_defname() {
         &inputs.user_objects,
         ScopedMakeWords::KnownEmpty { .. }
     ));
-    assert!(parsed
-        .targets
-        .iter()
-        .find(|target| target.mmake_name == "abi")
-        .unwrap()
-        .kobj_scoped_inputs
-        .is_none());
+    assert!(
+        parsed
+            .targets
+            .iter()
+            .find(|target| target.mmake_name == "abi")
+            .unwrap()
+            .kobj_scoped_inputs
+            .is_none()
+    );
 }
 
 #[test]
@@ -560,10 +564,12 @@ fn generated_module_meta_rules_keep_aliases_and_every_arch_endpoint() {
         );
         assert!(metas.contains_key(&leaf), "missing {leaf}");
     }
-    assert!(metas
-        .values()
-        .flatten()
-        .all(|dependency| { dependency != "linklibs-" && dependency != "includes-" }));
+    assert!(
+        metas
+            .values()
+            .flatten()
+            .all(|dependency| { dependency != "linklibs-" && dependency != "includes-" })
+    );
 }
 
 #[test]
@@ -806,9 +812,11 @@ fn aom_external_cmake_capability_is_profile_exact() {
         assert_eq!(declaration.fetch_target, "linklibs-aom-fetch");
         assert_eq!(declaration.provided_library, "aom");
         assert_eq!(declaration.header_products.len(), 7);
-        assert!(declaration
-            .options
-            .contains(&"-DCMAKE_BUILD_TYPE=Release".to_owned()));
+        assert!(
+            declaration
+                .options
+                .contains(&"-DCMAKE_BUILD_TYPE=Release".to_owned())
+        );
         assert_eq!(
             declaration.auxiliary_products,
             ["${AROS_BUILD_DIR}/SYS/Developer/lib/pkgconfig/aom.pc"]
@@ -873,19 +881,25 @@ fn aom_external_cmake_capability_rejects_declaration_fetch_and_profile_drift() {
     }
 
     let changed_content = content.replace("-DENABLE_TESTS=OFF", "-DENABLE_TESTS=ON");
-    assert!(parse(&invocation, &fetches, &profile, &changed_content)
-        .contains("declaration block differs"));
+    assert!(
+        parse(&invocation, &fetches, &profile, &changed_content)
+            .contains("declaration block differs")
+    );
 
     let changed_content = content.replace("-DENABLE_NEON=0", "-DENABLE_NEON=1");
-    assert!(parse(&invocation, &fetches, &profile, &changed_content)
-        .contains("declaration block differs"));
+    assert!(
+        parse(&invocation, &fetches, &profile, &changed_content)
+            .contains("declaration block differs")
+    );
 
     let changed_content = content.replace(
         "LIBAOM_LDFLAGS+=$(TARGET_CXX_LDFLAGS)",
         "LIBAOM_LDFLAGS+=-Wl,--unreviewed",
     );
-    assert!(parse(&invocation, &fetches, &profile, &changed_content)
-        .contains("declaration block differs"));
+    assert!(
+        parse(&invocation, &fetches, &profile, &changed_content)
+            .contains("declaration block differs")
+    );
 
     let mut changed_fetches = fetches.clone();
     changed_fetches[0].origins = "https://unreviewed.invalid".to_owned();
@@ -897,8 +911,10 @@ fn aom_external_cmake_capability_rejects_declaration_fetch_and_profile_drift() {
 
     let mut unsupported = profile;
     unsupported.toolchain = Some("gnu".to_owned());
-    assert!(parse(&invocation, &fetches, &unsupported, &content)
-        .contains("does not support target profile"));
+    assert!(
+        parse(&invocation, &fetches, &unsupported, &content)
+            .contains("does not support target profile")
+    );
 }
 
 #[test]
@@ -1012,14 +1028,18 @@ fn recursive_copy_collector_rejects_host_paths_and_unaudited_excludes() {
         "${AROS_BUILD_DIR}/staged"
     );
     assert_eq!(parsed.skipped_copy_directories.len(), 2, "{parsed:#?}");
-    assert!(parsed
-        .skipped_copy_directories
-        .iter()
-        .any(|message| message.contains("host-copy")));
-    assert!(parsed
-        .skipped_copy_directories
-        .iter()
-        .any(|message| message.contains("filtered-copy")));
+    assert!(
+        parsed
+            .skipped_copy_directories
+            .iter()
+            .any(|message| message.contains("host-copy"))
+    );
+    assert!(
+        parsed
+            .skipped_copy_directories
+            .iter()
+            .any(|message| message.contains("filtered-copy"))
+    );
 }
 
 #[test]
@@ -1510,18 +1530,24 @@ fn freetype_keeps_independent_prefixed_source_fragments() {
         .find(|target| target.mmake_name == "workbench-libs-freetype-linklib")
         .expect("the independently resolvable FT2 source block must retain the target");
     assert!(!target.source_files.is_empty());
-    assert!(target
-        .source_files
-        .iter()
-        .all(|source| source.starts_with("${AROS_PORTS_DIR}/freetype2/freetype-2.15.0/src/")));
-    assert!(target
-        .source_files
-        .iter()
-        .any(|source| source.ends_with("/gzip/ftgzip")));
-    assert!(!target
-        .source_files
-        .iter()
-        .any(|source| source == "gzip/ftgzip"));
+    assert!(
+        target
+            .source_files
+            .iter()
+            .all(|source| source.starts_with("${AROS_PORTS_DIR}/freetype2/freetype-2.15.0/src/"))
+    );
+    assert!(
+        target
+            .source_files
+            .iter()
+            .any(|source| source.ends_with("/gzip/ftgzip"))
+    );
+    assert!(
+        !target
+            .source_files
+            .iter()
+            .any(|source| source == "gzip/ftgzip")
+    );
     assert!(parsed.partial_source_lists.iter().any(|diagnostic| {
         diagnostic.contains("workbench-libs-freetype-linklib")
             && diagnostic.contains("omitted unresolved source fragment")
@@ -1575,10 +1601,12 @@ fn mesa_included_config_resolves_fetch_and_public_headers_for_all_profiles() {
         assert_eq!(fetch.patches, "mesa-26.3.0-aros.diff:mesa-26.3.0:-p1");
 
         assert_eq!(parsed.copy_includes.len(), 5, "{cpu}");
-        assert!(parsed
-            .copy_includes
-            .iter()
-            .all(|copy| copy.name == "mesa3d-includes-copy" && copy.flatten));
+        assert!(
+            parsed
+                .copy_includes
+                .iter()
+                .all(|copy| copy.name == "mesa3d-includes-copy" && copy.flatten)
+        );
         let headers: BTreeMap<_, _> = parsed
             .copy_includes
             .iter()
@@ -1856,10 +1884,12 @@ fn concrete_profiles_keep_core_conditional_targets_and_select_png_sources() {
             cpu == "aarch64",
             "{cpu}-{platform} selected the wrong Arm PNG branch"
         );
-        assert!(parsed_targets["kernel-kernel"]
-            .source_files
-            .iter()
-            .any(|source| source == "kernel_mm"));
+        assert!(
+            parsed_targets["kernel-kernel"]
+                .source_files
+                .iter()
+                .any(|source| source == "kernel_mm")
+        );
     }
 
     let arm = target_context("arm", "raspi", "hard");
@@ -1876,10 +1906,12 @@ fn concrete_profiles_keep_core_conditional_targets_and_select_png_sources() {
         .find(|target| target.mmake_name == "linklibs-aeabi")
         .unwrap();
     assert!(aeabi.source_files.iter().any(|source| source == "i2d"));
-    assert!(!aeabi
-        .source_files
-        .iter()
-        .any(|source| source == "softfloat"));
+    assert!(
+        !aeabi
+            .source_files
+            .iter()
+            .any(|source| source == "softfloat")
+    );
 
     let kernel_file = root.join("rom/kernel/mmakefile.src");
     let mut no_mmu = target_context("x86_64", "pc", "");
@@ -1891,24 +1923,30 @@ fn concrete_profiles_keep_core_conditional_targets_and_select_png_sources() {
         .iter()
         .find(|target| target.mmake_name == "kernel-kernel")
         .unwrap();
-    assert!(kernel
-        .source_files
-        .iter()
-        .all(|source| source != "kernel_mm"));
+    assert!(
+        kernel
+            .source_files
+            .iter()
+            .all(|source| source != "kernel_mm")
+    );
 
     let mut unknown_mmu = target_context("x86_64", "pc", "");
     unknown_mmu.use_mmu = None;
     let kernel =
         super::parse_mmakefile_with_dirs_and_context(&kernel_file, &root, &dirs, &unknown_mmu)
             .unwrap();
-    assert!(kernel
-        .targets
-        .iter()
-        .all(|target| target.mmake_name != "kernel-kernel"));
-    assert!(kernel
-        .skipped_programs
-        .iter()
-        .any(|diagnostic| diagnostic.contains("unevaluated Make conditional")));
+    assert!(
+        kernel
+            .targets
+            .iter()
+            .all(|target| target.mmake_name != "kernel-kernel")
+    );
+    assert!(
+        kernel
+            .skipped_programs
+            .iter()
+            .any(|diagnostic| diagnostic.contains("unevaluated Make conditional"))
+    );
 }
 
 #[test]
@@ -1937,31 +1975,43 @@ fn btcore_plain_local_source_inventory_is_real_in_all_current_profiles() {
         assert_eq!(btcore.module_type, ModuleType::LinkLib);
         assert_eq!(btcore.target_name, "btcore");
         assert_eq!(btcore.source_files.len(), 33, "{cpu}-{platform}");
-        assert!(btcore
-            .source_files
-            .iter()
-            .all(|source| source.starts_with("${AROS_SOURCE_DIR}/rom/bluetooth/stack/")));
-        assert!(btcore
-            .source_files
-            .iter()
-            .any(|source| source.ends_with("/core/security/smp_manager")));
-        assert!(btcore
-            .source_files
-            .iter()
-            .any(|source| source.ends_with("/aros/input_bridge")));
-        assert!(btcore
-            .source_files
-            .iter()
-            .any(|source| source.ends_with("/protocols/rfcomm/rfcomm")));
-        assert!(btcore
-            .source_files
-            .iter()
-            .any(|source| source.ends_with("/protocols/sdp/sdp_server")));
+        assert!(
+            btcore
+                .source_files
+                .iter()
+                .all(|source| source.starts_with("${AROS_SOURCE_DIR}/rom/bluetooth/stack/"))
+        );
+        assert!(
+            btcore
+                .source_files
+                .iter()
+                .any(|source| source.ends_with("/core/security/smp_manager"))
+        );
+        assert!(
+            btcore
+                .source_files
+                .iter()
+                .any(|source| source.ends_with("/aros/input_bridge"))
+        );
+        assert!(
+            btcore
+                .source_files
+                .iter()
+                .any(|source| source.ends_with("/protocols/rfcomm/rfcomm"))
+        );
+        assert!(
+            btcore
+                .source_files
+                .iter()
+                .any(|source| source.ends_with("/protocols/sdp/sdp_server"))
+        );
         assert!(parsed.skipped_local_make_includes.is_empty());
-        assert!(parsed
-            .skipped_programs
-            .iter()
-            .all(|message| !message.contains("linklibs-btcore")));
+        assert!(
+            parsed
+                .skipped_programs
+                .iter()
+                .all(|message| !message.contains("linklibs-btcore"))
+        );
     }
 }
 
@@ -2069,11 +2119,13 @@ fn zstd_wildcard_source_inventory_is_exact_once_ports_are_materialized() {
         assert_eq!(static_lib.module_type, ModuleType::LinkLib);
         assert_eq!(static_lib.target_name, "zstd-static");
         assert!(static_lib.canonical_linklib_output);
-        assert!(parsed
-            .flags
-            .spec_switches
-            .iter()
-            .any(|flag| flag == "static"));
+        assert!(
+            parsed
+                .flags
+                .spec_switches
+                .iter()
+                .any(|flag| flag == "static")
+        );
 
         let copy = parsed
             .copy_includes
@@ -2094,11 +2146,13 @@ fn zstd_wildcard_source_inventory_is_exact_once_ports_are_materialized() {
         assert_eq!(fetch.destination, "${AROS_PORTS_DIR}/zstd");
         assert!(fetch.origins.contains("/v1.6.0"));
         assert!(parsed.skipped_local_make_includes.is_empty(), "{cpu}");
-        assert!(parsed
-            .skipped_programs
-            .iter()
-            .all(|message| !message.contains("workbench-libs-zstd-library")
-                && !message.contains("linklibs-zstd")));
+        assert!(
+            parsed
+                .skipped_programs
+                .iter()
+                .all(|message| !message.contains("workbench-libs-zstd-library")
+                    && !message.contains("linklibs-zstd"))
+        );
     }
 }
 
@@ -2275,10 +2329,12 @@ fn literal_define_header_adoption_rejects_output_traversal() {
     )
     .unwrap();
     assert!(parsed.define_headers.is_empty());
-    assert!(parsed
-        .targets
-        .iter()
-        .all(|target| target.mmake_name != "provider"));
+    assert!(
+        parsed
+            .targets
+            .iter()
+            .all(|target| target.mmake_name != "provider")
+    );
     assert!(!parsed.skipped_local_make_includes.is_empty());
 }
 
@@ -2327,9 +2383,11 @@ fn literal_define_owned_scope_binds_the_recorded_include_site() {
         "{:#?}",
         parsed.skipped_local_make_includes
     );
-    assert!(parsed.define_headers[0]
-        .definitions
-        .contains(&"AH_ASSERT 1".to_owned()));
+    assert!(
+        parsed.define_headers[0]
+            .definitions
+            .contains(&"AH_ASSERT 1".to_owned())
+    );
     assert_eq!(parsed.targets[0].source_files, ["one"]);
 }
 
@@ -2407,10 +2465,12 @@ fn literal_define_fragment_cannot_change_non_source_build_properties() {
     )
     .unwrap();
     assert!(parsed.define_headers.is_empty());
-    assert!(parsed
-        .targets
-        .iter()
-        .all(|target| target.mmake_name != "provider"));
+    assert!(
+        parsed
+            .targets
+            .iter()
+            .all(|target| target.mmake_name != "provider")
+    );
 
     // Even a variable which genuinely controls a header branch cannot be
     // an ambient template property or one of the provider's implicit
@@ -2484,10 +2544,12 @@ fn literal_define_fragment_cannot_change_non_source_build_properties() {
     )
     .unwrap();
     assert!(parsed.define_headers.is_empty());
-    assert!(parsed
-        .targets
-        .iter()
-        .all(|target| target.mmake_name != "provider"));
+    assert!(
+        parsed
+            .targets
+            .iter()
+            .all(|target| target.mmake_name != "provider")
+    );
 }
 
 #[test]
@@ -2513,10 +2575,12 @@ fn literal_define_header_rejects_duplicate_active_macro_names() {
     )
     .unwrap();
     assert!(parsed.define_headers.is_empty());
-    assert!(parsed
-        .targets
-        .iter()
-        .all(|target| target.mmake_name != "provider"));
+    assert!(
+        parsed
+            .targets
+            .iter()
+            .all(|target| target.mmake_name != "provider")
+    );
 }
 
 #[test]
@@ -2554,10 +2618,12 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
                 )
             });
             assert_eq!(target.source_files.len(), source_count, "{cpu}: {mmake}");
-            assert!(target
-                .source_files
-                .iter()
-                .all(|source| source.starts_with("${AROS_PORTS_DIR}/zlib/zlib/")));
+            assert!(
+                target
+                    .source_files
+                    .iter()
+                    .all(|source| source.starts_with("${AROS_PORTS_DIR}/zlib/zlib/"))
+            );
             assert_eq!(
                 target.include_dirs,
                 ["${AROS_PORTS_DIR}/zlib/zlib"],
@@ -2580,16 +2646,20 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
                 "{cpu}: {define}"
             );
         }
-        assert!(!module
-            .defines
-            .iter()
-            .any(|value| { matches!(value.as_str(), "NO_STRERROR" | "NDEBUG" | "NO_GZIP") }));
+        assert!(
+            !module
+                .defines
+                .iter()
+                .any(|value| { matches!(value.as_str(), "NO_STRERROR" | "NDEBUG" | "NO_GZIP") })
+        );
 
         let static_lib = targets["linklibs-z-static"];
-        assert!(static_lib
-            .defines
-            .iter()
-            .any(|value| value == "NO_STRERROR"));
+        assert!(
+            static_lib
+                .defines
+                .iter()
+                .any(|value| value == "NO_STRERROR")
+        );
         assert!(static_lib.defines.iter().any(|value| value == "NDEBUG"));
         assert!(!static_lib.defines.iter().any(|value| value == "NO_GZIP"));
 
@@ -2642,10 +2712,12 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
         assert_eq!(transform.name, "workbench-libs-z-geninc");
         assert_eq!(transform.input, "${AROS_PORTS_DIR}/zlib/zlib/zconf.h.chr");
         assert_eq!(transform.output, "${AROS_SDK_INCLUDE_DIR}/zconf.h");
-        assert!(parsed
-            .adhoc_header_rules
-            .iter()
-            .all(|rule| rule.dest != "zconf.h"));
+        assert!(
+            parsed
+                .adhoc_header_rules
+                .iter()
+                .all(|rule| rule.dest != "zconf.h")
+        );
 
         let x86_define = module
             .defines
@@ -2668,9 +2740,9 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
         );
 
         assert!(parsed.skipped_local_make_includes.is_empty(), "{cpu}");
-        assert!(parsed.skipped_programs.iter().all(|message| !message
-            .contains("workbench-libs-z")
-            && !message.contains("linklibs-z")));
+        assert!(parsed.skipped_programs.iter().all(
+            |message| !message.contains("workbench-libs-z") && !message.contains("linklibs-z")
+        ));
     }
 }
 
@@ -2733,14 +2805,18 @@ fn broad_safe_fragment_without_a_fetch_owner_remains_deferred() {
         &target_context("x86_64", "pc", ""),
     )
     .unwrap();
-    assert!(parsed
-        .targets
-        .iter()
-        .all(|target| target.mmake_name != "unowned"));
-    assert!(parsed
-        .skipped_local_make_includes
-        .iter()
-        .any(|message| message.contains("broader than one plain source-list")));
+    assert!(
+        parsed
+            .targets
+            .iter()
+            .all(|target| target.mmake_name != "unowned")
+    );
+    assert!(
+        parsed
+            .skipped_local_make_includes
+            .iter()
+            .any(|message| message.contains("broader than one plain source-list"))
+    );
 }
 
 #[test]
@@ -3432,8 +3508,10 @@ fn real_tree_retains_exactly_three_abi_skeletons_and_zero_source_version() {
                 .extend(rule.dependencies.iter().map(String::as_str));
         }
         assert!(metas[mmake].contains(&format!("{mmake}-includes").as_str()));
-        assert!(metas[&format!("linklibs-{modname}").as_str()]
-            .contains(&format!("{mmake}-linklib").as_str()));
+        assert!(
+            metas[&format!("linklibs-{modname}").as_str()]
+                .contains(&format!("{mmake}-linklib").as_str())
+        );
         assert!(metas.contains_key(format!("{mmake}-kobj").as_str()));
         assert!(metas.contains_key(
                 format!(
@@ -3465,9 +3543,11 @@ fn real_tree_retains_exactly_three_abi_skeletons_and_zero_source_version() {
     assert_eq!(usb_class.mod_suffix.as_deref(), Some("class"));
     assert!(!usb_class.genmodule_only);
     assert!(!usb_class.source_files.is_empty());
-    assert!(!root
-        .join(format!("rom/usb/classes/{class}/include/mmakefile.src"))
-        .exists());
+    assert!(
+        !root
+            .join(format!("rom/usb/classes/{class}/include/mmakefile.src"))
+            .exists()
+    );
 
     let parsed = super::parse_mmakefile_with_dirs(
         &root.join("workbench/libs/version/mmakefile.src"),
@@ -3483,11 +3563,13 @@ fn real_tree_retains_exactly_three_abi_skeletons_and_zero_source_version() {
     assert_eq!(version.module_type, ModuleType::Library);
     assert!(version.genmodule_only);
     assert!(version.source_files.is_empty());
-    assert!(parsed
-        .meta_rules
-        .iter()
-        .any(|rule| rule.name == "linklibs-version"
-            && rule.dependencies == ["workbench-libs-version-linklib"]));
+    assert!(
+        parsed
+            .meta_rules
+            .iter()
+            .any(|rule| rule.name == "linklibs-version"
+                && rule.dependencies == ["workbench-libs-version-linklib"])
+    );
 }
 
 #[test]
@@ -3555,14 +3637,18 @@ fn context_free_stdc_does_not_reuse_a_frozen_uncertain_math_inventory() {
         &dirs(),
     )
     .unwrap();
-    assert!(!parsed
-        .targets
-        .iter()
-        .any(|target| target.mmake_name == "compiler-stdc"));
-    assert!(parsed
-        .skipped_programs
-        .iter()
-        .any(|reason| reason.contains("STDC_FILES") && reason.contains("unsafe Make variable")));
+    assert!(
+        !parsed
+            .targets
+            .iter()
+            .any(|target| target.mmake_name == "compiler-stdc")
+    );
+    assert!(
+        parsed
+            .skipped_programs
+            .iter()
+            .any(|reason| reason.contains("STDC_FILES") && reason.contains("unsafe Make variable"))
+    );
 }
 
 #[test]
@@ -3685,9 +3771,11 @@ fn real_tree_module_output_metadata_has_expected_coverage() {
         "kernel-bluetooth-classes-btserial",
         "kernel-bluetooth-classes-btpan",
     ] {
-        assert!(suffixes
-            .iter()
-            .any(|(mmake, suffix)| mmake == expected && suffix == "class"));
+        assert!(
+            suffixes
+                .iter()
+                .any(|(mmake, suffix)| mmake == expected && suffix == "class")
+        );
     }
     assert_eq!(
         install_dirs
@@ -3846,22 +3934,30 @@ fn programs_sharing_a_metamake_name_get_their_own_ids_and_stay_under_the_name() 
     mixed_context.shared_program_mmake_names =
         super::shared_program_mmake_names(&[parse("mixed", &context)]);
     let mixed = parse("mixed", &mixed_context);
-    assert!(mixed
-        .targets
-        .iter()
-        .any(|t| t.mmake_name == "both-mixed" && t.target_name == "Other"));
-    assert!(mixed
-        .targets
-        .iter()
-        .any(|t| t.mmake_name == "both" && t.module_type == ModuleType::ProgramGroup));
-    assert!(mixed
-        .meta_rules
-        .iter()
-        .any(|r| r.name == "both" && r.dependencies.contains(&"both-mixed".into())));
-    assert!(mixed
-        .meta_rules
-        .iter()
-        .any(|r| r.name == "both-mixed" && r.dependencies.contains(&"includes".into())));
+    assert!(
+        mixed
+            .targets
+            .iter()
+            .any(|t| t.mmake_name == "both-mixed" && t.target_name == "Other")
+    );
+    assert!(
+        mixed
+            .targets
+            .iter()
+            .any(|t| t.mmake_name == "both" && t.module_type == ModuleType::ProgramGroup)
+    );
+    assert!(
+        mixed
+            .meta_rules
+            .iter()
+            .any(|r| r.name == "both" && r.dependencies.contains(&"both-mixed".into()))
+    );
+    assert!(
+        mixed
+            .meta_rules
+            .iter()
+            .any(|r| r.name == "both-mixed" && r.dependencies.contains(&"includes".into()))
+    );
     let first = [parse("group", &context), parse("Prog", &context)];
     let shared = super::shared_program_mmake_names(&first);
     assert_eq!(shared, BTreeSet::from(["shared".to_owned()]));
@@ -3869,16 +3965,20 @@ fn programs_sharing_a_metamake_name_get_their_own_ids_and_stay_under_the_name() 
     context.shared_program_mmake_names = shared;
     let group = parse("group", &context);
     let program = parse("Prog", &context);
-    assert!(group
-        .targets
-        .iter()
-        .any(|target| target.mmake_name == "shared"
-            && target.module_type == ModuleType::ProgramGroup));
-    assert!(program
-        .targets
-        .iter()
-        .any(|target| target.mmake_name == "shared-prog"
-            && target.module_type == ModuleType::Program));
+    assert!(
+        group
+            .targets
+            .iter()
+            .any(|target| target.mmake_name == "shared"
+                && target.module_type == ModuleType::ProgramGroup)
+    );
+    assert!(
+        program
+            .targets
+            .iter()
+            .any(|target| target.mmake_name == "shared-prog"
+                && target.module_type == ModuleType::Program)
+    );
     let rule = |name: &str| {
         program
             .meta_rules
@@ -3889,9 +3989,11 @@ fn programs_sharing_a_metamake_name_get_their_own_ids_and_stay_under_the_name() 
     };
     assert_eq!(rule("shared-prog"), ["includes", "linklibs"]);
     assert!(rule("shared").contains(&"shared-prog".to_owned()));
-    assert!(program
-        .make_meta_providers
-        .contains(&"shared-prog".to_owned()));
+    assert!(
+        program
+            .make_meta_providers
+            .contains(&"shared-prog".to_owned())
+    );
 }
 
 #[test]
@@ -3931,10 +4033,12 @@ fn explicit_module_include_directory_is_private_or_rejected() {
     ] {
         let rejected = parse(invalid);
         assert!(rejected.targets.is_empty());
-        assert!(rejected
-            .skipped_programs
-            .iter()
-            .any(|message| message.contains("includedir=")));
+        assert!(
+            rejected
+                .skipped_programs
+                .iter()
+                .any(|message| message.contains("includedir="))
+        );
     }
 }
 

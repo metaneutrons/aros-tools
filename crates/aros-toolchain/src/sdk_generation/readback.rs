@@ -1,15 +1,15 @@
 //! Downloaded SDK generation/package joins, without execution authentication.
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 
-use super::{error, record_bytes, GenerationRecord, GnuGenerationRecordV1, LlvmGenerationRecordV1};
+use super::{GenerationRecord, GnuGenerationRecordV1, LlvmGenerationRecordV1, error, record_bytes};
 use crate::compatibility::{
-    readback_portable_native_compatibility, PortableNativeCompatibilityRequest,
+    PortableNativeCompatibilityRequest, readback_portable_native_compatibility,
 };
 use crate::release_inputs::ReleaseInputs;
 use crate::sdk_package::{self, SdkVerificationRequest, VerifiedSdkPackage};
 use crate::source_lock::CompilerFamily;
-use crate::{canonical, ContractError};
+use crate::{ContractError, canonical};
 
 /// Independent selections for one downloaded SDK generation closure.
 ///

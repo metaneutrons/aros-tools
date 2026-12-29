@@ -15,21 +15,21 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use aros_common::native_build_contract::{
-    load_bound_native_build_contract, LoadedNativeBuildContract,
+    LoadedNativeBuildContract, load_bound_native_build_contract,
 };
 use aros_common::{
+    CancellationToken, Sha256Digest, TargetProfile, TreeTraversalLimits,
     copy_tree_from_snapshot_nofollow, create_unique_directory_nofollow,
     measure_regular_file_bounded, measure_tree_content_cas_bounded, sha256_bytes,
-    validate_private_directory_nofollow, CancellationToken, Sha256Digest, TargetProfile,
-    TreeTraversalLimits,
+    validate_private_directory_nofollow,
 };
 use aros_fetch::engine::source_receipt::VerifiedSourceReceipt;
 use serde::{Deserialize, Serialize};
 
-use crate::wheel_environment::{
-    base_environment, run_phase, PreparedWheelEnvironment, WheelPhaseReceipt,
-};
 use crate::ContractError;
+use crate::wheel_environment::{
+    PreparedWheelEnvironment, WheelPhaseReceipt, base_environment, run_phase,
+};
 
 const DOCUMENT_LIMIT: u64 = 1024 * 1024;
 

@@ -10,16 +10,16 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aros_common::{sha256_bytes, CancellationToken, Sha256Digest};
-use serde_json::{json, Value};
+use aros_common::{CancellationToken, Sha256Digest, sha256_bytes};
+use serde_json::{Value, json};
 
 use super::super::llvm_sdk_portable::{self, LlvmSdkLinkSelection, LlvmSdkPortableExpectations};
 use super::llvm_sdk_tests::{self, BindingMode, Fixture};
 use super::{execute_native_compatibility, execute_native_compatibility_with_export};
 use crate::compatibility::{
-    readback_portable_native_compatibility, CompatibilityHelperReport, CompatibilityPreparation,
-    LlvmSdkGeneratedRootRequest, NativeCompatibilityExpectedPackage,
-    NativeCompatibilityInputClaims, PortableNativeCompatibilityRequest,
+    CompatibilityHelperReport, CompatibilityPreparation, LlvmSdkGeneratedRootRequest,
+    NativeCompatibilityExpectedPackage, NativeCompatibilityInputClaims,
+    PortableNativeCompatibilityRequest, readback_portable_native_compatibility,
 };
 
 const BINDING_MEMBER: &str = "llvm-sdk-aros-native-consumer-binding.json";

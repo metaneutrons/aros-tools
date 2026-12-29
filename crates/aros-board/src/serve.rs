@@ -8,14 +8,14 @@
 //! exact interface.
 
 use super::config::{
-    parse_unicast_mac, Board, Transport, NETWORK_SERVER_ADDRESS_FIELD,
-    NETWORK_TARGET_ADDRESS_FIELD, USB_ECM_HOST_ADDRESS_FIELD, USB_ECM_TARGET_ADDRESS_FIELD,
+    Board, NETWORK_SERVER_ADDRESS_FIELD, NETWORK_TARGET_ADDRESS_FIELD, Transport,
+    USB_ECM_HOST_ADDRESS_FIELD, USB_ECM_TARGET_ADDRESS_FIELD, parse_unicast_mac,
 };
 use super::dhcp::{self, DhcpConfig};
 use super::tftp;
 use super::{EventSink, UsbEcmAdapter};
 use aros_common::{DiagnosticContext, LogLevel};
-use if_addrs::{get_if_addrs, IfAddr};
+use if_addrs::{IfAddr, get_if_addrs};
 use miette::Result;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::PathBuf;
@@ -437,8 +437,8 @@ fn displayed_addresses(addresses: &[Ipv4Addr]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{resolve_from_adapters, validated_subnet_mask};
-    use crate::config::{Board, BoardConfig, Transport, UsbEcmConfig, UsbEcmIdentity};
     use crate::UsbEcmAdapter;
+    use crate::config::{Board, BoardConfig, Transport, UsbEcmConfig, UsbEcmIdentity};
     use std::net::{IpAddr, Ipv4Addr};
     use std::path::PathBuf;
 

@@ -10,7 +10,7 @@
 use std::path::Path;
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
 use crate::make_vars::{ConditionalTruth, VarScope};
 
 /// A named MetaMake target that only creates declared output directories.
@@ -306,10 +306,10 @@ fn collect_directory_setups_internal(
             continue;
         }
         if let Some(directive) = conditional_directive(header) {
-            if line_states.is_none() {
-                if let Some(rule) = current.as_mut() {
-                    add_issue(rule, RuleIssue::ConditionalSyntax);
-                }
+            if line_states.is_none()
+                && let Some(rule) = current.as_mut()
+            {
+                add_issue(rule, RuleIssue::ConditionalSyntax);
             }
             match directive {
                 ConditionalDirective::Open => conditional_depth += 1,
@@ -1341,9 +1341,11 @@ mod tests {
             collect_with_context(frozen_alias, Path::new("compiler/startup"), None);
         assert!(decls.is_empty());
         assert_eq!(rejected.len(), 1, "{rejected:#?}");
-        assert!(rejected[0]
-            .reason
-            .contains("unsafe Make variable `AROS_LIB`"));
+        assert!(
+            rejected[0]
+                .reason
+                .contains("unsafe Make variable `AROS_LIB`")
+        );
 
         let reset = "define STARTUP_DIRS\nunsafe\nendef\nSTARTUP_DIRS := $(AROS_LIB)\n%rule_makedirs dirs=\"$(STARTUP_DIRS)\" setuptarget=reset-startup\n";
         let (decls, rejected) = collect_with_context(reset, Path::new("compiler/startup"), None);
@@ -1535,9 +1537,11 @@ mod tests {
             collect_with_context(overridden, Path::new("workbench/example"), None);
         assert!(decls.is_empty());
         assert_eq!(rejected.len(), 1, "{rejected:#?}");
-        assert!(rejected[0]
-            .reason
-            .contains("differs from source-configured"));
+        assert!(
+            rejected[0]
+                .reason
+                .contains("differs from source-configured")
+        );
 
         // Exercise this collector's entry cap independently of the shared
         // expression evaluator's earlier expansion/scan limits.

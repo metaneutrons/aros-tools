@@ -17,12 +17,12 @@ use aros_common::elf::riscv::ArtifactRole;
 use aros_common::elf::{self, SHF_ALLOC, SHT_NOBITS};
 use aros_common::toolchain_layout::ToolchainToolLayout;
 use aros_common::{
+    AROS_TOOLCHAIN_MANIFEST_FILE, ArosCompilerIdentity, ArosToolchainManifest, Diagnostic,
+    DiagnosticCode, DiagnosticFormat, DiagnosticSet, DiagnosticStage, Sha256Digest, TargetProfile,
     canonical_source_file, measure_regular_file_bounded, render_diagnostics,
-    run_output_with_timeout, sha256_bytes, toolchain_tree_inventory, ArosCompilerIdentity,
-    ArosToolchainManifest, Diagnostic, DiagnosticCode, DiagnosticFormat, DiagnosticSet,
-    DiagnosticStage, Sha256Digest, TargetProfile, AROS_TOOLCHAIN_MANIFEST_FILE,
+    run_output_with_timeout, sha256_bytes, toolchain_tree_inventory,
 };
-use clap::{error::ErrorKind, Parser};
+use clap::{Parser, error::ErrorKind};
 use serde::Serialize;
 
 const MAX_SOURCE_CONFIG_BYTES: u64 = 1024 * 1024;

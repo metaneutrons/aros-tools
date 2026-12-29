@@ -1,5 +1,5 @@
 use aros_common::ArosToolchainManifest;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const FIXTURE: &str = include_str!("fixtures/toolchain-manifest-v2.examples.json");
 
@@ -39,10 +39,12 @@ fn synthetic_v2_examples_parse_validate_and_roundtrip() {
         .collect();
     assert_eq!(names.len(), examples.len(), "example names must be unique");
     for example in examples {
-        assert!(example["evidence"]
-            .as_str()
-            .unwrap()
-            .contains("no build or SDK proof"));
+        assert!(
+            example["evidence"]
+                .as_str()
+                .unwrap()
+                .contains("no build or SDK proof")
+        );
         let name = example["name"].as_str().unwrap();
         let manifest: ArosToolchainManifest = serde_json::from_value(example["manifest"].clone())
             .unwrap_or_else(|error| panic!("{name} did not deserialize: {error}"));

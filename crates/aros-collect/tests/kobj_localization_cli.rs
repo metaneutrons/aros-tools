@@ -44,7 +44,7 @@ fn incomplete_localization_invocations_fail_before_mutation() {
 #[cfg(unix)]
 #[test]
 fn failed_localization_preserves_the_original_and_refuses_symlinks() {
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::{PermissionsExt, symlink};
     let root = tempfile::tempdir().unwrap();
     let object = root.path().join("retained.o");
     let mut bytes = vec![0u8; 64];
@@ -211,9 +211,11 @@ void (*entry)(void) __attribute__((section(".aros.set.INITLIB.10"))) = init;
         .args(["--", "-r", "-m", "riscvelf_aros", "-o"])
         .arg(&actual)
         .arg(&input));
-    assert!(fs::read_to_string(&script)
-        .unwrap()
-        .contains("__INITLIB_LIST__"));
+    assert!(
+        fs::read_to_string(&script)
+            .unwrap()
+            .contains("__INITLIB_LIST__")
+    );
     let events = fs::read_to_string(log).unwrap();
     assert!(events.contains("collection.libreq.merged"));
     assert!(!events.contains("collection.skipped"));
@@ -240,9 +242,10 @@ void (*entry)(void) __attribute__((section(".aros.set.INITLIB.10"))) = init;
         .arg("--")
         .arg(&reference));
     let text = String::from_utf8(symbols.stdout).unwrap();
-    assert!(text
-        .lines()
-        .any(|line| line.split_whitespace().count() == 2 && line.contains("__MISSING_LIST__")));
+    assert!(
+        text.lines()
+            .any(|line| line.split_whitespace().count() == 2 && line.contains("__MISSING_LIST__"))
+    );
     let mut reference_command = Command::new(&objcopy);
     reference_command.arg(&reference);
     for name in [
@@ -260,14 +263,13 @@ void (*entry)(void) __attribute__((section(".aros.set.INITLIB.10"))) = init;
     }
     // Independent literal translation of make.tmpl's awk field-three filter.
     for line in text.lines() {
-        if let Some(name) = line.split_whitespace().nth(2) {
-            if name
+        if let Some(name) = line.split_whitespace().nth(2)
+            && (name
                 .strip_prefix("__")
                 .is_some_and(|tail| tail.ends_with("_LIST__") || tail.ends_with("_END__"))
-                || name.starts_with("__aros_lib")
-            {
-                reference_command.arg("-L").arg(name);
-            }
+                || name.starts_with("__aros_lib"))
+        {
+            reference_command.arg("-L").arg(name);
         }
     }
     run(&mut reference_command);
@@ -302,5 +304,9 @@ void (*entry)(void) __attribute__((section(".aros.set.INITLIB.10"))) = init;
             .unwrap();
         assert_eq!(symbol.binding, aros_common::elf::Binding::Global, "{name}");
     }
-    println!("RV32 KOBJ collected set and byte-identical GNU reference localization passed ({} bytes, SHA256 {})", fs::metadata(&actual).unwrap().len(), aros_common::sha256_bytes(&fs::read(&actual).unwrap()));
+    println!(
+        "RV32 KOBJ collected set and byte-identical GNU reference localization passed ({} bytes, SHA256 {})",
+        fs::metadata(&actual).unwrap().len(),
+        aros_common::sha256_bytes(&fs::read(&actual).unwrap())
+    );
 }

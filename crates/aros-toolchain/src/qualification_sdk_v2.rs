@@ -5,11 +5,11 @@
 //! remain opaque and separately acquired.
 
 use aros_common::Sha256Digest;
-use serde::{de, Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 
-use crate::qualification_evidence::safe_segment;
-use crate::release_inputs::{ReleaseInputs, ACTIVE_HOSTS};
 use crate::ContractError;
+use crate::qualification_evidence::safe_segment;
+use crate::release_inputs::{ACTIVE_HOSTS, ReleaseInputs};
 
 #[cfg(unix)]
 use crate::sdk_generation_matrix::IndexedSdkGenerationReadback;
@@ -241,11 +241,13 @@ mod tests {
         let value =
             serde_json::to_value(claim("sdk", "compiler", "rv64", "linux-aarch64")).unwrap();
 
-        assert!(validate_structure(&vec![
-            claim("sdk", "compiler", "rv64", "linux-aarch64");
-            MAX_CLAIMS + 1
-        ])
-        .is_err());
+        assert!(
+            validate_structure(&vec![
+                claim("sdk", "compiler", "rv64", "linux-aarch64");
+                MAX_CLAIMS + 1
+            ])
+            .is_err()
+        );
 
         let mut unknown = value.clone();
         unknown["unexpected"] = serde_json::json!(true);

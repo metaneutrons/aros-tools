@@ -24,9 +24,9 @@ use crate::make_vars::{
     collect_vars_impl_with_forward_locals, strip_make_comment, variable_assignment,
 };
 use crate::parser::{
-    is_concrete_build_invocation, join_continuations, select_target_invocations, TargetContext,
+    TargetContext, is_concrete_build_invocation, join_continuations, select_target_invocations,
 };
-use crate::sources::{evaluate_macro_sources, EvaluatedSources};
+use crate::sources::{EvaluatedSources, evaluate_macro_sources};
 use aros_common::read_source;
 use std::collections::HashSet;
 use std::fs;

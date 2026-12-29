@@ -8,23 +8,24 @@ use std::process::Command;
 use std::time::Duration;
 
 use aros_common::{
-    run_output, run_status, sha256_file, ArosToolchainManifest, CancellationToken, Sha256Digest,
+    ArosToolchainManifest, CancellationToken, Sha256Digest, run_output, run_status, sha256_file,
 };
-use flate2::{write::GzEncoder, Compression};
+use flate2::{Compression, write::GzEncoder};
 use serde_json::json;
 use tar::{Builder, Header};
 
 use super::{
-    execute_native_compatibility, execute_native_compatibility_with_readback,
-    CompatibilityReceiptDocument, CompatibilityReceiptPortsSource, NativeCompatibilityRequest,
-    StandaloneFixtures, COMPATIBILITY_RECEIPT_SCHEMA,
+    COMPATIBILITY_RECEIPT_SCHEMA, CompatibilityReceiptDocument, CompatibilityReceiptPortsSource,
+    NativeCompatibilityRequest, StandaloneFixtures, execute_native_compatibility,
+    execute_native_compatibility_with_readback,
 };
 use crate::compatibility::{
-    prepare, prepare_host_tool_closure, CompatibilityHostTool, CompatibilityPreparationRequest,
-    HostToolClosureRequest, TwoRootRelocation, CXX_COLLECTOR_SYMBOL, C_COLLECTOR_SYMBOL,
-    REQUIRED_NATIVE_COMPATIBILITY_HOST_TOOLS,
+    C_COLLECTOR_SYMBOL, CXX_COLLECTOR_SYMBOL, CompatibilityHostTool,
+    CompatibilityPreparationRequest, HostToolClosureRequest,
+    REQUIRED_NATIVE_COMPATIBILITY_HOST_TOOLS, TwoRootRelocation, prepare,
+    prepare_host_tool_closure,
 };
-use crate::compatibility_ports::{materialize, CompatibilityPortsLock, CompatibilityPortsSources};
+use crate::compatibility_ports::{CompatibilityPortsLock, CompatibilityPortsSources, materialize};
 use crate::package_extract::ExtractedPackage;
 use crate::package_verify::VerifiedPackage;
 use crate::profiles::Profiles;
@@ -75,11 +76,13 @@ fn executes_every_phase_with_two_roots_and_closed_environments() {
         report.native_sdk.is_none(),
         "legacy execution must not gain a source-v2 SDK gate"
     );
-    assert!(report
-        .probes
-        .reports
-        .values()
-        .all(|probe| !probe.commands.is_empty()));
+    assert!(
+        report
+            .probes
+            .reports
+            .values()
+            .all(|probe| !probe.commands.is_empty())
+    );
     assert_eq!(
         report.probes.reports[&crate::compatibility::CompatibilityPhase::CmakeConsumer]
             .host_tools
@@ -97,10 +100,12 @@ fn executes_every_phase_with_two_roots_and_closed_environments() {
         REQUIRED_NATIVE_COMPATIBILITY_HOST_TOOLS
     );
     assert_eq!(report.standalone.targets.len(), 2);
-    assert!(report
-        .standalone
-        .targets
-        .contains_key("x86_64-unknown-aros"));
+    assert!(
+        report
+            .standalone
+            .targets
+            .contains_key("x86_64-unknown-aros")
+    );
     assert!(report.standalone.targets.contains_key("i386-unknown-aros"));
     assert!(report.receipt.path.is_file());
     let receipt: serde_json::Value =

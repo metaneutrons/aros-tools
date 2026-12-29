@@ -5,7 +5,7 @@ use std::fs::{self, FileTimes, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use super::{budget::ExtractionBudget, extraction_failure, FetchResult};
+use super::{FetchResult, budget::ExtractionBudget, extraction_failure};
 
 fn real_path(root: &Path, relative: &Path, archive: &str) -> FetchResult<PathBuf> {
     let mut path = root.to_path_buf();
@@ -242,13 +242,15 @@ mod tests {
             entries: 2,
             expanded_bytes: super::super::budget::MAX_ARCHIVE_EXPANDED_BYTES - 2,
         };
-        assert!(materialize(
-            root.path(),
-            &[("alias".into(), "value".into())],
-            &mut budget,
-            "fixture.tar"
-        )
-        .is_err());
+        assert!(
+            materialize(
+                root.path(),
+                &[("alias".into(), "value".into())],
+                &mut budget,
+                "fixture.tar"
+            )
+            .is_err()
+        );
         assert!(!root.path().join("alias").exists());
     }
 

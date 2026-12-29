@@ -1,4 +1,4 @@
-use crate::{parse_mmakefile_with_context, TargetContext};
+use crate::{TargetContext, parse_mmakefile_with_context};
 use std::collections::BTreeMap;
 use std::fs;
 use tempfile::TempDir;
@@ -83,9 +83,7 @@ fn failed_native_scope_cannot_reuse_a_legacy_literal_producer() {
     )
     .unwrap();
     assert!(parsed.source_literal_text_rules.is_empty());
-    assert!(parsed.native_graph_errors.iter().any(|error| error
-        .context
-        .as_ref()
-        .and_then(|ctx| ctx.target.as_deref())
-        == Some("fixture-text")));
+    assert!(parsed.native_graph_errors.iter().any(|error| {
+        error.context.as_ref().and_then(|ctx| ctx.target.as_deref()) == Some("fixture-text")
+    }));
 }

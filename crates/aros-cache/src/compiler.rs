@@ -386,10 +386,10 @@ fn locate_current(program: &'static str) -> Result<PathBuf, which::Error> {
 #[cfg(test)]
 mod tests {
     use super::{
+        CompilerBackend, CompilerBackendChoice, CompilerBackendState, CompilerCacheResolutionError,
+        CompilerCacheSelection, CompilerConfigurationScope, CompilerEnvironment,
         observe_compiler_backend_with, resolve_compiler_cache_for_build_with,
-        resolve_compiler_cache_with, CompilerBackend, CompilerBackendChoice, CompilerBackendState,
-        CompilerCacheResolutionError, CompilerCacheSelection, CompilerConfigurationScope,
-        CompilerEnvironment,
+        resolve_compiler_cache_with,
     };
     use std::cell::Cell;
     use std::path::PathBuf;

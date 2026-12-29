@@ -122,10 +122,12 @@ fn source_boolean_codegen_switches_are_typed_and_reach_all_four_links_once() {
                         .count(),
                     1
                 );
-                assert!(!command
-                    .arguments
-                    .iter()
-                    .any(|flag| flag == if enabled { no } else { yes }));
+                assert!(
+                    !command
+                        .arguments
+                        .iter()
+                        .any(|flag| flag == if enabled { no } else { yes })
+                );
             }
         }
     }
@@ -435,20 +437,28 @@ fn c_commands_do_not_infer_float_mode_or_cpp_mode() {
         ("c", "original"),
     )
     .unwrap();
-    assert!(command
-        .arguments
-        .contains(&"--target=futurecpu-vendor-aros".into()));
-    assert!(!command
-        .arguments
-        .iter()
-        .any(|argument| argument.starts_with("-mfloat-abi=")));
-    assert!(!command
-        .arguments
-        .iter()
-        .any(|argument| argument == "-std=c++17"));
-    assert!(command
-        .arguments
-        .contains(&"-Wl,-Map=/proof/original-c.map,--trace".into()));
+    assert!(
+        command
+            .arguments
+            .contains(&"--target=futurecpu-vendor-aros".into())
+    );
+    assert!(
+        !command
+            .arguments
+            .iter()
+            .any(|argument| argument.starts_with("-mfloat-abi="))
+    );
+    assert!(
+        !command
+            .arguments
+            .iter()
+            .any(|argument| argument == "-std=c++17")
+    );
+    assert!(
+        command
+            .arguments
+            .contains(&"-Wl,-Map=/proof/original-c.map,--trace".into())
+    );
     assert!(command.arguments.contains(&"/proof/original-c.elf".into()));
     assert_eq!(
         command.arguments,
@@ -531,13 +541,17 @@ fn compiler_cpu_and_fpu_facts_apply_for_generic_targets_and_both_languages() {
                 .unwrap();
             assert!(fpu_index < standard_index);
         }
-        assert!(command
-            .arguments
-            .iter()
-            .all(|argument| !argument.contains("--cref")));
-        assert!(command
-            .arguments
-            .contains(&format!("-Wl,-Map=/proof/{label}-{language}.map,--trace")));
+        assert!(
+            command
+                .arguments
+                .iter()
+                .all(|argument| !argument.contains("--cref"))
+        );
+        assert!(
+            command
+                .arguments
+                .contains(&format!("-Wl,-Map=/proof/{label}-{language}.map,--trace"))
+        );
     }
 }
 
@@ -562,20 +576,24 @@ fn compiler_cpu_and_fpu_facts_are_independent_and_optional() {
         None,
     ));
     assert!(cpu_only.arguments.contains(&"-mcpu=future-cpu".into()));
-    assert!(!cpu_only
-        .arguments
-        .iter()
-        .any(|argument| argument.starts_with("-mfpu=")));
+    assert!(
+        !cpu_only
+            .arguments
+            .iter()
+            .any(|argument| argument.starts_with("-mfpu="))
+    );
 
     let fpu_only = command(&with_compiler_facts(
         target64(),
         None,
         Some(SdkAbiValue::Text("future-fpu".into())),
     ));
-    assert!(!fpu_only
-        .arguments
-        .iter()
-        .any(|argument| argument.starts_with("-mcpu=")));
+    assert!(
+        !fpu_only
+            .arguments
+            .iter()
+            .any(|argument| argument.starts_with("-mcpu="))
+    );
     assert!(fpu_only.arguments.contains(&"-mfpu=future-fpu".into()));
 }
 
@@ -640,10 +658,12 @@ fn compiler_arch_fact_applies_to_c_and_cxx_for_original_and_relocated_sources() 
             1
         );
         assert!(command.arguments.contains(&"-march=armv7-a+fp".into()));
-        assert!(!command
-            .arguments
-            .iter()
-            .any(|argument| argument.starts_with("-mcpu=")));
+        assert!(
+            !command
+                .arguments
+                .iter()
+                .any(|argument| argument.starts_with("-mcpu="))
+        );
         let float_index = command
             .arguments
             .iter()
@@ -668,9 +688,11 @@ fn compiler_arch_fact_applies_to_c_and_cxx_for_original_and_relocated_sources() 
                 .unwrap();
             assert!(fpu_index < standard_index);
         }
-        assert!(command
-            .arguments
-            .contains(&format!("-Wl,-Map=/proof/{label}-{language}.map,--trace")));
+        assert!(
+            command
+                .arguments
+                .contains(&format!("-Wl,-Map=/proof/{label}-{language}.map,--trace"))
+        );
     }
 }
 
@@ -796,9 +818,11 @@ fn compiler_code_model_applies_to_c_and_cxx_for_original_and_relocated_sources()
                 .unwrap();
             assert!(code_model_index < standard_index);
         }
-        assert!(command
-            .arguments
-            .contains(&format!("-Wl,-Map=/proof/{label}-{language}.map,--trace")));
+        assert!(
+            command
+                .arguments
+                .contains(&format!("-Wl,-Map=/proof/{label}-{language}.map,--trace"))
+        );
     }
 }
 
@@ -816,10 +840,12 @@ fn compiler_code_model_is_optional_and_uses_bounded_generic_token_validation() {
         ("c", "original"),
     )
     .unwrap();
-    assert!(!absent_command
-        .arguments
-        .iter()
-        .any(|argument| argument.starts_with("-mcmodel=")));
+    assert!(
+        !absent_command
+            .arguments
+            .iter()
+            .any(|argument| argument.starts_with("-mcmodel="))
+    );
 
     for value in [SdkAbiValue::Boolean(false), unsigned(1)] {
         let target = with_compiler_code_model(target64(), value);
@@ -1018,7 +1044,9 @@ fn validates_compiler_cpu_and_fpu_fact_types_bounds_and_portable_tokens() {
             target.abi.insert(name.into(), SdkAbiValue::Text(value));
             assert_rejection(
                 validate_target(&target),
-                &format!("SDK target {name} must be 1..=64 ASCII characters, start with a letter or digit, and contain only letters, digits, _, ., + or -"),
+                &format!(
+                    "SDK target {name} must be 1..=64 ASCII characters, start with a letter or digit, and contain only letters, digits, _, ., + or -"
+                ),
             );
         }
     }

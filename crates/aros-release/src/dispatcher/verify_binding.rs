@@ -10,16 +10,16 @@
 
 use std::path::Path;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::binding::{validate_binding, Selection, BINDING_NAME};
-use super::claim::{sha256_hex, Dispatcher, JOB, WORKFLOW as DISPATCH_WORKFLOW};
+use super::binding::{BINDING_NAME, Selection, validate_binding};
+use super::claim::{Dispatcher, JOB, WORKFLOW as DISPATCH_WORKFLOW, sha256_hex};
 use super::files;
 use super::json::{digest, parse, provider_id};
 use super::observe::{complete_jobs, jobs_for, observe_start_run, select_source_job};
 use super::provider::Provider;
 use super::verify_claim::attest_private;
-use super::{require, require_integrity, Result, MAX_BUNDLE, MAX_RECORD};
+use super::{MAX_BUNDLE, MAX_RECORD, Result, require, require_integrity};
 
 pub const SCHEMA: &str = "aros-toolchains-authenticated-dispatch-binding-v2";
 pub const ASSURANCE: &str = "dispatcher-signature-only-not-native-consumption-or-qualification";

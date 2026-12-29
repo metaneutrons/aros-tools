@@ -1,6 +1,6 @@
 use super::{NativeMetaSemanticsSelection, NativeOwnerProjection};
 use crate::ast::{InventoryTargetIdentity, MetaTargetRule, ModuleMacroForm, ModuleType};
-use crate::genmf_projection::{expand_bytes, Limits as GenmfLimits};
+use crate::genmf_projection::{Limits as GenmfLimits, expand_bytes};
 use crate::metamake_owner_graph::{Limits as MetaMakeLimits, MetaMakeOwnerGraph};
 use crate::{DependencyGraph, TargetContext};
 use aros_common::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage};
@@ -270,9 +270,11 @@ fn make_fixture(
         for origin in expanded.provenance {
             let fragment = &expanded.text[origin.output_start_byte..origin.output_end_byte];
             if fragment.starts_with("#MM") {
-                assert!(expansion_origins
-                    .insert((owner.clone(), origin.output_line), origin)
-                    .is_none());
+                assert!(
+                    expansion_origins
+                        .insert((owner.clone(), origin.output_line), origin)
+                        .is_none()
+                );
             }
         }
         expanded_files.insert(owner.clone(), expanded.text);
@@ -505,26 +507,28 @@ fn real_punctuation_and_underscore_aliases_keep_their_typed_producers() {
 
     // build_linklib emits architecture-chain aliases through the nested
     // gen_archspecificrules macro; those virtual declarations are not owners.
-    assert!(fixture
-        .projection
-        .graph
-        .declarations()
-        .iter()
-        .filter(|declaration| !declaration.claims_make_owner)
-        .any(|declaration| {
-            fixture
-                .projection
-                .expansion_origins
-                .get(&(declaration.file.clone(), declaration.expanded_line))
-                .is_some_and(|origin| {
-                    origin
-                        .macro_stack
-                        .iter()
-                        .map(|frame| frame.name.as_str())
-                        .collect::<Vec<_>>()
-                        == ["build_linklib", "gen_archspecificrules"]
-                })
-        }));
+    assert!(
+        fixture
+            .projection
+            .graph
+            .declarations()
+            .iter()
+            .filter(|declaration| !declaration.claims_make_owner)
+            .any(|declaration| {
+                fixture
+                    .projection
+                    .expansion_origins
+                    .get(&(declaration.file.clone(), declaration.expanded_line))
+                    .is_some_and(|origin| {
+                        origin
+                            .macro_stack
+                            .iter()
+                            .map(|frame| frame.name.as_str())
+                            .collect::<Vec<_>>()
+                            == ["build_linklib", "gen_archspecificrules"]
+                    })
+            })
+    );
 }
 
 #[test]
@@ -575,15 +579,17 @@ fn missing_ambiguous_or_rejected_providers_remain_required() {
         let fixture = make_fixture("", None, None);
         let (mut graph, origins) = native_graph(omit, ambiguous, false, None);
         let diagnostics = if reject {
-            vec![Diagnostic::error(
-                DiagnosticCode::GraphValidation,
-                DiagnosticStage::GraphValidation,
-                "fixture provider rejected",
-            )
-            .with_context(DiagnosticContext {
-                target: Some("linklibs-stdc-static".into()),
-                ..DiagnosticContext::default()
-            })]
+            vec![
+                Diagnostic::error(
+                    DiagnosticCode::GraphValidation,
+                    DiagnosticStage::GraphValidation,
+                    "fixture provider rejected",
+                )
+                .with_context(DiagnosticContext {
+                    target: Some("linklibs-stdc-static".into()),
+                    ..DiagnosticContext::default()
+                }),
+            ]
         } else {
             Vec::new()
         };

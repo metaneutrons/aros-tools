@@ -38,29 +38,29 @@
 //! an explicit review instead of being accepted optimistically.
 
 use super::config::{Board, Transport};
+pub use super::disk_inventory::DiskPlatform;
 #[cfg(target_os = "linux")]
 use super::disk_inventory::linux_inventory_command;
 #[cfg(target_os = "macos")]
 use super::disk_inventory::macos_whole_disk_identifiers;
-pub use super::disk_inventory::DiskPlatform;
 #[cfg(any(target_os = "macos", test))]
 use super::disk_inventory::{
-    diskutil_field, is_macos_descendant_identifier, macos_descendant_identifiers, macos_transport,
-    DISKUTIL_PHYSICAL_VALUE,
+    DISKUTIL_PHYSICAL_VALUE, diskutil_field, is_macos_descendant_identifier,
+    macos_descendant_identifiers, macos_transport,
 };
 #[cfg(target_os = "macos")]
-use super::disk_inventory::{diskutil_plist_json, DISKUTIL_PLIST_ARGUMENT};
+use super::disk_inventory::{DISKUTIL_PLIST_ARGUMENT, diskutil_plist_json};
 use super::disk_inventory::{
     is_linux_whole_device_path, is_macos_whole_disk_identifier, json_bool_like,
     json_nonempty_string, json_u64_like, safe_metadata,
 };
 #[cfg(any(target_os = "linux", test))]
 use super::disk_inventory::{json_object, linux_identity, linux_model, lsblk_field};
-use super::sd_manifest::{ImageManifest, FORMAT_VERSION, KIND};
+use super::sd_manifest::{FORMAT_VERSION, ImageManifest, KIND};
 pub use super::sd_write_plan::WritePlan;
 use crate::{canonical_existing_directory, sha256_file_with_size as sha256_file};
 #[cfg(target_os = "macos")]
-use aros_macos_disk_claim::{WholeDiskClaim, DEFAULT_CLAIM_TIMEOUT};
+use aros_macos_disk_claim::{DEFAULT_CLAIM_TIMEOUT, WholeDiskClaim};
 use miette::Result;
 #[cfg(any(target_os = "macos", test))]
 use serde_json::Map;

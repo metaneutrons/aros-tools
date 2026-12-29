@@ -1,12 +1,12 @@
 //! Static source inventories declared by a fetched port.
-use super::{owns_fetched_source, TargetContext};
+use super::{TargetContext, owns_fetched_source};
 use crate::{
     ast::PythonOutputsDecl,
     dirs::DirVars,
     fetch::FetchDecl,
-    make_expr::{MakeExprContext, MAX_LIST_ITEMS, MAX_VALUE_BYTES},
-    make_vars::{collect_port_scope, ConditionalTruth, VarScope},
-    parser::{join_continuations, macro_arg, Invocation, META_RULE_RE},
+    make_expr::{MAX_LIST_ITEMS, MAX_VALUE_BYTES, MakeExprContext},
+    make_vars::{ConditionalTruth, VarScope, collect_port_scope},
+    parser::{Invocation, META_RULE_RE, join_continuations, macro_arg},
     recipe_generators::Recipes,
     sources::EvaluatedSources,
 };

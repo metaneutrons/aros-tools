@@ -5,7 +5,7 @@
 //! shell recipes and Make expansions remain outside the native graph.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
 use crate::make_vars::{ConditionalTruth, VarScope};
 use std::collections::BTreeSet;
 use std::fs;
@@ -798,8 +798,8 @@ fn owner_hint(content: &str) -> String {
 mod tests {
     use super::*;
     use crate::make_vars::collect_vars_impl;
-    use crate::parser::{join_continuations, TargetContext};
-    use crate::{generate_cmake, DependencyGraph};
+    use crate::parser::{TargetContext, join_continuations};
+    use crate::{DependencyGraph, generate_cmake};
     use std::fs;
     use tempfile::TempDir;
 
@@ -980,9 +980,11 @@ mod tests {
         let error = graph
             .selected_dependency_closure(&[OWNER.to_owned()], &TargetContext::default(), &[])
             .expect_err("a define-body recipe is not an active provider endpoint");
-        assert!(error
-            .to_string()
-            .contains("selected nonvirtual Make provider"));
+        assert!(
+            error
+                .to_string()
+                .contains("selected nonvirtual Make provider")
+        );
     }
 
     #[test]
@@ -993,9 +995,11 @@ mod tests {
             let scan = scan(&root, &source);
             assert!(scan.declarations.is_empty());
             assert_eq!(scan.rejected.len(), 1, "{:#?}", scan.rejected);
-            assert!(scan.rejected[0]
-                .reason
-                .contains("exactly one SFDC argv recipe"));
+            assert!(
+                scan.rejected[0]
+                    .reason
+                    .contains("exactly one SFDC argv recipe")
+            );
             assert!(!scan.rejected[0].reason.contains("malformed Make control"));
         }
     }

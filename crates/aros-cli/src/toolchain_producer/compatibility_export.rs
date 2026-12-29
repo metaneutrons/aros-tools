@@ -2,12 +2,12 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use aros_common::publication::{
-    create_unique_directory_nofollow, publish_atomic_file, publish_flat_tree_noclobber,
-    publish_prepared_tree_noclobber, validate_existing_directory_prefix_nofollow, AtomicFilePolicy,
-    PortableOutputName,
-};
 use aros_common::Sha256Digest;
+use aros_common::publication::{
+    AtomicFilePolicy, PortableOutputName, create_unique_directory_nofollow, publish_atomic_file,
+    publish_flat_tree_noclobber, publish_prepared_tree_noclobber,
+    validate_existing_directory_prefix_nofollow,
+};
 use aros_toolchain::compatibility::NativeCompatibilityExecutionExport;
 
 const INPUTS_FILE: &str = "inputs.json";

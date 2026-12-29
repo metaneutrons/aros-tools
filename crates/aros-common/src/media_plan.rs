@@ -4,14 +4,14 @@
 //! source when copying it and independently read back the completed image.
 
 use crate::media_input_lock::{
-    bind_profile_media_input_locks, verify_media_locked_input, MediaInputLockError,
+    MediaInputLockError, bind_profile_media_input_locks, verify_media_locked_input,
 };
 use crate::media_profile::{MediaLayout, ResolvedMediaProfile};
 use crate::media_receipt::{
-    parse_media_build_receipt, verify_media_build_receipt, MediaBuildIdentity, MediaReceiptError,
-    MediaReceiptOrigin,
+    MediaBuildIdentity, MediaReceiptError, MediaReceiptOrigin, parse_media_build_receipt,
+    verify_media_build_receipt,
 };
-use crate::{sha256_bytes, Sha256Digest};
+use crate::{Sha256Digest, sha256_bytes};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -378,7 +378,7 @@ fn invalid(message: &str) -> MediaPlanError {
 
 #[cfg(test)]
 mod tests {
-    use super::{plan_media_image, valid_iso_media_path, MediaExternalFile, MediaPlanFileOrigin};
+    use super::{MediaExternalFile, MediaPlanFileOrigin, plan_media_image, valid_iso_media_path};
     use crate::media_profile::{built_in_media_profiles, parse_media_profile};
     use crate::media_receipt::{MediaBuildFile, MediaBuildReceipt, MediaReceiptOrigin};
     use crate::sha256_bytes;
@@ -462,10 +462,11 @@ mod tests {
         assert_eq!(plan.profile_sha256, profile.sha256);
         assert_eq!(plan.receipt_sha256, sha256_bytes(&bytes));
         assert_eq!(plan.raw_image_size_bytes, Some(68_157_440));
-        assert!(plan
-            .files
-            .iter()
-            .all(|file| file.origin == MediaPlanFileOrigin::Build));
+        assert!(
+            plan.files
+                .iter()
+                .all(|file| file.origin == MediaPlanFileOrigin::Build)
+        );
         assert!(!root.path().join("image.img").exists());
         let legacy_bytes = receipt(
             MediaReceiptOrigin::LegacyV1,

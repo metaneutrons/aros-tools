@@ -1,8 +1,8 @@
 //! Physical snapshot parsing into Make rules and path classification helpers.
 
 use super::{
-    strip_make_comment, Component, ConditionalTruth, MetaRule, Path, Recipe, Rule, SnapshotRules,
-    BUILD_ALIAS, MAX_RULES, SOURCE_ALIAS,
+    BUILD_ALIAS, Component, ConditionalTruth, MAX_RULES, MetaRule, Path, Recipe, Rule,
+    SOURCE_ALIAS, SnapshotRules, strip_make_comment,
 };
 
 pub(super) fn parse_snapshot(snapshot: &str, line_states: &[ConditionalTruth]) -> SnapshotRules {
@@ -74,10 +74,10 @@ enum ParsedMeta {
 fn parse_meta(line: &str, source_line: usize, state: ConditionalTruth) -> Option<ParsedMeta> {
     let after = line.strip_prefix("#MM")?;
     let mut rest = after.trim_start();
-    if let Some(without_dash) = rest.strip_prefix('-') {
-        if without_dash.starts_with(char::is_whitespace) {
-            rest = without_dash.trim_start();
-        }
+    if let Some(without_dash) = rest.strip_prefix('-')
+        && without_dash.starts_with(char::is_whitespace)
+    {
+        rest = without_dash.trim_start();
     }
     if rest.is_empty() {
         return Some(ParsedMeta::Bare);

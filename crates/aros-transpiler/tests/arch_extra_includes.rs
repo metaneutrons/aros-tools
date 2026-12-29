@@ -1,7 +1,7 @@
 use aros_transpiler::ast::ParsedMmakefile;
 use aros_transpiler::{
-    dirs::DirVars, generate_cmake, parse_mmakefile, parse_mmakefile_with_dirs_and_context,
-    DependencyGraph, TargetContext,
+    DependencyGraph, TargetContext, dirs::DirVars, generate_cmake, parse_mmakefile,
+    parse_mmakefile_with_dirs_and_context,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -177,11 +177,14 @@ fn unresolved_or_unsafe_explicit_incextra_values_are_rejected() {
 fn proven_replacement_resolves_an_earlier_unknown_conditional() {
     for operator in ["=", ":="] {
         let tree = TempDir::new().unwrap();
-        let parsed = parse(&tree, &with_module_target(&format!(
-            "ifeq ($(UNCONFIGURED_SWITCH),yes)\nINCLUDE_PATH = unknown\nendif\n\
+        let parsed = parse(
+            &tree,
+            &with_module_target(&format!(
+                "ifeq ($(UNCONFIGURED_SWITCH),yes)\nINCLUDE_PATH = unknown\nendif\n\
              INCLUDE_PATH {operator} $(SRCDIR)/known\n\
              %build_archspecific mainmmake=module arch=arm files=known incextra=\"$(INCLUDE_PATH)\"\n"
-        )));
+            )),
+        );
         assert_eq!(
             parsed.arch_sources[0].extra_quote_include.as_deref(),
             Some("${AROS_SOURCE_DIR}/known")

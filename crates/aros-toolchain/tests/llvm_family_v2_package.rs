@@ -1,17 +1,16 @@
 //! Explicit LLVM compiler-family-v2 package metadata probes.
 //! Fixture hashes are synthetic; no compiler provenance is claimed.
 
-use aros_common::{sha256_bytes, ArosCompilerIdentity, ArosToolchainManifest};
+use aros_common::{ArosCompilerIdentity, ArosToolchainManifest, sha256_bytes};
 use aros_toolchain::{
-    canonical,
-    package::{package, package_with_format, PackageFormat, PackageRequest},
-    package_extract::{verify_and_extract_with_format, PackageExtractionRequest},
-    package_verify::{verify, verify_with_format, PackageVerificationRequest},
+    Recipe, canonical,
+    package::{PackageFormat, PackageRequest, package, package_with_format},
+    package_extract::{PackageExtractionRequest, verify_and_extract_with_format},
+    package_verify::{PackageVerificationRequest, verify, verify_with_format},
     profiles::Profiles,
     source_lock::SourceLock,
-    Recipe,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
 fn source_lock_bytes() -> Vec<u8> {
@@ -212,9 +211,11 @@ fn family_v2_requires_exact_recipe_bound_lock_and_profile_bytes() {
     changed_lock.push(b'\n');
     request.source_lock = SourceLock::parse(&changed_lock).unwrap();
     let error = package_with_format(&request, PackageFormat::CompilerFamilyV2).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("exact recipe-bound document bytes"));
+    assert!(
+        error
+            .to_string()
+            .contains("exact recipe-bound document bytes")
+    );
     assert!(!request.output_dir.parent().unwrap().exists());
 
     let temporary = tempfile::tempdir().unwrap();
@@ -229,9 +230,11 @@ fn family_v2_requires_exact_recipe_bound_lock_and_profile_bytes() {
         .clone();
     let error =
         verify_with_format(&verification(&request), PackageFormat::CompilerFamilyV2).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("exact recipe-bound document bytes"));
+    assert!(
+        error
+            .to_string()
+            .contains("exact recipe-bound document bytes")
+    );
 
     for mutation in ["cpu", "triple"] {
         let temporary = tempfile::tempdir().unwrap();
@@ -269,9 +272,11 @@ fn verifier_rejects_wrong_schema_compiler_asset_and_archive_corruption() {
         PackageFormat::CompilerFamilyV2,
     )
     .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("not bound to the selected producer inputs"));
+    assert!(
+        error
+            .to_string()
+            .contains("not bound to the selected producer inputs")
+    );
 
     let mut wrong_schema: Value = serde_json::from_slice(&clean_manifest).unwrap();
     wrong_schema["schema"] = json!(1);
@@ -288,9 +293,11 @@ fn verifier_rejects_wrong_schema_compiler_asset_and_archive_corruption() {
     .unwrap();
     let error =
         verify_with_format(&verification(&request), PackageFormat::CompilerFamilyV2).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("not bound to the selected producer inputs"));
+    assert!(
+        error
+            .to_string()
+            .contains("not bound to the selected producer inputs")
+    );
     std::fs::write(&output.manifest, &clean_manifest).unwrap();
 
     let wrong_asset = output.archive.with_extension("renamed.tar.xz");

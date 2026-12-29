@@ -16,7 +16,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
 use crate::make_vars::VarScope;
 
 /// One resolved `%rule_link_binary`.
@@ -203,12 +203,12 @@ pub fn collect_binary_objects(
         // %build_archspecific object root.
         let mut consumer = String::new();
         let mut arch_tag = String::new();
-        if let Some(raw) = arg(&body, "mmake") {
-            if let Ok(value) = resolve(&raw) {
-                let value = crate::parser::sanitize_ident(value.trim());
-                if known_targets.contains(&value) {
-                    consumer = value;
-                }
+        if let Some(raw) = arg(&body, "mmake")
+            && let Ok(value) = resolve(&raw)
+        {
+            let value = crate::parser::sanitize_ident(value.trim());
+            if known_targets.contains(&value) {
+                consumer = value;
             }
         }
         if consumer.is_empty() {

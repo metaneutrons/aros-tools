@@ -3,16 +3,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
-use aros_common::{sha256_bytes, DiagnosticCode};
+use aros_common::{DiagnosticCode, sha256_bytes};
 use aros_toolchain::{
     canonical,
-    compatibility::{extract_two_roots, extract_two_roots_with_format, TwoRootRelocationRequest},
-    package::{package_with_format, PackageFormat, PackageRequest},
+    compatibility::{TwoRootRelocationRequest, extract_two_roots, extract_two_roots_with_format},
+    package::{PackageFormat, PackageRequest, package_with_format},
     package_verify::PackageVerificationRequest,
     release_index_v2::{NativeReleaseArtifactV2, NativeReleaseIndexV2},
     release_inputs::ReleaseInputs,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const GNU_SOURCE_COMMIT: &str = "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1";
 const GNU_RV32_SOURCE_COMMIT: &str = "1111111111111111111111111111111111111111";
@@ -1422,13 +1422,15 @@ fn assert_qualification_invalid(
     else {
         return;
     };
-    assert!(parsed
-        .validate_against_index(
-            index_bytes,
-            inputs,
-            &serde_json::from_value(policy.clone()).unwrap()
-        )
-        .is_err());
+    assert!(
+        parsed
+            .validate_against_index(
+                index_bytes,
+                inputs,
+                &serde_json::from_value(policy.clone()).unwrap()
+            )
+            .is_err()
+    );
 }
 
 #[test]
@@ -1489,10 +1491,12 @@ fn compiler_family_v2_candidate_baseline_requires_all_llvm_and_rv32_lanes_withou
             .count(),
         9
     );
-    assert!(!index
-        .artifacts()
-        .iter()
-        .any(|artifact| artifact.target_profile() == "rv64-aros"));
+    assert!(
+        !index
+            .artifacts()
+            .iter()
+            .any(|artifact| artifact.target_profile() == "rv64-aros")
+    );
 
     let selectors = index
         .artifacts()
@@ -1653,10 +1657,10 @@ fn sdk_selected_release_rejects_fully_covered_compiler_only_qualification() {
 #[test]
 fn sdk_selected_release_requires_independent_package_selections_before_filesystem_io() {
     use aros_toolchain::release_index_v2_builder::{
-        build_measured_index_v2, MeasuredReleaseIndexRequestV2,
+        MeasuredReleaseIndexRequestV2, build_measured_index_v2,
     };
     use aros_toolchain::release_index_v2_readback::{
-        readback_indexed_packages, IndexedPackageReadbackRequestV2,
+        IndexedPackageReadbackRequestV2, readback_indexed_packages,
     };
     let fixture = sdk_fixture();
     let inputs = validated_inputs(&fixture);
@@ -2112,25 +2116,29 @@ fn qualification_v2_binds_exact_input_and_index_bytes_policy_and_time_window() {
 
     let mut changed_index_bytes = index_bytes.clone();
     changed_index_bytes.push(b' ');
-    assert!(parsed
-        .validate_against_index(
-            &changed_index_bytes,
-            &inputs,
-            &serde_json::from_value(policy.clone()).unwrap()
-        )
-        .is_err());
+    assert!(
+        parsed
+            .validate_against_index(
+                &changed_index_bytes,
+                &inputs,
+                &serde_json::from_value(policy.clone()).unwrap()
+            )
+            .is_err()
+    );
 
     let mut changed_collection_bytes = collection_bytes(&fixture);
     changed_collection_bytes.push(b' ');
     let changed_inputs =
         ReleaseInputs::parse(&changed_collection_bytes, &fixture.documents).unwrap();
-    assert!(parsed
-        .validate_against_index(
-            &index_bytes,
-            &changed_inputs,
-            &serde_json::from_value(policy.clone()).unwrap()
-        )
-        .is_err());
+    assert!(
+        parsed
+            .validate_against_index(
+                &index_bytes,
+                &changed_inputs,
+                &serde_json::from_value(policy.clone()).unwrap()
+            )
+            .is_err()
+    );
 
     for field in [
         "source_repository",
@@ -2287,20 +2295,22 @@ fn sdk_llvm_qualification_setup() -> LlvmSdkSetup {
         }
     }
     let digest = format!("{:064x}", 7);
-    evidence["sdk_generations"] = json!(inputs
-        .expected_sdk_generation_lanes()
-        .iter()
-        .map(|lane| json!({
-            "sdk_id": lane.sdk_id(),
-            "group_id": lane.group_id(),
-            "target_profile": lane.profile(),
-            "host": lane.host(),
-            "generation_record_sha256": digest,
-            "compatibility_report_sha256": digest,
-            "compatibility_receipt_sha256": digest,
-            "sdk_link_receipt_sha256": digest,
-        }))
-        .collect::<Vec<_>>());
+    evidence["sdk_generations"] = json!(
+        inputs
+            .expected_sdk_generation_lanes()
+            .iter()
+            .map(|lane| json!({
+                "sdk_id": lane.sdk_id(),
+                "group_id": lane.group_id(),
+                "target_profile": lane.profile(),
+                "host": lane.host(),
+                "generation_record_sha256": digest,
+                "compatibility_report_sha256": digest,
+                "compatibility_receipt_sha256": digest,
+                "sdk_link_receipt_sha256": digest,
+            }))
+            .collect::<Vec<_>>()
+    );
     (inputs, index_bytes, evidence, qualification_policy(150))
 }
 

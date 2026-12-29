@@ -6,8 +6,8 @@
 mod common;
 
 use aros_transpiler::{
-    dirs::DirVars, generate_cmake, parse_mmakefile_with_dirs_and_context, DependencyGraph,
-    TargetContext,
+    DependencyGraph, TargetContext, dirs::DirVars, generate_cmake,
+    parse_mmakefile_with_dirs_and_context,
 };
 use std::{
     collections::BTreeMap,
@@ -46,7 +46,9 @@ fn actual_p4_network_header_owner_matches_exact_source_tree() {
     );
     let source_text = fs::read_to_string(&makefile_path).expect("read network include makefile");
     assert!(
-        source_text.lines().any(|line| line.trim() == INCLUDE_LIST_ASSIGNMENT),
+        source_text
+            .lines()
+            .any(|line| line.trim() == INCLUDE_LIST_ASSIGNMENT),
         "network static-header glob list changed; review this reference test against the source recipe"
     );
     for exact_source_fact in [

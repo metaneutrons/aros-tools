@@ -16,14 +16,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use aros_common::Sha256Digest;
-use aros_fetch::engine::cache::snapshot_verified_cache_payload;
 use aros_fetch::engine::cache::VerifiedCachePayload;
+use aros_fetch::engine::cache::snapshot_verified_cache_payload;
 use fs2::FileExt;
 use rustix::fs::{self as rfs, Mode, OFlags};
 
-use crate::filesystem::{open_directory, DIRECTORY};
+use crate::filesystem::{DIRECTORY, open_directory};
 use crate::source_lock::SourceLock;
-use crate::{source_usage, ContractError};
+use crate::{ContractError, source_usage};
 
 const LEDGER_LOCK_TIMEOUT: Duration = Duration::from_secs(10);
 const LEDGER_POLL_INTERVAL: Duration = Duration::from_millis(20);
@@ -671,10 +671,10 @@ mod tests {
     use std::os::unix::fs::symlink;
     use std::path::Path;
 
-    use aros_common::{sha256_bytes, DiagnosticCode};
+    use aros_common::{DiagnosticCode, sha256_bytes};
     use serde_json::json;
 
-    use super::{MetaMakeFetchInvocation, SourceUseLedger, MAX_CACHE_NAMESPACE_COMPONENTS};
+    use super::{MAX_CACHE_NAMESPACE_COMPONENTS, MetaMakeFetchInvocation, SourceUseLedger};
     use crate::source_lock::SourceLock;
 
     fn lock(bytes: &[u8]) -> SourceLock {
@@ -742,9 +742,11 @@ mod tests {
                 error.diagnostics().diagnostics[0].code,
                 DiagnosticCode::ProducerSourceUse
             );
-            assert!(error
-                .to_string()
-                .contains("mandatory offline/checksum policy"));
+            assert!(
+                error
+                    .to_string()
+                    .contains("mandatory offline/checksum policy")
+            );
             arguments.pop();
         }
     }
@@ -959,9 +961,11 @@ mod tests {
         let valid_lock = gnu_lock(bytes, filename);
         let corrupt_path = corrupt_cache.join("stamp-a/one/two");
         let corrupt_invocation = invocation(&corrupt_path);
-        assert!(corrupt_invocation
-            .resolve(&valid_lock, &corrupt_cache)
-            .is_err());
+        assert!(
+            corrupt_invocation
+                .resolve(&valid_lock, &corrupt_cache)
+                .is_err()
+        );
         assert!(!corrupt_cache.join("stamp-a").exists());
 
         let digest_temporary = tempfile::tempdir().unwrap();
@@ -975,9 +979,11 @@ mod tests {
             SourceLock::parse(&serde_json::to_vec(&wrong_digest).unwrap()).unwrap();
         let wrong_digest_path = digest_cache.join("stamp-b/one/two");
         let wrong_digest_invocation = invocation(&wrong_digest_path);
-        assert!(wrong_digest_invocation
-            .resolve(&wrong_digest_lock, &digest_cache)
-            .is_err());
+        assert!(
+            wrong_digest_invocation
+                .resolve(&wrong_digest_lock, &digest_cache)
+                .is_err()
+        );
         assert!(!digest_cache.join("stamp-b").exists());
     }
 

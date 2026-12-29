@@ -760,14 +760,12 @@ fn expand_text(
 
 impl ExpansionState {
     fn relative_file<'a>(&self, path: &'a Path) -> Option<&'a Path> {
-        if let Some(context) = &self.native_context {
-            if let Some(owner) = context.native_producer_dir.as_ref() {
-                if let Ok(relative) = path.strip_prefix(owner) {
-                    if context.input_root(&self.root, &relative.to_string_lossy()) == owner {
-                        return Some(relative);
-                    }
-                }
-            }
+        if let Some(context) = &self.native_context
+            && let Some(owner) = context.native_producer_dir.as_ref()
+            && let Ok(relative) = path.strip_prefix(owner)
+            && context.input_root(&self.root, &relative.to_string_lossy()) == owner
+        {
+            return Some(relative);
         }
         path.strip_prefix(&self.root).ok()
     }
@@ -781,37 +779,37 @@ fn expand_one_fragment(
     top_level: bool,
 ) -> Result<TextExpansion, Vec<LocalMakeIncludeIssue>> {
     let mut path = resolve_local_path(include.path, included_from, include_line, state)?;
-    if let Some(key) = bound_include_key(include.path, state) {
-        if let Some(replacement) = state.bindings.get(&key) {
-            assert_bound_regular(
-                &path,
-                &state.root,
+    if let Some(key) = bound_include_key(include.path, state)
+        && let Some(replacement) = state.bindings.get(&key)
+    {
+        assert_bound_regular(
+            &path,
+            &state.root,
+            included_from,
+            include_line,
+            include.path,
+        )?;
+        if !safe_bound_path(replacement) {
+            return Err(vec![issue(
                 included_from,
                 include_line,
+                LocalMakeIncludeIssueKind::UnsafeSyntax,
                 include.path,
-            )?;
-            if !safe_bound_path(replacement) {
-                return Err(vec![issue(
-                    included_from,
-                    include_line,
-                    LocalMakeIncludeIssueKind::UnsafeSyntax,
-                    include.path,
-                    "native include replacement must be a normalized source-relative .mk file",
-                )]);
-            }
-            let owner = state
-                .native_context
-                .as_ref()
-                .map_or(state.root.as_path(), |t| {
-                    t.input_root(&state.root, replacement)
-                });
-            path = if owner == state.root {
-                resolve_local_path(replacement, included_from, include_line, state)?
-            } else {
-                owner.join(replacement)
-            };
-            assert_bound_regular(&path, owner, included_from, include_line, include.path)?;
+                "native include replacement must be a normalized source-relative .mk file",
+            )]);
         }
+        let owner = state
+            .native_context
+            .as_ref()
+            .map_or(state.root.as_path(), |t| {
+                t.input_root(&state.root, replacement)
+            });
+        path = if owner == state.root {
+            resolve_local_path(replacement, included_from, include_line, state)?
+        } else {
+            owner.join(replacement)
+        };
+        assert_bound_regular(&path, owner, included_from, include_line, include.path)?;
     }
     if state.active.len() >= state.limits.depth {
         return Err(vec![issue(
@@ -942,16 +940,16 @@ fn expand_one_fragment(
         return Err(nested.issues);
     }
 
-    if let (Some(format), Some(target)) = (numeric, state.port_context.as_ref()) {
-        if !format.render(&mut nested.text, &state.native_prefix, target) {
-            return Err(vec![issue(
-                &relative,
-                format.line,
-                LocalMakeIncludeIssueKind::UnsafeSyntax,
-                format.text,
-                "numeric format operands are not proven literal bytes",
-            )]);
-        }
+    if let (Some(format), Some(target)) = (numeric, state.port_context.as_ref())
+        && !format.render(&mut nested.text, &state.native_prefix, target)
+    {
+        return Err(vec![issue(
+            &relative,
+            format.line,
+            LocalMakeIncludeIssueKind::UnsafeSyntax,
+            format.text,
+            "numeric format operands are not proven literal bytes",
+        )]);
     }
     let mut fragments = Vec::with_capacity(nested.fragments.len() + 1);
     fragments.push(IncludedLocalMakeFragment {
@@ -1431,7 +1429,7 @@ fn omit_inactive_lines(
     target: &crate::TargetContext,
     extra: impl Fn(&str) -> bool,
 ) -> String {
-    use crate::make_vars::{collect_vars_impl_with_forward_locals, ConditionalTruth};
+    use crate::make_vars::{ConditionalTruth, collect_vars_impl_with_forward_locals};
     let text = format!("{prefix}\n{body}");
     let (joined, origins) = crate::parser::join_continuations_with_origins(&text);
     let (_, states) = collect_vars_impl_with_forward_locals(&joined, Some(target), true);
@@ -1783,15 +1781,13 @@ fn contains_make_function(line: &str, name: &str) -> bool {
         let mut rest = line;
         while let Some(start) = rest.find(opening) {
             let body = &rest[start + opening.len()..];
-            if let Some(tail) = body.strip_prefix(name) {
-                if tail.is_empty()
-                    || tail
-                        .chars()
-                        .next()
-                        .is_some_and(|next| next.is_whitespace() || matches!(next, ',' | ')' | '}'))
-                {
-                    return true;
-                }
+            if let Some(tail) = body.strip_prefix(name)
+                && (tail.is_empty()
+                    || tail.chars().next().is_some_and(|next| {
+                        next.is_whitespace() || matches!(next, ',' | ')' | '}')
+                    }))
+            {
+                return true;
             }
             rest = &body[body.len().min(1)..];
         }

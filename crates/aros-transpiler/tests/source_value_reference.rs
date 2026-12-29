@@ -1,7 +1,7 @@
 //! Read-only comparison of a selected source value recipe with GNU sed.
 //! No P4 payload, SDK or hardware qualification is implied.
 
-use aros_transpiler::{parse_mmakefile_with_context, DependencyGraph, TargetContext};
+use aros_transpiler::{DependencyGraph, TargetContext, parse_mmakefile_with_context};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};

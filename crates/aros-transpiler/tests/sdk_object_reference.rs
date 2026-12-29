@@ -1,6 +1,6 @@
 //! Independent GNU Make reference for SDK implicit lane selection.
 
-use aros_transpiler::{dirs::DirVars, parse_mmakefile_with_dirs_and_context, TargetContext};
+use aros_transpiler::{TargetContext, dirs::DirVars, parse_mmakefile_with_dirs_and_context};
 use std::{fs, process::Command};
 
 #[test]

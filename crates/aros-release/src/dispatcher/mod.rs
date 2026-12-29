@@ -126,11 +126,7 @@ pub fn input<T>(message: impl Into<String>) -> Result<T> {
 ///
 /// Fails with a contract violation when `condition` is false.
 pub fn require(condition: bool, message: &str) -> Result<()> {
-    if condition {
-        Ok(())
-    } else {
-        fail(message)
-    }
+    if condition { Ok(()) } else { fail(message) }
 }
 
 /// Integrity check helper.

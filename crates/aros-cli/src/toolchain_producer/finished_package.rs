@@ -11,8 +11,8 @@ pub(super) fn run(
     #[cfg(unix)]
     {
         use aros_toolchain::native_candidate::{
-            export_finished_package_measurement, package_finished_candidate,
-            readback_finished_build_result, FinishedBuildResultRequest,
+            FinishedBuildResultRequest, export_finished_package_measurement,
+            package_finished_candidate, readback_finished_build_result,
         };
 
         let result = args

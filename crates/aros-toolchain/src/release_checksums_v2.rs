@@ -7,15 +7,15 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
 
-use aros_common::{open_regular_file_nofollow, sha256_bytes, sha256_reader, Sha256Digest};
+use aros_common::{Sha256Digest, open_regular_file_nofollow, sha256_bytes, sha256_reader};
 
+use crate::ContractError;
 use crate::release_index_v2::{
-    NativeReleaseIndexV2, CHECKSUMS_NAME, INDEX_NAME, MAX_ARCHIVE_BYTES, PROVENANCE_NAME,
+    CHECKSUMS_NAME, INDEX_NAME, MAX_ARCHIVE_BYTES, NativeReleaseIndexV2, PROVENANCE_NAME,
 };
 use crate::release_index_v2_readback::{
-    read_bounded_regular_file, require_exact_inventory, validate_directory_path, MAX_METADATA_BYTES,
+    MAX_METADATA_BYTES, read_bounded_regular_file, require_exact_inventory, validate_directory_path,
 };
-use crate::ContractError;
 
 /// Completed local checksum read-back for every other final release member.
 #[derive(Debug, Clone)]

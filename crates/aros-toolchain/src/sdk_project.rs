@@ -12,16 +12,16 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
-use aros_common::sdk_release_lock::{SdkReleaseLock, SDK_RELEASE_LOCK_MAX_BYTES};
+use aros_common::sdk_release_lock::{SDK_RELEASE_LOCK_MAX_BYTES, SdkReleaseLock};
 use aros_common::{
-    measure_regular_file_bounded, open_regular_file_nofollow, publish_atomic_file, sha256_bytes,
-    validate_existing_directory_prefix_nofollow, AdvisoryFileLock, AtomicFilePolicy, CommitState,
-    DiagnosticContext, FileIdentity, PortableOutputName, Sha256Digest,
+    AdvisoryFileLock, AtomicFilePolicy, CommitState, DiagnosticContext, FileIdentity,
+    PortableOutputName, Sha256Digest, measure_regular_file_bounded, open_regular_file_nofollow,
+    publish_atomic_file, sha256_bytes, validate_existing_directory_prefix_nofollow,
 };
 use serde::Serialize;
 
-use crate::sdk_store::{self, SdkInstallation};
 use crate::ContractError;
+use crate::sdk_store::{self, SdkInstallation};
 
 const PROJECT_GUARD_PREFIX: &str = ".aros-sdk-project-";
 const PROJECT_GUARD_SUFFIX: &str = ".lock";

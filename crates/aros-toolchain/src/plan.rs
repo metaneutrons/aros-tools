@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use aros_common::{sha256_bytes, Diagnostic, DiagnosticCode, DiagnosticStage, Sha256Digest};
+use aros_common::{Diagnostic, DiagnosticCode, DiagnosticStage, Sha256Digest, sha256_bytes};
 use serde::Serialize;
 
 use crate::inspection::{self, Checkout};

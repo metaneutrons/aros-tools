@@ -5,7 +5,7 @@
 
 use crate::native_build_contract::{self, NativeBuildInput, NativeOptionalMetaDependency};
 use crate::native_consumer_contract::NativeSdkLinkProbes;
-use crate::native_consumer_graph::{validate_native_consumer_graph, NativeConsumerGraphView};
+use crate::native_consumer_graph::{NativeConsumerGraphView, validate_native_consumer_graph};
 use crate::native_host_generator::NativeHostFileGenerator;
 use crate::native_make_template::GeneratedMakeTemplateBinding;
 use crate::sdk_companion_role::validate_companion_roles;

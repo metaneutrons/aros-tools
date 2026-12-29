@@ -2,7 +2,7 @@
 //! These synthetic graphs verify selection, not a P4 kernel or hardware boot.
 
 use aros_transpiler::parser::TargetContext;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     fmt::Write as _,
     fs,
@@ -323,9 +323,11 @@ fn native_metamake_projection_prefers_src_and_keeps_direct_fragment_at_process_b
             "{report}"
         );
     }
-    assert!(!source_owners
-        .iter()
-        .any(|entry| entry.as_str() == Some("mmakefile")));
+    assert!(
+        !source_owners
+            .iter()
+            .any(|entry| entry.as_str() == Some("mmakefile"))
+    );
 
     let projected_missing = report["native_owner_projection"]["missing_endpoints"]
         .as_array()
@@ -338,20 +340,26 @@ fn native_metamake_projection_prefers_src_and_keeps_direct_fragment_at_process_b
             "{report}"
         );
     }
-    assert!(!projected_missing
-        .iter()
-        .any(|entry| entry.as_str() == Some("stale-extraedge")));
+    assert!(
+        !projected_missing
+            .iter()
+            .any(|entry| entry.as_str() == Some("stale-extraedge"))
+    );
 
     let audit_missing = report["audit"]["missing_endpoints"].as_array().unwrap();
-    assert!(!audit_missing
-        .iter()
-        .any(|entry| entry["name"] == "stale-extraedge"));
+    assert!(
+        !audit_missing
+            .iter()
+            .any(|entry| entry["name"] == "stale-extraedge")
+    );
     assert!(!report.to_string().contains("stale-extraedge"));
     assert!(!fixture.output().exists());
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -375,10 +383,12 @@ fn native_recursive_copy_cycle_keeps_private_body_source_bound_and_revalidated()
         String::from_utf8_lossy(&preparation.stderr)
     );
     assert!(!fixture.output().exists());
-    assert!(fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .is_file());
+    assert!(
+        fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .is_file()
+    );
 
     let result = fixture.invoke(true, &[]);
     assert!(
@@ -428,14 +438,18 @@ fn native_recursive_copy_cycle_keeps_private_body_source_bound_and_revalidated()
         .as_array()
         .unwrap();
     assert_eq!(excluded.len(), 1, "{invocation}");
-    assert!(excluded[0]["diagnostic"]
-        .to_string()
-        .contains("exactly one source prerequisite"));
-    assert!(excluded[0]["invoking_recipes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("extra/mmakefile.src")));
+    assert!(
+        excluded[0]["diagnostic"]
+            .to_string()
+            .contains("exactly one source prerequisite")
+    );
+    assert!(
+        excluded[0]["invoking_recipes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("extra/mmakefile.src"))
+    );
 
     fs::remove_file(fixture.output()).unwrap();
     fs::remove_file(&invocation_path).unwrap();
@@ -485,10 +499,12 @@ fn diagnostic_graph_audit_collects_siblings_without_publishing_or_qualifying() {
     }
     assert!(report["audit"]["strict_validation_error"].is_string());
     assert!(!fixture.output().exists());
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
     let strict = fixture.invoke(true, &["--source-inventory-only"]);
     assert!(!strict.status.success());
     assert!(!fixture.output().exists());
@@ -535,10 +551,12 @@ fn diagnostic_graph_audit_rejects_symlink_aliases_of_protected_outputs() {
     );
     assert!(!result.status.success());
     assert_eq!(fs::read_to_string(&report).unwrap(), "existing artifact\n");
-    assert!(fs::symlink_metadata(&graph)
-        .unwrap()
-        .file_type()
-        .is_symlink());
+    assert!(
+        fs::symlink_metadata(&graph)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
 
     let alias = fixture.root.path().join("alias");
     symlink(fixture.root.path(), &alias).unwrap();
@@ -610,10 +628,12 @@ fn diagnostic_graph_audit_records_root_failure_without_inventing_roots() {
     assert_eq!(report["audit"]["roots"], json!([]));
     assert!(report["audit"]["strict_validation_error"].is_string());
     assert!(!fixture.output().exists());
-    assert!(!fixture
-        .invoke(true, &["--source-inventory-only"])
-        .status
-        .success());
+    assert!(
+        !fixture
+            .invoke(true, &["--source-inventory-only"])
+            .status
+            .success()
+    );
 }
 
 #[test]
@@ -670,9 +690,11 @@ fn diagnostic_graph_audit_respects_only_bound_source_literal_ignoredirs() {
         .as_array()
         .unwrap();
     assert!(missing.iter().any(|entry| entry["name"] == "live-missing"));
-    assert!(!missing
-        .iter()
-        .any(|entry| entry["name"] == "hidden-missing"));
+    assert!(
+        !missing
+            .iter()
+            .any(|entry| entry["name"] == "hidden-missing")
+    );
     fs::write(
         fixture.root.path().join("mmake.config.in"),
         "ignoredir active\n",
@@ -749,9 +771,11 @@ UNSELECTED_SOURCES := $(wildcard $(PORTSDIR)/unselected/unselected-9/lib/*.c)\n\
     let graph = fs::read_to_string(fixture.output()).unwrap();
     assert!(graph.contains("pending-lib"));
     assert!(graph.contains("probe/probe-1/lib/probe"));
-    assert!(fs::read_to_string(&inventory_path)
-        .unwrap()
-        .contains("FETCH_COUNT 0)"));
+    assert!(
+        fs::read_to_string(&inventory_path)
+            .unwrap()
+            .contains("FETCH_COUNT 0)")
+    );
     assert!(
         !ports.join("unselected/unselected-9").exists(),
         "the warm strict pass must not require an unrelated source tree"
@@ -776,10 +800,12 @@ fn native_inventory_preparation_rejects_an_unowned_ports_wildcard() {
     fixture.append("SOURCES := $(wildcard $(PORTSDIR)/unowned/*.c)\n%build_linklib mmake=pending-lib libname=probe files=\"$(SOURCES:.c=)\"\n#MM- fixture-kernel : pending-lib\n");
     let result = fixture.invoke(true, &["--source-inventory-only"]);
     assert_failure(&result, &fixture.output(), "no owning %fetch declaration");
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -862,9 +888,11 @@ EXEC_SOURCES := $(wildcard $(PORTSDIR)/core-exec/exec-1/lib/*.c)\n\
     let graph = fs::read_to_string(fixture.output()).unwrap();
     assert!(graph.contains("fixture-exec"), "{graph}");
     assert!(graph.contains("core-exec/exec-1/lib/exec_core"), "{graph}");
-    assert!(fs::read_to_string(inventory_path)
-        .unwrap()
-        .contains("FETCH_COUNT 0)"));
+    assert!(
+        fs::read_to_string(inventory_path)
+            .unwrap()
+            .contains("FETCH_COUNT 0)")
+    );
 }
 
 #[test]
@@ -883,10 +911,12 @@ fn native_inventory_rejects_a_selected_missing_archive_despite_an_empty_generic_
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -907,10 +937,12 @@ fn native_inventory_rejects_a_selected_ambiguous_archive_request() {
     let diagnostic = String::from_utf8_lossy(&result.stderr);
     assert!(diagnostic.contains("ambiguous-proof"), "{diagnostic}");
     assert!(diagnostic.contains("found 2"), "{diagnostic}");
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -1066,10 +1098,12 @@ fn native_inventory_requires_an_exact_search_path_for_a_private_raw_library() {
     let diagnostic = String::from_utf8_lossy(&result.stderr);
     assert!(diagnostic.contains("private-proof"), "{diagnostic}");
     assert!(diagnostic.contains("found 0"), "{diagnostic}");
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -1233,10 +1267,12 @@ fn contracted_known_native_alias_keeps_its_generated_required_descendant() {
     let result = fixture.invoke(true, &["--source-inventory-only"]);
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("generated-required-literal"));
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -1257,10 +1293,12 @@ fn uncontracted_known_native_alias_keeps_its_generated_required_descendant() {
     let result = fixture.invoke(true, &["--source-inventory-only"]);
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("generated-required-literal"));
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -1274,10 +1312,12 @@ fn native_source_meta_selector_without_optional_contract_remains_required() {
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert!(stderr.contains("optional-headers-fixture-"), "{stderr}");
     assert!(!fixture.output().exists());
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -1372,11 +1412,13 @@ fn native_source_meta_selector_cannot_omit_a_colliding_literal_edge() {
         omission["target"] == "optional-aggregate"
             && omission["dependency"] == "optional-headers-fixture-"
     }));
-    assert!(report["audit"]["missing_endpoints"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|endpoint| endpoint["name"] == "optional-headers-fixture-"));
+    assert!(
+        report["audit"]["missing_endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|endpoint| endpoint["name"] == "optional-headers-fixture-")
+    );
 
     let result = fixture.invoke(true, &[]);
     assert!(!result.status.success());
@@ -1426,19 +1468,23 @@ fn native_source_meta_descendant_selector_stays_required_through_a_second_root()
     assert!(!omissions.iter().any(|omission| {
         omission["target"] == "shared-route-riscv" && omission["dependency"] == "missing-riscv"
     }));
-    assert!(report["audit"]["missing_endpoints"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|endpoint| endpoint["name"] == "missing-riscv"));
+    assert!(
+        report["audit"]["missing_endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|endpoint| endpoint["name"] == "missing-riscv")
+    );
 
     let result = fixture.invoke(true, &["--source-inventory-only"]);
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("missing-riscv"));
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 fn bind_disabled_owner(fixture: &mut Fixture, recipe: &str) {
@@ -1466,10 +1512,12 @@ fn native_disabled_metadata_dependency_fails_upstream_without_publishing() {
             assert!(stderr.contains(expected), "{stderr}");
         }
         assert!(!fixture.output().exists());
-        assert!(!fixture
-            .output()
-            .with_extension("source-inventory.cmake")
-            .exists());
+        assert!(
+            !fixture
+                .output()
+                .with_extension("source-inventory.cmake")
+                .exists()
+        );
     }
 }
 
@@ -1508,10 +1556,12 @@ fn diagnostic_graph_audit_retains_disabled_owner_failure_and_sibling_evidence() 
     ] {
         assert!(error.contains(expected), "{report}");
     }
-    assert!(report["audit"]["strict_validation_error"]
-        .as_str()
-        .unwrap()
-        .contains(error));
+    assert!(
+        report["audit"]["strict_validation_error"]
+            .as_str()
+            .unwrap()
+            .contains(error)
+    );
     let missing = report["audit"]["missing_endpoints"].as_array().unwrap();
     for expected in ["optional-pkgconfig", "audit-required-sibling"] {
         assert!(
@@ -1520,14 +1570,18 @@ fn diagnostic_graph_audit_retains_disabled_owner_failure_and_sibling_evidence() 
         );
     }
     assert!(!fixture.output().exists());
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
-    assert!(!fixture
-        .invoke(true, &["--source-inventory-only"])
-        .status
-        .success());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
+    assert!(
+        !fixture
+            .invoke(true, &["--source-inventory-only"])
+            .status
+            .success()
+    );
     assert!(!fixture.output().exists());
 }
 
@@ -1607,8 +1661,10 @@ fn native_disabled_owner_cannot_erase_a_macro_generated_dependency() {
     fixture.write_contract();
     let result = fixture.invoke(true, &[]);
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr)
-        .contains("not declared by this bound source recipe"));
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("not declared by this bound source recipe")
+    );
     assert!(!fixture.output().exists());
 }
 
@@ -1669,8 +1725,10 @@ fn native_optional_selector_cannot_borrow_a_declaration_from_another_recipe() {
     bind_optional_meta_edge(&mut fixture, "other/mmakefile.src");
     let result = fixture.invoke(true, &[]);
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr)
-        .contains("not declared by this bound source recipe"));
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("not declared by this bound source recipe")
+    );
     assert!(!fixture.output().exists());
 }
 
@@ -1687,8 +1745,10 @@ fn native_optional_selector_cannot_erase_another_recipes_mandatory_edge() {
     bind_optional_meta_edge(&mut fixture, "mmakefile.src");
     let result = fixture.invoke(true, &[]);
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr)
-        .contains("source declaration without explicit optionality"));
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("source declaration without explicit optionality")
+    );
     assert!(!fixture.output().exists());
 }
 
@@ -2622,9 +2682,11 @@ fn native_configured_append_and_immediate_assignments_preserve_make_order() {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert!(fs::read_to_string(fixture.output())
-        .unwrap()
-        .contains("fixture-other"));
+    assert!(
+        fs::read_to_string(fixture.output())
+            .unwrap()
+            .contains("fixture-other")
+    );
 }
 
 #[test]
@@ -2865,9 +2927,11 @@ fn native_virtual_empty_retains_a_real_concrete_provider() {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert!(fs::read_to_string(fixture.output())
-        .unwrap()
-        .contains("aros_prepare_directories("));
+    assert!(
+        fs::read_to_string(fixture.output())
+            .unwrap()
+            .contains("aros_prepare_directories(")
+    );
 }
 
 #[test]
@@ -3507,8 +3571,10 @@ fn native_selection_rejects_missing_or_mismatched_profile_owned_mesa_version() {
         declare_fixture_mesa_version(&fixture);
         let result = fixture.invoke(true, overrides);
         assert!(!result.status.success());
-        assert!(String::from_utf8_lossy(&result.stderr)
-            .contains("native profile and supplied MetaMake selectors disagree"));
+        assert!(
+            String::from_utf8_lossy(&result.stderr)
+                .contains("native profile and supplied MetaMake selectors disagree")
+        );
         assert!(!fixture.output().exists());
     }
 }
@@ -4251,9 +4317,11 @@ fn selected_capability_failure_is_fatal_but_unrelated_failure_does_not_poison_th
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert!(!fs::read_to_string(fixture.output())
-        .unwrap()
-        .contains("unsupported-cmake"));
+    assert!(
+        !fs::read_to_string(fixture.output())
+            .unwrap()
+            .contains("unsupported-cmake")
+    );
     fs::remove_file(fixture.output()).unwrap();
     fixture.append("#MM fixture-kernel : unsupported-cmake");
     let result = fixture.invoke(true, &[]);
@@ -4309,28 +4377,36 @@ fn uninvoked_literal_object_failure_is_audited_and_native_outputs_are_fresh() {
         String::from_utf8_lossy(&audit.stderr)
     );
     let report: Value = serde_json::from_slice(&fs::read(report_path).unwrap()).unwrap();
-    assert!(!report["native_owner_projection"]["selected_source_files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("extra/mmakefile.src")));
-    assert!(!report["native_owner_projection"]["reached_targets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("uninvoked-owner")));
+    assert!(
+        !report["native_owner_projection"]["selected_source_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("extra/mmakefile.src"))
+    );
+    assert!(
+        !report["native_owner_projection"]["reached_targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("uninvoked-owner"))
+    );
     let excluded = report["source_uninvoked_capability_failures"]
         .as_array()
         .unwrap();
     assert_eq!(excluded.len(), 1, "{report}");
-    assert!(excluded[0]["diagnostic"]
-        .to_string()
-        .contains("exactly one source prerequisite"));
-    assert!(excluded[0]["invoking_recipes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("extra/mmakefile.src")));
+    assert!(
+        excluded[0]["diagnostic"]
+            .to_string()
+            .contains("exactly one source prerequisite")
+    );
+    assert!(
+        excluded[0]["invoking_recipes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("extra/mmakefile.src"))
+    );
     assert!(!fixture.output().exists());
 
     let preparation = fixture.invoke(true, &["--source-inventory-only"]);
@@ -4339,10 +4415,12 @@ fn uninvoked_literal_object_failure_is_audited_and_native_outputs_are_fresh() {
         "{}",
         String::from_utf8_lossy(&preparation.stderr)
     );
-    assert!(fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
     let invocation = fixture.output().with_extension("native-invocation.json");
     assert!(invocation.exists());
 
@@ -4405,25 +4483,33 @@ fn selected_recipe_keeps_its_unowned_literal_object_failure_fatal() {
     );
     let report: Value = serde_json::from_slice(&fs::read(report_path).unwrap()).unwrap();
     let evidence = &report["native_owner_projection"];
-    assert!(evidence["selected_source_files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("extra/mmakefile.src")));
-    assert!(evidence["reached_targets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("invoked-owner")));
-    assert!(!evidence["reached_targets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("uninvoked-owner")));
-    assert!(report["source_uninvoked_capability_failures"]
-        .as_array()
-        .unwrap()
-        .is_empty());
+    assert!(
+        evidence["selected_source_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("extra/mmakefile.src"))
+    );
+    assert!(
+        evidence["reached_targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("invoked-owner"))
+    );
+    assert!(
+        !evidence["reached_targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("uninvoked-owner"))
+    );
+    assert!(
+        report["source_uninvoked_capability_failures"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 
     let result = fixture.invoke(true, &[]);
     assert!(!result.status.success());
@@ -4439,10 +4525,12 @@ fn selected_recipe_keeps_its_unowned_literal_object_failure_fatal() {
         "{diagnostic}"
     );
     assert!(!fixture.output().exists());
-    assert!(!fixture
-        .output()
-        .with_extension("native-invocation.json")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("native-invocation.json")
+            .exists()
+    );
 }
 
 #[test]
@@ -4467,31 +4555,39 @@ fn native_uselib_closure_protects_unowned_provider_recipe_failures() {
     );
     let report: Value = serde_json::from_slice(&fs::read(report_path).unwrap()).unwrap();
     let evidence = &report["native_owner_projection"];
-    assert!(!evidence["selected_source_files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("extra/mmakefile.src")));
-    assert!(evidence["additional_native_source_files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("extra/mmakefile.src")));
-    assert!(report["source_uninvoked_capability_failures"]
-        .as_array()
-        .unwrap()
-        .is_empty());
+    assert!(
+        !evidence["selected_source_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("extra/mmakefile.src"))
+    );
+    assert!(
+        evidence["additional_native_source_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("extra/mmakefile.src"))
+    );
+    assert!(
+        report["source_uninvoked_capability_failures"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     assert!(
         report["audit"]["unowned_capability_failures"]
             .to_string()
             .contains("exactly one source prerequisite"),
         "{report}"
     );
-    assert!(report["audit"]["reachable"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("implicit-uselib-provider")));
+    assert!(
+        report["audit"]["reachable"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("implicit-uselib-provider"))
+    );
 
     for overrides in [&["--source-inventory-only"][..], &[][..]] {
         let result = fixture.invoke(true, overrides);
@@ -4502,14 +4598,18 @@ fn native_uselib_closure_protects_unowned_provider_recipe_failures() {
             String::from_utf8_lossy(&result.stderr)
         );
         assert!(!fixture.output().exists());
-        assert!(!fixture
-            .output()
-            .with_extension("source-inventory.cmake")
-            .exists());
-        assert!(!fixture
-            .output()
-            .with_extension("native-invocation.json")
-            .exists());
+        assert!(
+            !fixture
+                .output()
+                .with_extension("source-inventory.cmake")
+                .exists()
+        );
+        assert!(
+            !fixture
+                .output()
+                .with_extension("native-invocation.json")
+                .exists()
+        );
     }
 }
 
@@ -4542,48 +4642,62 @@ fn native_uselib_failure_remains_fatal_when_provider_has_no_meta_owner() {
     );
     let report: Value = serde_json::from_slice(&fs::read(report_path).unwrap()).unwrap();
     let evidence = &report["native_owner_projection"];
-    assert!(!evidence["selected_source_files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("extra/mmakefile.src")));
-    assert!(!evidence["additional_native_source_files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("extra/mmakefile.src")));
-    assert!(evidence["native_parser_source_files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("extra/mmakefile.src")));
-    assert!(report["source_uninvoked_capability_failures"]
-        .as_array()
-        .unwrap()
-        .is_empty());
+    assert!(
+        !evidence["selected_source_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("extra/mmakefile.src"))
+    );
+    assert!(
+        !evidence["additional_native_source_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("extra/mmakefile.src"))
+    );
+    assert!(
+        evidence["native_parser_source_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("extra/mmakefile.src"))
+    );
+    assert!(
+        report["source_uninvoked_capability_failures"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     assert!(
         report["audit"]["unowned_capability_failures"]
             .to_string()
             .contains("exactly one source prerequisite"),
         "{report}"
     );
-    assert!(report["audit"]["reachable"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry.as_str() == Some("implicit-uselib-provider")));
+    assert!(
+        report["audit"]["reachable"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some("implicit-uselib-provider"))
+    );
 
     let result = fixture.invoke(true, &["--source-inventory-only"]);
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("exactly one source prerequisite"));
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
-    assert!(!fixture
-        .output()
-        .with_extension("native-invocation.json")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
+    assert!(
+        !fixture
+            .output()
+            .with_extension("native-invocation.json")
+            .exists()
+    );
 }
 
 #[cfg(unix)]
@@ -4601,10 +4715,12 @@ fn native_invocation_sidecar_alias_is_rejected_before_overwriting_output() {
         let result = fixture.invoke_at(native, &[], &output);
         assert!(!result.status.success());
         assert_eq!(fs::read(&output).unwrap(), b"existing output sentinel\n");
-        assert!(fs::symlink_metadata(&sidecar)
-            .unwrap()
-            .file_type()
-            .is_symlink());
+        assert!(
+            fs::symlink_metadata(&sidecar)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
     }
 }
 
@@ -4629,10 +4745,12 @@ fn native_owner_policy_and_recipe_seals_are_checked_before_publication() {
             "{diagnostic}"
         );
         assert!(!fixture.output().exists());
-        assert!(!fixture
-            .output()
-            .with_extension("native-invocation.json")
-            .exists());
+        assert!(
+            !fixture
+                .output()
+                .with_extension("native-invocation.json")
+                .exists()
+        );
     }
 }
 
@@ -4647,14 +4765,18 @@ fn unowned_capability_failures_without_projection_remain_fail_closed() {
         diagnostic["diagnostics"][0]["stage"], "capability_validation",
         "{diagnostic}"
     );
-    assert!(diagnostic["diagnostics"]
-        .to_string()
-        .contains("exactly one source prerequisite"));
+    assert!(
+        diagnostic["diagnostics"]
+            .to_string()
+            .contains("exactly one source prerequisite")
+    );
     assert!(!fixture.output().exists());
-    assert!(!fixture
-        .output()
-        .with_extension("native-invocation.json")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("native-invocation.json")
+            .exists()
+    );
 
     let fixture = Fixture::new();
     fixture.rejected_capability("%build_with_cmake");

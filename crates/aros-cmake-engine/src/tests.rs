@@ -25,7 +25,7 @@ fn sdk_text_first_match_preserves_gnu_sed_semantics_and_source_binding() {
     );
 }
 
-use super::{api_version, digest, file, file_count, materialize, paths, STAMP_FILE};
+use super::{STAMP_FILE, api_version, digest, file, file_count, materialize, paths};
 use std::fmt::Write as _;
 use std::fs;
 use std::process::Command;
@@ -244,8 +244,10 @@ fn cold_source_preparation_never_substitutes_for_the_full_graph_export() {
     ));
     assert!(cmake[prepare..fetch]
         .contains("NOT AROS_NATIVE_BUILD_CONTRACT AND NOT AROS_NATIVE_CONSUMER_CONTRACT AND\n    NOT EXISTS \"${GENERATED_TARGETS_CMAKE}\""));
-    assert!(cmake[full..include]
-        .contains("NOT TRANSPILER_RES EQUAL 0 OR NOT EXISTS \"${GENERATED_TARGETS_CMAKE}\""));
+    assert!(
+        cmake[full..include]
+            .contains("NOT TRANSPILER_RES EQUAL 0 OR NOT EXISTS \"${GENERATED_TARGETS_CMAKE}\"")
+    );
     assert!(cmake[full..include].contains("Fetched source inventories remain unresolved"));
 }
 
@@ -393,21 +395,27 @@ add_custom_target(media-receipt
         use std::time::{Duration, Instant};
 
         symlink(root.join("EFI"), root.join("linked")).expect("linked parent");
-        assert!(!invoke("write", "uefi-loader|linked/BOOT/BOOTRISCV64.EFI")
+        assert!(
+            !invoke("write", "uefi-loader|linked/BOOT/BOOTRISCV64.EFI")
+                .status
+                .success()
+        );
+        assert!(
+            !invoke(
+                "write",
+                "first-role|EFI/BOOT/BOOTRISCV64.EFI;second-role|efi/boot/bootriscv64.efi"
+            )
             .status
-            .success());
-        assert!(!invoke(
-            "write",
-            "first-role|EFI/BOOT/BOOTRISCV64.EFI;second-role|efi/boot/bootriscv64.efi"
-        )
-        .status
-        .success());
+            .success()
+        );
 
-        assert!(Command::new("mkfifo")
-            .arg(root.join("pipe"))
-            .status()
-            .expect("mkfifo")
-            .success());
+        assert!(
+            Command::new("mkfifo")
+                .arg(root.join("pipe"))
+                .status()
+                .expect("mkfifo")
+                .success()
+        );
         let mut child = Command::new("cmake")
             .arg(format!("-DROOT_DIR={}", root.display()))
             .arg("-DTARGET_PRESET=opensbi-riscv64")
@@ -1081,8 +1089,10 @@ fn demos_images_are_generated_before_their_consumer_compiles() {
         !rejected.status.success(),
         "changed image rule was accepted"
     );
-    assert!(String::from_utf8_lossy(&rejected.stderr)
-        .contains("demos image inventory differs from the reviewed Make rule"));
+    assert!(
+        String::from_utf8_lossy(&rejected.stderr)
+            .contains("demos image inventory differs from the reviewed Make rule")
+    );
 }
 
 #[cfg(unix)]
@@ -1354,9 +1364,11 @@ aros_add_pc_boot_iso()
             .expect("staged boot signature"),
         "x86_64\n"
     );
-    assert!(build
-        .join("gen/boot-iso/stage/S/Startup-Sequence")
-        .is_file());
+    assert!(
+        build
+            .join("gen/boot-iso/stage/S/Startup-Sequence")
+            .is_file()
+    );
     assert!(!sys_boot.join("grub/grub.cfg").exists());
     assert!(!build.join("SYS/S/Startup-Sequence").exists());
 

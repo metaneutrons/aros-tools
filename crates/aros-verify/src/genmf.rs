@@ -10,14 +10,14 @@ use std::time::Duration;
 use std::time::SystemTime;
 
 use crate::genmf_cache::{
-    materialize, GenmfCacheError, GenmfCacheGenerationLease, GenmfCacheMaterialization,
-    GenmfCacheRequest,
+    GenmfCacheError, GenmfCacheGenerationLease, GenmfCacheMaterialization, GenmfCacheRequest,
+    materialize,
 };
 #[cfg(test)]
-use crate::genmf_cache::{materialize_selected, GenmfCacheSelection};
+use crate::genmf_cache::{GenmfCacheSelection, materialize_selected};
+use aros_common::CancellationToken;
 #[cfg(test)]
 use aros_common::read_source;
-use aros_common::CancellationToken;
 
 #[derive(Debug)]
 pub struct ExpansionResult {
@@ -51,7 +51,7 @@ pub fn expand_all(root: &Path, cache: &Path, refresh: bool, timeout: Duration) -
                     timed_out: false,
                     timeout_ms: None,
                 }],
-            }
+            };
         }
     };
     let request = GenmfCacheRequest {
@@ -103,7 +103,7 @@ fn adapt_materialization(
                         .timed_out()
                         .then(|| u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX)),
                 }],
-            }
+            };
         }
     };
     let mut expanded = Vec::new();

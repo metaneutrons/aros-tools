@@ -1,6 +1,6 @@
 //! Match %rust_crate declarations to checksums in the fetched Meson wraps.
 //! A crate is never selected by name alone or by the host Cargo cache.
-use super::{Inventory, Plan, PORTS};
+use super::{Inventory, PORTS, Plan};
 use crate::{fetch::FetchDecl, parser::macro_arg};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,12 +38,11 @@ pub(super) fn collect(
                 return Err(file.clone());
             }
             needed.insert(archive.to_owned());
-        } else if let Some(tail) = file.strip_prefix(PORTS) {
-            if let Some((root, _)) = tail.split_once("/src/") {
-                if root.split('/').all(crate::dirs::literal_path_component) {
-                    roots.insert(root.to_owned());
-                }
-            }
+        } else if let Some(tail) = file.strip_prefix(PORTS)
+            && let Some((root, _)) = tail.split_once("/src/")
+            && root.split('/').all(crate::dirs::literal_path_component)
+        {
+            roots.insert(root.to_owned());
         }
     }
     if needed.is_empty() {
@@ -74,34 +73,32 @@ pub(super) fn collect(
             }
             let mut fields = BTreeMap::new();
             for line in lines.take_while(|s| !s.starts_with('[')) {
-                if let Some((key, value)) = line.split_once('=') {
-                    if fields.insert(key.trim(), value.trim()).is_some() {
-                        return Err(format!("duplicate wrap field in {}", path.display()));
-                    }
+                if let Some((key, value)) = line.split_once('=')
+                    && fields.insert(key.trim(), value.trim()).is_some()
+                {
+                    return Err(format!("duplicate wrap field in {}", path.display()));
                 }
             }
             if let (Some(&archive), Some(&sha)) =
                 (fields.get("directory"), fields.get("source_hash"))
+                && needed.contains(archive)
+                && (sha.len() != 64
+                    || !sha.bytes().all(|b| b.is_ascii_hexdigit())
+                    || hashes
+                        .insert(
+                            archive.to_string(),
+                            (
+                                sha.to_string(),
+                                fields
+                                    .get("source_url")
+                                    .copied()
+                                    .unwrap_or_default()
+                                    .to_owned(),
+                            ),
+                        )
+                        .is_some())
             {
-                if needed.contains(archive)
-                    && (sha.len() != 64
-                        || !sha.bytes().all(|b| b.is_ascii_hexdigit())
-                        || hashes
-                            .insert(
-                                archive.to_string(),
-                                (
-                                    sha.to_string(),
-                                    fields
-                                        .get("source_url")
-                                        .copied()
-                                        .unwrap_or_default()
-                                        .to_owned(),
-                                ),
-                            )
-                            .is_some())
-                {
-                    return Err(format!("invalid or ambiguous wrap for {archive}"));
-                }
+                return Err(format!("invalid or ambiguous wrap for {archive}"));
             }
         }
     }

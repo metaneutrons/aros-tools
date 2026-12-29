@@ -1,9 +1,9 @@
 //! Explicit target expectations, separate from measured ELF attributes.
 
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
-use crate::elf::{Class, AROS_ABI_VERSION, OS_ABI_AROS};
+use crate::elf::{AROS_ABI_VERSION, Class, OS_ABI_AROS};
 
 /// A source-bound compiler expectation. The caller must bind its bytes to the
 /// recipe; parsing a declaration alone establishes no compiler provenance.
@@ -317,21 +317,27 @@ mod tests {
         let mut bytes = super::super::tests::object(1);
         bytes[0x10..0x12].copy_from_slice(&2_u16.to_le_bytes());
         selected.verify(&bytes, ArtifactRole::NativeCore).unwrap();
-        assert!(selected
-            .verify(&bytes, ArtifactRole::ArosRelocatable)
-            .is_err());
-        assert!(selected
-            .verify(&bytes, ArtifactRole::CompilationUnit)
-            .is_err());
+        assert!(
+            selected
+                .verify(&bytes, ArtifactRole::ArosRelocatable)
+                .is_err()
+        );
+        assert!(
+            selected
+                .verify(&bytes, ArtifactRole::CompilationUnit)
+                .is_err()
+        );
         bytes[0x10..0x12].copy_from_slice(&1_u16.to_le_bytes());
         assert!(selected.verify(&bytes, ArtifactRole::NativeCore).is_err());
         selected
             .verify(&bytes, ArtifactRole::CompilationUnit)
             .unwrap();
         bytes[0x24] = 4;
-        assert!(selected
-            .verify(&bytes, ArtifactRole::CompilationUnit)
-            .is_err());
+        assert!(
+            selected
+                .verify(&bytes, ArtifactRole::CompilationUnit)
+                .is_err()
+        );
     }
 
     #[test]
@@ -344,9 +350,11 @@ mod tests {
             selected
                 .verify(&bytes, ArtifactRole::CompilationUnit)
                 .unwrap();
-            assert!(selected
-                .verify(&bytes, ArtifactRole::ArosRelocatable)
-                .is_err());
+            assert!(
+                selected
+                    .verify(&bytes, ArtifactRole::ArosRelocatable)
+                    .is_err()
+            );
             bytes[7] = OS_ABI_AROS;
             bytes[8] = AROS_ABI_VERSION;
             selected
@@ -362,21 +370,25 @@ mod tests {
             ] {
                 let mut invalid = bytes.clone();
                 invalid[offset] = value;
-                assert!(selected
-                    .verify(&invalid, ArtifactRole::ArosRelocatable)
-                    .unwrap_err()
-                    .to_string()
-                    .contains(diagnostic));
+                assert!(
+                    selected
+                        .verify(&invalid, ArtifactRole::ArosRelocatable)
+                        .unwrap_err()
+                        .to_string()
+                        .contains(diagnostic)
+                );
             }
             let other = TargetContract::parse(
                 &serde_json::to_vec(&contract(if class == 1 { 2 } else { 1 })).unwrap(),
             )
             .unwrap();
-            assert!(other
-                .verify(&bytes, ArtifactRole::ArosRelocatable)
-                .unwrap_err()
-                .to_string()
-                .contains("width"));
+            assert!(
+                other
+                    .verify(&bytes, ArtifactRole::ArosRelocatable)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("width")
+            );
             let mut different = contract(class);
             different["architecture"] = json!(if class == 1 { "rv32i2p0" } else { "rv64i2p0" });
             assert!(
@@ -397,11 +409,13 @@ mod tests {
                 .unwrap();
             let offset = usize::try_from(attribute.offset).unwrap();
             bad_stack[offset + 17] = 8;
-            assert!(selected
-                .verify(&bad_stack, ArtifactRole::ArosRelocatable)
-                .unwrap_err()
-                .to_string()
-                .contains("stack alignment"));
+            assert!(
+                selected
+                    .verify(&bad_stack, ArtifactRole::ArosRelocatable)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("stack alignment")
+            );
             for field in ["atomic_abi", "x3_reg_usage", "unaligned_access"] {
                 let mut changed = contract(class);
                 changed[field] = if field == "unaligned_access" {
@@ -411,11 +425,13 @@ mod tests {
                 };
                 let changed =
                     TargetContract::parse(&serde_json::to_vec(&changed).unwrap()).unwrap();
-                assert!(changed
-                    .verify(&bytes, ArtifactRole::ArosRelocatable)
-                    .unwrap_err()
-                    .to_string()
-                    .contains("ABI attribute"));
+                assert!(
+                    changed
+                        .verify(&bytes, ArtifactRole::ArosRelocatable)
+                        .unwrap_err()
+                        .to_string()
+                        .contains("ABI attribute")
+                );
             }
         }
     }

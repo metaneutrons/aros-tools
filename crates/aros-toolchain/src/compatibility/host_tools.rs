@@ -12,15 +12,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read as _, Write as _};
-use std::os::unix::fs::{symlink, MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use aros_common::{open_regular_file_nofollow, Sha256Digest};
+use aros_common::{Sha256Digest, open_regular_file_nofollow};
 
 use super::{checked_directory, checked_executable, measure_executable};
-use crate::filesystem::open_directory;
 use crate::ContractError;
+use crate::filesystem::open_directory;
 
 // This is a hard resource bound for an owned, revalidated closure, not a
 // guessed ambient-tool allowance. It equals the largest reviewed v1 role set
@@ -583,14 +583,15 @@ pub(super) fn valid_tool_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::os::unix::fs::{symlink, PermissionsExt as _};
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
     use std::time::Duration;
 
     use aros_common::process::run_output_with_timeout;
 
     use super::{
-        native_compatibility_host_tools, prepare_host_tool_closure, CompatibilityHostTool,
-        HostToolClosureRequest, MAX_HOST_TOOLS, REQUIRED_NATIVE_COMPATIBILITY_HOST_TOOLS,
+        CompatibilityHostTool, HostToolClosureRequest, MAX_HOST_TOOLS,
+        REQUIRED_NATIVE_COMPATIBILITY_HOST_TOOLS, native_compatibility_host_tools,
+        prepare_host_tool_closure,
     };
 
     fn executable(root: &std::path::Path, name: &str, contents: &[u8]) -> std::path::PathBuf {
@@ -659,9 +660,11 @@ mod tests {
         for (name, original_name) in [("llvm-arcc", "ar"), ("llvm-ranlibcc", "ranlib")] {
             let wrapper = closure.root.join(name);
             assert!(!wrapper.is_symlink());
-            assert!(String::from_utf8(fs::read(&wrapper).unwrap())
-                .unwrap()
-                .contains(&format!("exec -a '{original_name}'")));
+            assert!(
+                String::from_utf8(fs::read(&wrapper).unwrap())
+                    .unwrap()
+                    .contains(&format!("exec -a '{original_name}'"))
+            );
         }
         closure.revalidate().unwrap();
         let ranlib_wrapper = closure.root.join("llvm-ranlibcc");
@@ -676,14 +679,16 @@ mod tests {
         let inputs = temporary.path().join("inputs");
         fs::create_dir(&inputs).unwrap();
         let ar = executable(&inputs, "ar", b"#!/bin/sh\nexit 0\n");
-        assert!(prepare_host_tool_closure(&HostToolClosureRequest {
-            output_root: temporary.path().join("closure"),
-            tools: vec![CompatibilityHostTool {
-                name: "llvm-arcc".into(),
-                program: ar,
-            }],
-        })
-        .is_err());
+        assert!(
+            prepare_host_tool_closure(&HostToolClosureRequest {
+                output_root: temporary.path().join("closure"),
+                tools: vec![CompatibilityHostTool {
+                    name: "llvm-arcc".into(),
+                    program: ar,
+                }],
+            })
+            .is_err()
+        );
     }
 
     #[test]
@@ -705,14 +710,16 @@ mod tests {
         };
         assert!(prepare_host_tool_closure(&request).is_err());
         fs::create_dir(temporary.path().join("reused")).unwrap();
-        assert!(prepare_host_tool_closure(&HostToolClosureRequest {
-            output_root: temporary.path().join("reused"),
-            tools: vec![CompatibilityHostTool {
-                name: "sh".into(),
-                program: temporary.path().join("tool"),
-            }],
-        })
-        .is_err());
+        assert!(
+            prepare_host_tool_closure(&HostToolClosureRequest {
+                output_root: temporary.path().join("reused"),
+                tools: vec![CompatibilityHostTool {
+                    name: "sh".into(),
+                    program: temporary.path().join("tool"),
+                }],
+            })
+            .is_err()
+        );
     }
 
     #[test]
@@ -906,9 +913,11 @@ mod tests {
         assert!(!linux.contains(&"xcode-select"));
         assert!(!linux.contains(&"xcrun"));
         for host in ["linux-x86_64", "linux-aarch64"] {
-            assert!(!native_compatibility_host_tools(host)
-                .unwrap()
-                .contains(&"gmake"));
+            assert!(
+                !native_compatibility_host_tools(host)
+                    .unwrap()
+                    .contains(&"gmake")
+            );
         }
     }
 

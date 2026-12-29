@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::json::{exact, is_hex, provider_id, string};
-use super::{fail, require, Result};
+use super::{Result, fail, require};
 
 const KEYS: [&str; 7] = [
     "repository",
@@ -130,7 +130,7 @@ impl ContextExt for Value {
 
 #[cfg(test)]
 pub(crate) mod fixtures {
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     pub const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 

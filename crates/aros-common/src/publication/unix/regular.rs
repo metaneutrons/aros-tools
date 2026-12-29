@@ -1,11 +1,11 @@
 //! Descriptor-stable reads for regular publication control-plane files.
 
 use super::{
-    identity_from_stat, open_parent, rfs, test_pause_point,
+    ErrorKind, FileIdentity, Mode, OFlags, Path, identity_from_stat, open_parent, rfs,
+    test_pause_point,
     tree::{validate_private_ancestor_chain, validate_private_regular_file},
-    ErrorKind, FileIdentity, Mode, OFlags, Path,
 };
-use crate::digest::{sha256_bytes, sha256_reader, Sha256Digest, Sha256Result};
+use crate::digest::{Sha256Digest, Sha256Result, sha256_bytes, sha256_reader};
 
 pub(in crate::publication) fn digest_regular_bounded(
     path: &Path,

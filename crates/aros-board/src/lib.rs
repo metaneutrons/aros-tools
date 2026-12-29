@@ -7,8 +7,8 @@
 #[cfg(target_os = "macos")]
 use aros_common::run_output_with_input as execute_with_input;
 use aros_common::{
-    bounded_output_detail, run_output_with_limit as execute_with_limit, DiagnosticContext,
-    LogLevel, ProcessOutput,
+    DiagnosticContext, LogLevel, ProcessOutput, bounded_output_detail,
+    run_output_with_limit as execute_with_limit,
 };
 use miette::Result;
 use std::net::Ipv4Addr;

@@ -51,6 +51,8 @@ pub mod sdk_consumer_contract;
 pub mod sdk_manifest;
 pub mod sdk_release_lock;
 pub mod target;
+#[doc(hidden)]
+pub mod test_fault;
 pub mod text;
 pub mod toolchain;
 pub mod toolchain_inventory;
@@ -63,24 +65,28 @@ pub use diagnostic::{
     DiagnosticStage, SourceLocation,
 };
 pub use digest::{
-    finish_sha256, sha256_bytes, sha256_file, sha256_reader, Sha256Digest, Sha256Result,
+    Sha256Digest, Sha256Result, finish_sha256, sha256_bytes, sha256_file, sha256_reader,
 };
 pub use error::{ArosError, Result};
 pub use observability::{
+    DiagnosticFailure, DiagnosticFormat, LogFormat, LogLevel, Logger, ObservabilityPolicy,
     effective_log_level, emit_stdout, render_diagnostics, requested_diagnostic_format,
-    take_stdout_failure_diagnostic, write_stdout, DiagnosticFailure, DiagnosticFormat, LogFormat,
-    LogLevel, Logger, ObservabilityPolicy,
+    take_stdout_failure_diagnostic, write_stdout,
 };
 pub use process::{
-    bounded_output_detail, exit_signal, run_output, run_output_with_control, run_output_with_input,
-    run_output_with_input_and_control, run_output_with_limit, run_output_with_timeout, run_status,
-    run_status_with_timeout, CancellationToken, CapturedStream, ProcessOutput, ProcessStatus,
-    TimedProcessStatus, DEFAULT_CAPTURE_LIMIT,
+    CancellationToken, CapturedStream, DEFAULT_CAPTURE_LIMIT, ProcessOutput, ProcessStatus,
+    TimedProcessStatus, bounded_output_detail, exit_signal, run_output, run_output_with_control,
+    run_output_with_input, run_output_with_input_and_control, run_output_with_limit,
+    run_output_with_timeout, run_status, run_status_with_timeout,
 };
 pub use publication::{
-    canonical_source_file, casefold_path_key, copy_tree_from_snapshot_nofollow,
-    create_unique_directory_nofollow, directory_entry_names_nofollow_bounded,
-    ensure_directory_nofollow, exchange_prepared_source_tree_if_unchanged, exchange_prepared_tree,
+    AdvisoryFileLock, AdvisoryLockMode, AdvisoryLockObservation, AdvisoryLockState,
+    AtomicFilePolicy, DurableFileSet, FileIdentity, PortableOutputName, PublicationError,
+    PublicationFailureClass, PublicationReceipt, RecoveryOutcome, TreeContentCas,
+    TreeTraversalLimits, canonical_source_file, casefold_path_key,
+    copy_tree_from_snapshot_nofollow, create_unique_directory_nofollow,
+    directory_entry_names_nofollow_bounded, ensure_directory_nofollow,
+    exchange_prepared_source_tree_if_unchanged, exchange_prepared_tree,
     exchange_prepared_tree_if_unchanged, is_publication_journal_lock_name, is_rollback_incomplete,
     measure_regular_file, measure_regular_file_bounded, measure_regular_file_digest_bounded,
     measure_tree_content_cas, measure_tree_content_cas_bounded, open_regular_file_nofollow,
@@ -89,24 +95,21 @@ pub use publication::{
     publish_flat_tree_noclobber, publish_prepared_source_tree_noclobber,
     publish_prepared_tree_noclobber, remove_regular_file_from_snapshot_nofollow,
     remove_tree_from_snapshot_nofollow, validate_existing_directory_prefix_nofollow,
-    validate_private_directory_nofollow, AdvisoryFileLock, AdvisoryLockMode,
-    AdvisoryLockObservation, AdvisoryLockState, AtomicFilePolicy, DurableFileSet, FileIdentity,
-    PortableOutputName, PublicationError, PublicationFailureClass, PublicationReceipt,
-    RecoveryOutcome, TreeContentCas, TreeTraversalLimits,
+    validate_private_directory_nofollow,
 };
-pub use sdk_companion_role::{SdkCompanionRole, MAX_SDK_COMPANION_ROLES};
+pub use sdk_companion_role::{MAX_SDK_COMPANION_ROLES, SdkCompanionRole};
 pub use target::{BootstrapAbiProfile, TargetProfile, TranspilerProfile};
 pub use text::{decode_source_bytes, read_source};
 pub use toolchain::Toolchain;
 pub use toolchain_inventory::{
-    normalized_toolchain_file_mode, toolchain_inventory_sha256, toolchain_tree_inventory,
-    toolchain_tree_inventory_excluding, ToolchainInventoryError,
+    ToolchainInventoryError, normalized_toolchain_file_mode, toolchain_inventory_sha256,
+    toolchain_tree_inventory, toolchain_tree_inventory_excluding,
 };
 pub use toolchain_manifest::{
-    parse_credential_free_https_url, validate_gnu_compiler_versions, ArosCompilerIdentity,
-    ArosToolchainArtifact, ArosToolchainLock, ArosToolchainManifest, ArosToolchainManifestEntry,
     AROS_TOOLCHAIN_LOCK_SCHEMA, AROS_TOOLCHAIN_LOCK_SCHEMA_V2, AROS_TOOLCHAIN_MANIFEST_FILE,
-    AROS_TOOLCHAIN_MANIFEST_SCHEMA, AROS_TOOLCHAIN_MANIFEST_SCHEMA_V2,
+    AROS_TOOLCHAIN_MANIFEST_SCHEMA, AROS_TOOLCHAIN_MANIFEST_SCHEMA_V2, ArosCompilerIdentity,
+    ArosToolchainArtifact, ArosToolchainLock, ArosToolchainManifest, ArosToolchainManifestEntry,
+    parse_credential_free_https_url, validate_gnu_compiler_versions,
 };
 
 /// Installed public interface required for the host and target ADFlib providers.

@@ -103,12 +103,20 @@ pub(crate) fn admit(
         name: "workbench-libs-llvm-project-fetch".to_owned(),
         archive: archive.clone(),
         suffixes: "tar.xz".to_owned(),
-        origins: format!("https://github.com/llvm/llvm-project/releases/download/llvmorg-{LLVM_VERSION}"),
-        checksums: format!("{archive}.tar.xz=sha256:ab1f0e3ec52448c33e8782eaf0422504b87c7b016b22514653ee0d8fcee479ff"),
-        normalization: String::new(), normalized_size: String::new(),
-        location: "${AROS_PORTS_SOURCE_DIR}".to_owned(), destination: "${AROS_PORTS_DIR}/llvm/llvm-project".to_owned(),
-        base: String::new(), patch_origins: "${AROS_SOURCE_DIR}/tools/crosstools/llvm".to_owned(),
-        patches: format!("{patch_name}:{archive}/llvm:-p2"), dir: DIRECTORY.to_owned(),
+        origins: format!(
+            "https://github.com/llvm/llvm-project/releases/download/llvmorg-{LLVM_VERSION}"
+        ),
+        checksums: format!(
+            "{archive}.tar.xz=sha256:ab1f0e3ec52448c33e8782eaf0422504b87c7b016b22514653ee0d8fcee479ff"
+        ),
+        normalization: String::new(),
+        normalized_size: String::new(),
+        location: "${AROS_PORTS_SOURCE_DIR}".to_owned(),
+        destination: "${AROS_PORTS_DIR}/llvm/llvm-project".to_owned(),
+        base: String::new(),
+        patch_origins: "${AROS_SOURCE_DIR}/tools/crosstools/llvm".to_owned(),
+        patches: format!("{patch_name}:{archive}/llvm:-p2"),
+        dir: DIRECTORY.to_owned(),
     };
     let metadata = std::fs::symlink_metadata(root.join(&patch))
         .map_err(|error| format!("missing LLVM target patch: {error}"))?;

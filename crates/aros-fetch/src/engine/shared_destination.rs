@@ -5,14 +5,14 @@
 use std::fs;
 use std::path::Path;
 
-use aros_common::{measure_regular_file, Sha256Digest};
+use aros_common::{Sha256Digest, measure_regular_file};
 
 use super::payload::PreparedPayload;
 use super::{
-    PatchReceiptDeclaration, PreparedPatch, SourceReceipt, SourceReceiptDeclaration,
-    MAX_PATCH_BYTES, RECEIPT_NAMESPACE,
+    MAX_PATCH_BYTES, PatchReceiptDeclaration, PreparedPatch, RECEIPT_NAMESPACE, SourceReceipt,
+    SourceReceiptDeclaration,
 };
-use crate::contract::{parse_patch, PatchSpec};
+use crate::contract::{PatchSpec, parse_patch};
 
 /// A patch that an earlier declaration applied to the same archive tree.
 pub(super) struct EarlierPatch {

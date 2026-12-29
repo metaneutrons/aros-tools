@@ -1,15 +1,15 @@
 //! Edge construction for the four hash-verified build macros.
 
 use super::native_macros::{
-    effective_macro_arguments, has_inline_genmf_template_reference, native_template_names,
-    verified_macro_contracts, MacroContract, MacroForm, VerifiedMacros,
+    MacroContract, MacroForm, VerifiedMacros, effective_macro_arguments,
+    has_inline_genmf_template_reference, native_template_names, verified_macro_contracts,
 };
 use super::{
-    add_make_consumer_edges, charge_identity_references, charge_macro_output_bytes, evaluate_one,
-    evaluate_words, has_unproven_make_expansion_in_text, join_output, record_identity,
-    safe_filename, safe_identity, safe_owner, state_at, unique_outputs, CompileMultiGroup,
-    CompileMultiPair, SourceGraph, MAX_IDENTITIES, MAX_MACRO_ARGUMENTS, MAX_MACRO_ARGUMENT_BYTES,
-    MAX_MACRO_OUTPUT_BYTES,
+    CompileMultiGroup, CompileMultiPair, MAX_IDENTITIES, MAX_MACRO_ARGUMENT_BYTES,
+    MAX_MACRO_ARGUMENTS, MAX_MACRO_OUTPUT_BYTES, SourceGraph, add_make_consumer_edges,
+    charge_identity_references, charge_macro_output_bytes, evaluate_one, evaluate_words,
+    has_unproven_make_expansion_in_text, join_output, record_identity, safe_filename,
+    safe_identity, safe_owner, state_at, unique_outputs,
 };
 use crate::dirs::DirVars;
 use crate::make_vars::{ConditionalTruth, VarScope};

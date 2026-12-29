@@ -7,8 +7,8 @@ use std::path::Path;
 
 use aros_common::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage, Sha256Digest};
 
-use crate::archive::{write_new_atomic, ReleaseManifest, MANIFEST_SCHEMA};
-use crate::contract::{valid_version, EcosystemFormat, GenerateArgs};
+use crate::archive::{MANIFEST_SCHEMA, ReleaseManifest, write_new_atomic};
+use crate::contract::{EcosystemFormat, GenerateArgs, valid_version};
 use crate::{ReleaseFailure, ReleaseResult};
 
 /// Native archives distributed by aros-tools.

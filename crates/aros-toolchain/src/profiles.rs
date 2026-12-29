@@ -9,11 +9,11 @@ use std::collections::BTreeSet;
 use serde::Deserialize;
 
 use aros_common::elf::riscv::TargetContract;
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 
+use crate::ContractError;
 use crate::recipe::GitObjectId;
 use crate::source_lock::CompilerFamily;
-use crate::ContractError;
 
 const MAX_PROFILES: usize = 128;
 const SUPPORTED_CAPABILITIES: &[&str] = &[

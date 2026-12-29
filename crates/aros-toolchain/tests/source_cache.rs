@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use aros_common::{sha256_bytes, DiagnosticCode};
+use aros_common::{DiagnosticCode, sha256_bytes};
 use aros_toolchain::{
     source_cache,
     source_cache_request::{SourceCacheIntegrity, SourceCacheRequest},

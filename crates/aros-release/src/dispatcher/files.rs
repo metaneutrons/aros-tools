@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 use aros_common::measure_regular_file_bounded;
 
-use super::{fail, input, require, Result};
+use super::{Result, fail, input, require};
 
 /// Absolute, normalized form without touching the file system (Python
 /// `os.path.abspath`): relative paths join the working directory, `.` and
@@ -132,7 +132,7 @@ pub fn require_absent(path: &Path) -> Result<()> {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     use super::*;
 

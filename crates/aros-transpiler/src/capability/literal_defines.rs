@@ -22,14 +22,14 @@ use crate::make_deps::{
     make_conditional_dependencies, make_expression_dependencies, make_semantic_lines,
     make_variable_reference_count, references_any_make_variable,
 };
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
 use crate::make_vars::{
-    collect_vars_impl, directive_tail, evaluate_conditional, strip_make_comment,
-    variable_assignment, ConditionalFrame, ConditionalTruth, VarScope,
+    ConditionalFrame, ConditionalTruth, VarScope, collect_vars_impl, directive_tail,
+    evaluate_conditional, strip_make_comment, variable_assignment,
 };
 use crate::parser::{
-    is_concrete_build_invocation, join_continuations, macro_arg, sanitize_ident,
-    select_target_invocations, TargetContext,
+    TargetContext, is_concrete_build_invocation, join_continuations, macro_arg, sanitize_ident,
+    select_target_invocations,
 };
 use crate::sources::evaluate_macro_sources;
 use aros_common::read_source;
@@ -348,10 +348,10 @@ pub(crate) fn collect_active_literal_defines(
                 continue;
             }
             let uncommented = strip_make_comment(trimmed).trim();
-            if let Some((output, prerequisites)) = uncommented.split_once(':') {
-                if prerequisites.trim().is_empty() {
-                    rule = Some((index + 1, output.trim().to_owned()));
-                }
+            if let Some((output, prerequisites)) = uncommented.split_once(':')
+                && prerequisites.trim().is_empty()
+            {
+                rule = Some((index + 1, output.trim().to_owned()));
             }
             continue;
         }

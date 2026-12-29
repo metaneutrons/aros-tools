@@ -2,8 +2,8 @@ mod common;
 
 use aros_transpiler::dirs::DirVars;
 use aros_transpiler::{
-    generate_cmake, parse_mmakefile_with_dirs_and_context, ConfigureBuildDecl, DependencyGraph,
-    TargetContext,
+    ConfigureBuildDecl, DependencyGraph, TargetContext, generate_cmake,
+    parse_mmakefile_with_dirs_and_context,
 };
 use std::path::{Path, PathBuf};
 
@@ -122,9 +122,11 @@ fn configure_contracts_are_exact_for_every_current_architecture() {
             "adf_dev_drivers.h",
             "adf_env.h",
         ] {
-            assert!(product
-                .header_products
-                .contains(&format!("{}/include/adf/{header}", product.install_prefix)));
+            assert!(
+                product
+                    .header_products
+                    .contains(&format!("{}/include/adf/{header}", product.install_prefix))
+            );
         }
         assert_eq!(product.build_targets, ["adf"]);
         assert_eq!(product.install_subdir.as_deref(), Some("src"));
@@ -163,8 +165,11 @@ fn configure_contracts_generate_real_products_and_a_link_provider() {
     assert!(cmake.contains("    MMAKE_ID host-adflib\n"));
     assert!(cmake.contains("    MMAKE_ID linklib-adflib\n"));
     assert!(cmake.contains("    PROVIDED_LIBRARY \"adf\""));
-    assert!(cmake
-        .contains("    MMAKE_ID workbench-network-wirelessmanager\n    MODE \"wirelessmanager\""));
+    assert!(
+        cmake.contains(
+            "    MMAKE_ID workbench-network-wirelessmanager\n    MODE \"wirelessmanager\""
+        )
+    );
     // The archive path is not spelled here: CMake asks linklibs-mui where it
     // writes, because a link library moves once a consumer names it.
     assert!(cmake.contains("    DEPENDENCY_TARGETS \"linklibs-mui\""));
@@ -240,12 +245,16 @@ fn a_package_of_the_target_system_is_read_from_the_templates() {
             "{package:#?}"
         );
     }
-    assert!(package
-        .environment
-        .contains(&"CC=${AROS_CONFIGURE_CC}".to_owned()));
-    assert!(package
-        .install_options
-        .contains(&"bindir=${AROS_BUILD_DIR}/SYS/Extras/GNU".to_owned()));
+    assert!(
+        package
+            .environment
+            .contains(&"CC=${AROS_CONFIGURE_CC}".to_owned())
+    );
+    assert!(
+        package
+            .install_options
+            .contains(&"bindir=${AROS_BUILD_DIR}/SYS/Extras/GNU".to_owned())
+    );
 
     let mut graph = DependencyGraph::new();
     for rule in parsed.meta_rules {
@@ -253,7 +262,10 @@ fn a_package_of_the_target_system_is_read_from_the_templates() {
     }
     graph.configure_builds = parsed.configure_builds;
     let cmake = generate_cmake(&graph);
-    assert!(cmake
-        .contains("aros_configure_package(\n    MMAKE_ID grub2-aros--build_and_install-quick\n"));
+    assert!(
+        cmake.contains(
+            "aros_configure_package(\n    MMAKE_ID grub2-aros--build_and_install-quick\n"
+        )
+    );
     assert!(cmake.contains("foreach(dep IN ITEMS \"grub2-aros--build_and_install-quick\""));
 }

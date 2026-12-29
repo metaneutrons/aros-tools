@@ -5,10 +5,10 @@
 //! dependencies and the product manifests. What is decided here is whether the
 //! declaration is the exact audited input, and which fixed lane it selects.
 
-use super::profile::{describe, LlvmAbi};
+use super::profile::{LlvmAbi, describe};
 use super::require_exact_macro_arguments;
 use crate::ast::GrubBuildDecl;
-use crate::parser::{macro_arg, Invocation, TargetContext};
+use crate::parser::{Invocation, TargetContext, macro_arg};
 use aros_common::read_source;
 use std::path::Path;
 

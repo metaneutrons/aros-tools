@@ -143,8 +143,8 @@ fn read_regular(root: &Path, relative: &Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::make_vars::collect_vars_impl;
     use crate::TargetContext;
+    use crate::make_vars::collect_vars_impl;
 
     fn fixture() -> (tempfile::TempDir, DirVars) {
         let tree = tempfile::tempdir().unwrap();

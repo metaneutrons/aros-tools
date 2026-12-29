@@ -1,6 +1,6 @@
 //! Shared parser predicates and repository-routing policy for the frontend.
 
-use super::{repo, BoardCommand, Commands, SourceCommand, ToolchainCommands};
+use super::{BoardCommand, Commands, SourceCommand, ToolchainCommands, repo};
 use clap::{Args, Subcommand};
 use miette::Result;
 use std::path::{Path, PathBuf};

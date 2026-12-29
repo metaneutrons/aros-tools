@@ -17,12 +17,12 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use aros_common::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSet, DiagnosticStage};
-use clap::{error::ErrorKind, Parser};
+use clap::{Parser, error::ErrorKind};
 
 use observability::{
-    failure, requested_diagnostic_format, CollectorResult, LogLevel, Logger, RuntimeOptions,
+    CollectorResult, LogLevel, Logger, RuntimeOptions, failure, requested_diagnostic_format,
 };
 
 #[derive(Parser, Debug)]
@@ -97,10 +97,10 @@ fn output_argument(args: &[OsString]) -> Result<(usize, bool, PathBuf)> {
                 .context("the linker command line ends after -o")?;
             return Ok((index + 1, false, PathBuf::from(value)));
         }
-        if let Some(rest) = text.strip_prefix("-o") {
-            if !rest.is_empty() {
-                return Ok((index, true, PathBuf::from(rest)));
-            }
+        if let Some(rest) = text.strip_prefix("-o")
+            && !rest.is_empty()
+        {
+            return Ok((index, true, PathBuf::from(rest)));
         }
     }
     bail!("the linker command line has no -o <output>");

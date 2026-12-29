@@ -2,8 +2,8 @@
 #[path = "producer.rs"]
 pub mod producer;
 use aros_common::{
-    native_build_contract::{load_profile_producer_contract, LoadedNativeBuildContract},
     TargetProfile,
+    native_build_contract::{LoadedNativeBuildContract, load_profile_producer_contract},
 };
 use std::path::Path;
 

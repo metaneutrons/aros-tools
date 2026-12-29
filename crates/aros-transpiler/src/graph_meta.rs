@@ -356,12 +356,13 @@ impl DependencyGraph {
                 .flatten()
                 .chain(self.copy_directories.iter().flat_map(|d| &d.dependencies))
             {
-                if dep.contains("${") && !nodes.contains(dep) && !aliases.contains_key(dep) {
-                    if let Ok(endpoint) = super::native_endpoint(dep, context) {
-                        if nodes.contains(&endpoint) {
-                            aliases.insert(dep.clone(), endpoint);
-                        }
-                    }
+                if dep.contains("${")
+                    && !nodes.contains(dep)
+                    && !aliases.contains_key(dep)
+                    && let Ok(endpoint) = super::native_endpoint(dep, context)
+                    && nodes.contains(&endpoint)
+                {
+                    aliases.insert(dep.clone(), endpoint);
                 }
             }
         }

@@ -2,7 +2,7 @@
 //! Actual local SDK CLI stages, without a checkout or compiler execution.
 
 use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget};
-use aros_common::{sha256_bytes, toolchain_tree_inventory_excluding, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes, toolchain_tree_inventory_excluding};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs;
@@ -245,14 +245,16 @@ fn sdk_local_cli_packages_verifies_and_extracts_outside_a_checkout() {
         !fixture.package(&package).status.success(),
         "must never reuse output"
     );
-    assert!(!fixture
-        .readback("extract", &package, &result)
-        .arg("--output-root")
-        .arg(&extracted)
-        .output()
-        .unwrap()
-        .status
-        .success());
+    assert!(
+        !fixture
+            .readback("extract", &package, &result)
+            .arg("--output-root")
+            .arg(&extracted)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
 }
 
 #[test]
@@ -277,14 +279,16 @@ fn sdk_cli_refuses_a_changed_package_before_creating_an_extraction_root() {
     let result = success(&fixture.package(&package));
     fs::write(package.join("unselected-extra"), b"unselected").unwrap();
     let absent = fixture.root.join("must-remain-absent");
-    assert!(!fixture
-        .readback("extract", &package, &result)
-        .arg("--output-root")
-        .arg(&absent)
-        .output()
-        .unwrap()
-        .status
-        .success());
+    assert!(
+        !fixture
+            .readback("extract", &package, &result)
+            .arg("--output-root")
+            .arg(&absent)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     assert!(!absent.exists());
 }
 
@@ -570,10 +574,12 @@ fn sdk_sbom_cli_preserves_occupied_outputs_and_rejects_unsafe_paths() {
         &symlink_rejection,
         "SDK SPDX output already exists or is unavailable",
     );
-    assert!(fs::symlink_metadata(&symlink_output)
-        .unwrap()
-        .file_type()
-        .is_symlink());
+    assert!(
+        fs::symlink_metadata(&symlink_output)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
     assert_eq!(fs::read_link(&symlink_output).unwrap(), symlink_target);
     assert_eq!(fs::read(&symlink_target).unwrap(), b"symlink sentinel\n");
 
@@ -646,7 +652,7 @@ fn release_fixture(
     aros_common::sdk_release_lock::SdkReleaseLock,
 ) {
     use aros_common::sdk_release_lock::{
-        SdkArtifactDigest, SdkReleaseLock, SDK_RELEASE_LOCK_SCHEMA,
+        SDK_RELEASE_LOCK_SCHEMA, SdkArtifactDigest, SdkReleaseLock,
     };
     let identity: SdkIdentity =
         serde_json::from_slice(&fs::read(&fixture.identity).unwrap()).unwrap();
@@ -789,14 +795,16 @@ fn sdk_cli_rejects_changed_selection_poisoned_cache_and_unsafe_argument_combinat
     let asset = lock.identity.asset_name().unwrap();
     let cache = fixture.root.join("cache");
     for leaf in ["download", "install"] {
-        assert!(!managed_command(&fixture, leaf, &lock_path, &digest)
-            .arg("--cache")
-            .arg(&cache)
-            .arg("--offline")
-            .output()
-            .unwrap()
-            .status
-            .success());
+        assert!(
+            !managed_command(&fixture, leaf, &lock_path, &digest)
+                .arg("--cache")
+                .arg(&cache)
+                .arg("--offline")
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
         assert!(!fixture.root.join("state/sdks").exists());
     }
     assert!(!cache.exists(), "offline absence must not create a cache");
@@ -819,24 +827,28 @@ fn sdk_cli_rejects_changed_selection_poisoned_cache_and_unsafe_argument_combinat
         cache_entry.join(format!("{asset}.manifest.json")),
     )
     .unwrap();
-    assert!(!managed_command(&fixture, "install", &lock_path, &digest)
-        .arg("--cache")
-        .arg(&cache)
-        .arg("--offline")
-        .output()
-        .unwrap()
-        .status
-        .success());
+    assert!(
+        !managed_command(&fixture, "install", &lock_path, &digest)
+            .arg("--cache")
+            .arg(&cache)
+            .arg("--offline")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     assert_eq!(fs::read(cache_entry.join(&asset)).unwrap(), b"poison");
     assert!(!fixture.root.join("state/sdks").exists());
     fs::write(&lock_path, b"{}\n").unwrap();
-    assert!(!managed_command(&fixture, "install", &lock_path, &digest)
-        .arg("--archive")
-        .arg(package.join(&asset))
-        .output()
-        .unwrap()
-        .status
-        .success());
+    assert!(
+        !managed_command(&fixture, "install", &lock_path, &digest)
+            .arg("--archive")
+            .arg(package.join(&asset))
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     assert!(!fixture.root.join("state/sdks").exists());
 }
 
@@ -855,26 +867,30 @@ fn sdk_cli_metadata_listing_is_nonmutating_and_full_verification_detects_corrupt
     assert_eq!(listed["result"]["store_state"], "absent");
     assert!(!store.exists());
     for budget in ["0", "100001"] {
-        assert!(!Command::new(env!("CARGO_BIN_EXE_aros"))
-            .args(["sdk", "list", "--store"])
-            .arg(&store)
-            .args(["--max-entries", budget])
-            .output()
-            .unwrap()
-            .status
-            .success());
+        assert!(
+            !Command::new(env!("CARGO_BIN_EXE_aros"))
+                .args(["sdk", "list", "--store"])
+                .arg(&store)
+                .args(["--max-entries", budget])
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
     }
     let package = fixture.root.join("package");
     let packaged = success(&fixture.package(&package));
     let (lock_path, digest, lock) = release_fixture(&fixture, &package, &packaged);
     for leaf in ["verify", "path"] {
-        assert!(!managed_command(&fixture, leaf, &lock_path, &digest)
-            .arg("--store")
-            .arg(&store)
-            .output()
-            .unwrap()
-            .status
-            .success());
+        assert!(
+            !managed_command(&fixture, leaf, &lock_path, &digest)
+                .arg("--store")
+                .arg(&store)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
         assert!(
             !store.exists(),
             "read-only verification must not create a store"
@@ -892,13 +908,15 @@ fn sdk_cli_metadata_listing_is_nonmutating_and_full_verification_detects_corrupt
     let header = Path::new(installed["result"]["payload"].as_str().unwrap()).join("include/aros.h");
     fs::write(&header, b"corrupt\n").unwrap();
     for leaf in ["verify", "path"] {
-        assert!(!managed_command(&fixture, leaf, &lock_path, &digest)
-            .arg("--store")
-            .arg(&store)
-            .output()
-            .unwrap()
-            .status
-            .success());
+        assert!(
+            !managed_command(&fixture, leaf, &lock_path, &digest)
+                .arg("--store")
+                .arg(&store)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
     }
     assert_eq!(
         fs::read(header).unwrap(),
@@ -964,9 +982,11 @@ fn sdk_project_cli_previews_applies_reuses_and_reads_a_portable_application_lock
         bytes,
         "candidate is immutable"
     );
-    assert!(!String::from_utf8(bytes.clone())
-        .unwrap()
-        .contains(fixture.root.to_str().unwrap()));
+    assert!(
+        !String::from_utf8(bytes.clone())
+            .unwrap()
+            .contains(fixture.root.to_str().unwrap())
+    );
     managed_success(
         &project_command(&fixture, "verify", &project)
             .output()
@@ -1008,11 +1028,13 @@ fn sdk_project_cli_previews_applies_reuses_and_reads_a_portable_application_lock
     )
     .unwrap();
     for leaf in ["verify", "path"] {
-        assert!(!project_command(&fixture, leaf, &project)
-            .output()
-            .unwrap()
-            .status
-            .success());
+        assert!(
+            !project_command(&fixture, leaf, &project)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
     }
     assert_eq!(
         fs::read(&project).unwrap(),
@@ -1035,14 +1057,16 @@ fn sdk_project_cli_rejects_stale_token_and_unsafe_local_authority_without_repair
             .unwrap(),
     );
     let project = fixture.root.join("aros-sdk.lock.json");
-    assert!(!managed_command(&fixture, "select", &lock_path, &digest)
-        .arg("--project-lock")
-        .arg(&project)
-        .args(["--apply", &"0".repeat(64)])
-        .output()
-        .unwrap()
-        .status
-        .success());
+    assert!(
+        !managed_command(&fixture, "select", &lock_path, &digest)
+            .arg("--project-lock")
+            .arg(&project)
+            .args(["--apply", &"0".repeat(64)])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     assert!(!project.exists());
     let preview = managed_success(
         &managed_command(&fixture, "select", &lock_path, &digest)
@@ -1052,23 +1076,27 @@ fn sdk_project_cli_rejects_stale_token_and_unsafe_local_authority_without_repair
             .unwrap(),
     );
     fs::write(&project, b"{}\n").unwrap();
-    assert!(!managed_command(&fixture, "select", &lock_path, &digest)
-        .arg("--project-lock")
-        .arg(&project)
-        .args([
-            "--apply",
-            preview["result"]["confirmation"].as_str().unwrap()
-        ])
-        .output()
-        .unwrap()
-        .status
-        .success());
-    for leaf in ["verify", "path"] {
-        assert!(!project_command(&fixture, leaf, &project)
+    assert!(
+        !managed_command(&fixture, "select", &lock_path, &digest)
+            .arg("--project-lock")
+            .arg(&project)
+            .args([
+                "--apply",
+                preview["result"]["confirmation"].as_str().unwrap()
+            ])
             .output()
             .unwrap()
             .status
-            .success());
+            .success()
+    );
+    for leaf in ["verify", "path"] {
+        assert!(
+            !project_command(&fixture, leaf, &project)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
     }
     assert_eq!(fs::read(&project).unwrap(), b"{}\n");
     let symlink = fixture.root.join("symlink-sdk.json");
@@ -1077,11 +1105,13 @@ fn sdk_project_cli_rejects_stale_token_and_unsafe_local_authority_without_repair
     fs::hard_link(&lock_path, &hardlink).unwrap();
     for input in [&symlink, &hardlink] {
         for leaf in ["verify", "path"] {
-            assert!(!project_command(&fixture, leaf, input)
-                .output()
-                .unwrap()
-                .status
-                .success());
+            assert!(
+                !project_command(&fixture, leaf, input)
+                    .output()
+                    .unwrap()
+                    .status
+                    .success()
+            );
         }
     }
     assert_eq!(
@@ -1104,14 +1134,16 @@ fn sdk_project_cli_restores_a_fresh_checkout_from_verified_offline_cache() {
     fs::write(&project, &project_bytes).unwrap();
     let cache = fixture.root.join("cache");
     for leaf in ["download", "install"] {
-        assert!(!project_command(&fixture, leaf, &project)
-            .arg("--cache")
-            .arg(&cache)
-            .arg("--offline")
-            .output()
-            .unwrap()
-            .status
-            .success());
+        assert!(
+            !project_command(&fixture, leaf, &project)
+                .arg("--cache")
+                .arg(&cache)
+                .arg("--offline")
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
         assert!(
             !cache.exists(),
             "offline absence cannot reserve cache state"
@@ -1194,14 +1226,16 @@ fn sdk_project_acquisition_rejects_unsafe_config_and_corrupt_cache_without_repai
     fs::write(&malformed, b"{}\n").unwrap();
     for input in [&link, &hardlink, &malformed] {
         for leaf in ["download", "install"] {
-            assert!(!project_command(&fixture, leaf, input)
-                .arg("--cache")
-                .arg(&cache)
-                .arg("--offline")
-                .output()
-                .unwrap()
-                .status
-                .success());
+            assert!(
+                !project_command(&fixture, leaf, input)
+                    .arg("--cache")
+                    .arg(&cache)
+                    .arg("--offline")
+                    .output()
+                    .unwrap()
+                    .status
+                    .success()
+            );
         }
     }
     assert!(!cache.exists());
@@ -1220,14 +1254,16 @@ fn sdk_project_acquisition_rejects_unsafe_config_and_corrupt_cache_without_repai
     )
     .unwrap();
     for leaf in ["download", "install"] {
-        assert!(!project_command(&fixture, leaf, &canonical)
-            .arg("--cache")
-            .arg(&cache)
-            .arg("--offline")
-            .output()
-            .unwrap()
-            .status
-            .success());
+        assert!(
+            !project_command(&fixture, leaf, &canonical)
+                .arg("--cache")
+                .arg(&cache)
+                .arg("--offline")
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
     }
     assert_eq!(fs::read(entry.join(&archive)).unwrap(), b"poison");
     assert_eq!(fs::read(&canonical).unwrap(), bytes);

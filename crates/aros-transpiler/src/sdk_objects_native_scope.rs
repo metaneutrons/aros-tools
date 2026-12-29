@@ -1,9 +1,9 @@
 //! Explicit native configuration for physical SDK compile/stage owners.
 
-use super::{collect_from_snapshot, SdkObjectGroupDecl, SdkObjectRejection};
+use super::{SdkObjectGroupDecl, SdkObjectRejection, collect_from_snapshot};
 use crate::dirs::DirVars;
-use crate::make_vars::{collect_vars_impl, ConditionalTruth, VarScope};
-use crate::parser::{macro_invocations, Invocation, TargetContext};
+use crate::make_vars::{ConditionalTruth, VarScope, collect_vars_impl};
+use crate::parser::{Invocation, TargetContext, macro_invocations};
 use std::path::Path;
 
 /// Borrowed legacy scope and its independent physical-source positions.

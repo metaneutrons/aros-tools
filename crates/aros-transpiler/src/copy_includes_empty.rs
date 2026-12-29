@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use super::CopyIncludesDecl;
-use crate::make_vars::{variable_assignment, ConditionalTruth, VarScope};
-use crate::parser::{macro_arg, macro_invocations, TargetContext};
+use crate::make_vars::{ConditionalTruth, VarScope, variable_assignment};
+use crate::parser::{TargetContext, macro_arg, macro_invocations};
 
 // This proof accepts only complete scalar arguments, not a partial keyword
 // scan that might overlook an additional command or duplicate override.

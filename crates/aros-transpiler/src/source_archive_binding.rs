@@ -1006,9 +1006,11 @@ mod tests {
             .push(object("${AROS_BUILD_DIR}/gen/lib/hidd/beta.o"));
         let result = bind_source_archives(&[], &[malformed], &BTreeMap::new(), &BTreeMap::new());
         assert!(result.qualified_hidd_groups.is_empty());
-        assert!(result.rejections[0]
-            .reason
-            .contains("one complete projected object"));
+        assert!(
+            result.rejections[0]
+                .reason
+                .contains("one complete projected object")
+        );
 
         let mut missing_parent = hidd_group(
             "hidd-no-parent",
@@ -1040,9 +1042,11 @@ mod tests {
             &BTreeMap::new(),
         );
         assert!(result.archives.is_empty());
-        assert!(result.rejections[0]
-            .reason
-            .contains("reachable HIDD-owner set"));
+        assert!(
+            result.rejections[0]
+                .reason
+                .contains("reachable HIDD-owner set")
+        );
 
         let reachable = BTreeMap::from([(
             archive_key.clone(),
@@ -1050,9 +1054,11 @@ mod tests {
         )]);
         let result = bind_source_archives(&[archive], &[group], &hidd_command_map(), &reachable);
         assert!(result.archives.is_empty());
-        assert!(result.rejections[0]
-            .reason
-            .contains("no typed compile group"));
+        assert!(
+            result.rejections[0]
+                .reason
+                .contains("no typed compile group")
+        );
 
         let empty_reachable = BTreeMap::from([(archive_key, BTreeSet::new())]);
         let result = bind_source_archives(
@@ -1122,9 +1128,11 @@ mod tests {
         let groups = [groups[0].clone(), omitted_child];
         let (bound, rejected) = bind(hidd_archive(), &groups, &reachable, &hidd_command_map());
         assert!(bound.is_empty());
-        assert!(rejected[0]
-            .reason
-            .contains("absent from its reachable-owner set"));
+        assert!(
+            rejected[0]
+                .reason
+                .contains("absent from its reachable-owner set")
+        );
     }
 
     #[test]

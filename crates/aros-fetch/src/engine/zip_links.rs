@@ -4,7 +4,7 @@ use std::fs;
 use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 
-use super::{extraction_failure, validate_link_target, FetchResult};
+use super::{FetchResult, extraction_failure, validate_link_target};
 
 const MAX_LINK_BYTES: u64 = 4096;
 

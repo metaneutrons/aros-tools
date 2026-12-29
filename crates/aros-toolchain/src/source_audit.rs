@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use aros_common::CancellationToken;
 
-use crate::{inspection::Checkout, ContractError};
+use crate::{ContractError, inspection::Checkout};
 
 pub const MAX_ENTRIES: usize = 200_000;
 const MAX_DEPTH: usize = 64;
@@ -64,7 +64,9 @@ impl Budget {
         self.entries += 1;
         self.bytes += size as u64;
         if self.entries > MAX_ENTRIES || self.bytes > MAX_SOURCE_BYTES {
-            return Err(ContractError::invalid("source inspection exceeds 200000 entries or 8 GiB across the selected roots and submodules"));
+            return Err(ContractError::invalid(
+                "source inspection exceeds 200000 entries or 8 GiB across the selected roots and submodules",
+            ));
         }
         Ok(())
     }

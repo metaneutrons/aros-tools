@@ -2,8 +2,8 @@
 
 use aros_common::{CommitState, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage};
 
-use crate::contract::FetchRequest;
 use crate::FetchFailure;
+use crate::contract::FetchRequest;
 
 pub(super) fn context(request: &FetchRequest, output: Option<String>) -> DiagnosticContext {
     DiagnosticContext {

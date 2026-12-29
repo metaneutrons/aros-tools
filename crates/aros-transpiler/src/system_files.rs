@@ -14,7 +14,7 @@
 //! recipe of a macro, and Make makes those files too.
 
 use crate::ast::{MetaTargetRule, ParsedMmakefile, SystemFilesDecl, SystemGenerator};
-use crate::make_expr::{evaluate_make_expr, evaluate_source_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_source_list};
 use crate::make_vars::{ConditionalTruth, VarScope};
 use crate::native_meta_providers::RejectedProvider;
 use crate::recipe_generators::{split_rule, stem, target_variable};

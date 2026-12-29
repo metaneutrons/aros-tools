@@ -1,7 +1,7 @@
 //! Stable, no-follow `.gitmodules` snapshot parsing.
 
-use super::{capture_git_stdout, git_at, path_argument, validate_url, TransportKind};
-use miette::{bail, IntoDiagnostic, Result, WrapErr};
+use super::{TransportKind, capture_git_stdout, git_at, path_argument, validate_url};
+use miette::{IntoDiagnostic, Result, WrapErr, bail};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};

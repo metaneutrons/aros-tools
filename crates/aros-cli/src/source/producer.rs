@@ -1,9 +1,10 @@
 //! Bind native graphs to one independently pinned, revision-specific SDK export.
 use aros_common::{
-    measure_regular_file_bounded, native_build_contract::load_profile_producer_contract,
-    sha256_bytes, target::sdk_control_bundle, Sha256Digest, TargetProfile,
+    Sha256Digest, TargetProfile, measure_regular_file_bounded,
+    native_build_contract::load_profile_producer_contract, sha256_bytes,
+    target::sdk_control_bundle,
 };
-use miette::{bail, miette, IntoDiagnostic, Result, WrapErr};
+use miette::{IntoDiagnostic, Result, WrapErr, bail, miette};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;

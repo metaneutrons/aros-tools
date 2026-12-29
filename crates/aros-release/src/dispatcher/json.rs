@@ -12,7 +12,7 @@ use std::fmt;
 use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Number, Value};
 
-use super::{fail, Result};
+use super::{Result, fail};
 
 /// Strict JSON value; objects reject repeated keys.
 struct Strict;

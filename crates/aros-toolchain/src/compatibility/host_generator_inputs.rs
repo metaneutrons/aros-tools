@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use aros_common::native_host_generator::{NativeHostFileGenerator, NativeHostFileInput};
 use aros_fetch::engine::cache::VerifiedCachePayload;
 
-use crate::filesystem::open_directory;
 use crate::ContractError;
+use crate::filesystem::open_directory;
 
 /// Verified private copies of the raw files selected by host generators.
 pub(super) struct HostGeneratorInputs {
@@ -554,9 +554,11 @@ mod tests {
         let absent_root = temporary.path().join("cache-not-created");
 
         assert!(prepare(&[], None).unwrap().is_none());
-        assert!(prepare(&[generator(Vec::new())], Some(&absent_root))
-            .unwrap()
-            .is_none());
+        assert!(
+            prepare(&[generator(Vec::new())], Some(&absent_root))
+                .unwrap()
+                .is_none()
+        );
         assert!(!absent_root.exists());
     }
 }

@@ -1,13 +1,13 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt as _};
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use aros_toolchain::compatibility_source::{
-    materialize_engine_free_source, verify_engine_free_source, CommittedSourceIdentity,
-    EngineFreeSourceOutput, EngineFreeSourceRequest, EngineFreeSourceVerificationRequest,
+    CommittedSourceIdentity, EngineFreeSourceOutput, EngineFreeSourceRequest,
+    EngineFreeSourceVerificationRequest, materialize_engine_free_source, verify_engine_free_source,
 };
 use aros_toolchain::recipe::GitObjectId;
 use tempfile::TempDir;
@@ -299,9 +299,11 @@ fn rejects_content_identical_external_hardlink_without_touching_its_target() {
         materialized_source_root: fixture.materialized.root.clone(),
     })
     .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("projected regular files must have exactly one link"));
+    assert!(
+        error
+            .to_string()
+            .contains("projected regular files must have exactly one link")
+    );
     assert_eq!(snapshot(&fixture.materialized.root), before);
     assert_eq!(fs::read(outside).unwrap(), outside_bytes);
 }

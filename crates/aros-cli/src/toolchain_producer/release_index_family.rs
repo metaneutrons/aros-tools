@@ -7,12 +7,12 @@ use std::io::Read as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Component, Path};
 
-use aros_common::{open_regular_file_nofollow, sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, open_regular_file_nofollow, sha256_bytes};
 use aros_toolchain::release_attestation_manifest_v2::{
-    verify_attestation_manifest_v2, write_attestation_manifest_v2, AttestationManifestStageV2,
+    AttestationManifestStageV2, verify_attestation_manifest_v2, write_attestation_manifest_v2,
 };
 use aros_toolchain::release_checksums_v2_writer::write_final_checksums_v2;
-use aros_toolchain::release_index_v2::{NativeReleaseIndexV2, INDEX_NAME, PROVENANCE_NAME};
+use aros_toolchain::release_index_v2::{INDEX_NAME, NativeReleaseIndexV2, PROVENANCE_NAME};
 use aros_toolchain::release_index_v2_builder::MeasuredReleaseIndexRequestV2;
 use aros_toolchain::release_index_v2_readback::IndexedPackageReadbackRequestV2;
 use aros_toolchain::release_index_v2_writer::write_measured_index_v2;
@@ -21,7 +21,7 @@ use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
-use super::{native_error, print_json, IndexArgs, IndexStageArg, ResultFormat};
+use super::{IndexArgs, IndexStageArg, ResultFormat, native_error, print_json};
 
 const MAX_LANE_BYTES: u64 = 16 * 1024 * 1024;
 const LANE_SCHEMA: &str = "aros-toolchain-index-lanes-v1";
@@ -255,8 +255,11 @@ pub(super) fn run(args: IndexArgs) -> miette::Result<()> {
         ResultFormat::Human => {
             aros_common::outputln!(
                 "Native family-v2 index: {}\nSubject manifest: {}\nSubject SHA-256: {}\nLanes: {}\nInventory: {}",
-                args.directory.join(INDEX_NAME).display(), manifest_path.display(),
-                manifest.sha256(), index.artifacts().len(), index.expected_inventory().len()
+                args.directory.join(INDEX_NAME).display(),
+                manifest_path.display(),
+                manifest.sha256(),
+                index.artifacts().len(),
+                index.expected_inventory().len()
             );
             if let Some(checksums) = document.get("checksums_sha256").and_then(Value::as_str) {
                 aros_common::outputln!("Final checksums SHA-256: {checksums}");

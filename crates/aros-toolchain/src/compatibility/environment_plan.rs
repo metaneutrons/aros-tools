@@ -6,14 +6,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use aros_common::{sdk_manifest::SDK_MAX_SOURCE_DATE_EPOCH, Sha256Digest};
+use aros_common::{Sha256Digest, sdk_manifest::SDK_MAX_SOURCE_DATE_EPOCH};
 
 use super::{
-    environment, native_compatibility_host_tools, CompatibilityEnvironment,
-    CompatibilityHostToolReport, HostToolClosure,
+    CompatibilityEnvironment, CompatibilityHostToolReport, HostToolClosure, environment,
+    native_compatibility_host_tools,
 };
-use crate::python_environment::PythonEnvironment;
 use crate::ContractError;
+use crate::python_environment::PythonEnvironment;
 
 const POISONED_PATH: &str = "/nonexistent";
 
@@ -208,13 +208,19 @@ fn validate_host_environment(
         .copied()
         .collect::<Vec<_>>();
     if python != host_python.program || !missing_roles.is_empty() || !unexpected_roles.is_empty() {
-        return Err(ContractError::compatibility(
-            format!(
-                "native compatibility host-tool closure does not bind the exact measured command set{}{}",
-                if missing_roles.is_empty() { String::new() } else { format!(": missing {}", missing_roles.join(", ")) },
-                if unexpected_roles.is_empty() { String::new() } else { format!("; unexpected {}", unexpected_roles.join(", ")) },
-            ),
-        ));
+        return Err(ContractError::compatibility(format!(
+            "native compatibility host-tool closure does not bind the exact measured command set{}{}",
+            if missing_roles.is_empty() {
+                String::new()
+            } else {
+                format!(": missing {}", missing_roles.join(", "))
+            },
+            if unexpected_roles.is_empty() {
+                String::new()
+            } else {
+                format!("; unexpected {}", unexpected_roles.join(", "))
+            },
+        )));
     }
     Ok(())
 }

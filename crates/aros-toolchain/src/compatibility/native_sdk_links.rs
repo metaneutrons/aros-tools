@@ -15,22 +15,22 @@ use std::time::Duration;
 
 use aros_common::native_build_contract::NativeBuildAbi;
 use aros_common::native_consumer_contract::{
-    load_bound_native_consumer_contract, NativeSdkLinkProbe,
+    NativeSdkLinkProbe, load_bound_native_consumer_contract,
 };
 use aros_common::toolchain_layout::ToolchainToolLayout;
 use aros_common::{
-    elf, measure_tree_content_cas_bounded, sha256_bytes, ArosCompilerIdentity, CancellationToken,
-    Sha256Digest, TargetProfile, TreeTraversalLimits,
+    ArosCompilerIdentity, CancellationToken, Sha256Digest, TargetProfile, TreeTraversalLimits, elf,
+    measure_tree_content_cas_bounded, sha256_bytes,
 };
 use serde::{Deserialize, Serialize};
 
-use super::native_sdk_relocation::{encode_inventory, inventory as sdk_inventory, RelocatedSdk};
+use super::native_sdk_relocation::{RelocatedSdk, encode_inventory, inventory as sdk_inventory};
 use super::{
-    checked_directory, read_regular_bounded, run_probe, write_new_regular, CompatibilityCommand,
-    CompatibilityEnvironment, CompatibilityPhase, CompatibilityPreparation,
-    CompatibilityProbeReport, CompatibilityProbeRequest, ProbeReportPaths,
+    CompatibilityCommand, CompatibilityEnvironment, CompatibilityPhase, CompatibilityPreparation,
+    CompatibilityProbeReport, CompatibilityProbeRequest, ProbeReportPaths, checked_directory,
+    read_regular_bounded, run_probe, write_new_regular,
 };
-use crate::{canonical, ContractError};
+use crate::{ContractError, canonical};
 
 const BINDING_FILE: &str = "aros-native-consumer-binding.json";
 const RECEIPT_FILE: &str = "native-sdk-links.receipt.json";
@@ -638,7 +638,9 @@ fn readback_native_sdk_links_bytes(
                 || report.commands[index].command_sha256
                     != super::command_identity(&command.program, &command.arguments)?
             {
-                return Err(error("native SDK phase command differs from ordinary source-declared driver invocation"));
+                return Err(error(
+                    "native SDK phase command differs from ordinary source-declared driver invocation",
+                ));
             }
             let name = format!("{label}-{language}");
             let elf_bytes = read_regular_bounded(
@@ -1095,16 +1097,18 @@ fn validate_link_paths(
             && !resolved.starts_with(compiler)
             && !resolved.starts_with(temporary)
         {
-            return Err(error("native SDK linker trace selected an input outside the SDK, compiler or private temporary root"));
+            return Err(error(
+                "native SDK linker trace selected an input outside the SDK, compiler or private temporary root",
+            ));
         }
         sdk_archive |= resolved.starts_with(sdk)
             && resolved
                 .extension()
                 .is_some_and(|extension| extension == "a");
-        if resolved.starts_with(sdk) {
-            if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
-                sdk_libraries.insert(name.to_owned());
-            }
+        if resolved.starts_with(sdk)
+            && let Some(name) = path.file_name().and_then(|name| name.to_str())
+        {
+            sdk_libraries.insert(name.to_owned());
         }
         linked_inputs += 1;
     }
@@ -1278,9 +1282,11 @@ mod tests {
                 "{forbidden}"
             );
         }
-        assert!(command
-            .arguments
-            .contains(&"--sysroot=/selected/sdk".into()));
+        assert!(
+            command
+                .arguments
+                .contains(&"--sysroot=/selected/sdk".into())
+        );
         assert!(command.arguments.contains(&"-mabi=ilp32f".into()));
         assert!(command.arguments.contains(&"-lclient-shared".into()));
         assert!(command.arguments.contains(&"-std=c++17".into()));
@@ -1338,68 +1344,78 @@ mod tests {
         )
         .unwrap();
         let external = format!("{good}{}\n", original.join("old.a").display());
-        assert!(validate_link_paths(
-            external.as_bytes(),
-            b"valid map",
-            &sdk,
-            &compiler,
-            &tmp,
-            &original,
-            (false, &[])
-        )
-        .unwrap_err()
-        .to_string()
-        .contains("outside"));
+        assert!(
+            validate_link_paths(
+                external.as_bytes(),
+                b"valid map",
+                &sdk,
+                &compiler,
+                &tmp,
+                &original,
+                (false, &[])
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("outside")
+        );
         let stale_map = format!("LOAD {}", original.join("old.a").display());
-        assert!(validate_link_paths(
-            good.as_bytes(),
-            stale_map.as_bytes(),
-            &sdk,
-            &compiler,
-            &tmp,
-            &original,
-            (true, &[])
-        )
-        .unwrap_err()
-        .to_string()
-        .contains("original SDK"));
+        assert!(
+            validate_link_paths(
+                good.as_bytes(),
+                stale_map.as_bytes(),
+                &sdk,
+                &compiler,
+                &tmp,
+                &original,
+                (true, &[])
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("original SDK")
+        );
         let truncated = format!("{good}[32 bytes omitted by aros]\n");
-        assert!(validate_link_paths(
-            truncated.as_bytes(),
-            b"valid map",
-            &sdk,
-            &compiler,
-            &tmp,
-            &original,
-            (true, &[])
-        )
-        .unwrap_err()
-        .to_string()
-        .contains("truncated"));
+        assert!(
+            validate_link_paths(
+                truncated.as_bytes(),
+                b"valid map",
+                &sdk,
+                &compiler,
+                &tmp,
+                &original,
+                (true, &[])
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("truncated")
+        );
         std::os::unix::fs::symlink(original.join("old.a"), sdk.join("escape.a")).unwrap();
         let escaped = format!("{good}{}\n", sdk.join("escape.a").display());
-        assert!(validate_link_paths(
-            escaped.as_bytes(),
-            b"valid map",
-            &sdk,
-            &compiler,
-            &tmp,
-            &original,
-            (false, &[])
-        )
-        .is_err());
-        assert!(validate_link_paths(
-            compiler.join("runtime.a").to_str().unwrap().as_bytes(),
-            b"map",
-            &sdk,
-            &compiler,
-            &tmp,
-            &original,
-            (false, &[])
-        )
-        .unwrap_err()
-        .to_string()
-        .contains("lacks"));
+        assert!(
+            validate_link_paths(
+                escaped.as_bytes(),
+                b"valid map",
+                &sdk,
+                &compiler,
+                &tmp,
+                &original,
+                (false, &[])
+            )
+            .is_err()
+        );
+        assert!(
+            validate_link_paths(
+                compiler.join("runtime.a").to_str().unwrap().as_bytes(),
+                b"map",
+                &sdk,
+                &compiler,
+                &tmp,
+                &original,
+                (false, &[])
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("lacks")
+        );
     }
 
     #[test]

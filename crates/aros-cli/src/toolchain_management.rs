@@ -10,12 +10,12 @@ use crate::artifact::require_absolute_state_path;
 use crate::observability;
 use crate::toolchain::{self, default_store_root};
 use aros_common::{
+    AROS_TOOLCHAIN_MANIFEST_FILE, AdvisoryFileLock, ArosToolchainManifest, AtomicFilePolicy,
+    CommitState, FileIdentity, PublicationFailureClass, TreeContentCas, TreeTraversalLimits,
     copy_tree_from_snapshot_nofollow, ensure_directory_nofollow, measure_regular_file,
     measure_tree_content_cas_bounded, open_regular_file_nofollow, publication_failure_class,
     publish_atomic_file, publish_prepared_source_tree_noclobber, sha256_bytes,
-    toolchain_tree_inventory, AdvisoryFileLock, ArosToolchainManifest, AtomicFilePolicy,
-    CommitState, FileIdentity, PublicationFailureClass, TreeContentCas, TreeTraversalLimits,
-    AROS_TOOLCHAIN_MANIFEST_FILE,
+    toolchain_tree_inventory,
 };
 use clap::{Args, ValueEnum};
 use miette::{IntoDiagnostic, Result, WrapErr};
@@ -1584,15 +1584,15 @@ fn print_management_result(result: &ManagementResult, format: ResultFormat) {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_import, apply_registration, import_destination, inspect_candidate, inspect_store,
-        managed_import_envelope_for_payload, normalized_absolute_utf8, registration_destination,
-        validate_candidate_payload, MarkerState, MetadataState, MANAGED_IMPORTS_DIRECTORY,
-        MANAGED_PAYLOAD_DIRECTORY, MANAGEMENT_DIRECTORY,
+        MANAGED_IMPORTS_DIRECTORY, MANAGED_PAYLOAD_DIRECTORY, MANAGEMENT_DIRECTORY, MarkerState,
+        MetadataState, apply_import, apply_registration, import_destination, inspect_candidate,
+        inspect_store, managed_import_envelope_for_payload, normalized_absolute_utf8,
+        registration_destination, validate_candidate_payload,
     };
-    use crate::toolchain::{get_toolchain_paths, ResolvedToolchain, ToolchainSource};
+    use crate::toolchain::{ResolvedToolchain, ToolchainSource, get_toolchain_paths};
     use aros_common::{
-        toolchain_tree_inventory, ArosToolchainManifest, ArosToolchainManifestEntry,
-        AROS_TOOLCHAIN_MANIFEST_FILE,
+        AROS_TOOLCHAIN_MANIFEST_FILE, ArosToolchainManifest, ArosToolchainManifestEntry,
+        toolchain_tree_inventory,
     };
     use std::fs;
     use std::path::Path;
@@ -1796,11 +1796,13 @@ mod tests {
         let entry = &result.entries[0];
         assert!(matches!(entry.marker, MarkerState::Invalid));
         assert!(matches!(entry.metadata, MetadataState::Invalid));
-        assert!(entry
-            .error
-            .as_deref()
-            .unwrap()
-            .contains("completion marker"));
+        assert!(
+            entry
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("completion marker")
+        );
     }
 
     #[test]
@@ -1814,10 +1816,12 @@ mod tests {
         assert_eq!(result.coverage, "truncated");
         assert_eq!(result.inspected_entries, 1);
         assert!(result.entries.is_empty());
-        assert!(result
-            .findings
-            .iter()
-            .any(|finding| finding.kind == "scan-truncated"));
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|finding| finding.kind == "scan-truncated")
+        );
     }
 
     #[test]
@@ -1872,11 +1876,13 @@ mod tests {
         assert_eq!(entry.management, "invalid-import-envelope");
         assert_eq!(entry.provenance, "unverified-local-import");
         assert_eq!(entry.integrity, "not-checked");
-        assert!(entry
-            .error
-            .as_deref()
-            .unwrap()
-            .contains("ownership receipt"));
+        assert!(
+            entry
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("ownership receipt")
+        );
     }
 
     #[test]
@@ -1897,12 +1903,14 @@ mod tests {
         assert!(!store.join("imports").exists());
         let receipt = fs::read_to_string(destination).unwrap();
         assert!(receipt.contains(source.to_str().unwrap()));
-        assert!(apply_registration(
-            &store,
-            &candidate,
-            &registration_destination(&store, &candidate)
-        )
-        .is_err());
+        assert!(
+            apply_registration(
+                &store,
+                &candidate,
+                &registration_destination(&store, &candidate)
+            )
+            .is_err()
+        );
     }
 
     #[cfg(unix)]

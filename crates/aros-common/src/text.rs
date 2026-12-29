@@ -85,9 +85,11 @@ mod tests {
     #[test]
     fn keeps_declarations_readable_in_iso_8859() {
         let f = temp_with(b"# \xa9\n%build_prog mmake=t progname=T files=$(F)\n");
-        assert!(read_source(f.path())
-            .unwrap()
-            .contains("%build_prog mmake=t progname=T files=$(F)"));
+        assert!(
+            read_source(f.path())
+                .unwrap()
+                .contains("%build_prog mmake=t progname=T files=$(F)")
+        );
     }
 
     #[test]

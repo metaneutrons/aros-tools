@@ -1,17 +1,17 @@
 //! Fail-closed command boundary for MetaMake-to-CMake transpilation.
 
 use aros_common::{
-    effective_log_level, requested_diagnostic_format, ArosError, Diagnostic, DiagnosticCode,
-    DiagnosticContext, DiagnosticFormat, DiagnosticSet, DiagnosticSeverity, DiagnosticStage,
-    LogLevel, Logger, Result, SourceLocation,
+    ArosError, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet,
+    DiagnosticSeverity, DiagnosticStage, LogLevel, Logger, Result, SourceLocation,
+    effective_log_level, requested_diagnostic_format,
 };
 use aros_transpiler::dirs::DirVars;
 use aros_transpiler::{
-    collect_mmakefile_fetches_with_context, default_link_set_available, generate_cmake,
-    generated_header, parse_mmakefile_with_dirs, parse_mmakefile_with_dirs_and_context_and_fetches,
-    read_default_link_set, DependencyGraph, TargetContext,
+    DependencyGraph, TargetContext, collect_mmakefile_fetches_with_context,
+    default_link_set_available, generate_cmake, generated_header, parse_mmakefile_with_dirs,
+    parse_mmakefile_with_dirs_and_context_and_fetches, read_default_link_set,
 };
-use clap::{error::ErrorKind, parser::ValueSource, CommandFactory, FromArgMatches};
+use clap::{CommandFactory, FromArgMatches, error::ErrorKind, parser::ValueSource};
 use indicatif::{ProgressBar, ProgressStyle};
 use rayon::prelude::*;
 use std::fmt::Write as _;
@@ -191,17 +191,17 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         });
     }
     if let Err(error) = aros_transpiler::fingerprints::validate() {
-        return Err(diagnostics_error(vec![Diagnostic::error(
-            DiagnosticCode::InternalInvariant,
-            DiagnosticStage::Internal,
-            error,
-        )
-        .with_location(SourceLocation::new(
-            "crates/aros-transpiler/capability-fingerprints.pins",
-        ))
-        .with_hint(
-            "repair the embedded registry and rebuild the transpiler binary",
-        )]));
+        return Err(diagnostics_error(vec![
+            Diagnostic::error(
+                DiagnosticCode::InternalInvariant,
+                DiagnosticStage::Internal,
+                error,
+            )
+            .with_location(SourceLocation::new(
+                "crates/aros-transpiler/capability-fingerprints.pins",
+            ))
+            .with_hint("repair the embedded registry and rebuild the transpiler binary"),
+        ]));
     }
     aros_common::outputln!(
         "⚡ AROS Transpiler v{} — Scanning MetaMake inputs in {}...",
@@ -360,12 +360,14 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         })
     {
         let entry = entry.map_err(|error| {
-            diagnostics_error(vec![Diagnostic::error(
-                DiagnosticCode::SourceWalk,
-                DiagnosticStage::SourceWalk,
-                format!("cannot walk MetaMake source tree: {error}"),
-            )
-            .with_location(SourceLocation::new("."))])
+            diagnostics_error(vec![
+                Diagnostic::error(
+                    DiagnosticCode::SourceWalk,
+                    DiagnosticStage::SourceWalk,
+                    format!("cannot walk MetaMake source tree: {error}"),
+                )
+                .with_location(SourceLocation::new(".")),
+            ])
         })?;
         // Both template inputs and direct fragments belong to MetaMake.
         if matches!(
@@ -964,11 +966,12 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         }
     }
 
-    if !args.source_inventory_only && native_contract.is_none() {
-        if let Some(context) = target.as_ref() {
-            for excluded in graph.partition_profile_failures(context, &mut capability_errors) {
-                skipped_programs.push(format!("excluded by architecture: {}", excluded.message));
-            }
+    if !args.source_inventory_only
+        && native_contract.is_none()
+        && let Some(context) = target.as_ref()
+    {
+        for excluded in graph.partition_profile_failures(context, &mut capability_errors) {
+            skipped_programs.push(format!("excluded by architecture: {}", excluded.message));
         }
     }
     if !args.source_inventory_only && native_contract.is_none() && !capability_errors.is_empty() {
@@ -979,20 +982,21 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     graph.add_fetches(aros_transpiler::python_packages::fetches(
         &graph.python_outputs,
     ));
-    if !args.source_inventory_only && native_contract.is_none() {
-        if let Err(errors) = graph.validate_python_output_consumers() {
-            let diagnostics = errors
-                .into_iter()
-                .map(|message| {
-                    Diagnostic::error(
-                        DiagnosticCode::GraphValidation,
-                        DiagnosticStage::GraphValidation,
-                        message,
-                    )
-                })
-                .collect();
-            return Err(diagnostics_error(diagnostics));
-        }
+    if !args.source_inventory_only
+        && native_contract.is_none()
+        && let Err(errors) = graph.validate_python_output_consumers()
+    {
+        let diagnostics = errors
+            .into_iter()
+            .map(|message| {
+                Diagnostic::error(
+                    DiagnosticCode::GraphValidation,
+                    DiagnosticStage::GraphValidation,
+                    message,
+                )
+            })
+            .collect();
+        return Err(diagnostics_error(diagnostics));
     }
 
     if native_contract.is_none() {
@@ -1957,15 +1961,15 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     publication.present(args.output.clone(), cmake_content);
     reverify_native_owner_projection(native_owner_projection.as_ref(), &args.source_dir)?;
     publication.publish().map_err(|error| {
-        diagnostics_error(vec![Diagnostic::error(
-            DiagnosticCode::OutputIo,
-            DiagnosticStage::OutputPublication,
-            format!("cannot publish the generated output set: {error}"),
-        )
-        .with_location(source_location(&args.output, &args.source_dir))
-        .with_hint(
-            "the previous complete generation was retained whenever rollback succeeded",
-        )])
+        diagnostics_error(vec![
+            Diagnostic::error(
+                DiagnosticCode::OutputIo,
+                DiagnosticStage::OutputPublication,
+                format!("cannot publish the generated output set: {error}"),
+            )
+            .with_location(source_location(&args.output, &args.source_dir))
+            .with_hint("the previous complete generation was retained whenever rollback succeeded"),
+        ])
     })?;
 
     aros_common::outputln!(

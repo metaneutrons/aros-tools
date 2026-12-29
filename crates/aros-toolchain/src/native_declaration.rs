@@ -7,11 +7,11 @@
 
 use std::collections::BTreeSet;
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 use serde::Deserialize;
 
 use crate::profiles::{Profile, Profiles};
-use crate::recipe::{safe_relative_path, GitObjectId};
+use crate::recipe::{GitObjectId, safe_relative_path};
 use crate::source_lock::SourceLock;
 use crate::{ContractError, Recipe};
 
@@ -421,7 +421,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::NativeExecutorDeclaration;
-    use crate::{canonical, Recipe};
+    use crate::{Recipe, canonical};
 
     fn source_lock() -> Vec<u8> {
         serde_json::to_vec(&json!({
@@ -572,9 +572,11 @@ mod tests {
     #[test]
     fn rejects_cross_group_recipe_and_preset_selection() {
         let fixture = GroupFixture::new();
-        assert!(fixture
-            .select(&fixture.llvm_recipe, "rv32-esp32p4")
-            .is_err());
+        assert!(
+            fixture
+                .select(&fixture.llvm_recipe, "rv32-esp32p4")
+                .is_err()
+        );
         assert!(fixture.select(&fixture.gnu_recipe, "pc-x86_64").is_err());
         assert!(fixture.select(&fixture.gnu_recipe, "unknown").is_err());
     }
@@ -742,7 +744,8 @@ mod tests {
         let contract = b"[contract]\nid = 'aros-toolchain-producer-v1'\n";
         let declaration = format!(
             "schema_version = 1\ncontract_id = \"aros-toolchain-producer-v1\"\ncontract_path = \"contracts/toolchain-producer-v1.toml\"\ncontract_sha256 = \"{}\"\ntools_commit = \"{}\"\nsource_lock = \"toolchains/llvm-11.0.0.sources.json\"\nprofiles = \"toolchains/profiles-v1.json\"\n",
-            sha256_bytes(contract), recipe.tools().0.as_str()
+            sha256_bytes(contract),
+            recipe.tools().0.as_str()
         );
         let declaration = NativeExecutorDeclaration::parse(declaration.as_bytes()).unwrap();
         let bound = declaration
@@ -775,7 +778,8 @@ mod tests {
         let contract = b"contract";
         let declaration = format!(
             "schema_version = 1\ncontract_id = \"aros-toolchain-producer-v1\"\ncontract_path = \"contracts/toolchain-producer-v1.toml\"\ncontract_sha256 = \"{}\"\ntools_commit = \"{}\"\nsource_lock = \"toolchains/gnu.sources.json\"\nprofiles = \"toolchains/profiles-v2.json\"\n",
-            sha256_bytes(contract), recipe.tools().0.as_str()
+            sha256_bytes(contract),
+            recipe.tools().0.as_str()
         );
         let bound = NativeExecutorDeclaration::parse(declaration.as_bytes())
             .unwrap()
@@ -787,11 +791,13 @@ mod tests {
         );
         assert_eq!(bound.selected_profile().target_triple(), "riscv64-aros");
         assert_eq!(bound.selected_profile().target().unwrap().abi(), "lp64d");
-        assert!(!bound
-            .selected_profile()
-            .capabilities()
-            .iter()
-            .any(|value| value == "libcxx"));
+        assert!(
+            !bound
+                .selected_profile()
+                .capabilities()
+                .iter()
+                .any(|value| value == "libcxx")
+        );
     }
 
     #[test]
@@ -805,12 +811,15 @@ mod tests {
         let contract = b"contract";
         let declaration = format!(
             "schema_version = 1\ncontract_id = \"aros-toolchain-producer-v1\"\ncontract_path = \"contracts/toolchain-producer-v1.toml\"\ncontract_sha256 = \"{}\"\ntools_commit = \"{}\"\nsource_lock = \"toolchains/llvm-11.0.0.sources.json\"\nprofiles = \"toolchains/profiles-v1.json\"\n",
-            sha256_bytes(contract), recipe.tools().0.as_str()
+            sha256_bytes(contract),
+            recipe.tools().0.as_str()
         );
         let declaration = NativeExecutorDeclaration::parse(declaration.as_bytes()).unwrap();
-        assert!(declaration
-            .bind(&recipe, b"changed", &lock, &profiles, "pc-x86_64")
-            .is_err());
+        assert!(
+            declaration
+                .bind(&recipe, b"changed", &lock, &profiles, "pc-x86_64")
+                .is_err()
+        );
     }
 
     #[test]

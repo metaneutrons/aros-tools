@@ -7,8 +7,8 @@
 use super::normalized_make_capability_block;
 use crate::ast::ExternalCMakeDecl;
 use crate::fetch::FetchDecl;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
-use crate::parser::{evaluate_name, macro_arg, macro_argument_names, Invocation, TargetContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
+use crate::parser::{Invocation, TargetContext, evaluate_name, macro_arg, macro_argument_names};
 use std::path::Path;
 
 fn evaluate_path(
@@ -45,7 +45,7 @@ fn option_sets_build_type(option: &str) -> bool {
 }
 
 mod contracts;
-use contracts::{Library, Options, Patch, LIBRARIES};
+use contracts::{LIBRARIES, Library, Options, Patch};
 
 pub(crate) fn owns_directory(dir: &Path) -> bool {
     LIBRARIES
@@ -253,10 +253,10 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, Invocation};
+    use super::{Invocation, parse};
     use crate::make_expr::MakeExprContext;
-    use crate::make_vars::collect_vars_impl;
     use crate::make_vars::VarScope;
+    use crate::make_vars::collect_vars_impl;
     use crate::parser::{join_continuations, select_target_invocations};
     use crate::testing::{dirs, root, target_context};
     use aros_common::read_source;
@@ -315,9 +315,11 @@ mod tests {
             relative_dir,
         );
         let options = super::evaluate_options(&invocation, &expression_context).unwrap();
-        assert!(options
-            .iter()
-            .any(|option| option == "-DLLVM_TARGET_ARCH=x86_64"));
+        assert!(
+            options
+                .iter()
+                .any(|option| option == "-DLLVM_TARGET_ARCH=x86_64")
+        );
         assert_eq!(
             options
                 .iter()

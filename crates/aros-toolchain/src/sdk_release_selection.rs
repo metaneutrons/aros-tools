@@ -6,13 +6,13 @@
 use std::path::{Path, PathBuf};
 
 use aros_common::sdk_manifest::SDK_MAX_METADATA_BYTES;
-use aros_common::sdk_release_lock::{SdkArtifactDigest, SdkReleaseLock, SDK_RELEASE_LOCK_SCHEMA};
-use aros_common::{measure_regular_file_digest_bounded, FileIdentity, Sha256Result};
+use aros_common::sdk_release_lock::{SDK_RELEASE_LOCK_SCHEMA, SdkArtifactDigest, SdkReleaseLock};
+use aros_common::{FileIdentity, Sha256Result, measure_regular_file_digest_bounded};
 
+use crate::ContractError;
 use crate::sdk_package::{
     self, SdkLockedArchiveRequest, SdkVerificationRequest, VerifiedSdkPackage,
 };
-use crate::ContractError;
 
 /// Inputs for measuring one already packaged local SDK release selection.
 #[derive(Debug, Clone)]

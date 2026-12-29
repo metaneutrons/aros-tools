@@ -7,13 +7,13 @@
 use std::collections::BTreeSet;
 
 use aros_common::sdk_release_lock::SdkReleaseLock;
-use aros_common::{parse_credential_free_https_url, ArosCompilerIdentity, Sha256Digest};
+use aros_common::{ArosCompilerIdentity, Sha256Digest, parse_credential_free_https_url};
 use serde::{Deserialize, Serialize};
 
 use crate::package::PackageFormat;
 use crate::recipe::GitObjectId;
 use crate::release_inputs::ReleaseInputs;
-use crate::{package_identity, ContractError};
+use crate::{ContractError, package_identity};
 
 const MAX_METADATA_BYTES: usize = 16 * 1024 * 1024;
 pub(crate) const MAX_ARCHIVE_BYTES: u64 = 32 * 1024 * 1024 * 1024;

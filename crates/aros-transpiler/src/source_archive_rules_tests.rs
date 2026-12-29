@@ -1,6 +1,6 @@
 use super::*;
 use crate::make_vars::collect_vars_impl;
-use crate::parser::{join_continuations, TargetContext};
+use crate::parser::{TargetContext, join_continuations};
 use crate::testing::TempTree;
 use std::fs;
 
@@ -103,11 +103,9 @@ fn explicit_from_accepts_the_same_finite_nested_member_expression() {
     assert_eq!(declarations.len(), 1);
     assert_eq!(
         declarations[0].members,
-        ArchiveMembers::Exact(vec![concat!(
-            "$",
-            "{AROS_BUILD_DIR}/gen/fixture/gfxhiddtool.o"
-        )
-        .into()])
+        ArchiveMembers::Exact(vec![
+            concat!("$", "{AROS_BUILD_DIR}/gen/fixture/gfxhiddtool.o").into()
+        ])
     );
 }
 
@@ -516,9 +514,11 @@ fn duplicate_case_colliding_archive_outputs_are_refused() {
     let source = "FILES := one\nOBJS := $(OBJDIR)/$(FILES).o\nA := $(AROS_LIB)/libFoo.a\nB := $(AROS_LIB)/libfoo.a\n#MM\none-owner : $(A)\n$(A) : $(OBJS)\n\t%mklib_q from=$^\n#MM\ntwo-owner : $(B)\n$(B) : $(OBJS)\n\t%mklib_q from=$^\n";
     let (declarations, rejections) = collect(source);
     assert!(declarations.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("case-colliding")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("case-colliding"))
+    );
 }
 
 #[test]
@@ -527,16 +527,20 @@ fn missing_or_ambiguous_owner_is_refused() {
         "OBJS := $(OBJDIR)/x.o\nA := $(AROS_LIB)/libx.a\n$(A) : $(OBJS)\n\t%mklib_q from=$^\n";
     let (declarations, rejections) = collect(missing);
     assert!(declarations.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("no unique")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("no unique"))
+    );
 
     let ambiguous = "OBJS := $(OBJDIR)/x.o\nA := $(AROS_LIB)/libx.a\n#MM\none-owner : $(A)\n#MM\ntwo-owner : $(A)\n$(A) : $(OBJS)\n\t%mklib_q from=$^\n";
     let (declarations, rejections) = collect(ambiguous);
     assert!(declarations.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("multiple ordinary")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("multiple ordinary"))
+    );
 }
 
 #[test]

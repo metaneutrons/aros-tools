@@ -14,8 +14,8 @@
 
 use crate::EventSink;
 use aros_common::{DiagnosticContext, LogLevel};
-use if_addrs::{get_if_addrs, IfAddr};
-use miette::{bail, IntoDiagnostic, Result, WrapErr};
+use if_addrs::{IfAddr, get_if_addrs};
+use miette::{IntoDiagnostic, Result, WrapErr, bail};
 use socket2::{Domain, Protocol, Socket, Type};
 use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
@@ -685,10 +685,10 @@ fn build_response(
 #[cfg(test)]
 mod tests {
     use super::{
-        build_response, parse_options, response_for, response_type_for,
-        validate_interface_in_records, DhcpConfig, DhcpInterface, DhcpMessageType, DhcpRequest,
-        LocalInterface, DHCP_FIXED_LEN, DHCP_MAGIC_COOKIE, OPTION_END, OPTION_MESSAGE_TYPE,
-        OPTION_REQUESTED_IP, OPTION_SERVER_IDENTIFIER,
+        DHCP_FIXED_LEN, DHCP_MAGIC_COOKIE, DhcpConfig, DhcpInterface, DhcpMessageType, DhcpRequest,
+        LocalInterface, OPTION_END, OPTION_MESSAGE_TYPE, OPTION_REQUESTED_IP,
+        OPTION_SERVER_IDENTIFIER, build_response, parse_options, response_for, response_type_for,
+        validate_interface_in_records,
     };
     use std::net::Ipv4Addr;
     use std::num::NonZeroU32;
@@ -807,7 +807,9 @@ mod tests {
         assert_eq!(response[236..DHCP_FIXED_LEN], DHCP_MAGIC_COOKIE);
         assert_eq!(
             &response[DHCP_FIXED_LEN..],
-            &[53, 1, 2, 54, 4, 192, 0, 2, 1, 1, 4, 255, 255, 255, 0, 51, 4, 0, 0, 14, 16, 255,]
+            &[
+                53, 1, 2, 54, 4, 192, 0, 2, 1, 1, 4, 255, 255, 255, 0, 51, 4, 0, 0, 14, 16, 255,
+            ]
         );
     }
 

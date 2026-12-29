@@ -4,17 +4,17 @@ use std::collections::BTreeMap;
 
 use aros_common::elf::Class;
 use aros_common::{
-    sha256_bytes, ArosCompilerIdentity, ArosToolchainManifest, ArosToolchainManifestEntry,
-    Sha256Digest,
+    ArosCompilerIdentity, ArosToolchainManifest, ArosToolchainManifestEntry, Sha256Digest,
+    sha256_bytes,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::{
-    readback_native_compatibility_receipt, CompatibilityReceiptArtifact,
-    CompatibilityReceiptDocument, CompatibilityReceiptPackage, CompatibilityReceiptPhase,
-    CompatibilityReceiptPortsSource, CompatibilityReceiptTarget, NativeCompatibilityCommandLogs,
-    NativeCompatibilityExpectedPackage, NativeCompatibilityExpectedPortSource,
-    NativeCompatibilityReceiptReadbackRequest,
+    CompatibilityReceiptArtifact, CompatibilityReceiptDocument, CompatibilityReceiptPackage,
+    CompatibilityReceiptPhase, CompatibilityReceiptPortsSource, CompatibilityReceiptTarget,
+    NativeCompatibilityCommandLogs, NativeCompatibilityExpectedPackage,
+    NativeCompatibilityExpectedPortSource, NativeCompatibilityReceiptReadbackRequest,
+    readback_native_compatibility_receipt,
 };
 use crate::compatibility::{
     CompatibilityCommandReport, CompatibilityHelperReport, CompatibilityHostToolReport,
@@ -43,9 +43,11 @@ fn llvm_cannot_select_the_gnu_sdk_proof_boundary() {
     let mut request = fixture.request();
     request.native_sdk_required = true;
     let failure = readback_native_compatibility_receipt(&request).unwrap_err();
-    assert!(failure
-        .to_string()
-        .contains("selected GNU consumer-v2 build"));
+    assert!(
+        failure
+            .to_string()
+            .contains("selected GNU consumer-v2 build")
+    );
 }
 
 pub struct Fixture {
@@ -436,10 +438,12 @@ fn reads_back_llvm_v4_receipt_with_x64_and_i386_outputs() {
     let result = readback_native_compatibility_receipt(&fixture.request()).unwrap();
     assert_eq!(result.receipt_sha256, sha256_bytes(&fixture.receipt));
     assert_eq!(fixture.standalone.targets.len(), 2);
-    assert!(fixture
-        .standalone
-        .targets
-        .contains_key("x86_64-unknown-aros"));
+    assert!(
+        fixture
+            .standalone
+            .targets
+            .contains_key("x86_64-unknown-aros")
+    );
     assert!(fixture.standalone.targets.contains_key("i386-unknown-aros"));
 }
 
@@ -478,9 +482,11 @@ fn rejects_changed_actual_log_bytes_even_when_the_receipt_is_valid() {
         .stdout
         .push(b'!');
     let error = readback_native_compatibility_receipt(&fixture.request()).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("retained command log bytes differ from their report hashes"));
+    assert!(
+        error
+            .to_string()
+            .contains("retained command log bytes differ from their report hashes")
+    );
 }
 
 #[test]
@@ -490,17 +496,21 @@ fn rejects_wrong_expected_package_source_engine_and_upstream_bindings() {
         fixture.package_source_commit =
             GitObjectId::try_from("ffffffffffffffffffffffffffffffffffffffff".to_owned()).unwrap();
         let error = readback_native_compatibility_receipt(&fixture.request()).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("package source commit differs from its manifest"));
+        assert!(
+            error
+                .to_string()
+                .contains("package source commit differs from its manifest")
+        );
     }
     {
         let mut fixture = Fixture::new(false);
         fixture.archive_sha256 = digest("f");
         let error = readback_native_compatibility_receipt(&fixture.request()).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("package, profile, preset, or SDK source binding"));
+        assert!(
+            error
+                .to_string()
+                .contains("package, profile, preset, or SDK source binding")
+        );
     }
     {
         let mut fixture = Fixture::new(true);
@@ -510,59 +520,73 @@ fn rejects_wrong_expected_package_source_engine_and_upstream_bindings() {
             target: fixture.profile.target().cloned(),
         };
         let error = readback_native_compatibility_receipt(&fixture.request()).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("package compiler, host, or package source commit differs"));
+        assert!(
+            error
+                .to_string()
+                .contains("package compiler, host, or package source commit differs")
+        );
     }
     {
         let mut fixture = Fixture::new(true);
         fixture.manifest.profiles_sha256 = digest("f").to_string();
         let error = readback_native_compatibility_receipt(&fixture.request()).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("not bound to the selected profiles"));
+        assert!(
+            error
+                .to_string()
+                .contains("not bound to the selected profiles")
+        );
     }
     {
         let mut fixture = Fixture::new(true);
         fixture.source_preset = Some("different-source-preset".into());
         let error = readback_native_compatibility_receipt(&fixture.request()).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("package, profile, preset, or SDK source binding"));
+        assert!(
+            error
+                .to_string()
+                .contains("package, profile, preset, or SDK source binding")
+        );
     }
     {
         let mut fixture = Fixture::new(false);
         fixture.sdk_source_tree = digest("f");
         let error = readback_native_compatibility_receipt(&fixture.request()).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("package, profile, preset, or SDK source binding"));
+        assert!(
+            error
+                .to_string()
+                .contains("package, profile, preset, or SDK source binding")
+        );
     }
     {
         let mut fixture = Fixture::new(true);
         fixture.engine_sha256 = digest("f");
         let error = readback_native_compatibility_receipt(&fixture.request()).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("mixes engine, helper, or SDK source identities"));
+        assert!(
+            error
+                .to_string()
+                .contains("mixes engine, helper, or SDK source identities")
+        );
     }
     {
         let mut fixture = Fixture::new(true);
         let first_helper = fixture.helpers.keys().next().unwrap().clone();
         fixture.helpers.get_mut(&first_helper).unwrap().sha256 = digest("f");
         let error = readback_native_compatibility_receipt(&fixture.request()).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("mixes engine, helper, or SDK source identities"));
+        assert!(
+            error
+                .to_string()
+                .contains("mixes engine, helper, or SDK source identities")
+        );
     }
     {
         let mut fixture = Fixture::new(false);
         fixture.upstream_tree =
             GitObjectId::try_from("ffffffffffffffffffffffffffffffffffffffff".to_owned()).unwrap();
         let error = readback_native_compatibility_receipt(&fixture.request()).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("upstream commit or tree differs"));
+        assert!(
+            error
+                .to_string()
+                .contains("upstream commit or tree differs")
+        );
     }
 }
 

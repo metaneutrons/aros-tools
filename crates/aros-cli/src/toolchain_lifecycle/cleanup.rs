@@ -5,19 +5,19 @@
 //! from paths or process identifiers.
 
 use super::{
+    AdvisoryFileLock, AdvisoryLockState, Args, ArosToolchainLock, AtomicFilePolicy, BTreeSet,
+    BuildLeaseReceipt, CommitState, Deserialize, FileIdentity, IntoDiagnostic, LEASE_SCHEMA,
+    LEASES_DIRECTORY, LIFECYCLE_SCHEMA, MANAGED_IMPORTS_DIRECTORY, MANAGED_PAYLOAD_DIRECTORY,
+    MANAGEMENT_DIRECTORY, MAX_CONTROL_ENTRIES, MAX_LEASE_RECEIPT_BYTES, MAX_RELEASE_LOCK_BYTES,
+    PROJECT_LOCKS_DIRECTORY, PROJECT_REFERENCES_DIRECTORY, Path, PathBuf, REGISTRATIONS_DIRECTORY,
+    REMOVAL_SCHEMA, REMOVALS_DIRECTORY, Result, Serialize, TreeContentCas, WrapErr,
     acquire_store_lock, directory_entry_names_nofollow_bounded, envelope_lock_path,
     is_lower_sha256, is_publication_journal_lock_name, lease_lock_path,
     managed_import_envelope_for_payload, managed_import_limits, management_store,
     measure_regular_file_bounded, measure_tree_content_cas_bounded, normalized_absolute_utf8,
     probe_advisory_file_lock, project_lock_path, project_reference_path, publication_error,
     publication_journal_lock_path, publication_journal_path, read_project_reference_unbound,
-    read_registration, safe_segment, sha256_bytes, stable_token, toolchain, AdvisoryFileLock,
-    AdvisoryLockState, Args, ArosToolchainLock, AtomicFilePolicy, BTreeSet, BuildLeaseReceipt,
-    CommitState, Deserialize, FileIdentity, IntoDiagnostic, Path, PathBuf, Result, Serialize,
-    TreeContentCas, WrapErr, LEASES_DIRECTORY, LEASE_SCHEMA, LIFECYCLE_SCHEMA,
-    MANAGED_IMPORTS_DIRECTORY, MANAGED_PAYLOAD_DIRECTORY, MANAGEMENT_DIRECTORY,
-    MAX_CONTROL_ENTRIES, MAX_LEASE_RECEIPT_BYTES, MAX_RELEASE_LOCK_BYTES, PROJECT_LOCKS_DIRECTORY,
-    PROJECT_REFERENCES_DIRECTORY, REGISTRATIONS_DIRECTORY, REMOVALS_DIRECTORY, REMOVAL_SCHEMA,
+    read_registration, safe_segment, sha256_bytes, stable_token, toolchain,
 };
 use crate::observability;
 use aros_common::{publish_atomic_file, remove_tree_from_snapshot_nofollow};
@@ -1206,14 +1206,12 @@ fn remove_candidate(store: &Path, candidate: &ManagedCandidate) -> Result<()> {
         managed_import_limits(),
     ) {
         return crate::observability::commit_state(
-            Err(error)
-                .into_diagnostic()
-                .wrap_err_with(|| {
-                    format!(
-                        "managed envelope '{}' could not be removed from its approved snapshot",
-                        candidate.envelope.display()
-                    )
-                }),
+            Err(error).into_diagnostic().wrap_err_with(|| {
+                format!(
+                    "managed envelope '{}' could not be removed from its approved snapshot",
+                    candidate.envelope.display()
+                )
+            }),
             CommitState::Indeterminate,
             "the removal journal is durable; the envelope may be unchanged or partially removed, so preserve it for recovery and do not retry blindly",
         );
@@ -1229,14 +1227,12 @@ fn remove_candidate(store: &Path, candidate: &ManagedCandidate) -> Result<()> {
             "the removal journal is durable, but final absence could not be proven; preserve the envelope for recovery",
         ),
         Err(error) => crate::observability::commit_state(
-            Err(error)
-                .into_diagnostic()
-                .wrap_err_with(|| {
-                    format!(
-                        "cannot verify final absence of managed envelope '{}'",
-                        candidate.envelope.display()
-                    )
-                }),
+            Err(error).into_diagnostic().wrap_err_with(|| {
+                format!(
+                    "cannot verify final absence of managed envelope '{}'",
+                    candidate.envelope.display()
+                )
+            }),
             CommitState::Indeterminate,
             "the removal journal is durable, but final absence could not be proven; preserve the envelope for recovery",
         ),
@@ -1442,15 +1438,15 @@ fn print_lifecycle_result(
 #[cfg(test)]
 mod tests {
     use super::{
+        BuildLeaseReceipt, LEASE_SCHEMA, LifecycleOperation, REMOVAL_SCHEMA, RemovalJournal,
         apply_lifecycle, inspect_lifecycle, lease_lock_path, lifecycle_apply_token,
         managed_import_limits, project_lock_path, project_reference_path, removal_journal_id,
-        removal_journal_path, BuildLeaseReceipt, LifecycleOperation, RemovalJournal, LEASE_SCHEMA,
-        REMOVAL_SCHEMA,
+        removal_journal_path,
     };
-    use crate::toolchain::{get_toolchain_paths, ResolvedToolchain, ToolchainSource};
+    use crate::toolchain::{ResolvedToolchain, ToolchainSource, get_toolchain_paths};
     use aros_common::{
-        sha256_bytes, toolchain_tree_inventory, AdvisoryFileLock, ArosToolchainArtifact,
-        ArosToolchainLock, ArosToolchainManifest, AROS_TOOLCHAIN_MANIFEST_FILE,
+        AROS_TOOLCHAIN_MANIFEST_FILE, AdvisoryFileLock, ArosToolchainArtifact, ArosToolchainLock,
+        ArosToolchainManifest, sha256_bytes, toolchain_tree_inventory,
     };
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -1552,10 +1548,12 @@ mod tests {
         assert_eq!(result.candidates[0].status, "removed");
         assert!(!envelope.exists());
         assert!(journal.is_file());
-        assert!(inspect_lifecycle(&store, &LifecycleOperation::Gc)
-            .unwrap()
-            .candidates
-            .is_empty());
+        assert!(
+            inspect_lifecycle(&store, &LifecycleOperation::Gc)
+                .unwrap()
+                .candidates
+                .is_empty()
+        );
     }
 
     #[test]
@@ -1590,10 +1588,12 @@ mod tests {
 
         let plan = inspect_lifecycle(&store, &LifecycleOperation::Gc).unwrap();
         assert_eq!(plan.candidates.len(), 1);
-        assert!(plan.candidates[0]
-            .blockers
-            .iter()
-            .any(|blocker| blocker.contains("active OS-held build lease")));
+        assert!(
+            plan.candidates[0]
+                .blockers
+                .iter()
+                .any(|blocker| blocker.contains("active OS-held build lease"))
+        );
         let lock_path = lease_lock_path(&store, &lease_id);
         let displaced = lock_path.with_file_name("displaced-lease.lock");
         fs::rename(&lock_path, &displaced).unwrap();
@@ -1627,10 +1627,12 @@ mod tests {
         fs::write(&receipt, serde_json::to_vec_pretty(&registration).unwrap()).unwrap();
 
         let plan = inspect_lifecycle(&store, &LifecycleOperation::Gc).unwrap();
-        assert!(plan.candidates[0]
-            .blockers
-            .iter()
-            .any(|blocker| blocker.contains("external registration")));
+        assert!(
+            plan.candidates[0]
+                .blockers
+                .iter()
+                .any(|blocker| blocker.contains("external registration"))
+        );
     }
 
     #[test]

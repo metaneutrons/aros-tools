@@ -1,9 +1,9 @@
 //! Pure shell-completion generation from the public Clap command model.
 
-use super::{observability, Cli};
+use super::{Cli, observability};
 use aros_common::{
-    render_diagnostics, Diagnostic, DiagnosticCode, DiagnosticFormat, DiagnosticSet,
-    DiagnosticStage,
+    Diagnostic, DiagnosticCode, DiagnosticFormat, DiagnosticSet, DiagnosticStage,
+    render_diagnostics,
 };
 use clap::{Command, CommandFactory, ValueEnum};
 use miette::Result;

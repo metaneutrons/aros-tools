@@ -1,14 +1,14 @@
 //! Regression tests for fail-closed disk discovery, write planning, and raw writes.
 
 use super::{
-    confirmation_token, macos_candidate_from_info, make_candidate, parse_linux_inventory,
-    prepare_verified_write_with_backend, validate_artifact_against_expectation,
-    validate_artifact_for_board, verify_image_artifact, write_verified_image_with_backend,
-    write_verified_image_with_backend_and_expectation, BoardImageExpectation, DiskBackend,
-    DiskCandidate, DiskPlatform, OpenedTarget, TestTargetGuard, UsbEcmArtifactIdentity,
+    BoardImageExpectation, DiskBackend, DiskCandidate, DiskPlatform, OpenedTarget, TestTargetGuard,
+    UsbEcmArtifactIdentity, confirmation_token, macos_candidate_from_info, make_candidate,
+    parse_linux_inventory, prepare_verified_write_with_backend,
+    validate_artifact_against_expectation, validate_artifact_for_board, verify_image_artifact,
+    write_verified_image_with_backend, write_verified_image_with_backend_and_expectation,
 };
 use miette::Result;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 
@@ -1247,9 +1247,11 @@ fn uboot_usb_ecm_image_without_identity_is_not_a_verified_artifact() {
         Path::new("image.img"),
     )
     .expect_err("uboot USB-ECM image requires identity");
-    assert!(error
-        .to_string()
-        .contains("lacks a complete USB-ECM identity"));
+    assert!(
+        error
+            .to_string()
+            .contains("lacks a complete USB-ECM identity")
+    );
 }
 
 #[test]

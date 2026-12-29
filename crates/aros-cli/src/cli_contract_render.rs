@@ -284,8 +284,10 @@ mod tests {
         command.build();
         let rendered = rendered_cli_contract_section(&command);
         assert!(rendered.contains("## Command notes\n\n"));
-        assert!(rendered
-            .contains("### `aros toolchain a-first`\n\nBoth identity halves are required.\n"));
+        assert!(
+            rendered
+                .contains("### `aros toolchain a-first`\n\nBoth identity halves are required.\n")
+        );
         assert!(
             rendered.find("aros toolchain a-first").unwrap()
                 < rendered.find("aros toolchain z-last").unwrap()

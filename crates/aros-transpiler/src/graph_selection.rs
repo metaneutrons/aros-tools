@@ -346,23 +346,21 @@ impl DependencyGraph {
         for target in self.targets.values_mut() {
             if supports_genmodule_client_archives(&target.module_type)
                 && required_relative.contains(&target.target_name)
+                && let Some(metadata) = target.genmodule_linklibs.as_mut()
+                && metadata.has_relative
+                && metadata.inputs_exact
             {
-                if let Some(metadata) = target.genmodule_linklibs.as_mut() {
-                    if metadata.has_relative && metadata.inputs_exact {
-                        metadata.enabled = true;
-                    }
-                }
+                metadata.enabled = true;
             }
         }
         for target in &mut self.inventory_targets {
             if supports_genmodule_client_archives(&target.module_type)
                 && required_relative.contains(&target.target_name)
+                && let Some(metadata) = target.genmodule_linklibs.as_mut()
+                && metadata.has_relative
+                && metadata.inputs_exact
             {
-                if let Some(metadata) = target.genmodule_linklibs.as_mut() {
-                    if metadata.has_relative && metadata.inputs_exact {
-                        metadata.enabled = true;
-                    }
-                }
+                metadata.enabled = true;
             }
         }
         let declarations: Vec<_> = self
@@ -549,19 +547,18 @@ impl DependencyGraph {
                     continue;
                 };
                 let archive = &provider.archive;
-                if let Some(target) = self.targets.get_mut(&declaration.mmake_name) {
-                    if !target.link_libs.contains(archive) {
-                        target.link_libs.push(archive.clone());
-                    }
+                if let Some(target) = self.targets.get_mut(&declaration.mmake_name)
+                    && !target.link_libs.contains(archive)
+                {
+                    target.link_libs.push(archive.clone());
                 }
                 if let Some(target) = self
                     .inventory_targets
                     .iter_mut()
                     .find(|t| t.mmake_name == declaration.mmake_name)
+                    && !target.link_libs.contains(archive)
                 {
-                    if !target.link_libs.contains(archive) {
-                        target.link_libs.push(archive.clone());
-                    }
+                    target.link_libs.push(archive.clone());
                 }
                 let generated = format!("linklibs-{name}");
                 // Preserve a source-owned spelling that already has a proven
@@ -598,12 +595,10 @@ impl DependencyGraph {
                         if !self
                             .explicit_meta_edges
                             .contains(&(consumer.clone(), generated.clone()))
+                            && let Some(dependencies) = self.meta_targets.get_mut(&consumer)
+                            && dependencies.remove(&generated)
                         {
-                            if let Some(dependencies) = self.meta_targets.get_mut(&consumer) {
-                                if dependencies.remove(&generated) {
-                                    dependencies.insert(archive.clone());
-                                }
-                            }
+                            dependencies.insert(archive.clone());
                         }
                     }
                 }

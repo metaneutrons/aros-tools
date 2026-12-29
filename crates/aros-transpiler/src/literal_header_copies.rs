@@ -6,9 +6,9 @@
 
 use crate::copy_includes::HeaderTransformDecl;
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
 use crate::make_vars::{ConditionalTruth, VarScope};
-use crate::parser::{macro_arg, macro_argument_names, Invocation};
+use crate::parser::{Invocation, macro_arg, macro_argument_names};
 use std::path::{Component, Path};
 
 pub struct Rejection {

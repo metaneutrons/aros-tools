@@ -9,11 +9,11 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use aros_common::{sha256_bytes, sha256_reader, Sha256Digest};
-use serde_json::{json, Value};
+use aros_common::{Sha256Digest, sha256_bytes, sha256_reader};
+use serde_json::{Value, json};
 
 use crate::sdk_generation_matrix::{
-    readback_sdk_generation_matrix, SdkGenerationMatrixReadbackRequest,
+    SdkGenerationMatrixReadbackRequest, readback_sdk_generation_matrix,
 };
 
 const SOURCE_REPOSITORY: &str = "https://github.com/example/aros-toolchains";

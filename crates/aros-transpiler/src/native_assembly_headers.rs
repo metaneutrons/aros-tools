@@ -12,7 +12,7 @@ impl NativeOwnerProjection {
     /// Rejects changed source inputs and malformed physical recipe paths.
     pub fn native_header_context(&self, root: &Path) -> Result<crate::TargetContext, String> {
         use crate::arch_endpoint_effects::{
-            collect_source_arch_endpoint_effects, ArchEndpointEffectData,
+            ArchEndpointEffectData, collect_source_arch_endpoint_effects,
         };
         self.verify(root)?;
         let mut context = self.architecture_context.clone();
@@ -105,17 +105,13 @@ impl NativeOwnerProjection {
                 };
                 match self.verify_arch_endpoint_effects(root, std::slice::from_ref(&effect)) {
                     Ok(()) => {
-                        if let Some(tag) = route {
-                            if context
+                        if let Some(tag) = route
+                            && context
                                 .native_include_routes
                                 .insert(effect.endpoint.clone(), tag)
                                 .is_some()
-                            {
-                                return Err(format!(
-                                    "duplicate include provider {}",
-                                    effect.endpoint
-                                ));
-                            }
+                        {
+                            return Err(format!("duplicate include provider {}", effect.endpoint));
                         }
                         context.native_arch_include_effects.push(effect);
                     }
@@ -158,7 +154,7 @@ impl NativeOwnerProjection {
             Err(error) => {
                 return Err(format!(
                     "cannot inspect assembly header directory configuration: {error}"
-                ))
+                ));
             }
         };
         if configuration_exists {

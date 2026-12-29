@@ -972,7 +972,7 @@ fn verify_frame_arguments(
             } => linklib_sources.as_slice(),
             ArchEndpointEffectData::EmptyLinklibAggregate { .. } => &[],
             ArchEndpointEffectData::SetArchIncludes { .. } => {
-                return Err("build_archspecific effect has the wrong data kind".into())
+                return Err("build_archspecific effect has the wrong data kind".into());
             }
         };
         let mut resolved_linklib_sources = Vec::new();
@@ -1009,17 +1009,17 @@ fn verify_frame_arguments(
             || !arg("linklibobjs")?.trim().is_empty()
             || (arg("files")?.trim().is_empty() && arg("asmfiles")?.trim().is_empty())
         {
-            return Err(
-                format!("build_archspecific frame arguments do not prove the exact linklib lane \
+            return Err(format!(
+                "build_archspecific frame arguments do not prove the exact linklib lane \
                     (compiler_matches={}, maindir_present={}, cxx_empty={}, linklib_sources_match={}, \
                     linklib_objects_empty={}, module_sources_present={})",
-                    arg("compiler")? == target_compiler.unwrap_or_default(),
-                    !arg("maindir")?.trim().is_empty(),
-                    arg("cxxfiles")?.trim().is_empty(),
-                    linklib_sources_match,
-                    arg("linklibobjs")?.trim().is_empty(),
-                    !arg("files")?.trim().is_empty() || !arg("asmfiles")?.trim().is_empty()),
-            );
+                arg("compiler")? == target_compiler.unwrap_or_default(),
+                !arg("maindir")?.trim().is_empty(),
+                arg("cxxfiles")?.trim().is_empty(),
+                linklib_sources_match,
+                arg("linklibobjs")?.trim().is_empty(),
+                !arg("files")?.trim().is_empty() || !arg("asmfiles")?.trim().is_empty()
+            ));
         }
         let (effect_mainmmake, effect_tag, declaration_target) = match &effect.data {
             ArchEndpointEffectData::ArchModuleObjects { mainmmake, tag, .. }
@@ -1028,7 +1028,7 @@ fn verify_frame_arguments(
                 (mainmmake.as_str(), tag.as_str(), effect.endpoint.as_str())
             }
             ArchEndpointEffectData::SetArchIncludes { .. } => {
-                return Err("build_archspecific effect has the wrong data kind".into())
+                return Err("build_archspecific effect has the wrong data kind".into());
             }
         };
         if effect_mainmmake != mainmmake || effect_tag != tag {
@@ -1288,7 +1288,7 @@ mod tests {
     }
 
     use super::{
-        verify_direct_source_dependency, verify_macro_definition, GET_ARCHINCLUDES_SHA256,
+        GET_ARCHINCLUDES_SHA256, verify_direct_source_dependency, verify_macro_definition,
     };
 
     #[test]
@@ -1303,27 +1303,33 @@ mod tests {
         assert!(
             verify_macro_definition(source, 1, "get_archincludes", GET_ARCHINCLUDES_SHA256).is_ok()
         );
-        assert!(verify_macro_definition(
-            &source.replace("+=", ":="),
-            1,
-            "get_archincludes",
-            GET_ARCHINCLUDES_SHA256
-        )
-        .is_err());
-        assert!(verify_macro_definition(
-            &source.replace("includeflag.*", "includeflag.5.*"),
-            1,
-            "get_archincludes",
-            GET_ARCHINCLUDES_SHA256
-        )
-        .is_err());
-        assert!(verify_macro_definition(
-            &format!("{source}\n{source}"),
-            1,
-            "get_archincludes",
-            GET_ARCHINCLUDES_SHA256
-        )
-        .is_err());
+        assert!(
+            verify_macro_definition(
+                &source.replace("+=", ":="),
+                1,
+                "get_archincludes",
+                GET_ARCHINCLUDES_SHA256
+            )
+            .is_err()
+        );
+        assert!(
+            verify_macro_definition(
+                &source.replace("includeflag.*", "includeflag.5.*"),
+                1,
+                "get_archincludes",
+                GET_ARCHINCLUDES_SHA256
+            )
+            .is_err()
+        );
+        assert!(
+            verify_macro_definition(
+                &format!("{source}\n{source}"),
+                1,
+                "get_archincludes",
+                GET_ARCHINCLUDES_SHA256
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1419,29 +1425,35 @@ mod tests {
         let block_hash = [block_hash.as_str()];
         let other_revision = "0".repeat(64);
         // Any listed reviewed revision admits the block; none admits a change.
-        assert!(verify_macro_definition(
-            template,
-            1,
-            "probe",
-            &[other_revision.as_str(), block_hash[0]]
-        )
-        .is_ok());
+        assert!(
+            verify_macro_definition(
+                template,
+                1,
+                "probe",
+                &[other_revision.as_str(), block_hash[0]]
+            )
+            .is_ok()
+        );
         assert!(verify_macro_definition(template, 1, "probe", &[other_revision.as_str()]).is_err());
         assert!(verify_macro_definition(template, 1, "probe", &block_hash).is_ok());
         assert!(verify_macro_definition(template, 2, "probe", &block_hash).is_err());
-        assert!(verify_macro_definition(
-            "%define probe value=\nchanged\n%end\n",
-            1,
-            "probe",
-            &block_hash
-        )
-        .is_err());
-        assert!(verify_macro_definition(
-            "%define probe value=\nline\n%end\n%define probe again=\nother\n%end\n",
-            1,
-            "probe",
-            &block_hash
-        )
-        .is_err());
+        assert!(
+            verify_macro_definition(
+                "%define probe value=\nchanged\n%end\n",
+                1,
+                "probe",
+                &block_hash
+            )
+            .is_err()
+        );
+        assert!(
+            verify_macro_definition(
+                "%define probe value=\nline\n%end\n%define probe again=\nother\n%end\n",
+                1,
+                "probe",
+                &block_hash
+            )
+            .is_err()
+        );
     }
 }

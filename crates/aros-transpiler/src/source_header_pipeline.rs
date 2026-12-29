@@ -7,8 +7,8 @@
 //! infer ambient generated files or interpret general shell/Make recipes.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
-use crate::make_vars::{strip_make_comment, variable_assignment, ConditionalTruth, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
+use crate::make_vars::{ConditionalTruth, VarScope, strip_make_comment, variable_assignment};
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -668,14 +668,14 @@ fn scan_candidate(
             );
             return result;
         }
-        if let SourceHeaderPipelineStep::Copy { input, output, .. } = &mut steps[0] {
-            if input != &source_input || output != &generated_output {
-                reject(
-                    &mut result,
-                    "generated header copy endpoints differ from its Make rule".into(),
-                );
-                return result;
-            }
+        if let SourceHeaderPipelineStep::Copy { input, output, .. } = &mut steps[0]
+            && (input != &source_input || output != &generated_output)
+        {
+            reject(
+                &mut result,
+                "generated header copy endpoints differ from its Make rule".into(),
+            );
+            return result;
         }
 
         let mirror_rules = matching_rules(
@@ -1586,14 +1586,14 @@ fn parse_rules(lines: &[LogicalLine]) -> Vec<Rule> {
     let mut current: Option<Rule> = None;
     for line in lines {
         if line.text.starts_with('\t') {
-            if let Some(rule) = current.as_mut() {
-                if line.state != ConditionalTruth::False {
-                    rule.recipes.push(Recipe {
-                        text: line.text.trim().to_owned(),
-                        source_line: line.source_line,
-                        state: line.state,
-                    });
-                }
+            if let Some(rule) = current.as_mut()
+                && line.state != ConditionalTruth::False
+            {
+                rule.recipes.push(Recipe {
+                    text: line.text.trim().to_owned(),
+                    source_line: line.source_line,
+                    state: line.state,
+                });
             }
             continue;
         }
@@ -1679,26 +1679,25 @@ fn parse_owner_markers(lines: &[LogicalLine], rules: &[Rule]) -> Vec<OwnerMarker
                     && !statement.starts_with('#')
                     && !is_conditional_directive(statement)
             });
-            if let Some(next) = next {
-                if let Some(rule) = rules
+            if let Some(next) = next
+                && let Some(rule) = rules
                     .iter()
                     .find(|rule| rule.source_line == next.source_line)
-                {
-                    let owner = rule
-                        .target
-                        .split_whitespace()
-                        .next()
-                        .unwrap_or_default()
-                        .to_owned();
-                    markers.push(OwnerMarker {
-                        raw_owner: owner,
-                        raw_prerequisites: None,
-                        owner_rule_line: Some(rule.source_line),
-                        owner_line: rule.source_line,
-                        source_line: line.source_line,
-                        state: combine_state(line.state, rule.state),
-                    });
-                }
+            {
+                let owner = rule
+                    .target
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned();
+                markers.push(OwnerMarker {
+                    raw_owner: owner,
+                    raw_prerequisites: None,
+                    owner_rule_line: Some(rule.source_line),
+                    owner_line: rule.source_line,
+                    source_line: line.source_line,
+                    state: combine_state(line.state, rule.state),
+                });
             }
             continue;
         }

@@ -7,17 +7,17 @@ use std::path::Path;
 use std::time::Duration;
 
 use aros_common::sdk_consumer_contract::{
-    load_bound_sdk_consumer_contract, LoadedSdkConsumerContract, SDK_CONSUMER_CONTRACT_SCHEMA,
+    LoadedSdkConsumerContract, SDK_CONSUMER_CONTRACT_SCHEMA, load_bound_sdk_consumer_contract,
 };
 use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity};
 use aros_common::{ArosCompilerIdentity, CancellationToken, Sha256Digest};
 
 use super::NativeCompatibilityRequest;
-use crate::compatibility::{
-    execute_llvm_sdk_build_links, inspect_llvm_sdk_drivers, CompletedLlvmSdkBuildLinks,
-    LlvmSdkDriverBinding, LlvmSdkDriverRequest, LlvmSdkGeneratedRootRequest,
-};
 use crate::ContractError;
+use crate::compatibility::{
+    CompletedLlvmSdkBuildLinks, LlvmSdkDriverBinding, LlvmSdkDriverRequest,
+    LlvmSdkGeneratedRootRequest, execute_llvm_sdk_build_links, inspect_llvm_sdk_drivers,
+};
 
 /// Measured local LLVM SDK evidence from all six phases and four normal links.
 ///
@@ -50,7 +50,9 @@ pub(super) fn select(
         || request.consumer_source_date_epoch != Some(source.identity().source_date_epoch)
         || source.consumer_contract_schema() != SDK_CONSUMER_CONTRACT_SCHEMA
     {
-        return Err(error("LLVM SDK execution requires a family-v2 LLVM package, explicit epoch and verified generic source selection"));
+        return Err(error(
+            "LLVM SDK execution requires a family-v2 LLVM package, explicit epoch and verified generic source selection",
+        ));
     }
     source.revalidate()?;
     let identity = source.identity();

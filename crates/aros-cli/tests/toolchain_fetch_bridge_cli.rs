@@ -203,8 +203,10 @@ fn corrupt_locked_payload_with_empty_checksum_placeholder_fails_closed() {
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
     let output = fixture.command(&args).output().unwrap();
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr)
-        .contains("selected a missing, unsafe or changed locked source archive"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("selected a missing, unsafe or changed locked source archive")
+    );
     assert!(!fixture.output.exists());
     assert_eq!(fs::read_to_string(&fixture.ledger).unwrap(), "");
     assert!(!fixture.marker.exists());
@@ -227,8 +229,10 @@ fn bridge_rejects_duplicate_empty_or_mixed_checksum_options() {
         let args = args.iter().map(String::as_str).collect::<Vec<_>>();
         let output = fixture.command(&args).output().unwrap();
         assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr)
-            .contains("repeated -cs/--checksums options are not allowed"));
+        assert!(
+            String::from_utf8_lossy(&output.stderr)
+                .contains("repeated -cs/--checksums options are not allowed")
+        );
         assert!(!fixture.output.exists());
         assert_eq!(fs::read_to_string(&fixture.ledger).unwrap(), "");
         assert!(!fixture.marker.exists());
@@ -254,8 +258,10 @@ fn bridge_rejects_nonempty_checksums_that_are_not_one_exact_lock_entry() {
         let args = args.iter().map(String::as_str).collect::<Vec<_>>();
         let output = fixture.command(&args).output().unwrap();
         assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr)
-            .contains("source checksum differs from the selected source lock"));
+        assert!(
+            String::from_utf8_lossy(&output.stderr)
+                .contains("source checksum differs from the selected source lock")
+        );
         assert!(!fixture.output.exists());
         assert_eq!(fs::read_to_string(&fixture.ledger).unwrap(), "");
         assert!(!fixture.marker.exists());

@@ -48,7 +48,7 @@ pub(super) fn run(
     #[cfg(unix)]
     {
         use aros_toolchain::native_candidate::{
-            readback_finished_package_measurement, PortableFinishedPackageRequest,
+            PortableFinishedPackageRequest, readback_finished_package_measurement,
         };
         use aros_toolchain::plan::{Executor, Identity};
         use aros_toolchain::release_inputs::ACTIVE_HOSTS;

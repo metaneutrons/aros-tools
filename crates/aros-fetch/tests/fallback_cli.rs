@@ -6,14 +6,14 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener};
 use std::path::Path;
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use aros_common::sha256_bytes;
-use flate2::write::GzEncoder;
 use flate2::Compression;
+use flate2::write::GzEncoder;
 
 const HTML_REDIRECT_PAGE: &[u8] = b"<html>\r\n<head><title>301 Moved Permanently</title></head>\r\n<body><center><h1>301 Moved Permanently</h1></center></body>\r\n</html>\r\n";
 
@@ -192,5 +192,32 @@ fn a_transient_http_error_is_retried_after_a_pause() {
     ]);
     let output = fetch(root.path(), &[busy.origin()], None);
     assert_eq!(busy.requests(), 2);
+    assert_extracted(root.path(), &output);
+}
+
+/// `SourceForge` answers a redirected request that names a referrer with its
+/// download page instead of the file.
+#[test]
+fn a_redirected_request_names_no_referrer() {
+    let root = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut request = [0_u8; 2048];
+            let size = stream.read(&mut request).unwrap();
+            let request = String::from_utf8_lossy(&request[..size]).to_ascii_lowercase();
+            let answer = if !request.starts_with("get /mirror/") {
+                response("302 Found\r\nLocation: /mirror/fixture.tar.gz", b"")
+            } else if request.contains("\r\nreferer:") {
+                response("200 OK", HTML_REDIRECT_PAGE)
+            } else {
+                response("200 OK", &archive(b"trusted payload\n"))
+            };
+            stream.write_all(&answer).unwrap();
+        }
+    });
+    let output = fetch(root.path(), &[format!("http://{address}")], None);
     assert_extracted(root.path(), &output);
 }

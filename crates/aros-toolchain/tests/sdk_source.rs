@@ -9,12 +9,12 @@ use std::process::Command;
 use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget};
 use aros_common::sha256_bytes;
 use aros_toolchain::compatibility_source::{
-    materialize_engine_free_source, CommittedSourceIdentity, EngineFreeSourceOutput,
-    EngineFreeSourceRequest,
+    CommittedSourceIdentity, EngineFreeSourceOutput, EngineFreeSourceRequest,
+    materialize_engine_free_source,
 };
 use aros_toolchain::recipe::GitObjectId;
-use aros_toolchain::sdk_source::{verify_sdk_source, SdkSourceVerificationRequest};
-use serde_json::{json, Value};
+use aros_toolchain::sdk_source::{SdkSourceVerificationRequest, verify_sdk_source};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 // These tests repeatedly hash complete source, engine and compiler closures.
@@ -500,9 +500,11 @@ fn generic_sdk_contract_binds_four_target_selections_without_executing_them() {
         } else {
             let unsupported =
                 aros_toolchain::sdk_generation::validate_source_executor(&verified).unwrap_err();
-            assert!(unsupported
-                .to_string()
-                .contains("source contract and compiler family"));
+            assert!(
+                unsupported
+                    .to_string()
+                    .contains("source contract and compiler family")
+            );
         }
         verified.revalidate().unwrap();
         assert_eq!(snapshot(&fixture.source_root), source_before);
@@ -743,7 +745,7 @@ fn application_selection(
 ) -> aros_toolchain::compatibility::LlvmSdkApplicationPlanRequest {
     use aros_common::{ArosCompilerIdentity, CancellationToken};
     use aros_toolchain::compatibility::{
-        inspect_llvm_sdk_drivers, LlvmSdkApplicationPlanRequest, LlvmSdkDriverRequest,
+        LlvmSdkApplicationPlanRequest, LlvmSdkDriverRequest, inspect_llvm_sdk_drivers,
     };
     let source =
         verify_sdk_source(&request(fixture, fixture.identity.clone(), "example-sdk")).unwrap();
@@ -828,10 +830,12 @@ fn plans_four_ordinary_llvm_links_from_sealed_source_without_writes() {
                 sdk.canonicalize().unwrap().display()
             )));
             for forbidden in ["-c", "-r", "-nostdlib", "-nostartfiles", "-nodefaultlibs"] {
-                assert!(!command
-                    .arguments
-                    .iter()
-                    .any(|argument| argument == forbidden));
+                assert!(
+                    !command
+                        .arguments
+                        .iter()
+                        .any(|argument| argument == forbidden)
+                );
             }
             assert_eq!(command.arguments.contains(&"-std=c++17".into()), cpp);
             assert_eq!(
@@ -870,7 +874,7 @@ fn plans_four_ordinary_llvm_links_from_sealed_source_without_writes() {
 fn rejects_unbound_llvm_plan_selections_before_writing() {
     use aros_common::{ArosCompilerIdentity, CancellationToken};
     use aros_toolchain::compatibility::{
-        inspect_llvm_sdk_drivers, plan_llvm_sdk_application_links, LlvmSdkDriverRequest,
+        LlvmSdkDriverRequest, inspect_llvm_sdk_drivers, plan_llvm_sdk_application_links,
     };
     let _guard = source_audit_test_guard();
 
@@ -945,8 +949,8 @@ fn llvm_link_selection(
 ) -> aros_toolchain::compatibility::LlvmSdkLinkRequest {
     use aros_common::{ArosCompilerIdentity, CancellationToken};
     use aros_toolchain::compatibility::{
-        inspect_llvm_sdk_drivers, prepare, CompatibilityPreparationRequest, LlvmSdkDriverRequest,
-        LlvmSdkLinkRequest, REQUIRED_HELPERS,
+        CompatibilityPreparationRequest, LlvmSdkDriverRequest, LlvmSdkLinkRequest,
+        REQUIRED_HELPERS, inspect_llvm_sdk_drivers, prepare,
     };
     let selection = application_selection(fixture);
     let compiler = fixture.temporary.path().join("compiler");
@@ -1046,7 +1050,7 @@ fn llvm_generated_selection(
     PathBuf,
 ) {
     use aros_toolchain::compatibility::{
-        prepare, CompatibilityPreparationRequest, LlvmSdkGeneratedRootRequest,
+        CompatibilityPreparationRequest, LlvmSdkGeneratedRootRequest, prepare,
     };
     let links = llvm_link_selection(fixture, "success");
     let build = fixture.temporary.path().join("cmake-build");
@@ -1306,7 +1310,7 @@ fn llvm_sdk_build_links_reject_output_inside_the_cmake_build_before_writes() {
 fn llvm_sdk_build_links_bound_final_helper_validation_by_remaining_budget() {
     use aros_common::CancellationToken;
     use aros_toolchain::compatibility::{
-        execute_llvm_sdk_build_links, prepare, CompatibilityPreparationRequest,
+        CompatibilityPreparationRequest, execute_llvm_sdk_build_links, prepare,
     };
     let _guard = source_audit_test_guard();
     let fixture = create_generic_fixture_with_elf("x86_64", "llvm", None, Some(62));
@@ -1356,7 +1360,7 @@ fn llvm_sdk_build_links_bound_final_helper_validation_by_remaining_budget() {
 fn llvm_sdk_build_binding_with_actual_transpiler_and_sealed_config() {
     use aros_common::CancellationToken;
     use aros_toolchain::compatibility::{
-        bind_llvm_sdk_generated_root, prepare, CompatibilityPreparationRequest,
+        CompatibilityPreparationRequest, bind_llvm_sdk_generated_root, prepare,
     };
     let _guard = source_audit_test_guard();
     let fixture = create_generic_fixture_with_elf("x86_64", "llvm", None, Some(62));
@@ -1442,7 +1446,7 @@ fn llvm_sdk_build_binding_with_actual_transpiler_and_sealed_config() {
 fn llvm_sdk_build_link_readback_shares_one_helper_deadline() {
     use aros_common::CancellationToken;
     use aros_toolchain::compatibility::{
-        execute_llvm_sdk_build_links, prepare, CompatibilityPreparationRequest,
+        CompatibilityPreparationRequest, execute_llvm_sdk_build_links, prepare,
     };
     let _guard = source_audit_test_guard();
     let fixture = create_generic_fixture_with_elf("x86_64", "llvm", None, Some(62));
@@ -1547,14 +1551,18 @@ fn llvm_link_failure_foreign_inputs_extra_members_and_relocation_drift_never_fin
             failure.to_string().contains(expected),
             "unexpected {mode} failure: {failure}"
         );
-        assert!(!selection
-            .output_root
-            .join("receipt/llvm-sdk-links.receipt.json")
-            .exists());
-        assert!(selection
-            .output_root
-            .join("links/reports/standalone-c.1.stdout.log")
-            .exists());
+        assert!(
+            !selection
+                .output_root
+                .join("receipt/llvm-sdk-links.receipt.json")
+                .exists()
+        );
+        assert!(
+            selection
+                .output_root
+                .join("links/reports/standalone-c.1.stdout.log")
+                .exists()
+        );
     }
 }
 
@@ -1599,10 +1607,12 @@ fn llvm_link_deadline_rejects_slow_driver_without_completed_evidence() {
         failure.to_string().contains("deadline") || failure.to_string().contains("timed out"),
         "unexpected deadline failure: {failure}"
     );
-    assert!(!selection
-        .output_root
-        .join("receipt/llvm-sdk-links.receipt.json")
-        .exists());
+    assert!(
+        !selection
+            .output_root
+            .join("receipt/llvm-sdk-links.receipt.json")
+            .exists()
+    );
 }
 
 #[test]
@@ -1653,7 +1663,7 @@ fn instrument_application_links(
     selection: &mut aros_toolchain::compatibility::LlvmSdkLinkRequest,
 ) -> PathBuf {
     use aros_common::CancellationToken;
-    use aros_toolchain::compatibility::{inspect_llvm_sdk_drivers, LlvmSdkDriverRequest};
+    use aros_toolchain::compatibility::{LlvmSdkDriverRequest, inspect_llvm_sdk_drivers};
     let marker = fixture.temporary.path().join("application-invocations.log");
     let path = selection.drivers.clang_path();
     let script = fs::read_to_string(path).unwrap();
@@ -1781,15 +1791,17 @@ fn independent_llvm_build_link_readback_binds_both_owning_digests() {
         (sha256_bytes(b"different binding"), receipt),
         (binding, sha256_bytes(b"different receipt")),
     ] {
-        assert!(readback_llvm_sdk_build_links(
-            &request,
-            &drivers,
-            &output,
-            &expected_binding,
-            &expected_receipt,
-            &CancellationToken::default()
-        )
-        .is_err());
+        assert!(
+            readback_llvm_sdk_build_links(
+                &request,
+                &drivers,
+                &output,
+                &expected_binding,
+                &expected_receipt,
+                &CancellationToken::default()
+            )
+            .is_err()
+        );
     }
     assert_eq!(snapshot(fixture.temporary.path()), before);
 }
@@ -1802,12 +1814,14 @@ fn independent_llvm_link_readback_rejects_absent_aliased_cancelled_and_zero_budg
     let fixture = create_generic_fixture_with_elf("x86_64", "llvm", None, Some(62));
     let selection = llvm_link_selection(&fixture, "success");
     let before = snapshot(fixture.temporary.path());
-    assert!(readback_llvm_sdk_links(
-        &selection,
-        &sha256_bytes(b"missing"),
-        &CancellationToken::default()
-    )
-    .is_err());
+    assert!(
+        readback_llvm_sdk_links(
+            &selection,
+            &sha256_bytes(b"missing"),
+            &CancellationToken::default()
+        )
+        .is_err()
+    );
     assert_eq!(snapshot(fixture.temporary.path()), before);
     let completed = execute_llvm_sdk_links(&selection, &CancellationToken::default()).unwrap();
     let digest = completed.receipt_sha256();

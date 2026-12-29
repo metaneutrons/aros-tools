@@ -1,11 +1,11 @@
 //! Finite SDK header lists with an order-only output directory and one fetch.
 use super::{
+    CandidateResult, CandidateScanContext, HeaderTransformDecl, MAX_OUTPUTS, Rule,
     ordinary_rule_is_unconditional, rejected, safe_header_relative, safe_owner_name,
-    source_shadows_copy_command, static_include_root, CandidateResult, CandidateScanContext,
-    HeaderTransformDecl, Rule, MAX_OUTPUTS,
+    source_shadows_copy_command, static_include_root,
 };
 use crate::fetch::FetchDecl;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
 use crate::make_vars::ConditionalTruth;
 use std::collections::BTreeSet;
 

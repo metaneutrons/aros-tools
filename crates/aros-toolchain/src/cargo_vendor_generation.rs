@@ -14,27 +14,27 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use aros_cache::{
-    acquire_read_lease, acquire_write_lease, keep_validated, observe_root, resolve_explicit_root,
     CacheCapability, CacheFamily, CacheLifecycleError, CacheObjectKind, CacheObjectLease,
     CacheObjectRequest, CacheRetentionRecord, CacheSideEffects, RootObservation,
+    acquire_read_lease, acquire_write_lease, keep_validated, observe_root, resolve_explicit_root,
 };
 use aros_common::{
-    create_unique_directory_nofollow, measure_tree_content_cas, publish_prepared_tree_noclobber,
-    run_output_with_control, sha256_bytes, sha256_file, AdvisoryFileLock, CancellationToken,
-    Sha256Digest,
+    AdvisoryFileLock, CancellationToken, Sha256Digest, create_unique_directory_nofollow,
+    measure_tree_content_cas, publish_prepared_tree_noclobber, run_output_with_control,
+    sha256_bytes, sha256_file,
 };
 use rustix::fs::{self as rfs, AtFlags, FileType, Mode};
 use serde::{Deserialize, Serialize};
 
+use crate::ContractError;
 use crate::cargo_vendor::{
-    normalize_system_parent, open_existing_directory, read_cargo_lock, read_direct_regular,
-    render_vendor_configuration, safe_leaf, validate_cargo_lock, validate_vendor_tree,
     CARGO_VENDOR_MAX_ENTRIES, CARGO_VENDOR_MAX_TOTAL_BYTES, MAX_TEMPLATE_BYTES, VENDOR_DIRECTORY,
-    VENDOR_PLACEHOLDER, VENDOR_TEMPLATE,
+    VENDOR_PLACEHOLDER, VENDOR_TEMPLATE, normalize_system_parent, open_existing_directory,
+    read_cargo_lock, read_direct_regular, render_vendor_configuration, safe_leaf,
+    validate_cargo_lock, validate_vendor_tree,
 };
 use crate::cargo_working_directory::CargoWorkingDirectory;
-use crate::filesystem::{open_directory, DIRECTORY};
-use crate::ContractError;
+use crate::filesystem::{DIRECTORY, open_directory};
 
 const CARGO_CACHE_NAMESPACE: &str = "cargo";
 const CARGO_CACHE_VERSION: &str = "v1";
@@ -314,7 +314,7 @@ pub fn select_vendor_generation(
         Some(_) => {
             return Err(ContractError::environment(
                 "selected native tools tree is not a lowercase 40-hex Git object identity",
-            ))
+            ));
         }
         None => selected_clean_tools_tree(&tools)?,
     };
@@ -459,12 +459,12 @@ pub fn list_vendor_generation(
         Ok(_) => {
             return Err(ContractError::environment(
                 "selected Cargo vendor generation is not a real directory",
-            ))
+            ));
         }
         Err(_) => {
             return Err(ContractError::environment(
                 "cannot inspect selected Cargo vendor generation",
-            ))
+            ));
         }
     }
     list_vendor_generation_at(&generation, &selection).map(Some)
@@ -575,7 +575,7 @@ fn acquire_generation_lock(
             Err(_) => {
                 return Err(ContractError::state(
                     "cannot acquire Cargo vendor generation lock",
-                ))
+                ));
             }
         }
     }
@@ -736,7 +736,7 @@ fn ensure_generation_parent(cache_dir: &Path) -> Result<PathBuf, ContractError> 
             Ok(_) => {
                 return Err(ContractError::environment(
                     "Cargo cache namespace contains a non-directory object",
-                ))
+                ));
             }
             Err(rustix::io::Errno::NOENT) => {
                 rfs::mkdirat(
@@ -749,7 +749,7 @@ fn ensure_generation_parent(cache_dir: &Path) -> Result<PathBuf, ContractError> 
             Err(_) => {
                 return Err(ContractError::environment(
                     "cannot inspect Cargo cache namespace",
-                ))
+                ));
             }
         }
         current = File::from(

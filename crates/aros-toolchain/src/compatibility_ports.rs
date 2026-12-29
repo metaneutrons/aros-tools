@@ -18,16 +18,16 @@ use std::io::{Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use aros_common::{open_regular_file_nofollow, sha256_reader, Sha256Digest, Sha256Result};
+use aros_common::{Sha256Digest, Sha256Result, open_regular_file_nofollow, sha256_reader};
 use aros_fetch::engine::cache::{
-    snapshot_verified_cache_payload, CachePayloadNormalization, VerifiedCachePayload,
+    CachePayloadNormalization, VerifiedCachePayload, snapshot_verified_cache_payload,
 };
 use serde::Deserialize;
 use url::Url;
 
+use crate::ContractError;
 use crate::filesystem::open_directory;
 use crate::recipe::GitObjectId;
-use crate::ContractError;
 
 const SCHEMA: &str = "aros-toolchain-compatibility-ports-v3";
 const MAX_DOCUMENT_BYTES: usize = 64 * 1024;
@@ -957,7 +957,7 @@ mod tests {
     use aros_common::sha256_bytes;
     use serde_json::json;
 
-    use super::{materialize, CompatibilityPortsLock};
+    use super::{CompatibilityPortsLock, materialize};
     use crate::recipe::GitObjectId;
 
     fn lock(payloads: &[(&str, &str, &str, &str, &[u8])]) -> CompatibilityPortsLock {

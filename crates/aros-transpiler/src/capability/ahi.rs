@@ -5,10 +5,10 @@
 //! decided here is whether the legacy macro is the exact audited shape and
 //! which of the three supported profiles it is being read for.
 
-use super::profile::{describe, LlvmAbi};
+use super::profile::{LlvmAbi, describe};
 use super::require_exact_macro_arguments;
 use crate::ast::AhiBuildDecl;
-use crate::parser::{macro_arg, Invocation, TargetContext};
+use crate::parser::{Invocation, TargetContext, macro_arg};
 use std::path::Path;
 
 const DIRECTORY: &str = "workbench/devs/AHI";
@@ -47,9 +47,14 @@ pub(crate) fn parse(
     let Some(profile) = target else {
         return Err("AHI subsystem capability requires a concrete target profile".to_owned());
     };
-    let mode=match LlvmAbi::selected(profile){
-    Some(abi @ (LlvmAbi::Pc|LlvmAbi::ArmHard|LlvmAbi::Aarch64))=>abi.cpu(),
-    _=>return Err(format!("AHI subsystem capability only supports x86_64-pc, arm-raspi and aarch64-raspi LLVM profiles ({})",describe(profile)))
+    let mode = match LlvmAbi::selected(profile) {
+        Some(abi @ (LlvmAbi::Pc | LlvmAbi::ArmHard | LlvmAbi::Aarch64)) => abi.cpu(),
+        _ => {
+            return Err(format!(
+                "AHI subsystem capability only supports x86_64-pc, arm-raspi and aarch64-raspi LLVM profiles ({})",
+                describe(profile)
+            ));
+        }
     };
     let config_env = match macro_arg(&invocation.args, "config_env_extra").as_deref() {
         Some(CONFIG_ENV_BINUTILS_SFDC) => CONFIG_ENV_BINUTILS_SFDC,
@@ -83,7 +88,7 @@ pub(crate) fn parse(
 mod tests {
     use super::parse;
     use crate::make_vars::collect_vars_impl;
-    use crate::parser::{join_continuations, macro_arg, select_target_invocations, Invocation};
+    use crate::parser::{Invocation, join_continuations, macro_arg, select_target_invocations};
     use crate::testing::{root, target_context};
     use aros_common::read_source;
     use std::path::Path;
@@ -116,15 +121,19 @@ mod tests {
         let profile = target_context("x86_64", "pc", "");
         let (invocation, _content) = parsed_ahi_capability();
 
-        assert!(parse(&root, &invocation, relative_dir, Some(&profile))
-            .unwrap()
-            .is_some());
+        assert!(
+            parse(&root, &invocation, relative_dir, Some(&profile))
+                .unwrap()
+                .is_some()
+        );
 
         let mut changed = invocation.clone();
         changed.args = changed.args.replace("gnuflags=no", "gnuflags=yes");
-        assert!(parse(&root, &changed, relative_dir, Some(&profile))
-            .unwrap_err()
-            .contains("gnuflags uses"));
+        assert!(
+            parse(&root, &changed, relative_dir, Some(&profile))
+                .unwrap_err()
+                .contains("gnuflags uses")
+        );
 
         let current = macro_arg(&invocation.args, "config_env_extra").unwrap();
         let mut with_sfdc = invocation.clone();
@@ -132,18 +141,22 @@ mod tests {
             &current,
             "OBJCOPY=$(OBJCOPY) STRIP=$(STRIP_PLAIN) SFDC=$(SFDC)",
         );
-        assert!(parse(&root, &with_sfdc, relative_dir, Some(&profile))
-            .unwrap()
-            .is_some());
+        assert!(
+            parse(&root, &with_sfdc, relative_dir, Some(&profile))
+                .unwrap()
+                .is_some()
+        );
 
         let mut foreign_sfdc = invocation.clone();
         foreign_sfdc.args = foreign_sfdc.args.replace(
             &current,
             "OBJCOPY=$(OBJCOPY) STRIP=$(STRIP_PLAIN) SFDC=sfdc",
         );
-        assert!(parse(&root, &foreign_sfdc, relative_dir, Some(&profile))
-            .unwrap_err()
-            .contains("config_env_extra uses"));
+        assert!(
+            parse(&root, &foreign_sfdc, relative_dir, Some(&profile))
+                .unwrap_err()
+                .contains("config_env_extra uses")
+        );
 
         let unsupported_profile = target_context("arm", "raspi", "soft");
         assert!(

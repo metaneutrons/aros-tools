@@ -3,15 +3,15 @@
 
 use std::path::Path;
 
-use aros_common::{measure_regular_file, measure_tree_content_cas, TreeContentCas};
+use aros_common::{TreeContentCas, measure_regular_file, measure_tree_content_cas};
 use tempfile::Builder;
 
-use super::diagnostics::{publication_failure, FailureHint};
+use super::diagnostics::{FailureHint, publication_failure};
 use super::payload::PreparedPayload;
-use super::shared_destination::{already_applied, EarlierPatch};
+use super::shared_destination::{EarlierPatch, already_applied};
 use super::{
-    apply_patch_to, unpack_archive, PreparedPatch, SourceReceipt, SourceReceiptDeclaration,
-    RECEIPT_NAMESPACE,
+    PreparedPatch, RECEIPT_NAMESPACE, SourceReceipt, SourceReceiptDeclaration, apply_patch_to,
+    unpack_archive,
 };
 use crate::FetchResult;
 

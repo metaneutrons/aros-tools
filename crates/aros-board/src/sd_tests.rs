@@ -1,12 +1,12 @@
 //! Regression tests for boot-bundle validation and deterministic image staging.
 
 use super::{
+    ARTIFACT_CHECKSUMS, ARTIFACT_MANIFEST, BOOT_BUNDLE_MANIFEST, BOOT_PAYLOAD_DIRECTORY,
+    BundleExpectation, MEDIA_ARTIFACT_MANIFEST, MEDIA_RAW_IMAGE_FILENAME, PartitionLayout,
+    RAW_IMAGE_FILENAME, UBOOT_USB_ECM_TRANSPORT, UEFI_ESP_TRANSPORT, UsbEcmIdentity,
     legacy_bundle_build_receipt, publish_staged_directory_noreplace, sha256_file,
     stage_boot_bundle, stage_fat32_media_plan, stage_fat32_media_plan_with_gate,
-    validate_boot_bundle, verify_fat32_media_artifact, BundleExpectation, PartitionLayout,
-    UsbEcmIdentity, ARTIFACT_CHECKSUMS, ARTIFACT_MANIFEST, BOOT_BUNDLE_MANIFEST,
-    BOOT_PAYLOAD_DIRECTORY, MEDIA_ARTIFACT_MANIFEST, MEDIA_RAW_IMAGE_FILENAME, RAW_IMAGE_FILENAME,
-    UBOOT_USB_ECM_TRANSPORT, UEFI_ESP_TRANSPORT,
+    validate_boot_bundle, verify_fat32_media_artifact,
 };
 use aros_common::media_plan::plan_media_image;
 use std::fmt::Write as _;
@@ -63,14 +63,14 @@ fn write_valid_bundle(bundle_dir: &Path) {
     }
     let partition = partition();
     let mut manifest = format!(
-            "format_version = 1\n\n[board]\nname = \"rpi4-lab\"\nmodel = \"rpi4\"\ntransport = \"uboot-usb-ecm\"\n\n[usb_ecm]\nvendor_id = 0x1d6b\nproduct_id = 0x0104\nserial = \"aros-rpi4-lab-01\"\nexpected_target_mac = \"02:AA:00:00:00:01\"\n\n[partition]\nscheme = \"{}\"\nfilesystem = \"{}\"\nstart_lba = {}\nsize_bytes = {}\nlabel = \"{}\"\nlayout_sha256 = \"{}\"\n",
-            partition.scheme,
-            partition.filesystem,
-            partition.start_lba,
-            partition.size_bytes,
-            partition.label,
-            partition.layout_sha256(),
-        );
+        "format_version = 1\n\n[board]\nname = \"rpi4-lab\"\nmodel = \"rpi4\"\ntransport = \"uboot-usb-ecm\"\n\n[usb_ecm]\nvendor_id = 0x1d6b\nproduct_id = 0x0104\nserial = \"aros-rpi4-lab-01\"\nexpected_target_mac = \"02:AA:00:00:00:01\"\n\n[partition]\nscheme = \"{}\"\nfilesystem = \"{}\"\nstart_lba = {}\nsize_bytes = {}\nlabel = \"{}\"\nlayout_sha256 = \"{}\"\n",
+        partition.scheme,
+        partition.filesystem,
+        partition.start_lba,
+        partition.size_bytes,
+        partition.label,
+        partition.layout_sha256(),
+    );
     for (role, source, destination) in RPI4_FILES {
         let (sha256, _) = sha256_file(&bundle_dir.join(source)).expect("input checksum");
         write!(
@@ -98,14 +98,14 @@ fn write_valid_titan_bundle(bundle_dir: &Path) {
     }
     let partition = partition();
     let mut manifest = format!(
-            "format_version = 1\n\n[board]\nname = \"milk-v-titan\"\nmodel = \"milk-v-titan\"\ntransport = \"uefi-esp\"\n\n[partition]\nscheme = \"{}\"\nfilesystem = \"{}\"\nstart_lba = {}\nsize_bytes = {}\nlabel = \"{}\"\nlayout_sha256 = \"{}\"\n",
-            partition.scheme,
-            partition.filesystem,
-            partition.start_lba,
-            partition.size_bytes,
-            partition.label,
-            partition.layout_sha256(),
-        );
+        "format_version = 1\n\n[board]\nname = \"milk-v-titan\"\nmodel = \"milk-v-titan\"\ntransport = \"uefi-esp\"\n\n[partition]\nscheme = \"{}\"\nfilesystem = \"{}\"\nstart_lba = {}\nsize_bytes = {}\nlabel = \"{}\"\nlayout_sha256 = \"{}\"\n",
+        partition.scheme,
+        partition.filesystem,
+        partition.start_lba,
+        partition.size_bytes,
+        partition.label,
+        partition.layout_sha256(),
+    );
     for (role, source, destination) in TITAN_FILES {
         let (sha256, _) = sha256_file(&bundle_dir.join(source)).expect("input checksum");
         write!(
@@ -254,11 +254,13 @@ fn stages_a_verified_bundle_with_deterministic_metadata() {
     let first = validate_and_stage_for_test(&bundle_dir, &temporary.path().join("first"));
     let second = validate_and_stage_for_test(&bundle_dir, &temporary.path().join("second"));
 
-    assert!(first
-        .artifact_dir()
-        .join(BOOT_PAYLOAD_DIRECTORY)
-        .join("u-boot.bin")
-        .is_file());
+    assert!(
+        first
+            .artifact_dir()
+            .join(BOOT_PAYLOAD_DIRECTORY)
+            .join("u-boot.bin")
+            .is_file()
+    );
     assert!(first.image().path().is_file());
     assert_eq!(
         fs::metadata(first.image().path())
@@ -319,16 +321,20 @@ fn stages_a_milk_v_titan_uefi_bundle_with_nested_esp_paths() {
     let bundle = validate_boot_bundle(&bundle_dir, &expectation).expect("validated bundle");
     let artifact = stage_boot_bundle(&bundle, &output_dir).expect("staged bundle");
 
-    assert!(artifact
-        .artifact_dir()
-        .join(BOOT_PAYLOAD_DIRECTORY)
-        .join("EFI/BOOT/BOOTRISCV64.EFI")
-        .is_file());
-    assert!(artifact
-        .artifact_dir()
-        .join(BOOT_PAYLOAD_DIRECTORY)
-        .join("EFI/AROS/Image")
-        .is_file());
+    assert!(
+        artifact
+            .artifact_dir()
+            .join(BOOT_PAYLOAD_DIRECTORY)
+            .join("EFI/BOOT/BOOTRISCV64.EFI")
+            .is_file()
+    );
+    assert!(
+        artifact
+            .artifact_dir()
+            .join(BOOT_PAYLOAD_DIRECTORY)
+            .join("EFI/AROS/Image")
+            .is_file()
+    );
     assert_eq!(
         fs::read(
             artifact
@@ -384,9 +390,11 @@ fn rejects_a_known_role_at_the_wrong_profile_destination() {
     let expectation = BundleExpectation::new("milk-v-titan", "milk-v-titan", UEFI_ESP_TRANSPORT);
     let error = validate_boot_bundle(&bundle_dir, &expectation)
         .expect_err("UEFI loader destination must be profile-bound");
-    assert!(error
-        .to_string()
-        .contains("must stage as 'EFI/BOOT/BOOTRISCV64.EFI'"));
+    assert!(
+        error
+            .to_string()
+            .contains("must stage as 'EFI/BOOT/BOOTRISCV64.EFI'")
+    );
 }
 
 #[test]

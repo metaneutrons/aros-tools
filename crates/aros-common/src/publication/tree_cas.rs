@@ -1,6 +1,6 @@
 //! Opaque whole-tree compare-and-swap snapshots.
 
-use super::{sha256_bytes, BTreeMap, FileIdentity, Sha256Digest};
+use super::{BTreeMap, FileIdentity, Sha256Digest, sha256_bytes};
 
 /// Descriptor-measured snapshot used to compare-and-swap a complete tree.
 ///

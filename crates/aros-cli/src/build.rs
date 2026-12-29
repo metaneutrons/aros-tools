@@ -1,10 +1,10 @@
 //! Validated CMake configure/build orchestration shared by all build commands.
 
 use crate::{build_tools, toolchain};
-use aros_common::local_toolchain::{LocalToolchainDescriptor, LOCAL_TOOLCHAIN_DESCRIPTOR_FILE};
+use aros_common::local_toolchain::{LOCAL_TOOLCHAIN_DESCRIPTOR_FILE, LocalToolchainDescriptor};
 use aros_common::native_build_contract::validate_native_build_compiler;
 use aros_common::native_consumer_contract::validate_native_consumer_compiler;
-use console::{style, Emoji};
+use console::{Emoji, style};
 use miette::{IntoDiagnostic, Result, WrapErr};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -896,10 +896,10 @@ pub fn detected_compiler_cache() -> Option<CompilerCache> {
 #[cfg(test)]
 mod tests {
     use super::{
-        build_dir, compiler_cache_cmake_definitions, compiler_cache_variables,
-        configure_cache_variables, native_contract_variables, profile_cache_variables, run,
-        validate_cmake_definition, validate_preset, BuildInputPolicy, BuildOptions, BuildProfile,
-        BuildType, CmakeDefinition, NativeContractSelection,
+        BuildInputPolicy, BuildOptions, BuildProfile, BuildType, CmakeDefinition,
+        NativeContractSelection, build_dir, compiler_cache_cmake_definitions,
+        compiler_cache_variables, configure_cache_variables, native_contract_variables,
+        profile_cache_variables, run, validate_cmake_definition, validate_preset,
     };
 
     pub(super) fn native_consumer_source_fixture() -> (
@@ -1310,14 +1310,18 @@ mod tests {
             .unwrap()
             .unwrap();
         let error = native_contract_variables(Some(&selection), &resolved, &profile).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("verified triple/ISA/ABI/code model differs"));
+        assert!(
+            error
+                .to_string()
+                .contains("verified triple/ISA/ABI/code model differs")
+        );
         // Keep the verified toolchain fixture alive while the binding is checked.
-        assert!(toolchain_root
-            .path()
-            .join(aros_common::local_toolchain::LOCAL_TOOLCHAIN_DESCRIPTOR_FILE)
-            .is_file());
+        assert!(
+            toolchain_root
+                .path()
+                .join(aros_common::local_toolchain::LOCAL_TOOLCHAIN_DESCRIPTOR_FILE)
+                .is_file()
+        );
     }
 
     #[test]
@@ -1500,11 +1504,13 @@ mod tests {
             engine_dir: None,
         };
         let checkout = tempfile::tempdir().unwrap();
-        assert!(run(checkout.path(), &options)
-            .await
-            .unwrap_err()
-            .to_string()
-            .contains("greater than zero"));
+        assert!(
+            run(checkout.path(), &options)
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("greater than zero")
+        );
     }
 
     #[tokio::test]

@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use aros_common::{CancellationToken, Sha256Digest};
 use aros_toolchain::native_media_preparation::{
-    bind_native_media_preparation_inputs, prepare_native_media, read_document,
-    NativeMediaPreparationRequest,
+    NativeMediaPreparationRequest, bind_native_media_preparation_inputs, prepare_native_media,
+    read_document,
 };
 use clap::Args;
 
@@ -83,7 +83,9 @@ pub async fn run(args: ImagePrepareArgs) -> miette::Result<()> {
             .map_err(|_| miette::miette!("cannot serialize native media preparation"))?,
         crate::toolchain_build::ResultFormat::Human => format!(
             "Prepared external media inputs: {}\nPreset: {}\nBootloader: {}\nPartition table: {}\nNot a complete flash plan; no device written.",
-            result.work_root.display(), result.preset, result.bootloader_path.display(),
+            result.work_root.display(),
+            result.preset,
+            result.bootloader_path.display(),
             result.partition_table_path.display()
         ),
     };

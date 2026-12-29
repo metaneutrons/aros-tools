@@ -2,10 +2,10 @@
 
 use aros_common::elf::riscv::TargetContract;
 use aros_common::local_toolchain::LocalToolchainDescriptor;
-use aros_common::{sha256_bytes, ArosCompilerIdentity};
+use aros_common::{ArosCompilerIdentity, sha256_bytes};
 use serde_json::json;
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::{Command, Output};
 

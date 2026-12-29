@@ -9,21 +9,21 @@ use std::io::{Read as _, Write as _};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 use rustix::fs::{self, Mode, OFlags};
 
+use crate::ContractError;
 use crate::filesystem::open_directory;
 use crate::release_checksums_v2::{
-    measure_attestation_members, verify_final_checksums_v2, FinalChecksumMemberV2,
+    FinalChecksumMemberV2, measure_attestation_members, verify_final_checksums_v2,
 };
 use crate::release_index_v2::{CHECKSUMS_NAME, PROVENANCE_NAME};
 #[cfg(unix)]
 use crate::release_index_v2_readback::IndexedSdkPackageV2;
 use crate::release_index_v2_readback::{
-    readback_indexed_packages_with_inventory, validate_directory_path,
     IndexedPackageReadbackRequestV2, IndexedPackageReadbackV2, MAX_METADATA_BYTES,
+    readback_indexed_packages_with_inventory, validate_directory_path,
 };
-use crate::ContractError;
 
 /// Exact inventory boundary at which existing subjects are verified.
 #[derive(Debug, Clone, Copy)]

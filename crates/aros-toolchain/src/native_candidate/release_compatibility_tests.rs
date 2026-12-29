@@ -7,21 +7,21 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aros_common::{sha256_bytes, ArosCompilerIdentity, Sha256Digest};
-use serde_json::{json, Value};
+use aros_common::{ArosCompilerIdentity, Sha256Digest, sha256_bytes};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::release_readback_tests::{prepare_release, PreparedRelease};
+use super::release_readback_tests::{PreparedRelease, prepare_release};
 use super::{
-    readback_release_builds_v2, readback_release_compatibility_v2, ReleaseBuildReadbackRequestV2,
-    ReleaseCompatibilityReadbackRequestV2,
+    ReleaseBuildReadbackRequestV2, ReleaseCompatibilityReadbackRequestV2,
+    readback_release_builds_v2, readback_release_compatibility_v2,
 };
 use crate::compatibility::receipt_readback_tests::Fixture as ReceiptFixture;
 use crate::compatibility::{
-    native_compatibility_host_tools, verify_standalone_outputs_with_compilers,
     CompatibilityHostToolReport, CompatibilityPhase, NativeCompatibilityReceiptExpectations,
-    PortableNativeCompatibilityRequest, StandaloneOutputRequest, StandaloneTargetArtifacts,
-    PORTABLE_NATIVE_COMPATIBILITY_MANIFEST,
+    PORTABLE_NATIVE_COMPATIBILITY_MANIFEST, PortableNativeCompatibilityRequest,
+    StandaloneOutputRequest, StandaloneTargetArtifacts, native_compatibility_host_tools,
+    verify_standalone_outputs_with_compilers,
 };
 use crate::package_verify::VerifiedPackage;
 use crate::qualification_evidence::EvidencePolicy;
@@ -29,10 +29,10 @@ use crate::qualification_evidence_v2::{
     CompilerRunIdentityV2, QualificationEvidenceV2, SourceRunIdentityV2,
 };
 use crate::qualification_readback_v2::{
-    readback_qualification_bytes_v2, QualificationByteReadbackRequestV2,
+    QualificationByteReadbackRequestV2, readback_qualification_bytes_v2,
 };
 use crate::qualification_recording_v2::{
-    record_qualification_bytes_v2, QualificationRecordingRequestV2,
+    QualificationRecordingRequestV2, record_qualification_bytes_v2,
 };
 use crate::recipe::GitObjectId;
 use crate::recovery::{
@@ -40,8 +40,8 @@ use crate::recovery::{
     ReleaseHandoffState,
 };
 use crate::recovery_v2::{
-    readback_recovery_bytes_v2, RecoveryByteReadbackRequestV2, RecoveryRequestV2,
-    RECOVERY_V2_SCHEMA,
+    RECOVERY_V2_SCHEMA, RecoveryByteReadbackRequestV2, RecoveryRequestV2,
+    readback_recovery_bytes_v2,
 };
 use crate::release_index_v2::NativeReleaseArtifactV2;
 
@@ -1247,16 +1247,18 @@ fn joins_synthetic_three_host_llvm_compatibility_after_original_build_roots_are_
         );
         assert_eq!(lane.compatibility().receipt().phases.len(), 6);
         assert_eq!(lane.compatibility().standalone().targets.len(), 2);
-        assert!(lane
-            .compatibility()
-            .standalone()
-            .targets
-            .contains_key("x86_64-unknown-aros"));
-        assert!(lane
-            .compatibility()
-            .standalone()
-            .targets
-            .contains_key("i386-unknown-aros"));
+        assert!(
+            lane.compatibility()
+                .standalone()
+                .targets
+                .contains_key("x86_64-unknown-aros")
+        );
+        assert!(
+            lane.compatibility()
+                .standalone()
+                .targets
+                .contains_key("i386-unknown-aros")
+        );
     }
 }
 
@@ -1671,7 +1673,7 @@ fn assert_recovery_rejected_without_mutation(
 // authenticate the provider run, Git tag, signer, or attestation origin.
 #[test]
 fn recovery_v2_repackages_selected_compiler_family_lanes_without_changing_original_evidence() {
-    use crate::repackage_v2::{repackage_verified_package_v2, VerifiedPackageRepackageRequestV2};
+    use crate::repackage_v2::{VerifiedPackageRepackageRequestV2, repackage_verified_package_v2};
 
     for prepared in [
         prepare_release(),
@@ -1738,7 +1740,7 @@ fn recovery_v2_repackages_selected_compiler_family_lanes_without_changing_origin
 
 #[test]
 fn recovery_v2_repackage_preserves_forbidden_build_roots_and_their_aliases() {
-    use crate::repackage_v2::{repackage_verified_package_v2, VerifiedPackageRepackageRequestV2};
+    use crate::repackage_v2::{VerifiedPackageRepackageRequestV2, repackage_verified_package_v2};
     use std::os::unix::fs::symlink;
 
     let mut fixture = prepare_recovery_fixture_v2();
@@ -1787,8 +1789,12 @@ fn recovery_v2_repackage_preserves_forbidden_build_roots_and_their_aliases() {
                 root.join("package-b"),
             ];
             destinations[selected_destination] = build_root.join("new-output");
-            let [first_extraction, second_extraction, first_package, second_package] =
-                destinations.clone();
+            let [
+                first_extraction,
+                second_extraction,
+                first_package,
+                second_package,
+            ] = destinations.clone();
             let failure = repackage_verified_package_v2(&VerifiedPackageRepackageRequestV2 {
                 recovery: &recovery,
                 asset: complete.builds.packages.index.artifacts()[0].asset(),
@@ -1815,7 +1821,7 @@ fn recovery_v2_repackage_preserves_forbidden_build_roots_and_their_aliases() {
 
 #[test]
 fn recovery_v2_repackage_rejects_bad_selections_and_destinations_before_writes() {
-    use crate::repackage_v2::{repackage_verified_package_v2, VerifiedPackageRepackageRequestV2};
+    use crate::repackage_v2::{VerifiedPackageRepackageRequestV2, repackage_verified_package_v2};
     use std::os::unix::fs::symlink;
 
     let fixture = prepare_recovery_fixture_v2();
@@ -1923,7 +1929,7 @@ fn recovery_v2_repackage_rejects_bad_selections_and_destinations_before_writes()
 
 #[test]
 fn recovery_v2_repackage_preserves_original_evidence_through_filesystem_aliases() {
-    use crate::repackage_v2::{repackage_verified_package_v2, VerifiedPackageRepackageRequestV2};
+    use crate::repackage_v2::{VerifiedPackageRepackageRequestV2, repackage_verified_package_v2};
 
     for (original, alternate) in [
         ("SelectedRoot", "selectedroot"),
@@ -1994,7 +2000,7 @@ fn recovery_v2_repackage_preserves_original_evidence_through_filesystem_aliases(
 
 #[test]
 fn recovery_v2_repackage_reacquires_original_measurements_before_writes() {
-    use crate::repackage_v2::{repackage_verified_package_v2, VerifiedPackageRepackageRequestV2};
+    use crate::repackage_v2::{VerifiedPackageRepackageRequestV2, repackage_verified_package_v2};
 
     let fixture = prepare_recovery_fixture_v2();
     let complete = fixture.complete_request();
@@ -2606,10 +2612,12 @@ fn split_qualification_carries_compiler_run_unchanged_and_recovery_compares_sour
         source_tag: compiler_run.source_tag,
         tag_object: source_run.tag_object,
     };
-    assert!(readback_recovery_bytes_v2(&RecoveryByteReadbackRequestV2 {
-        recovery: &observed_compiler,
-        qualification: &qualification,
-    })
-    .is_err());
+    assert!(
+        readback_recovery_bytes_v2(&RecoveryByteReadbackRequestV2 {
+            recovery: &observed_compiler,
+            qualification: &qualification,
+        })
+        .is_err()
+    );
     assert_eq!(snapshot_request(&complete), before);
 }

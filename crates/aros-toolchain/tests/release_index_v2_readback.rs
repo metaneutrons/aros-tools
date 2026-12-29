@@ -9,13 +9,13 @@ use std::time::SystemTime;
 #[cfg(unix)]
 use aros_common::sdk_manifest::SdkIdentity;
 #[cfg(unix)]
-use aros_common::sdk_release_lock::{SdkArtifactDigest, SdkReleaseLock, SDK_RELEASE_LOCK_SCHEMA};
-use aros_common::{sha256_bytes, ArosCompilerIdentity, DiagnosticCode};
+use aros_common::sdk_release_lock::{SDK_RELEASE_LOCK_SCHEMA, SdkArtifactDigest, SdkReleaseLock};
+use aros_common::{ArosCompilerIdentity, DiagnosticCode, sha256_bytes};
 #[cfg(unix)]
-use aros_common::{toolchain_tree_inventory_excluding, Sha256Digest};
+use aros_common::{Sha256Digest, toolchain_tree_inventory_excluding};
 #[cfg(unix)]
 use aros_toolchain::release_attestation_manifest_v2::{
-    verify_attestation_manifest_v2, write_attestation_manifest_v2, AttestationManifestStageV2,
+    AttestationManifestStageV2, verify_attestation_manifest_v2, write_attestation_manifest_v2,
 };
 #[cfg(unix)]
 use aros_toolchain::release_checksums_v2_writer::write_final_checksums_v2;
@@ -23,15 +23,15 @@ use aros_toolchain::release_checksums_v2_writer::write_final_checksums_v2;
 use aros_toolchain::release_index_v2_writer::write_measured_index_v2;
 use aros_toolchain::{
     canonical,
-    package::{package_with_format, PackageFormat, PackageRequest},
+    package::{PackageFormat, PackageRequest, package_with_format},
     release_checksums_v2::verify_final_checksums_v2,
     release_index::{
-        compare_package_sets, write_package_comparison_report, PackageComparisonReport,
+        PackageComparisonReport, compare_package_sets, write_package_comparison_report,
     },
     release_index_v2::NativeReleaseIndexV2,
-    release_index_v2_builder::{build_measured_index_v2, MeasuredReleaseIndexRequestV2},
-    release_index_v2_readback::{readback_indexed_packages, IndexedPackageReadbackRequestV2},
-    release_inputs::{ReleaseInputs, ACTIVE_HOSTS},
+    release_index_v2_builder::{MeasuredReleaseIndexRequestV2, build_measured_index_v2},
+    release_index_v2_readback::{IndexedPackageReadbackRequestV2, readback_indexed_packages},
+    release_inputs::{ACTIVE_HOSTS, ReleaseInputs},
     source_lock::SourceLock,
 };
 #[cfg(unix)]
@@ -39,7 +39,7 @@ use aros_toolchain::{
     sdk_package::{self, SdkPackageRequest, SdkVerificationRequest},
     sdk_sbom::build_measured_sdk_sbom,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
 const GNU_SOURCE_COMMIT: &str = "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1";
@@ -383,9 +383,11 @@ impl Fixture {
             release_inventory_names(&directory).len(),
             self.index.expected_inventory().len() - 1
         );
-        assert!(directory
-            .join("toolchain-provenance.sigstore.json")
-            .is_file());
+        assert!(
+            directory
+                .join("toolchain-provenance.sigstore.json")
+                .is_file()
+        );
         directory
     }
 
@@ -654,7 +656,7 @@ fn sdk_input_documents() -> (Value, BTreeMap<String, Vec<u8>>) {
 
 #[cfg(unix)]
 fn sdk_candidate(root: &Path, name: &str) -> PathBuf {
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     let candidate = root.join(name);
     fs::create_dir(&candidate).unwrap();
@@ -812,7 +814,7 @@ fn write_gnu_tool_layout(
     lock: &SourceLock,
     profile: &aros_toolchain::profiles::Profile,
 ) {
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     let bin = root.join("bin");
     let libexec = root.join("libexec");
@@ -1801,8 +1803,8 @@ fn indexed_package_readback_measures_all_nine_and_rejects_corrupt_or_inexact_rel
 }
 
 #[test]
-fn final_checksums_readback_measures_complete_flat_inventory_and_rejects_malformed_or_mismatched_state(
-) {
+fn final_checksums_readback_measures_complete_flat_inventory_and_rejects_malformed_or_mismatched_state()
+ {
     let fixture = Fixture::build();
     let checksums_path = fixture.release_dir.join("SHA256SUMS");
     let checksum_bytes = fs::read(&checksums_path).unwrap();
@@ -1812,9 +1814,11 @@ fn final_checksums_readback_measures_complete_flat_inventory_and_rejects_malform
         checksum_bytes == fixture_checksum_bytes(&expected_members),
         "fixture SHA256SUMS differs from independent raw-file measurements"
     );
-    assert!(expected_members
-        .iter()
-        .any(|member| member.name == "toolchain-provenance.sigstore.json"));
+    assert!(
+        expected_members
+            .iter()
+            .any(|member| member.name == "toolchain-provenance.sigstore.json")
+    );
 
     let before = snapshot(&fixture.release_dir);
     let result = verify_final_checksums_v2(&fixture.release_dir, &fixture.index).unwrap();
@@ -2271,9 +2275,11 @@ fn measured_index_v2_builder_rejects_final_outputs_and_preallocation_resource_ex
     let mut request = fixture.measured_index_request(directory);
     request.base_url = format!("https://example.invalid/{}", "a".repeat(16 * 1024 * 1024));
     let error = build_measured_index_v2(&request).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("base URL exceeds the metadata bound"));
+    assert!(
+        error
+            .to_string()
+            .contains("base URL exceeds the metadata bound")
+    );
     assert_measured_index_rejected_without_mutation(&request, None);
 
     request.base_url = "https://example.invalid/aros/releases/2026.10".to_owned();
@@ -2286,9 +2292,11 @@ fn measured_index_v2_builder_rejects_final_outputs_and_preallocation_resource_ex
             .collect(),
     );
     let error = build_measured_index_v2(&request).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("paths exceed the metadata bound"));
+    assert!(
+        error
+            .to_string()
+            .contains("paths exceed the metadata bound")
+    );
     assert_measured_index_rejected_without_mutation(&request, None);
 }
 
@@ -2305,9 +2313,11 @@ fn measured_index_v2_builder_bounds_environment_clones_and_prefix_selectors() {
         Value::String("e".repeat(16 * 1024 * 1024)),
     );
     let error = build_measured_index_v2(&oversized).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("environments exceed their aggregate metadata bound"));
+    assert!(
+        error
+            .to_string()
+            .contains("environments exceed their aggregate metadata bound")
+    );
     assert_measured_index_rejected_without_mutation(&oversized, None);
     drop(oversized);
 
@@ -2327,17 +2337,21 @@ fn measured_index_v2_builder_bounds_environment_clones_and_prefix_selectors() {
     let mut too_many_prefixes = original.clone();
     too_many_prefixes.forbidden_prefixes = vec![PathBuf::from("/synthetic-prefix"); 65];
     let error = build_measured_index_v2(&too_many_prefixes).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("forbidden-prefix count exceeds its bound"));
+    assert!(
+        error
+            .to_string()
+            .contains("forbidden-prefix count exceeds its bound")
+    );
     assert_measured_index_rejected_without_mutation(&too_many_prefixes, None);
 
     let mut huge_prefix = original;
     huge_prefix.forbidden_prefixes = vec![PathBuf::from(format!("/{}", "p".repeat(16 * 1024)))];
     let error = build_measured_index_v2(&huge_prefix).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("forbidden-prefix bytes exceed their bound"));
+    assert!(
+        error
+            .to_string()
+            .contains("forbidden-prefix bytes exceed their bound")
+    );
     assert_measured_index_rejected_without_mutation(&huge_prefix, None);
 }
 
@@ -2388,9 +2402,11 @@ fn written_index_v2_persists_exact_canonical_measurement_without_changing_existi
         );
     }
     assert!(!directory.join("SHA256SUMS").exists());
-    assert!(!directory
-        .join("toolchain-provenance.sigstore.json")
-        .exists());
+    assert!(
+        !directory
+            .join("toolchain-provenance.sigstore.json")
+            .exists()
+    );
 }
 
 #[test]
@@ -2537,9 +2553,11 @@ fn checksum_writer_v2_persists_exact_independent_inventory_and_only_adds_checksu
     let metadata_before = metadata_snapshot(&directory);
     let expected_members = fixture_checksum_members(&directory);
     assert_eq!(expected_members.len(), 47);
-    assert!(expected_members
-        .iter()
-        .any(|member| member.name == "toolchain-provenance.sigstore.json"));
+    assert!(
+        expected_members
+            .iter()
+            .any(|member| member.name == "toolchain-provenance.sigstore.json")
+    );
     let expected_bytes = fixture_checksum_bytes(&expected_members);
     assert!(fs::symlink_metadata(directory.join("SHA256SUMS")).is_err());
 
@@ -2595,7 +2613,7 @@ fn checksum_writer_v2_persists_exact_independent_inventory_and_only_adds_checksu
 #[test]
 #[cfg(unix)]
 fn checksum_writer_v2_rejects_retry_and_existing_file_link_directory_or_fifo() {
-    use std::os::unix::fs::{symlink, MetadataExt as _};
+    use std::os::unix::fs::{MetadataExt as _, symlink};
 
     let fixture = Fixture::build();
 
@@ -2814,9 +2832,11 @@ fn attestation_manifest_v2_tracks_subjects_across_non_circular_release_stages() 
     let (directory, request, manifest_path) =
         prepare_attestation_stage(&fixture, "attestation-manifest-lifecycle");
     assert!(!directory.join("SHA256SUMS").exists());
-    assert!(!directory
-        .join("toolchain-provenance.sigstore.json")
-        .exists());
+    assert!(
+        !directory
+            .join("toolchain-provenance.sigstore.json")
+            .exists()
+    );
     assert!(!manifest_path.exists());
 
     let release_before = snapshot(&directory);
@@ -3043,7 +3063,7 @@ fn attestation_manifest_v2_rejects_noncanonical_manifest_and_changed_subjects() 
 #[test]
 #[cfg(unix)]
 fn attestation_manifest_v2_rejects_unsafe_output_and_manifest_paths_without_mutation() {
-    use std::os::unix::fs::{symlink, MetadataExt as _};
+    use std::os::unix::fs::{MetadataExt as _, symlink};
 
     let fixture = Fixture::build();
     let (directory, request, _) =
@@ -3103,11 +3123,13 @@ fn attestation_manifest_v2_rejects_unsafe_output_and_manifest_paths_without_muta
     assert_eq!(fs::read(&sentinel).unwrap(), b"preserve output directory\n");
 
     let fifo_output = fixture.root.join("attestation-existing-fifo");
-    assert!(std::process::Command::new("mkfifo")
-        .arg(&fifo_output)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&fifo_output)
+            .status()
+            .unwrap()
+            .success()
+    );
     let fifo_before = fs::symlink_metadata(&fifo_output).unwrap();
     assert_attestation_manifest_writer_rejected_without_mutation(&request, &fifo_output, None);
     let fifo_after = fs::symlink_metadata(&fifo_output).unwrap();
@@ -3125,10 +3147,12 @@ fn attestation_manifest_v2_rejects_unsafe_output_and_manifest_paths_without_muta
         &through_symlink_parent,
         None,
     );
-    assert!(!fixture
-        .root
-        .join("attestation-through-symlink.sha256")
-        .exists());
+    assert!(
+        !fixture
+            .root
+            .join("attestation-through-symlink.sha256")
+            .exists()
+    );
     assert_attestation_manifest_rejected_without_mutation(
         &request,
         &linked_parent.join(valid_manifest.file_name().unwrap()),
@@ -3310,9 +3334,11 @@ fn attestation_manifest_v2_target_scope_has_twelve_verified_lanes_and_exact_stag
     .map(|(group, profile)| (group.to_owned(), profile.to_owned()))
     .collect::<BTreeSet<_>>();
     assert_eq!(actual_group_profiles, expected_group_profiles);
-    assert!(!actual_group_profiles
-        .iter()
-        .any(|(_, profile)| profile.starts_with("rv64")));
+    assert!(
+        !actual_group_profiles
+            .iter()
+            .any(|(_, profile)| profile.starts_with("rv64"))
+    );
 
     let actual_lanes = fixture
         .index
@@ -3553,11 +3579,13 @@ fn distinct_sdk_products_keep_sorted_independent_measurements_and_reject_swapped
     let subjects =
         write_attestation_manifest_v2(&request, &fixture.root.join("two-sdk-subjects")).unwrap();
     assert_eq!(subjects.sdk_packages().len(), 2);
-    assert!(subjects
-        .sdk_packages()
-        .iter()
-        .map(aros_toolchain::release_index_v2_readback::IndexedSdkPackageV2::lock)
-        .eq(fixture.index.sdks()));
+    assert!(
+        subjects
+            .sdk_packages()
+            .iter()
+            .map(aros_toolchain::release_index_v2_readback::IndexedSdkPackageV2::lock)
+            .eq(fixture.index.sdks())
+    );
     assert_eq!(subjects.members().len(), 56);
     for sdk in fixture.inputs.sdks() {
         let asset = sdk.identity().asset_name().unwrap();
@@ -3586,11 +3614,13 @@ fn distinct_sdk_products_keep_sorted_independent_measurements_and_reject_swapped
     assert_eq!(checksums.readback().members().len(), 57);
     let readback = readback_indexed_packages(&request).unwrap();
     assert_eq!(readback.sdk_packages().len(), 2);
-    assert!(readback
-        .sdk_packages()
-        .iter()
-        .map(aros_toolchain::release_index_v2_readback::IndexedSdkPackageV2::lock)
-        .eq(fixture.index.sdks()));
+    assert!(
+        readback
+            .sdk_packages()
+            .iter()
+            .map(aros_toolchain::release_index_v2_readback::IndexedSdkPackageV2::lock)
+            .eq(fixture.index.sdks())
+    );
 
     let mut swapped = request;
     let first = swapped.sdk_packages["core-sdk"].clone();

@@ -371,13 +371,13 @@ fn validate_config(label: &str, config: &ArosConfig) -> Result<()> {
                 )));
             }
         }
-        if let Some(abi) = &target.bootstrap_abi {
-            if !matches!(abi.flavour.as_str(), "native" | "standalone" | "emulation") {
-                return Err(invalid(format!(
-                    "target {:?} has an unsupported bootstrap_abi.flavour",
-                    target.name
-                )));
-            }
+        if let Some(abi) = &target.bootstrap_abi
+            && !matches!(abi.flavour.as_str(), "native" | "standalone" | "emulation")
+        {
+            return Err(invalid(format!(
+                "target {:?} has an unsupported bootstrap_abi.flavour",
+                target.name
+            )));
         }
         for (field, path) in [
             ("native_build_contract", &target.native_build_contract),
@@ -448,10 +448,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(shared.targets.len(), 2);
-        assert!(shared
-            .targets
-            .iter()
-            .all(|profile| profile.toolchain_profile() == "rv32-aros"));
+        assert!(
+            shared
+                .targets
+                .iter()
+                .all(|profile| profile.toolchain_profile() == "rv32-aros")
+        );
         for value in ["", ".", "..", "../other", "https://remote", "two profiles"] {
             assert!(
                 parse_config(&format!("{base}toolchain_profile='{value}'\n"), "fixture").is_err()
@@ -481,11 +483,13 @@ mod tests {
             "flavour='standalone'\nplatform_smp=false\ncommand='unsafe'\n",
             "flavour='standalone'\nplatform_smp='OFF'\n",
         ] {
-            assert!(parse_config(
-                &format!("{base}[targets.bootstrap_abi]\n{fields}"),
-                "fixture"
-            )
-            .is_err());
+            assert!(
+                parse_config(
+                    &format!("{base}[targets.bootstrap_abi]\n{fields}"),
+                    "fixture"
+                )
+                .is_err()
+            );
         }
     }
 
@@ -540,10 +544,12 @@ mod tests {
                 "esp32p4-jc1060p470c-v2"
             ]
         );
-        assert!(config
-            .targets
-            .iter()
-            .all(|profile| profile.transpiler.is_some()));
+        assert!(
+            config
+                .targets
+                .iter()
+                .all(|profile| profile.transpiler.is_some())
+        );
     }
 
     #[test]
@@ -607,10 +613,12 @@ mod tests {
              [targets.transpiler]\nfamily=''\nvariant=''\ntoolchain='llvm'\ncpu32='i386'\nuse_mmu=true\nmesa_version='26.0.0;bad'\n",
         )
         .unwrap();
-        assert!(TargetProfile::load_from_file(&unsafe_version)
-            .unwrap_err()
-            .to_string()
-            .contains("invalid transpiler.mesa_version"));
+        assert!(
+            TargetProfile::load_from_file(&unsafe_version)
+                .unwrap_err()
+                .to_string()
+                .contains("invalid transpiler.mesa_version")
+        );
 
         let unknown = directory.path().join("unknown.toml");
         fs::write(

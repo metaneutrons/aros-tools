@@ -1,10 +1,10 @@
 //! Binary input of a source-bound final ELF link. The package is a file
 //! provider, not a C compilation unit. Never forward shell text to CMake.
 use super::{
-    evaluate_rule_list, variable_guard, ConditionalTruth, DirVars, Rule, TargetAssignment,
-    VarScope, BUILD_GENERATED_ROOT, SOURCE_ROOT_ALIAS,
+    BUILD_GENERATED_ROOT, ConditionalTruth, DirVars, Rule, SOURCE_ROOT_ALIAS, TargetAssignment,
+    VarScope, evaluate_rule_list, variable_guard,
 };
-use crate::make_expr::{evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_list};
 use aros_common::native_build_contract::{
     NativeBuildContract, NativeMediaLayout, NativeResidencyPolicy,
 };
@@ -189,8 +189,19 @@ impl Context<'_> {
         let ["%mkdirs_q", dir] = mkdir.as_slice() else {
             return Err("expected object directory".into());
         };
-        let ["$(TARGET_OBJCOPY)", "-I", "binary", "-O", format, "-B", arch, "--rename-section", rename, "\"$<\"", "\"$@\""] =
-            copy.as_slice()
+        let [
+            "$(TARGET_OBJCOPY)",
+            "-I",
+            "binary",
+            "-O",
+            format,
+            "-B",
+            arch,
+            "--rename-section",
+            rename,
+            "\"$<\"",
+            "\"$@\"",
+        ] = copy.as_slice()
         else {
             return Err("unsupported objcopy transformation".into());
         };
@@ -250,8 +261,18 @@ impl Context<'_> {
         let ["%mkdirs_q", dir] = mkdir.as_slice() else {
             return Err("missing link directory".into());
         };
-        let ["$(KERNEL_LD)", "-Map", map, "-T", lds, "-o", "$@", "$(filter", "%.o,$^)", args @ ..] =
-            ld.as_slice()
+        let [
+            "$(KERNEL_LD)",
+            "-Map",
+            map,
+            "-T",
+            lds,
+            "-o",
+            "$@",
+            "$(filter",
+            "%.o,$^)",
+            args @ ..,
+        ] = ld.as_slice()
         else {
             return Err("unsupported ordered link arguments".into());
         };

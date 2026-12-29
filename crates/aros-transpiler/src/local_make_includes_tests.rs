@@ -1,6 +1,6 @@
 use super::{
-    inline_native_make_configuration, inline_native_make_configuration_with_templates,
-    LocalMakeIncludeLimits,
+    LocalMakeIncludeLimits, inline_native_make_configuration,
+    inline_native_make_configuration_with_templates,
 };
 use super::{is_local_candidate, parse_include_directive};
 use aros_common::native_make_template::ResolvedGeneratedMakeTemplate;
@@ -197,9 +197,11 @@ fn generated_template_uses_only_sealed_text_and_preserves_provenance() {
     );
     assert!(scan.expanded.contains("%common\nEXECSMP=\"\"\n"));
     assert!(scan.expanded.contains("AFTER=present"));
-    assert!(!scan
-        .expanded
-        .contains("include $(TOP)/$(CURDIR)/geninc.cfg"));
+    assert!(
+        !scan
+            .expanded
+            .contains("include $(TOP)/$(CURDIR)/geninc.cfg")
+    );
     assert!(!generated.exists());
 }
 
@@ -556,7 +558,7 @@ fn optional_host_probe_must_be_isolated_across_the_complete_import_graph() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::create_dir(root.join("lib")).unwrap();
-    let cfg="TOOL := python3\nifeq ($(DISCOVERY),)\nDISCOVERY := $(shell echo unused)\nendif\nifneq ($(DISCOVERY),)\nINDIRECT := enabled\nendif\n";
+    let cfg = "TOOL := python3\nifeq ($(DISCOVERY),)\nDISCOVERY := $(shell echo unused)\nendif\nifneq ($(DISCOVERY),)\nINDIRECT := enabled\nendif\n";
     std::fs::write(root.join("lib/host.cfg"), cfg).unwrap();
     std::fs::write(root.join("lib/more.cfg"), "FILES := $(INDIRECT)\n").unwrap();
     let scan = |body: &str| {

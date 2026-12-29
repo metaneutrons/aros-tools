@@ -1,9 +1,9 @@
 //! Closed recipe-v2 parsing; self-consistency is not source/origin verification.
 
-use aros_common::digest::{sha256_bytes, Sha256Digest};
+use aros_common::digest::{Sha256Digest, sha256_bytes};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::{canonical, ContractError};
+use crate::{ContractError, canonical};
 
 /// A lowercase SHA-1 Git object name from the current producer contract.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

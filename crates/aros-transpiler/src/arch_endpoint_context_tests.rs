@@ -1,6 +1,6 @@
 use super::{
-    collect_arch_effect_scope_with_context, collect_arch_endpoint_effects, ArchEndpointEffectData,
-    ArchEndpointEffectScan,
+    ArchEndpointEffectData, ArchEndpointEffectScan, collect_arch_effect_scope_with_context,
+    collect_arch_endpoint_effects,
 };
 use crate::parser::TargetContext;
 use std::collections::BTreeMap;
@@ -394,7 +394,9 @@ fn architecture_include_definitions_refuse_unresolved_and_shell_syntax() {
         "-D9INVALID=1",
         "-include injected.h",
     ] {
-        let input = format!("%set_archincludes mainmmake=demo maindir=rom/demo modname=demo pri=2 arch=pc-x86_64 includes=\"{flags}\"\n");
+        let input = format!(
+            "%set_archincludes mainmmake=demo maindir=rom/demo modname=demo pri=2 arch=pc-x86_64 includes=\"{flags}\"\n"
+        );
         let result = scan(&input, &context(Some(""), &[]));
         assert!(result.effects.is_empty(), "{flags}");
         assert_eq!(result.rejected.len(), 1, "{flags}");
@@ -414,9 +416,11 @@ fn missing_feature_value_rejects_the_unresolved_source_list() {
         result.rejected[0].endpoint.as_deref(),
         Some("demo-pc-x86_64")
     );
-    assert!(result.rejected[0]
-        .reason
-        .contains("source list variable FILES is conditionally assigned"));
+    assert!(
+        result.rejected[0]
+            .reason
+            .contains("source list variable FILES is conditionally assigned")
+    );
 }
 
 #[test]
@@ -443,9 +447,11 @@ fn declaration_does_not_borrow_a_later_source_assignment() {
     assert!(result.effects.is_empty());
     assert_eq!(result.rejected.len(), 1, "{:?}", result.rejected);
     assert_eq!(result.rejected[0].line, 1);
-    assert!(result.rejected[0]
-        .reason
-        .contains("unresolved source list variable FILES"));
+    assert!(
+        result.rejected[0]
+            .reason
+            .contains("unresolved source list variable FILES")
+    );
 }
 
 #[test]
@@ -461,9 +467,11 @@ fn unknown_conditional_assignment_cannot_borrow_configured_fallback() {
         result.rejected[0].endpoint.as_deref(),
         Some("demo-pc-x86_64")
     );
-    assert!(result.rejected[0]
-        .reason
-        .contains("source list variable FILES is conditionally assigned"));
+    assert!(
+        result.rejected[0]
+            .reason
+            .contains("source list variable FILES is conditionally assigned")
+    );
 }
 
 #[test]

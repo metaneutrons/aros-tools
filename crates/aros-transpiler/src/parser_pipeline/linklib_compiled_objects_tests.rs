@@ -1,6 +1,6 @@
 use crate::dirs::DirVars;
 use crate::parser::parse_mmakefile_with_dirs_and_context;
-use crate::testing::{target_context, TempTree};
+use crate::testing::{TempTree, target_context};
 use std::fs;
 
 const DIRECTORY: &str = "workbench/libs/demo";

@@ -3,8 +3,8 @@ mod common;
 use aros_transpiler::local_make_includes;
 
 use local_make_includes::{
-    inline_local_make_includes, LocalMakeFragmentPolicy, LocalMakeIncludeIssueKind,
-    LocalMakeIncludeLimits,
+    LocalMakeFragmentPolicy, LocalMakeIncludeIssueKind, LocalMakeIncludeLimits,
+    inline_local_make_includes,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -87,7 +87,10 @@ endif\n",
 #[test]
 fn literal_define_header_policy_rejects_every_broader_recipe_shape() {
     let cases = [
-        ("$(OUT):\n\techo \"#define ONE 1\" >>one.h\n", "first define"),
+        (
+            "$(OUT):\n\techo \"#define ONE 1\" >>one.h\n",
+            "first define",
+        ),
         (
             "$(OUT):\n\techo \"#define ONE 1\" >one.h\n\techo \"#define TWO 1\" >one.h\n",
             "must append",
@@ -96,13 +99,22 @@ fn literal_define_header_policy_rejects_every_broader_recipe_shape() {
             "$(OUT):\n\techo \"#define ONE 1\" >one.h\n\techo \"#define TWO 1\" >>two.h\n",
             "same header",
         ),
-        ("$(OUT):\n\techo \"#define ONE 1\" >../one.h\n", "only literal"),
-        ("$(OUT):\n\t@echo \"#define ONE 1\" >one.h\n", "only literal"),
+        (
+            "$(OUT):\n\techo \"#define ONE 1\" >../one.h\n",
+            "only literal",
+        ),
+        (
+            "$(OUT):\n\t@echo \"#define ONE 1\" >one.h\n",
+            "only literal",
+        ),
         (
             "$(OUT):\n\techo \"#define ONE 1\" >one.h && touch marker\n",
             "only literal",
         ),
-        ("$(OUT): input\n\techo \"#define ONE 1\" >one.h\n", "only assignments"),
+        (
+            "$(OUT): input\n\techo \"#define ONE 1\" >one.h\n",
+            "only assignments",
+        ),
         (
             "$(OUT):\n\techo \"#define ONE 1\" >one.h\nsecond.h:\n\techo \"#define TWO 1\" >>one.h\n",
             "one unconditional",
@@ -111,7 +123,10 @@ fn literal_define_header_policy_rejects_every_broader_recipe_shape() {
             "include $(SRCDIR)/$(CURDIR)/nested.mk\n$(OUT):\n\techo \"#define ONE 1\" >one.h\n",
             "may not import",
         ),
-        ("$(OUT):\n\techo \"#define ONE $(VALUE)\" >one.h\n", "only literal"),
+        (
+            "$(OUT):\n\techo \"#define ONE $(VALUE)\" >one.h\n",
+            "only literal",
+        ),
         (
             "$(OUT):\n\techo \"#define ONE two words\" >one.h\n",
             "only literal",
@@ -158,9 +173,11 @@ fn production_atheros_fragment_matches_the_literal_header_grammar() {
     assert!(fragment.has_conditionals);
     assert!(!fragment.plain_source_list);
     assert!(fragment.assigned_variables.contains(&"HAL_OBJS".to_owned()));
-    assert!(fragment
-        .assigned_variables
-        .contains(&"OPT_AH_PATH".to_owned()));
+    assert!(
+        fragment
+            .assigned_variables
+            .contains(&"OPT_AH_PATH".to_owned())
+    );
 }
 
 #[test]
@@ -262,10 +279,12 @@ fn nested_local_fragments_are_atomic_and_keep_provenance() {
     let rejected = scan_scopes(tree.path(), "module/mmakefile.src", source);
     assert!(!rejected.expanded.contains("OUTER := one"));
     assert!(rejected.fragments.is_empty());
-    assert!(rejected
-        .issues
-        .iter()
-        .any(|item| item.kind == LocalMakeIncludeIssueKind::UnsafeSyntax));
+    assert!(
+        rejected
+            .issues
+            .iter()
+            .any(|item| item.kind == LocalMakeIncludeIssueKind::UnsafeSyntax)
+    );
 }
 
 #[test]
@@ -312,18 +331,24 @@ include $(SRCDIR)/$(CURDIR)/../../outside.list\n";
 
     assert!(result.fragments.is_empty());
     assert_eq!(result.expanded, source);
-    assert!(result
-        .issues
-        .iter()
-        .any(|item| item.kind == LocalMakeIncludeIssueKind::UnresolvedPath));
-    assert!(result
-        .issues
-        .iter()
-        .any(|item| item.kind == LocalMakeIncludeIssueKind::Missing));
-    assert!(result
-        .issues
-        .iter()
-        .any(|item| item.kind == LocalMakeIncludeIssueKind::OutsideSourceTree));
+    assert!(
+        result
+            .issues
+            .iter()
+            .any(|item| item.kind == LocalMakeIncludeIssueKind::UnresolvedPath)
+    );
+    assert!(
+        result
+            .issues
+            .iter()
+            .any(|item| item.kind == LocalMakeIncludeIssueKind::Missing)
+    );
+    assert!(
+        result
+            .issues
+            .iter()
+            .any(|item| item.kind == LocalMakeIncludeIssueKind::OutsideSourceTree)
+    );
 }
 
 #[test]
@@ -343,10 +368,12 @@ fn a_symlink_escape_is_rejected_after_canonicalization() {
     let result = scan(&root, "module/mmakefile.src", source);
 
     assert!(result.fragments.is_empty());
-    assert!(result
-        .issues
-        .iter()
-        .any(|item| item.kind == LocalMakeIncludeIssueKind::OutsideSourceTree));
+    assert!(
+        result
+            .issues
+            .iter()
+            .any(|item| item.kind == LocalMakeIncludeIssueKind::OutsideSourceTree)
+    );
 }
 
 #[test]
@@ -360,10 +387,12 @@ fn nested_non_local_scope_and_cycles_reject_the_parent_atomically() {
     let non_local = scan_scopes(tree.path(), "module/mmakefile.src", source);
     assert!(!non_local.expanded.contains("OUTER := one"));
     assert!(non_local.fragments.is_empty());
-    assert!(non_local
-        .issues
-        .iter()
-        .any(|item| item.kind == LocalMakeIncludeIssueKind::NestedNonLocalInclude));
+    assert!(
+        non_local
+            .issues
+            .iter()
+            .any(|item| item.kind == LocalMakeIncludeIssueKind::NestedNonLocalInclude)
+    );
 
     write(
         &tree.path().join("module/outer.list"),
@@ -376,10 +405,12 @@ fn nested_non_local_scope_and_cycles_reject_the_parent_atomically() {
     let cyclic = scan_scopes(tree.path(), "module/mmakefile.src", source);
     assert!(!cyclic.expanded.contains("OUTER := one"));
     assert!(cyclic.fragments.is_empty());
-    assert!(cyclic
-        .issues
-        .iter()
-        .any(|item| item.kind == LocalMakeIncludeIssueKind::Cycle));
+    assert!(
+        cyclic
+            .issues
+            .iter()
+            .any(|item| item.kind == LocalMakeIncludeIssueKind::Cycle)
+    );
 }
 
 #[test]
@@ -402,10 +433,12 @@ fn depth_file_and_byte_limits_are_enforced() {
         },
         LocalMakeFragmentPolicy::SafeVariableScopes,
     );
-    assert!(depth
-        .issues
-        .iter()
-        .any(|item| item.kind == LocalMakeIncludeIssueKind::DepthLimit));
+    assert!(
+        depth
+            .issues
+            .iter()
+            .any(|item| item.kind == LocalMakeIncludeIssueKind::DepthLimit)
+    );
     assert!(depth.fragments.is_empty());
 
     let files = inline_local_make_includes(
@@ -418,10 +451,12 @@ fn depth_file_and_byte_limits_are_enforced() {
         },
         LocalMakeFragmentPolicy::SafeVariableScopes,
     );
-    assert!(files
-        .issues
-        .iter()
-        .any(|item| item.kind == LocalMakeIncludeIssueKind::FileLimit));
+    assert!(
+        files
+            .issues
+            .iter()
+            .any(|item| item.kind == LocalMakeIncludeIssueKind::FileLimit)
+    );
 
     let bytes = inline_local_make_includes(
         source,
@@ -433,10 +468,12 @@ fn depth_file_and_byte_limits_are_enforced() {
         },
         LocalMakeFragmentPolicy::SafeVariableScopes,
     );
-    assert!(bytes
-        .issues
-        .iter()
-        .any(|item| item.kind == LocalMakeIncludeIssueKind::ByteLimit));
+    assert!(
+        bytes
+            .issues
+            .iter()
+            .any(|item| item.kind == LocalMakeIncludeIssueKind::ByteLimit)
+    );
 }
 
 #[test]

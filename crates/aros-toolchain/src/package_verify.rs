@@ -14,13 +14,13 @@ use std::path::{Component, Path, PathBuf};
 #[cfg(unix)]
 use std::fs::OpenOptions;
 #[cfg(unix)]
-use std::os::unix::fs::{symlink, PermissionsExt as _};
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 
 use aros_common::toolchain_layout::TOOLCHAIN_TOOLS_FILE;
 use aros_common::{
+    AROS_TOOLCHAIN_MANIFEST_FILE, ArosToolchainManifest, ArosToolchainManifestEntry, Sha256Digest,
     finish_sha256, open_regular_file_nofollow, payload_casefold_path_key, sha256_reader,
-    toolchain_inventory_sha256, ArosToolchainManifest, ArosToolchainManifestEntry, Sha256Digest,
-    AROS_TOOLCHAIN_MANIFEST_FILE,
+    toolchain_inventory_sha256,
 };
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -31,7 +31,7 @@ mod raw_tar;
 use raw_tar::account_pax_extension;
 use raw_tar::scan_archive;
 
-use crate::package::{spdx_bytes, validate_link_target, PackageFormat};
+use crate::package::{PackageFormat, spdx_bytes, validate_link_target};
 use crate::profiles::Profile;
 use crate::source_lock::{CompilerFamily, SourceLock};
 use crate::{ContractError, Recipe};
@@ -1215,16 +1215,20 @@ mod tests {
             entries: MAX_ARCHIVE_ENTRIES,
             expanded_bytes: 0,
         };
-        assert!(entries
-            .account(false, 0, MAX_ARCHIVE_ENTRIES, MAX_EXPANDED_ARCHIVE_BYTES)
-            .is_err());
+        assert!(
+            entries
+                .account(false, 0, MAX_ARCHIVE_ENTRIES, MAX_EXPANDED_ARCHIVE_BYTES)
+                .is_err()
+        );
         let mut bytes = ArchiveBudget {
             entries: 0,
             expanded_bytes: MAX_EXPANDED_ARCHIVE_BYTES,
         };
-        assert!(bytes
-            .account(true, 1, MAX_ARCHIVE_ENTRIES, MAX_EXPANDED_ARCHIVE_BYTES)
-            .is_err());
+        assert!(
+            bytes
+                .account(true, 1, MAX_ARCHIVE_ENTRIES, MAX_EXPANDED_ARCHIVE_BYTES)
+                .is_err()
+        );
     }
 
     #[test]
@@ -1275,24 +1279,28 @@ mod tests {
             readback.tree_sha256,
             toolchain_inventory_sha256(&readback.entries).unwrap()
         );
-        assert!(verify_payload_archive(
-            File::open(&archive).unwrap(),
-            PayloadArchiveContract {
-                max_entries: 3,
-                ..contract
-            },
-            &[],
-        )
-        .is_err());
-        assert!(verify_payload_archive(
-            File::open(&archive).unwrap(),
-            PayloadArchiveContract {
-                max_regular_file_bytes: 5,
-                ..contract
-            },
-            &[],
-        )
-        .is_err());
+        assert!(
+            verify_payload_archive(
+                File::open(&archive).unwrap(),
+                PayloadArchiveContract {
+                    max_entries: 3,
+                    ..contract
+                },
+                &[],
+            )
+            .is_err()
+        );
+        assert!(
+            verify_payload_archive(
+                File::open(&archive).unwrap(),
+                PayloadArchiveContract {
+                    max_regular_file_bytes: 5,
+                    ..contract
+                },
+                &[],
+            )
+            .is_err()
+        );
 
         #[cfg(unix)]
         {
@@ -1352,10 +1360,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(readback.embedded_manifest, b"{}");
-        assert!(readback
-            .entries
-            .iter()
-            .any(|entry| entry.path == format!("include/{long_name}")));
+        assert!(
+            readback
+                .entries
+                .iter()
+                .any(|entry| entry.path == format!("include/{long_name}"))
+        );
         assert!(readback.entries.iter().any(|entry| {
             entry.path == format!("include/{long_link_name}")
                 && entry.kind == "symlink"
@@ -1409,12 +1419,14 @@ mod tests {
                 )
                 .unwrap();
         });
-        assert!(verify_archive_tree(
-            File::open(&size_override).unwrap(),
-            &fixture_manifest(),
-            &[],
-        )
-        .is_err());
+        assert!(
+            verify_archive_tree(
+                File::open(&size_override).unwrap(),
+                &fixture_manifest(),
+                &[],
+            )
+            .is_err()
+        );
 
         let oversized = temporary.path().join("oversized-pax.tar.xz");
         let oversized_body = vec![b'x'; MAX_PAX_EXTENSION_BYTES as usize + 1];
@@ -1502,12 +1514,14 @@ mod tests {
                 )
                 .unwrap();
         });
-        assert!(verify_archive_tree(
-            File::open(&raw_backslash).unwrap(),
-            &fixture_manifest(),
-            &[],
-        )
-        .is_err());
+        assert!(
+            verify_archive_tree(
+                File::open(&raw_backslash).unwrap(),
+                &fixture_manifest(),
+                &[],
+            )
+            .is_err()
+        );
 
         for (name, effective_path) in [
             ("pax-backslash", "toolchain/probe\\escape"),
@@ -1856,18 +1870,22 @@ mod tests {
             .join("retained-root");
         fs::create_dir(&root).unwrap();
 
-        assert!(extract_verified_archive(
-            File::open(&archive).unwrap(),
-            &fixture_manifest(),
-            &[],
-            &root,
-        )
-        .is_err());
+        assert!(
+            extract_verified_archive(
+                File::open(&archive).unwrap(),
+                &fixture_manifest(),
+                &[],
+                &root,
+            )
+            .is_err()
+        );
 
-        assert!(fs::symlink_metadata(root.join("link"))
-            .unwrap()
-            .file_type()
-            .is_symlink());
+        assert!(
+            fs::symlink_metadata(root.join("link"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
         assert!(!root.join("link/escape").exists());
         assert!(root.is_dir());
     }

@@ -1,8 +1,8 @@
 //! Explicit local zstd source probe; does not fetch ports or scan the full tree.
 
 use aros_transpiler::{
-    dirs::DirVars, parse_mmakefile_with_context, parse_mmakefile_with_dirs_and_context,
-    DependencyGraph, ModuleType, TargetContext,
+    DependencyGraph, ModuleType, TargetContext, dirs::DirVars, parse_mmakefile_with_context,
+    parse_mmakefile_with_dirs_and_context,
 };
 use std::collections::BTreeSet;
 use std::path::PathBuf;

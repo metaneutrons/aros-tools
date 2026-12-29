@@ -8,7 +8,7 @@
 //! aggregate owner so selected graph edges can fail closed.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_list};
 use crate::make_vars::ConditionalTruth;
 use crate::make_vars::VarScope;
 use std::collections::BTreeMap;
@@ -679,10 +679,10 @@ fn parse_rules(content: &str, line_states: Option<&[ConditionalTruth]>) -> Vec<R
             continue;
         }
         if let Some(directive) = conditional_directive(text) {
-            if line_states.is_none() {
-                if let Some(rule) = current.as_mut() {
-                    rule.conditional_syntax = true;
-                }
+            if line_states.is_none()
+                && let Some(rule) = current.as_mut()
+            {
+                rule.conditional_syntax = true;
             }
             match directive {
                 ConditionalDirective::Open => conditional_depth += 1,
@@ -1023,16 +1023,22 @@ mod tests {
         assert_eq!(declaration.header, "libraries/mui.h");
         assert!(declaration.use_configured_host_cflags);
         assert!(declaration.host_compile_flags.is_empty());
-        assert!(declaration
-            .source_prerequisites
-            .contains(&format!("${{AROS_SOURCE_DIR}}/{MUI_REL}/mui.h")));
-        assert!(declaration
-            .source_prerequisites
-            .contains(&format!("${{AROS_SOURCE_DIR}}/{MUI_REL}/macros.h")));
-        assert!(declaration
-            .source_prerequisites
-            .iter()
-            .any(|input| input.contains("/classes/")));
+        assert!(
+            declaration
+                .source_prerequisites
+                .contains(&format!("${{AROS_SOURCE_DIR}}/{MUI_REL}/mui.h"))
+        );
+        assert!(
+            declaration
+                .source_prerequisites
+                .contains(&format!("${{AROS_SOURCE_DIR}}/{MUI_REL}/macros.h"))
+        );
+        assert!(
+            declaration
+                .source_prerequisites
+                .iter()
+                .any(|input| input.contains("/classes/"))
+        );
         assert_eq!(
             declaration.primary_output,
             "${AROS_GENINC_DIR}/libraries/mui.h"
@@ -1158,9 +1164,11 @@ broad-include-aggregate: $(GENINCDIR)/one.h $(AROS_INCLUDES)/one.h $(GENINCDIR)/
         let generated = temp.path().join("build-tree/geninc/fixture/header.h");
         let copied = temp.path().join("build-tree/sdk/fixture/header.h");
         assert_eq!(fs::read(&generated).unwrap(), fs::read(&copied).unwrap());
-        assert!(fs::read_to_string(generated)
-            .unwrap()
-            .contains("FIXTURE_HEADER 1"));
+        assert!(
+            fs::read_to_string(generated)
+                .unwrap()
+                .contains("FIXTURE_HEADER 1")
+        );
         let generated = temp.path().join("build-tree/geninc/fixture/header.h");
         let before_change = fs::metadata(&generated).unwrap().modified().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(1100));

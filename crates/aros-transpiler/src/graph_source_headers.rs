@@ -1374,10 +1374,12 @@ mod tests {
             transform.input == declaration.generated_output
                 && transform.output == declaration.sdk_output
         }));
-        assert!(graph
-            .header_transforms
-            .iter()
-            .all(|transform| { !transform.input.contains("${CMAKE_BINARY_DIR}/GENINCDIR") }));
+        assert!(
+            graph
+                .header_transforms
+                .iter()
+                .all(|transform| { !transform.input.contains("${CMAKE_BINARY_DIR}/GENINCDIR") })
+        );
     }
 
     #[test]
@@ -1727,10 +1729,12 @@ mod tests {
         }));
         assert_eq!(graph.adhoc_header_rules.len(), 1);
         assert_eq!(graph.header_transforms.len(), 2);
-        assert!(graph
-            .header_transforms
-            .iter()
-            .all(|transform| transform.name != first.owner || transform.copy_only));
+        assert!(
+            graph
+                .header_transforms
+                .iter()
+                .all(|transform| transform.name != first.owner || transform.copy_only)
+        );
     }
 
     #[test]

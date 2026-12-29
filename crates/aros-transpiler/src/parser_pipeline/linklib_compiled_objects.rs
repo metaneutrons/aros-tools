@@ -10,8 +10,8 @@
 //! batch may also name the library's flags, `$(<mmake>_CPPFLAGS)`, which the
 //! `%build_linklib` template defines.
 
-use crate::parser::{macro_arg, Invocation};
-use crate::{evaluate_make_expr, MakeExprContext, TargetContext};
+use crate::parser::{Invocation, macro_arg};
+use crate::{MakeExprContext, TargetContext, evaluate_make_expr};
 use std::path::Path;
 
 /// Complete a `%build_linklib`'s member list: root the listed files at

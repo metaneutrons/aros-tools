@@ -1,11 +1,11 @@
 //! Literal products use source-native values, but only physical recipe owners.
 
-use crate::dirs::DirVars;
-use crate::make_vars::{collect_vars_impl, ConditionalTruth, VarScope};
-use crate::source_literal_text_rules::{
-    collect_with_context, SourceLiteralTextRuleDecl, SourceLiteralTextRuleRejection,
-};
 use crate::TargetContext;
+use crate::dirs::DirVars;
+use crate::make_vars::{ConditionalTruth, VarScope, collect_vars_impl};
+use crate::source_literal_text_rules::{
+    SourceLiteralTextRuleDecl, SourceLiteralTextRuleRejection, collect_with_context,
+};
 use std::path::Path;
 
 #[allow(clippy::too_many_arguments)]

@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use aros_common::{
-    exit_signal, run_output_with_control, run_output_with_input_and_control, CancellationToken,
+    CancellationToken, exit_signal, run_output_with_control, run_output_with_input_and_control,
 };
 
 #[test]
@@ -327,7 +327,7 @@ fn cancellation_keeps_bounded_noisy_output() {
 
 #[test]
 fn escaped_descendant_pipes_fail_boundedly_without_losing_cancellation() {
-    use rustix::process::{kill_process_group, Pid, Signal};
+    use rustix::process::{Pid, Signal, kill_process_group};
     for mode in ["cancel", "timeout", "exited", "input", "noisy"] {
         let root = tempfile::tempdir().unwrap();
         let pid_path = root.path().join("escaped-pid");

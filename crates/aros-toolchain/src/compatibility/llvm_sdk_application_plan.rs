@@ -4,15 +4,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use aros_common::sdk_consumer_contract::{
-    load_bound_sdk_consumer_contract, LoadedSdkConsumerContract, SDK_CONSUMER_CONTRACT_SCHEMA,
+    LoadedSdkConsumerContract, SDK_CONSUMER_CONTRACT_SCHEMA, load_bound_sdk_consumer_contract,
 };
 use aros_common::{
-    measure_tree_content_cas_bounded, CancellationToken, TreeContentCas, TreeTraversalLimits,
+    CancellationToken, TreeContentCas, TreeTraversalLimits, measure_tree_content_cas_bounded,
 };
 
-use super::{checked_directory, llvm_sdk_application, CompatibilityCommand, LlvmSdkDriverBinding};
+use super::{CompatibilityCommand, LlvmSdkDriverBinding, checked_directory, llvm_sdk_application};
 use crate::sdk_source::VerifiedSdkSource;
-use crate::{filesystem::open_directory, ContractError};
+use crate::{ContractError, filesystem::open_directory};
 
 const SDK_LIMITS: TreeTraversalLimits = TreeTraversalLimits {
     max_entries: 100_000,

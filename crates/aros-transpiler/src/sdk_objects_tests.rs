@@ -165,12 +165,16 @@ fn sdk_objects_collect_plain_nix_and_cxx_lanes_with_positional_flags() {
     );
     assert!(objects[..4].iter().all(|object| object.defines.is_empty()));
     assert_eq!(objects[4].defines, vec!["_XOPEN_SOURCE=700"]);
-    assert!(objects[5..]
-        .iter()
-        .all(|object| object.defines == ["_XOPEN_SOURCE=700"]));
-    assert!(objects.iter().all(|object| object
-        .output
-        .starts_with("${AROS_BUILD_DIR}/SYS/Developer/lib/")));
+    assert!(
+        objects[5..]
+            .iter()
+            .all(|object| object.defines == ["_XOPEN_SOURCE=700"])
+    );
+    assert!(objects.iter().all(|object| {
+        object
+            .output
+            .starts_with("${AROS_BUILD_DIR}/SYS/Developer/lib/")
+    }));
 }
 
 #[test]
@@ -190,9 +194,11 @@ fn sdk_objects_implicit_lane_ignores_prerequisites_from_other_aggregates() {
         .iter()
         .find(|group| group.owner == "requested")
         .unwrap();
-    assert!(requested.objects[0]
-        .intermediate
-        .ends_with("/startup/same.o"));
+    assert!(
+        requested.objects[0]
+            .intermediate
+            .ends_with("/startup/same.o")
+    );
 }
 
 #[test]
@@ -212,9 +218,11 @@ fn sdk_objects_implicit_lane_ignores_known_objects_from_rejected_aggregates() {
         .iter()
         .find(|group| group.owner == "requested")
         .unwrap();
-    assert!(requested.objects[0]
-        .intermediate
-        .ends_with("/startup/same.o"));
+    assert!(
+        requested.objects[0]
+            .intermediate
+            .ends_with("/startup/same.o")
+    );
 }
 
 #[test]
@@ -252,9 +260,11 @@ fn sdk_objects_refuses_lane_that_depends_on_an_unresolved_conditional() {
     source.push_str(&Fixture::aggregate("requested", &outputs(&["same"])));
     let (groups, rejected) = fixture.collect(&source);
     assert!(groups.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| { item.owner == "requested" && item.reason.contains("unresolved aggregate") }));
+    assert!(
+        rejected.iter().any(|item| {
+            item.owner == "requested" && item.reason.contains("unresolved aggregate")
+        })
+    );
 }
 
 #[test]
@@ -278,9 +288,11 @@ fn sdk_objects_reject_unknown_debug_and_frozen_flag_values() {
     source.push_str(&Fixture::aggregate("frozen-owner", &outputs(&["frozen"])));
     let (groups, rejected) = frozen.collect(&source);
     assert!(groups.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.owner == "frozen-owner" && item.reason.contains("compile flags")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.owner == "frozen-owner" && item.reason.contains("compile flags"))
+    );
 }
 
 #[test]
@@ -302,9 +314,11 @@ fn sdk_objects_reject_conflicting_macro_actions_and_default_flag_replacements() 
         ));
         let (groups, rejected) = fixture.collect(&source);
         assert!(groups.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| { item.reason.contains(expected_reason) }));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| { item.reason.contains(expected_reason) })
+        );
     }
 
     let fixture = Fixture::new();
@@ -335,9 +349,11 @@ fn sdk_objects_reject_altered_copy_unknown_prerequisite_and_duplicate_stage() {
     source.push_str(&Fixture::aggregate("copy-owner", &outputs(&["copy"])));
     let (groups, rejected) = altered.collect(&source);
     assert!(groups.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("sole exact")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("sole exact"))
+    );
 
     let extra = Fixture::new();
     extra.source("extra", "c");
@@ -361,9 +377,11 @@ fn sdk_objects_reject_altered_copy_unknown_prerequisite_and_duplicate_stage() {
     ));
     let (groups, rejected) = duplicate.collect(&source);
     assert!(groups.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("duplicate")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("duplicate"))
+    );
 }
 
 #[cfg(unix)]
@@ -383,9 +401,11 @@ fn sdk_objects_reject_unsafe_source_and_ignore_define_bodies() {
     source.push_str(&Fixture::aggregate("unsafe-owner", &outputs(&["unsafe"])));
     let (groups, rejected) = fixture.collect(&source);
     assert!(groups.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("unsafe SDK object source")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("unsafe SDK object source"))
+    );
 
     let defined = Fixture::new();
     defined.source("body", "c");
@@ -432,9 +452,10 @@ fn sdk_objects_reject_unsafe_codegen_flag_macros() {
     source.push_str(&Fixture::aggregate("plugin-owner", &outputs(&["plugin"])));
     let (groups, rejected) = fixture.collect(&source);
     assert!(groups.is_empty());
-    assert!(rejected.iter().any(|item| item
-        .reason
-        .contains("unsupported or unsafe user compile flag")));
+    assert!(rejected.iter().any(|item| {
+        item.reason
+            .contains("unsupported or unsafe user compile flag")
+    }));
 }
 
 #[test]

@@ -19,9 +19,11 @@ fn invalid_invocation_is_a_stable_json_document() {
     assert_eq!(document["schema"], "aros-tool-diagnostics-v1");
     assert_eq!(document["diagnostics"][0]["code"], "AV0001");
     assert_eq!(document["diagnostics"][0]["stage"], "invocation");
-    assert!(document["diagnostics"][0]["hint"]
-        .as_str()
-        .is_some_and(|hint| !hint.trim().is_empty()));
+    assert!(
+        document["diagnostics"][0]["hint"]
+            .as_str()
+            .is_some_and(|hint| !hint.trim().is_empty())
+    );
 }
 
 #[test]
@@ -80,10 +82,12 @@ fn unsafe_mmakefile_node_is_a_path_scoped_source_walk_diagnostic() {
             .display()
             .to_string()
     );
-    assert!(document["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("without following links"));
+    assert!(
+        document["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("without following links")
+    );
 }
 
 #[test]
@@ -147,9 +151,11 @@ fn logging_precedence_distinguishes_file_only_from_explicit_off() {
     let file_only = directory.path().join("file-only.jsonl");
     assert!(!run(&file_only, None, false).status.success());
     assert!(file_only.is_file());
-    assert!(fs::read_to_string(&file_only)
-        .unwrap()
-        .contains("invocation.start"));
+    assert!(
+        fs::read_to_string(&file_only)
+            .unwrap()
+            .contains("invocation.start")
+    );
 
     let explicit_off = directory.path().join("explicit-off.jsonl");
     assert!(!run(&explicit_off, Some("off"), false).status.success());

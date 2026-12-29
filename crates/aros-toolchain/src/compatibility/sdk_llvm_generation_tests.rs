@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use aros_common::{
-    sha256_bytes, ArosCompilerIdentity, ArosToolchainManifest, CancellationToken, Sha256Digest,
+    ArosCompilerIdentity, ArosToolchainManifest, CancellationToken, Sha256Digest, sha256_bytes,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::llvm_sdk_tests::{self, BindingMode, Fixture as CompatibilityFixture};
 use crate::compatibility::{
@@ -24,9 +24,9 @@ use crate::compatibility::{
     PortableNativeCompatibilityRequest, TwoRootRelocation,
 };
 use crate::native_candidate::{
+    GuardedPackage, ReleaseCompatibilityReadbackRequestV2,
     guarded_llvm_package_from_payload_for_host, prepare_llvm_matrix_release,
-    with_llvm_matrix_complete_request_and_unrequired, GuardedPackage,
-    ReleaseCompatibilityReadbackRequestV2,
+    with_llvm_matrix_complete_request_and_unrequired,
 };
 use crate::package_extract::ExtractedPackage;
 use crate::package_verify::VerifiedPackage;
@@ -35,7 +35,7 @@ use crate::recipe::{GitObjectId, Recipe};
 use crate::sdk_generation::{self, SdkGenerationRequest};
 use crate::sdk_generation_lanes::ExpectedSdkGenerationLane;
 use crate::sdk_generation_matrix::{
-    readback_sdk_generation_matrix, SdkGenerationMatrixReadbackRequest,
+    SdkGenerationMatrixReadbackRequest, readback_sdk_generation_matrix,
 };
 use crate::sdk_package::SdkVerificationRequest;
 use crate::sdk_source::VerifiedSdkSource;
@@ -154,9 +154,11 @@ fn revalidation_rejects_changed_llvm_binding_sdk_and_generation_record() {
                 error.to_string().contains("SDK") || error.to_string().contains("LLVM"),
                 "unexpected SDK mutation rejection: {error}"
             ),
-            "record" => assert!(error
-                .to_string()
-                .contains("completed SDK generation record changed")),
+            "record" => assert!(
+                error
+                    .to_string()
+                    .contains("completed SDK generation record changed")
+            ),
             _ => unreachable!(),
         }
         assert!(!fixture.package_output.exists());
@@ -223,8 +225,8 @@ fn rejects_missing_source_epoch_and_legacy_package_before_execution_outputs() {
 }
 
 #[test]
-fn downloaded_llvm_generation_readback_is_rootless_and_rejects_closed_record_and_artifact_mutations(
-) {
+fn downloaded_llvm_generation_readback_is_rootless_and_rejects_closed_record_and_artifact_mutations()
+ {
     let mut fixture = generation_fixture();
     let source_lock = llvm_source_lock_bytes();
     let profile_bytes = llvm_profiles_bytes(
@@ -981,11 +983,13 @@ fn probe_lane_compatibility_set(
     );
     assert_eq!(readback.lanes().len(), 2);
     assert!(readback.compatibility_lane(&macos_asset).is_none());
-    assert!(readback
-        .builds()
-        .lanes()
-        .iter()
-        .any(|lane| lane.asset() == macos_asset));
+    assert!(
+        readback
+            .builds()
+            .lanes()
+            .iter()
+            .any(|lane| lane.asset() == macos_asset)
+    );
 
     let expect_rejection = |lanes: BTreeMap<String, PortableNativeCompatibilityRequest<'_>>,
                             what: &str| {

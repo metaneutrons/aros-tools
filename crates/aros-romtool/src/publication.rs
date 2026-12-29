@@ -1,6 +1,6 @@
 //! ROM-tool facade over the shared atomic tree publisher.
 
-use aros_common::{publish_flat_tree_noclobber, PortableOutputName, PublicationReceipt};
+use aros_common::{PortableOutputName, PublicationReceipt, publish_flat_tree_noclobber};
 use std::path::Path;
 
 pub struct NewMember<'a> {

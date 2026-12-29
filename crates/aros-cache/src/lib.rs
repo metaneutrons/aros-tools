@@ -11,36 +11,36 @@ mod roots;
 mod status;
 
 pub use compiler::{
+    CompilerBackend, CompilerBackendChoice, CompilerBackendObservation, CompilerBackendState,
+    CompilerCacheResolutionError, CompilerCacheSelection, CompilerConfigurationScope,
     observe_compiler_backend, observe_compiler_backends, resolve_compiler_cache,
-    resolve_compiler_cache_for_build, CompilerBackend, CompilerBackendChoice,
-    CompilerBackendObservation, CompilerBackendState, CompilerCacheResolutionError,
-    CompilerCacheSelection, CompilerConfigurationScope,
+    resolve_compiler_cache_for_build,
 };
 pub use compiler_lifecycle::{
-    acquire_compiler_cache_build, begin_compiler_cache_mutation, compiler_cache_environment,
-    load_managed_compiler_cache, prepare_managed_compiler_cache, preview_compiler_cache_clear,
-    preview_compiler_cache_reset_stats, resolve_managed_compiler_cache_for_build,
     CompilerCacheBuild, CompilerCacheBuildLease, CompilerCacheBuildSelection,
     CompilerCacheDataScope, CompilerCacheEnvironment, CompilerCacheLifecycleError,
     CompilerCacheManagedRoot, CompilerCacheMutation, CompilerCacheMutationOperation,
     CompilerCacheMutationPreview, CompilerCacheMutationRequest, CompilerCacheMutationResult,
-    CompilerCachePreparation,
+    CompilerCachePreparation, acquire_compiler_cache_build, begin_compiler_cache_mutation,
+    compiler_cache_environment, load_managed_compiler_cache, prepare_managed_compiler_cache,
+    preview_compiler_cache_clear, preview_compiler_cache_reset_stats,
+    resolve_managed_compiler_cache_for_build,
 };
 pub use lifecycle::{
+    CacheLifecycleError, CacheObjectKind, CacheObjectLease, CacheObjectLeases, CacheObjectProof,
+    CacheObjectRequest, CacheRemovalBlocker, CacheRemovalPreview, CacheRemovalResult,
+    CacheRetainedObject, CacheRetentionRecord, CacheRetentionRelease, CacheRetentionReleasePreview,
     acquire_read_lease, acquire_read_leases, acquire_write_lease, acquire_write_leases,
     apply_removal, apply_retention_release, keep, keep_many, keep_many_validated, keep_validated,
-    preview_removal, preview_retention_release, CacheLifecycleError, CacheObjectKind,
-    CacheObjectLease, CacheObjectLeases, CacheObjectProof, CacheObjectRequest, CacheRemovalBlocker,
-    CacheRemovalPreview, CacheRemovalResult, CacheRetainedObject, CacheRetentionRecord,
-    CacheRetentionRelease, CacheRetentionReleasePreview,
+    preview_removal, preview_retention_release,
 };
 pub use roots::{
+    CacheEnvironment, CacheRoot, RootObservation, RootOrigin, RootResolutionError, RootState,
     archive_cache_root, aros_home, observe_root, resolve_archive_cache_root, resolve_aros_home,
-    resolve_default_compiler_cache_root, resolve_explicit_root, CacheEnvironment, CacheRoot,
-    RootObservation, RootOrigin, RootResolutionError, RootState,
+    resolve_default_compiler_cache_root, resolve_explicit_root,
 };
 pub use status::{
-    cache_status, compiler_cache_status, CacheCapability, CacheFamily, CacheFamilyStatus,
-    CacheFamilyStatusKind, CacheSideEffects, CacheStatus, CompilerCacheStatus, CACHE_STATUS_SCHEMA,
-    COMPILER_CACHE_STATUS_SCHEMA,
+    CACHE_STATUS_SCHEMA, COMPILER_CACHE_STATUS_SCHEMA, CacheCapability, CacheFamily,
+    CacheFamilyStatus, CacheFamilyStatusKind, CacheSideEffects, CacheStatus, CompilerCacheStatus,
+    cache_status, compiler_cache_status,
 };

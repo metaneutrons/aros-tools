@@ -1,6 +1,6 @@
 use super::*;
-use crate::{arch::Architecture, BootstrapAbiProfile, TranspilerProfile};
-use serde_json::{json, Value};
+use crate::{BootstrapAbiProfile, TranspilerProfile, arch::Architecture};
+use serde_json::{Value, json};
 
 const CONTRACT_PATH: &str = "native-build-v1.json";
 const INPUT_FILES: &[(&str, &str)] = &[
@@ -470,14 +470,16 @@ fn native_media_geometry_uses_only_source_numbers_and_revalidates_every_input() 
         fs::write(path, original).unwrap();
     }
     assert_eq!(resolve_media(&fixture).unwrap(), resolved);
-    assert!(crate::native_media::resolve_bound_native_media(
-        &fixture.root(),
-        Path::new(CONTRACT_PATH),
-        &fixture.profile,
-        &crate::sha256_bytes(b"different contract"),
-    )
-    .unwrap_err()
-    .contains("contract SHA-256 differs"));
+    assert!(
+        crate::native_media::resolve_bound_native_media(
+            &fixture.root(),
+            Path::new(CONTRACT_PATH),
+            &fixture.profile,
+            &crate::sha256_bytes(b"different contract"),
+        )
+        .unwrap_err()
+        .contains("contract SHA-256 differs")
+    );
 }
 
 #[test]
@@ -530,9 +532,11 @@ fn native_media_geometry_refuses_semantic_mutations_even_with_matching_input_has
 fn native_media_requires_explicit_inventoried_geometry_and_matching_partition_roles() {
     let fixture = new_fixture();
     assert!(fixture.load().is_ok());
-    assert!(resolve_media(&fixture)
-        .unwrap_err()
-        .contains("no explicit media geometry"));
+    assert!(
+        resolve_media(&fixture)
+            .unwrap_err()
+            .contains("no explicit media geometry")
+    );
 
     let (fixture, _) = media_fixture();
     let original_document: Value =
@@ -571,9 +575,11 @@ fn native_media_requires_explicit_inventoried_geometry_and_matching_partition_ro
             }
         }
         fixture.write_contract(&document);
-        assert!(resolve_media(&fixture)
-            .unwrap_err()
-            .contains("unsupported flags"));
+        assert!(
+            resolve_media(&fixture)
+                .unwrap_err()
+                .contains("unsupported flags")
+        );
     }
 }
 
@@ -584,9 +590,11 @@ fn native_media_geometry_refuses_a_symlink_even_when_it_matches_the_inventory() 
     let path = fixture.root().join("boot/geometry.json");
     fs::rename(&path, fixture.root().join("boot/original.json")).unwrap();
     std::os::unix::fs::symlink("original.json", &path).unwrap();
-    assert!(resolve_media(&fixture)
-        .unwrap_err()
-        .contains("cannot open media geometry"));
+    assert!(
+        resolve_media(&fixture)
+            .unwrap_err()
+            .contains("cannot open media geometry")
+    );
 }
 
 #[test]
@@ -613,9 +621,11 @@ fn native_media_refuses_reinventoried_partition_kind_and_subtype_drift() {
         }
         fixture.write_contract(&document);
         assert!(fixture.load().is_ok());
-        assert!(resolve_media(&fixture)
-            .unwrap_err()
-            .contains("partition formats differ"));
+        assert!(
+            resolve_media(&fixture)
+                .unwrap_err()
+                .contains("partition formats differ")
+        );
     }
     fs::write(fixture.root().join("boot/partitions.csv"), &original_csv).unwrap();
     // A field omitted or explicitly null is not a board-specific default.
@@ -628,14 +638,18 @@ fn native_media_refuses_reinventoried_partition_kind_and_subtype_drift() {
         let mut absent = geometry.clone();
         absent.as_object_mut().unwrap().remove(field);
         write_media_geometry(&fixture, &absent);
-        assert!(resolve_media(&fixture)
-            .unwrap_err()
-            .contains("invalid media geometry"));
+        assert!(
+            resolve_media(&fixture)
+                .unwrap_err()
+                .contains("invalid media geometry")
+        );
         absent[field] = Value::Null;
         write_media_geometry(&fixture, &absent);
-        assert!(resolve_media(&fixture)
-            .unwrap_err()
-            .contains("invalid media geometry"));
+        assert!(
+            resolve_media(&fixture)
+                .unwrap_err()
+                .contains("invalid media geometry")
+        );
     }
 }
 
@@ -660,15 +674,17 @@ fn native_partition_generation_refuses_an_in_tree_csv_symlink() {
     let original = fixture.root().join("boot/original.csv");
     fs::rename(&path, &original).unwrap();
     symlink("original.csv", &path).unwrap();
-    assert!(crate::esp_partition::encode_bound_native_partition_table(
-        &fixture.root(),
-        Path::new(CONTRACT_PATH),
-        &fixture.profile,
-        &contract_hash,
-        0x8000,
-        1 << 20,
-    )
-    .is_err());
+    assert!(
+        crate::esp_partition::encode_bound_native_partition_table(
+            &fixture.root(),
+            Path::new(CONTRACT_PATH),
+            &fixture.profile,
+            &contract_hash,
+            0x8000,
+            1 << 20,
+        )
+        .is_err()
+    );
     assert_eq!(fs::read(original).unwrap(), csv);
 }
 
@@ -822,21 +838,25 @@ fn rejects_incomplete_or_mismatched_profile_abi() {
     let fixture = new_fixture();
     let mut profile = fixture.profile.clone();
     profile.transpiler = None;
-    assert!(error_text(load_native_build_contract(
-        &fixture.directory.path().join("source"),
-        Path::new(CONTRACT_PATH),
-        &profile,
-    ))
-    .contains("no complete transpiler"));
+    assert!(
+        error_text(load_native_build_contract(
+            &fixture.directory.path().join("source"),
+            Path::new(CONTRACT_PATH),
+            &profile,
+        ))
+        .contains("no complete transpiler")
+    );
 
     let mut profile = fixture.profile.clone();
     profile.bootstrap_abi = None;
-    assert!(error_text(load_native_build_contract(
-        &fixture.directory.path().join("source"),
-        Path::new(CONTRACT_PATH),
-        &profile,
-    ))
-    .contains("no complete bootstrap ABI"));
+    assert!(
+        error_text(load_native_build_contract(
+            &fixture.directory.path().join("source"),
+            Path::new(CONTRACT_PATH),
+            &profile,
+        ))
+        .contains("no complete bootstrap ABI")
+    );
 
     let mutations: [fn(&mut Value); 10] = [
         |document: &mut Value| document["profile"] = json!("other-profile"),
@@ -934,11 +954,13 @@ fn source_host_configuration_is_selected_without_guessing_missing_hosts() {
     }
     assert!(contract.make_variables_for_host("linux-aarch64").is_err());
     assert!(contract.make_variables_for_host("").is_err());
-    assert!(!fixture
-        .load()
-        .unwrap()
-        .make_variables
-        .contains_key("HOST_STYLE"));
+    assert!(
+        !fixture
+            .load()
+            .unwrap()
+            .make_variables
+            .contains_key("HOST_STYLE")
+    );
 }
 
 #[test]
@@ -972,9 +994,11 @@ fn source_host_identity_cannot_be_a_shared_default() {
 
         let mut unvalidated =
             serde_json::from_value::<NativeBuildContract>(document.clone()).unwrap();
-        assert!(unvalidated
-            .make_variables_for_host("macos-aarch64")
-            .is_err());
+        assert!(
+            unvalidated
+                .make_variables_for_host("macos-aarch64")
+                .is_err()
+        );
         unvalidated.make_variables.clear();
         unvalidated.host_make_variables.insert(
             "macos-aarch64".into(),
@@ -1049,10 +1073,12 @@ fn source_make_configuration_rejects_syntax_shadowing_and_unbounded_data() {
     }
     let duplicate = r#"{"FLAG":"0","FLAG":"1"}"#;
     let mut deserializer = serde_json::Deserializer::from_str(duplicate);
-    assert!(deserialize_make_variables(&mut deserializer)
-        .unwrap_err()
-        .to_string()
-        .contains("duplicate Make variable"));
+    assert!(
+        deserialize_make_variables(&mut deserializer)
+            .unwrap_err()
+            .to_string()
+            .contains("duplicate Make variable")
+    );
     let too_many: BTreeMap<_, _> = (0..=MAX_MAKE_VARIABLES)
         .map(|index| (format!("FLAG_{index}"), "0"))
         .collect();
@@ -1184,10 +1210,12 @@ fn source_make_include_bindings_reject_uninventoried_paths_and_unsafe_mappings()
 
     let duplicate = r#"{"config/aros.cfg":"arch/first.mk","config/aros.cfg":"arch/second.mk"}"#;
     let mut deserializer = serde_json::Deserializer::from_str(duplicate);
-    assert!(deserialize_make_include_bindings(&mut deserializer)
-        .unwrap_err()
-        .to_string()
-        .contains("duplicate Make include binding"));
+    assert!(
+        deserialize_make_include_bindings(&mut deserializer)
+            .unwrap_err()
+            .to_string()
+            .contains("duplicate Make include binding")
+    );
 
     let too_many: BTreeMap<_, _> = (0..=MAX_NATIVE_MAKE_INCLUDE_BINDINGS)
         .map(|index| {
@@ -1206,11 +1234,13 @@ fn source_make_include_bindings_reject_uninventoried_paths_and_unsafe_mappings()
 #[test]
 fn source_optional_meta_dependencies_load_only_selector_edges_on_recipes() {
     let fixture = new_fixture();
-    assert!(fixture
-        .load()
-        .unwrap()
-        .optional_meta_dependencies
-        .is_empty());
+    assert!(
+        fixture
+            .load()
+            .unwrap()
+            .optional_meta_dependencies
+            .is_empty()
+    );
 
     let mut document = fixture.document.clone();
     document["optional_meta_dependencies"] = json!([

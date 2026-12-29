@@ -1,4 +1,4 @@
-use super::{evaluate_make_expr, evaluate_make_list, MakeExprContext, MakeExprError};
+use super::{MakeExprContext, MakeExprError, evaluate_make_expr, evaluate_make_list};
 use crate::dirs::DirVars;
 use crate::make_vars::collect_vars;
 use crate::parser::join_continuations;
@@ -353,9 +353,11 @@ fn wildcard_is_sorted_and_call_wildcard_keeps_only_regular_files() {
             "${AROS_SOURCE_DIR}/locale/z.po"
         ]
     );
-    assert!(!source_matches
-        .join(" ")
-        .contains(&tree.0.display().to_string()));
+    assert!(
+        !source_matches
+            .join(" ")
+            .contains(&tree.0.display().to_string())
+    );
     assert_eq!(
         evaluate_make_list(
             "$(basename $(notdir $(call WILDCARD,$(SRCDIR)/$(CURDIR)/*.po)))",
@@ -383,9 +385,11 @@ fn missing_cycles_and_unsupported_syntax_are_never_empty_successes() {
         unsupported,
         MakeExprError::UnsupportedFunction { ref name } if name == "eval"
     ));
-    assert!(unsupported
-        .to_string()
-        .contains("transpiler must be updated"));
+    assert!(
+        unsupported
+            .to_string()
+            .contains("transpiler must be updated")
+    );
     assert!(matches!(
         evaluate("", "$(call SOMETHING,x)"),
         Err(MakeExprError::UnresolvedVariables { names, .. })
@@ -542,12 +546,14 @@ fn fetched_port_wildcards_use_physical_files_but_keep_logical_paths() {
     );
 
     // The unpacked port has no such directory: Make's empty result.
-    assert!(evaluate_make_list(
-        "$(wildcard ${AROS_PORTS_DIR}/acpica/source/tools/*.c)",
-        &context
-    )
-    .unwrap()
-    .is_empty());
+    assert!(
+        evaluate_make_list(
+            "$(wildcard ${AROS_PORTS_DIR}/acpica/source/tools/*.c)",
+            &context
+        )
+        .unwrap()
+        .is_empty()
+    );
 
     assert!(matches!(
         evaluate_make_expr(

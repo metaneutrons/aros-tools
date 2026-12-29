@@ -8,14 +8,14 @@ use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::Path;
 
-use aros_common::{open_regular_file_nofollow, sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, open_regular_file_nofollow, sha256_bytes};
 use aros_fetch::engine::cache::CachePayloadNormalization;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::ContractError;
 use crate::compatibility_ports::CompatibilityPortsLock;
 use crate::source_lock::{SourceLock, SourcePurpose};
-use crate::ContractError;
 
 const SOURCE_FETCH_PLAN_SCHEMA: &str = "aros-cache-source-fetch-plan-v1";
 const MAX_SOURCE_FETCH_PLAN_ENTRIES: usize = 256;
@@ -634,8 +634,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        read_selector, SourceCacheIntegrity, SourceCacheRepresentation, SourceCacheRequest,
-        SourceCacheRequestKind, MAX_SELECTOR_BYTES,
+        MAX_SELECTOR_BYTES, SourceCacheIntegrity, SourceCacheRepresentation, SourceCacheRequest,
+        SourceCacheRequestKind, read_selector,
     };
 
     fn source_lock() -> Vec<u8> {

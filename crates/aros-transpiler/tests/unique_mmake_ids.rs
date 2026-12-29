@@ -1,9 +1,8 @@
 mod common;
 
 use aros_transpiler::{
-    collect_mmakefile_fetches_with_context, dirs::DirVars,
-    parse_mmakefile_with_dirs_and_context_and_fetches, shared_program_mmake_names, ModuleType,
-    TargetContext,
+    ModuleType, TargetContext, collect_mmakefile_fetches_with_context, dirs::DirVars,
+    parse_mmakefile_with_dirs_and_context_and_fetches, shared_program_mmake_names,
 };
 use std::{
     collections::BTreeMap,

@@ -3,13 +3,13 @@
 //! The codec checks structural joins only. Authenticity of the signed start,
 //! the dispatcher context and the native run is established elsewhere.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::context::{self, ContextExt};
 use super::json::{canonical_line, exact, parse, positive};
 use super::start;
-use super::{fail, require, Result, MAIN_REF, MAX_BUNDLE, MAX_RECORD};
+use super::{MAIN_REF, MAX_BUNDLE, MAX_RECORD, Result, fail, require};
 
 pub const CLAIM_NAME: &str = "compiler-sdk-dispatch-claim-v2.json";
 pub const SCHEMA: &str = "aros-toolchains-dispatch-claim-v2";
@@ -135,7 +135,7 @@ pub fn validate_claim(
 
 #[cfg(test)]
 pub(crate) mod fixtures {
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     use crate::dispatcher::context::fixtures::{dispatcher, source};
     use crate::dispatcher::json::canonical_line;
@@ -188,7 +188,7 @@ pub(crate) mod fixtures {
 mod tests {
     use serde_json::json;
 
-    use super::fixtures::{bundle_bytes, record_bytes, Selection};
+    use super::fixtures::{Selection, bundle_bytes, record_bytes};
     use super::*;
 
     #[test]
@@ -224,21 +224,27 @@ mod tests {
         assert!(attempt(&|_| {}, "push").is_err());
         assert!(attempt(&|s| s.dispatcher["run_id"] = 1000.into(), "workflow_run").is_err());
         assert!(attempt(&|s| s.dispatcher["run_attempt"] = 2.into(), "workflow_run").is_err());
-        assert!(attempt(
-            &|s| s.dispatcher["source_ref"] = "refs/heads/dev".into(),
-            "workflow_run"
-        )
-        .is_err());
-        assert!(attempt(
-            &|s| s.dispatcher["workflow"] = ".github/workflows/other.yml".into(),
-            "workflow_run"
-        )
-        .is_err());
-        assert!(attempt(
-            &|s| s.dispatcher["repository_id"] = 1.into(),
-            "workflow_run"
-        )
-        .is_err());
+        assert!(
+            attempt(
+                &|s| s.dispatcher["source_ref"] = "refs/heads/dev".into(),
+                "workflow_run"
+            )
+            .is_err()
+        );
+        assert!(
+            attempt(
+                &|s| s.dispatcher["workflow"] = ".github/workflows/other.yml".into(),
+                "workflow_run"
+            )
+            .is_err()
+        );
+        assert!(
+            attempt(
+                &|s| s.dispatcher["repository_id"] = 1.into(),
+                "workflow_run"
+            )
+            .is_err()
+        );
         assert!(attempt(&|s| s.job["id"] = 11.into(), "workflow_run").is_err());
         assert!(attempt(&|s| s.job["check_run_id"] = 12.into(), "workflow_run").is_err());
         assert!(attempt(&|s| s.job["name"] = "x".into(), "workflow_run").is_err());

@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -113,9 +113,11 @@ fn generic_sdk_contract_is_rejected_even_with_an_explicit_epoch_without_mutation
     for epoch in [None, Some(0), Some(946_684_800)] {
         let error =
             super::preflight_consumer_epoch(source.path(), Some("example-sdk"), epoch).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("does not yet support a generic SDK consumer contract"));
+        assert!(
+            error
+                .to_string()
+                .contains("does not yet support a generic SDK consumer contract")
+        );
         assert_eq!(source_snapshot(source.path()), before);
     }
 }

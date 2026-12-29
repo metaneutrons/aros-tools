@@ -1,8 +1,8 @@
 //! Regression tests for source-local host C generator admission.
 
 use super::*;
-use aros_common::native_host_generator::NativeHostFileInput;
 use aros_common::Sha256Digest;
+use aros_common::native_host_generator::NativeHostFileInput;
 use std::fs;
 use std::path::PathBuf;
 
@@ -559,9 +559,7 @@ fn canonical_tool_assignments_are_continuation_aware_and_unique() {
 
     for (duplicate, name) in [
         (
-            format!(
-                "{original}\nFETCH \\\n?= $(SRCDIR)/scripts/fetch.sh\n"
-            ),
+            format!("{original}\nFETCH \\\n?= $(SRCDIR)/scripts/fetch.sh\n"),
             "FETCH",
         ),
         (
@@ -572,14 +570,12 @@ fn canonical_tool_assignments_are_continuation_aware_and_unique() {
         ),
     ] {
         write(&root, &delegated_declaration().tool_recipe, &duplicate);
-        let error = validate_fixture(
-            DELEGATED_MAKEFILE,
-            &root,
-            &delegated_declaration(),
-            None,
-        )
-        .unwrap_err();
-        assert!(error.contains(&format!("duplicate {name} assignments")), "{error}");
+        let error = validate_fixture(DELEGATED_MAKEFILE, &root, &delegated_declaration(), None)
+            .unwrap_err();
+        assert!(
+            error.contains(&format!("duplicate {name} assignments")),
+            "{error}"
+        );
     }
 }
 
@@ -921,10 +917,12 @@ fn sdk_actual_stdc_uses_charset_headers_without_a_generated_c_table() {
     ] {
         assert!(contract.inputs.iter().any(|i| i.path == recipe), "{recipe}");
     }
-    assert!(contract
-        .host_file_generators
-        .iter()
-        .all(|g| g.tool_variable != "GENCTBL" && g.owner != "compiler-stdc-genwcharsupport"));
+    assert!(
+        contract
+            .host_file_generators
+            .iter()
+            .all(|g| g.tool_variable != "GENCTBL" && g.owner != "compiler-stdc-genwcharsupport")
+    );
     let parsed =
         crate::parser::parse_mmakefile_with_context(&root.join(&stdc), &root, &context).unwrap();
     assert!(
@@ -932,10 +930,12 @@ fn sdk_actual_stdc_uses_charset_headers_without_a_generated_c_table() {
         "{:?}",
         parsed.native_graph_errors
     );
-    assert!(parsed
-        .targets
-        .iter()
-        .any(|t| t.mmake_name == "compiler-stdc"));
+    assert!(
+        parsed
+            .targets
+            .iter()
+            .any(|t| t.mmake_name == "compiler-stdc")
+    );
     let deps = parsed
         .explicit_meta_rules
         .iter()
@@ -951,20 +951,24 @@ fn sdk_actual_stdc_uses_charset_headers_without_a_generated_c_table() {
     let headers =
         crate::parser::parse_mmakefile_with_context(&root.join(header_recipe), &root, &context)
             .unwrap();
-    assert!(headers
-        .targets
-        .iter()
-        .any(|t| t.mmake_name == "workbench-libs-charset" && t.genmodule_abi));
+    assert!(
+        headers
+            .targets
+            .iter()
+            .any(|t| t.mmake_name == "workbench-libs-charset" && t.genmodule_abi)
+    );
     assert!(
         headers.native_graph_errors.is_empty(),
         "{:?}",
         headers.native_graph_errors
     );
-    assert!(headers
-        .explicit_meta_rules
-        .iter()
-        .any(|r| r.name == "workbench-libs-charset-includes"
-            && r.dependencies.iter().any(|d| d == "includes-copy")));
+    assert!(
+        headers
+            .explicit_meta_rules
+            .iter()
+            .any(|r| r.name == "workbench-libs-charset-includes"
+                && r.dependencies.iter().any(|d| d == "includes-copy"))
+    );
     assert!(
         headers
             .copy_includes

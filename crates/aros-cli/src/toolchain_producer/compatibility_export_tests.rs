@@ -133,9 +133,11 @@ fn occupied_destination_is_rejected_without_changing_existing_contents() {
 
     let error = publish_fixture(&destination, INPUTS, &evidence_files()).unwrap_err();
 
-    assert!(error
-        .to_string()
-        .contains("already exists or is unavailable"));
+    assert!(
+        error
+            .to_string()
+            .contains("already exists or is unavailable")
+    );
     assert_eq!(snapshot_flat_directory(&destination), before);
 }
 
@@ -148,10 +150,12 @@ fn preflight_rejects_symlinked_ancestor_and_leaf_without_following_them() {
     symlink(&real_parent, &ancestor_link).unwrap();
 
     assert_preflight_rejected(&ancestor_link.join("export"), &[], "no symlink components");
-    assert!(fs::symlink_metadata(&ancestor_link)
-        .unwrap()
-        .file_type()
-        .is_symlink());
+    assert!(
+        fs::symlink_metadata(&ancestor_link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
 
     let leaf_target = temporary.path().join("leaf-target");
     fs::create_dir(&leaf_target).unwrap();
@@ -160,10 +164,12 @@ fn preflight_rejects_symlinked_ancestor_and_leaf_without_following_them() {
     symlink(&leaf_target, &leaf_link).unwrap();
 
     assert_preflight_rejected(&leaf_link, &[], "already exists or is unavailable");
-    assert!(fs::symlink_metadata(&leaf_link)
-        .unwrap()
-        .file_type()
-        .is_symlink());
+    assert!(
+        fs::symlink_metadata(&leaf_link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
     assert_eq!(
         fs::read(leaf_target.join("sentinel")).unwrap(),
         b"target unchanged"
@@ -285,8 +291,10 @@ fn casefold_member_collision_leaves_no_final_output_root() {
 
     let error = publish_fixture(&destination, INPUTS, &files).unwrap_err();
 
-    assert!(error
-        .to_string()
-        .contains("cannot durably stage complete compatibility evidence"));
+    assert!(
+        error
+            .to_string()
+            .contains("cannot durably stage complete compatibility evidence")
+    );
     assert_absent(&destination);
 }

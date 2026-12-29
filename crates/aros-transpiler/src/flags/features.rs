@@ -121,7 +121,9 @@ fn compiler_candidates_match_the_native_configuration() {
             .unwrap();
         let assignment = match key {
             "CFLAGS_NO_VECTORIZE" => {
-                assert!(features.contains(&format!("for flag in {}; do", values.replace(',', " "))));
+                assert!(
+                    features.contains(&format!("for flag in {}; do", values.replace(',', " ")))
+                );
                 format!("{binding}=$flag")
             }
             "NOWARN_MAYBE_UNINITIALIZED" => {

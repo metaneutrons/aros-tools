@@ -73,14 +73,18 @@ fn local_source_identity_refuses_tracked_output_even_when_staged_deleted() {
     let temp = checkout();
     fs::write(temp.path().join("build/fixture/input.c"), b"tracked source").unwrap();
     git(temp.path(), &["add", "-f", "build/fixture/input.c"]);
-    assert!(LocalSourceIdentity::capture(temp.path(), "fixture")
-        .unwrap_err()
-        .contains("tracked"));
+    assert!(
+        LocalSourceIdentity::capture(temp.path(), "fixture")
+            .unwrap_err()
+            .contains("tracked")
+    );
     git(temp.path(), &["commit", "-qm", "Tracked build source"]);
     git(temp.path(), &["rm", "--cached", "build/fixture/input.c"]);
-    assert!(LocalSourceIdentity::capture(temp.path(), "fixture")
-        .unwrap_err()
-        .contains("tracked"));
+    assert!(
+        LocalSourceIdentity::capture(temp.path(), "fixture")
+            .unwrap_err()
+            .contains("tracked")
+    );
 }
 
 #[test]
@@ -96,9 +100,11 @@ fn local_source_identity_cannot_hide_tracked_output_with_git_replace() {
     let head = git_text(temp.path(), &["rev-parse", "HEAD"]).unwrap();
     git(temp.path(), &["rm", "--cached", "build/fixture/input.c"]);
     git(temp.path(), &["replace", &head, &initial]);
-    assert!(LocalSourceIdentity::capture(temp.path(), "fixture")
-        .unwrap_err()
-        .contains("tracked"));
+    assert!(
+        LocalSourceIdentity::capture(temp.path(), "fixture")
+            .unwrap_err()
+            .contains("tracked")
+    );
 }
 
 #[test]
@@ -239,9 +245,11 @@ fn local_source_identity_binds_submodule_content_and_rejects_uninitialized() {
         temp.path(),
         &["submodule", "deinit", "-f", "vendor/dependency"],
     );
-    assert!(LocalSourceIdentity::capture(temp.path(), "fixture")
-        .unwrap_err()
-        .contains("uninitialized"));
+    assert!(
+        LocalSourceIdentity::capture(temp.path(), "fixture")
+            .unwrap_err()
+            .contains("uninitialized")
+    );
 }
 
 #[test]

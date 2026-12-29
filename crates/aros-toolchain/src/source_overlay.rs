@@ -16,12 +16,12 @@ use std::process::Command;
 use std::time::Duration;
 
 use aros_common::{
-    run_output_with_input_and_control, sha256_bytes, CancellationToken, Sha256Digest,
+    CancellationToken, Sha256Digest, run_output_with_input_and_control, sha256_bytes,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::recipe::{safe_relative_path, GitObjectId};
 use crate::ContractError;
+use crate::recipe::{GitObjectId, safe_relative_path};
 
 /// Stable schema identifier of an overlay document.
 pub const SCHEMA: &str = "aros-source-overlay-v1";

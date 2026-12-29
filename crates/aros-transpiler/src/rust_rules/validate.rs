@@ -1,5 +1,5 @@
 //! Check output ownership before exposing a file as an archive provider.
-use super::{generated, Inventory, Plan, Rule, GEN, PORTS};
+use super::{GEN, Inventory, PORTS, Plan, Rule, generated};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn option<'a>(cmd: &'a [String], key: &str) -> Option<&'a str> {

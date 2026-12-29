@@ -1,15 +1,14 @@
 //! Compiler-family substitution must not route input through another family.
 //! Fixture hashes are synthetic; no compiler provenance is claimed.
 
-use aros_common::{sha256_bytes, DiagnosticCode};
+use aros_common::{DiagnosticCode, sha256_bytes};
 use aros_toolchain::{
-    canonical,
+    Recipe, canonical,
     native_declaration::NativeExecutorDeclaration,
-    package::{package, PackageRequest},
-    package_verify::{verify, PackageVerificationRequest},
+    package::{PackageRequest, package},
+    package_verify::{PackageVerificationRequest, verify},
     profiles::Profiles,
     source_lock::SourceLock,
-    Recipe,
 };
 use serde_json::json;
 
@@ -62,7 +61,8 @@ fn native_binding_selects_gnu_without_substituting_llvm_identity() {
     let contract = b"contract";
     let declaration = format!(
         "schema_version = 1\ncontract_id = \"aros-toolchain-producer-v1\"\ncontract_path = \"contracts/toolchain-producer-v1.toml\"\ncontract_sha256 = \"{}\"\ntools_commit = \"{}\"\nsource_lock = \"toolchains/gnu.sources.json\"\nprofiles = \"toolchains/profiles-v1.json\"\n",
-        sha256_bytes(contract), recipe.tools().0.as_str()
+        sha256_bytes(contract),
+        recipe.tools().0.as_str()
     );
     let bound = NativeExecutorDeclaration::parse(declaration.as_bytes())
         .unwrap()
@@ -84,7 +84,8 @@ fn native_binding_rejects_a_compiler_family_substitution() {
     let contract = b"contract";
     let declaration = format!(
         "schema_version = 1\ncontract_id = \"aros-toolchain-producer-v1\"\ncontract_path = \"contracts/toolchain-producer-v1.toml\"\ncontract_sha256 = \"{}\"\ntools_commit = \"{}\"\nsource_lock = \"toolchains/gnu.sources.json\"\nprofiles = \"toolchains/profiles-v1.json\"\n",
-        sha256_bytes(contract), recipe.tools().0.as_str()
+        sha256_bytes(contract),
+        recipe.tools().0.as_str()
     );
     let error = NativeExecutorDeclaration::parse(declaration.as_bytes())
         .unwrap()

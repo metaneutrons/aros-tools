@@ -4,13 +4,13 @@
 #![cfg(unix)]
 
 use aros_common::{
-    sha256_bytes, sha256_file, target::native_host_key, toolchain_tree_inventory,
-    ArosCompilerIdentity, ArosToolchainArtifact, ArosToolchainLock, ArosToolchainManifest,
-    AROS_TOOLCHAIN_MANIFEST_FILE,
+    AROS_TOOLCHAIN_MANIFEST_FILE, ArosCompilerIdentity, ArosToolchainArtifact, ArosToolchainLock,
+    ArosToolchainManifest, sha256_bytes, sha256_file, target::native_host_key,
+    toolchain_tree_inventory,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -709,10 +709,12 @@ fn local_native_cli_refuses_input_changes_during_configure_before_build() {
         1
     );
     assert!(!arguments.lines().any(|line| line == "--build"));
-    assert!(fixture
-        .project
-        .join("build/fixture-target/.aros-local-native-inputs.json")
-        .is_file());
+    assert!(
+        fixture
+            .project
+            .join("build/fixture-target/.aros-local-native-inputs.json")
+            .is_file()
+    );
 }
 
 #[test]
@@ -791,7 +793,9 @@ fn local_rv32_and_rv64_resolve_declared_flat_tools_without_llvm_filenames() {
         assert!(!fixture.store.exists());
         let output = fixture.local("path");
         success(&output);
-        assert!(String::from_utf8_lossy(&output.stdout).contains(fixture.payload.to_str().unwrap()));
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(fixture.payload.to_str().unwrap())
+        );
     }
 }
 
@@ -1094,10 +1098,12 @@ fn producer_cli_packages_and_verifies_both_gnu_widths_without_executing_tools() 
             .unwrap();
         success(&output);
         let document: Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert!(document["archive"]
-            .as_str()
-            .unwrap()
-            .contains("aros-toolchain-v2-gcc16.2.0-binutils2.47-"));
+        assert!(
+            document["archive"]
+                .as_str()
+                .unwrap()
+                .contains("aros-toolchain-v2-gcc16.2.0-binutils2.47-")
+        );
         let output = producer("verify-package")
             .arg("--input-dir")
             .arg(&package)

@@ -10,20 +10,20 @@ use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 
 use aros_common::{
+    AROS_TOOLCHAIN_MANIFEST_FILE, ArosToolchainManifest, AtomicFilePolicy, Sha256Digest,
     finish_sha256, open_regular_file_nofollow, parse_credential_free_https_url,
-    publish_atomic_file, sha256_bytes, sha256_reader, ArosToolchainManifest, AtomicFilePolicy,
-    Sha256Digest, AROS_TOOLCHAIN_MANIFEST_FILE,
+    publish_atomic_file, sha256_bytes, sha256_reader,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
 use crate::package::{canonical_asset_name, pretty_json};
-use crate::package_verify::{verify_members, PackageAssetPaths, PackageVerificationRequest};
+use crate::package_verify::{PackageAssetPaths, PackageVerificationRequest, verify_members};
 use crate::profiles::{Profile, Profiles};
 use crate::recipe::Recipe;
 use crate::source_lock::{CompilerFamily, SourceLock};
-use crate::{canonical, ContractError};
+use crate::{ContractError, canonical};
 
 const INDEX_NAME: &str = "toolchain-index-v1.json";
 const CHECKSUMS_NAME: &str = "SHA256SUMS";
@@ -1348,9 +1348,9 @@ fn safe_source_lock_name(value: &str) -> bool {
 mod tests {
     use super::*;
     use aros_common::sha256_bytes;
-    use serde_json::{json, Map};
+    use serde_json::{Map, json};
 
-    use crate::package::{package, PackageRequest};
+    use crate::package::{PackageRequest, package};
 
     fn fixture_profiles() -> Vec<u8> {
         serde_json::to_vec(&json!({
@@ -1396,9 +1396,11 @@ mod tests {
             stage: IndexStage::PreAttestation,
         };
         let error = parse_source_lock(directory.path(), &request, &recipe).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("LLVM v1 indexing cannot accept GNU"));
+        assert!(
+            error
+                .to_string()
+                .contains("LLVM v1 indexing cannot accept GNU")
+        );
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     }
 
@@ -1599,11 +1601,13 @@ mod tests {
             serde_json::from_slice(&fs::read(final_output.index_path).unwrap()).unwrap();
         assert_eq!(index["release_id"], "fixture-release");
         assert_eq!(index["artifacts"].as_array().unwrap().len(), 9);
-        assert!(index["artifacts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|artifact| artifact["required_paths"].as_array().unwrap().len() >= 26));
+        assert!(
+            index["artifacts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|artifact| artifact["required_paths"].as_array().unwrap().len() >= 26)
+        );
     }
 
     #[test]
@@ -1664,26 +1668,30 @@ mod tests {
         assert_eq!(NativeReleaseIndex::parse(&encoded).unwrap(), output.index);
 
         let text = String::from_utf8(encoded).unwrap();
-        assert!(NativeReleaseIndex::parse(
-            text.replacen('{', "{\"unexpected\":true,", 1).as_bytes()
-        )
-        .is_err());
-        assert!(NativeReleaseIndex::parse(
-            text.replace(
-                "\"release_id\": \"fixture-release\"",
-                "\"release_id\": \"..\""
+        assert!(
+            NativeReleaseIndex::parse(text.replacen('{', "{\"unexpected\":true,", 1).as_bytes())
+                .is_err()
+        );
+        assert!(
+            NativeReleaseIndex::parse(
+                text.replace(
+                    "\"release_id\": \"fixture-release\"",
+                    "\"release_id\": \"..\""
+                )
+                .as_bytes()
             )
-            .as_bytes()
-        )
-        .is_err());
-        assert!(NativeReleaseIndex::parse(
-            text.replace(
-                "\"base_url\": \"https://example.invalid/toolchains/fixture-release\"",
-                "\"base_url\": \"https://example.invalid/toolchains/fixture-release/\""
+            .is_err()
+        );
+        assert!(
+            NativeReleaseIndex::parse(
+                text.replace(
+                    "\"base_url\": \"https://example.invalid/toolchains/fixture-release\"",
+                    "\"base_url\": \"https://example.invalid/toolchains/fixture-release/\""
+                )
+                .as_bytes()
             )
-            .as_bytes()
-        )
-        .is_err());
+            .is_err()
+        );
     }
 
     #[test]

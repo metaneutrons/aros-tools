@@ -3,13 +3,13 @@
 //! A policy explicitly selects a closed native context. It is not a claim that
 //! configure was executed or that generated classic global files were read.
 
-use crate::genmf_projection::{expand_bytes, Limits as GenmfLimits};
+use crate::genmf_projection::{Limits as GenmfLimits, expand_bytes};
 use crate::metamake_owner_graph::{Limits, MetaMakeOwnerGraph, Selection};
 use crate::metamake_project::{ConfiguredProject, ProjectGlobals};
 use crate::parser::TargetContext;
+use aros_common::Diagnostic;
 use aros_common::native_build_contract::LoadedNativeBuildContract;
 use aros_common::native_build_contract::NATIVE_RESERVED_MAKE_VARIABLES;
-use aros_common::Diagnostic;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -1016,12 +1016,14 @@ mod tests {
     #[test]
     fn architecture_families_are_closed_unique_and_opt_in() {
         assert!(validate_architecture_hook_families(&[]).is_ok());
-        assert!(validate_architecture_hook_families(&[
-            "module".into(),
-            "linklib".into(),
-            "set-archincludes".into()
-        ])
-        .is_ok());
+        assert!(
+            validate_architecture_hook_families(&[
+                "module".into(),
+                "linklib".into(),
+                "set-archincludes".into()
+            ])
+            .is_ok()
+        );
         for names in [
             vec!["module".into(), "module".into()],
             vec!["unknown".into()],
@@ -1066,14 +1068,16 @@ mod tests {
 
         let origins = BTreeMap::from([(diagnostic.clone(), inputs.clone())]);
         let mut failures = vec![diagnostic.clone()];
-        assert!(partition_uninvoked_failures(
-            &mut failures,
-            &origins,
-            &BTreeSet::new(),
-            &inputs,
-            &selected
-        )
-        .is_empty());
+        assert!(
+            partition_uninvoked_failures(
+                &mut failures,
+                &origins,
+                &BTreeSet::new(),
+                &inputs,
+                &selected
+            )
+            .is_empty()
+        );
         assert_eq!(failures, [diagnostic]);
     }
 
@@ -1085,36 +1089,42 @@ mod tests {
         for recipes in [BTreeSet::new(), unknown] {
             let mut failures = vec![diagnostic.clone()];
             let origins = BTreeMap::from([(diagnostic.clone(), recipes)]);
-            assert!(partition_uninvoked_failures(
+            assert!(
+                partition_uninvoked_failures(
+                    &mut failures,
+                    &origins,
+                    &BTreeSet::new(),
+                    &inputs,
+                    &BTreeSet::new()
+                )
+                .is_empty()
+            );
+            assert_eq!(failures.as_slice(), std::slice::from_ref(&diagnostic));
+        }
+        let mut failures = vec![diagnostic.clone()];
+        assert!(
+            partition_uninvoked_failures(
                 &mut failures,
-                &origins,
+                &BTreeMap::new(),
                 &BTreeSet::new(),
                 &inputs,
                 &BTreeSet::new()
             )
-            .is_empty());
-            assert_eq!(failures.as_slice(), std::slice::from_ref(&diagnostic));
-        }
-        let mut failures = vec![diagnostic.clone()];
-        assert!(partition_uninvoked_failures(
-            &mut failures,
-            &BTreeMap::new(),
-            &BTreeSet::new(),
-            &inputs,
-            &BTreeSet::new()
-        )
-        .is_empty());
+            .is_empty()
+        );
         assert_eq!(failures.as_slice(), std::slice::from_ref(&diagnostic));
         let origins = BTreeMap::from([(diagnostic.clone(), inputs.clone())]);
         let mut failures = vec![diagnostic.clone()];
-        assert!(partition_uninvoked_failures(
-            &mut failures,
-            &origins,
-            &BTreeSet::from([diagnostic.clone()]),
-            &inputs,
-            &BTreeSet::new()
-        )
-        .is_empty());
+        assert!(
+            partition_uninvoked_failures(
+                &mut failures,
+                &origins,
+                &BTreeSet::from([diagnostic.clone()]),
+                &inputs,
+                &BTreeSet::new()
+            )
+            .is_empty()
+        );
         assert_eq!(failures, [diagnostic]);
     }
 
@@ -1127,14 +1137,16 @@ mod tests {
         let inputs = BTreeSet::from(["other/mmakefile.src".into()]);
         let origins = BTreeMap::from([(diagnostic.clone(), inputs.clone())]);
         let mut failures = vec![diagnostic.clone()];
-        assert!(partition_uninvoked_failures(
-            &mut failures,
-            &origins,
-            &BTreeSet::new(),
-            &inputs,
-            &BTreeSet::new()
-        )
-        .is_empty());
+        assert!(
+            partition_uninvoked_failures(
+                &mut failures,
+                &origins,
+                &BTreeSet::new(),
+                &inputs,
+                &BTreeSet::new()
+            )
+            .is_empty()
+        );
         assert_eq!(failures, [diagnostic]);
     }
 
@@ -1146,14 +1158,16 @@ mod tests {
         let inputs = BTreeSet::from(["other/mmakefile.src".into()]);
         let origins = BTreeMap::from([(diagnostic.clone(), inputs.clone())]);
         let mut failures = vec![diagnostic.clone()];
-        assert!(partition_uninvoked_failures(
-            &mut failures,
-            &origins,
-            &BTreeSet::new(),
-            &inputs,
-            &BTreeSet::new()
-        )
-        .is_empty());
+        assert!(
+            partition_uninvoked_failures(
+                &mut failures,
+                &origins,
+                &BTreeSet::new(),
+                &inputs,
+                &BTreeSet::new()
+            )
+            .is_empty()
+        );
         assert_eq!(failures, [diagnostic]);
     }
 
@@ -1339,11 +1353,13 @@ mod tests {
             },
         ];
         assert!(validate_global_snapshot_paths(&configured, &snapshots).is_ok());
-        assert!(validate_global_snapshot_paths(
-            &configured,
-            &snapshots.into_iter().rev().collect::<Vec<_>>()
-        )
-        .is_err());
+        assert!(
+            validate_global_snapshot_paths(
+                &configured,
+                &snapshots.into_iter().rev().collect::<Vec<_>>()
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1415,9 +1431,11 @@ $(GENINCDIR)/generated/table.h : $(OBJDIR)/table.s | $(GENINCDIR)/generated
         fs::create_dir(root.path().join("config")).unwrap();
         let configuration = "AROS_DEVELOPER = $(TARGETDIR)/SYS/Developer\n";
         fs::write(root.path().join("config/make.cfg.in"), configuration).unwrap();
-        assert!(projection
-            .verify_assembly_headers(root.path(), &headers)
-            .is_err());
+        assert!(
+            projection
+                .verify_assembly_headers(root.path(), &headers)
+                .is_err()
+        );
         projection.sealed_configuration_inputs.insert(
             "config/make.cfg.in".into(),
             aros_common::sha256_bytes(configuration.as_bytes()).to_string(),
@@ -1430,19 +1448,25 @@ $(GENINCDIR)/generated/table.h : $(OBJDIR)/table.s | $(GENINCDIR)/generated
             "AROS_DEVELOPER = changed\n",
         )
         .unwrap();
-        assert!(projection
-            .verify_assembly_headers(root.path(), &headers)
-            .is_err());
+        assert!(
+            projection
+                .verify_assembly_headers(root.path(), &headers)
+                .is_err()
+        );
         fs::write(root.path().join("config/make.cfg.in"), configuration).unwrap();
         let mut changed = headers.clone();
         changed[0].arguments.push("-O3".into());
-        assert!(projection
-            .verify_assembly_headers(root.path(), &changed)
-            .is_err());
+        assert!(
+            projection
+                .verify_assembly_headers(root.path(), &changed)
+                .is_err()
+        );
         let duplicates = vec![headers[0].clone(), headers[0].clone()];
-        assert!(projection
-            .verify_assembly_headers(root.path(), &duplicates)
-            .is_err());
+        assert!(
+            projection
+                .verify_assembly_headers(root.path(), &duplicates)
+                .is_err()
+        );
         let mut ambiguous = metadata.clone();
         ambiguous.insert("other/mmakefile".into(), "#MM provider\n".into());
         projection.graph = MetaMakeOwnerGraph::parse_with_declared_absence(
@@ -1452,9 +1476,11 @@ $(GENINCDIR)/generated/table.h : $(OBJDIR)/table.s | $(GENINCDIR)/generated
             Limits::default(),
         )
         .unwrap();
-        assert!(projection
-            .verify_assembly_headers(root.path(), &headers)
-            .is_err());
+        assert!(
+            projection
+                .verify_assembly_headers(root.path(), &headers)
+                .is_err()
+        );
         projection.graph = MetaMakeOwnerGraph::parse_with_declared_absence(
             &metadata,
             &BTreeMap::new(),
@@ -1467,9 +1493,11 @@ $(GENINCDIR)/generated/table.h : $(OBJDIR)/table.s | $(GENINCDIR)/generated
             format!("{source}# changed\n"),
         )
         .unwrap();
-        assert!(projection
-            .verify_assembly_headers(root.path(), &headers)
-            .is_err());
+        assert!(
+            projection
+                .verify_assembly_headers(root.path(), &headers)
+                .is_err()
+        );
     }
 
     #[test]
@@ -1514,13 +1542,15 @@ $(GENINCDIR)/generated/table.h : $(OBJDIR)/table.s | $(GENINCDIR)/generated
 
     #[test]
     fn context_known_selector_cannot_be_declared_absent() {
-        assert!(validate_context_selectors(
-            &selector_globals(),
-            &BTreeSet::from(["FAMILY".into()]),
-            &selector_context(),
-        )
-        .unwrap_err()
-        .contains("both context-bound and declared absent"));
+        assert!(
+            validate_context_selectors(
+                &selector_globals(),
+                &BTreeSet::from(["FAMILY".into()]),
+                &selector_context(),
+            )
+            .unwrap_err()
+            .contains("both context-bound and declared absent")
+        );
     }
 
     #[test]
@@ -1585,16 +1615,20 @@ $(GENINCDIR)/generated/table.h : $(OBJDIR)/table.s | $(GENINCDIR)/generated
         projection.snapshots = expected;
         assert!(projection.verify(root.path()).is_ok());
         fs::write(root.path().join("module/mmakefile.src"), "source-v2").unwrap();
-        assert!(projection
-            .verify(root.path())
-            .unwrap_err()
-            .contains("module/mmakefile.src"));
+        assert!(
+            projection
+                .verify(root.path())
+                .unwrap_err()
+                .contains("module/mmakefile.src")
+        );
         fs::write(root.path().join("module/mmakefile.src"), "source-v1").unwrap();
         fs::write(root.path().join("config/make.tmpl"), "template-v2").unwrap();
-        assert!(projection
-            .verify(root.path())
-            .unwrap_err()
-            .contains("config/make.tmpl"));
+        assert!(
+            projection
+                .verify(root.path())
+                .unwrap_err()
+                .contains("config/make.tmpl")
+        );
     }
 
     #[test]

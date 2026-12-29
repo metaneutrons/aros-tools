@@ -23,12 +23,12 @@
 use serde_json::Value;
 
 use super::binding::{self, Selection};
-use super::claim::{sha256_hex, validate_claim, Dispatcher, CLAIM_NAME, NATIVE_WORKFLOW};
+use super::claim::{CLAIM_NAME, Dispatcher, NATIVE_WORKFLOW, sha256_hex, validate_claim};
 use super::context;
 use super::json::{digest, exact, positive};
 use super::provider::Provider;
 use super::{
-    require, require_integrity, Kind, Rejection, Result, MAX_BUNDLE, MAX_RECORD, REPOSITORY,
+    Kind, MAX_BUNDLE, MAX_RECORD, REPOSITORY, Rejection, Result, require, require_integrity,
 };
 
 /// Native workflow file name inside the fixed repository.

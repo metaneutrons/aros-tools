@@ -1,11 +1,11 @@
 //! Native dependency graph audit, optional-edge validation and contract roots.
 
 use super::{
-    arch_compatible, arch_of, endpoint, failure, has_public_link_archive,
-    inventory_has_public_link_archive, inventory_runtime_name, supports_genmodule_client_archives,
-    target_runtime_name, ArosError, BTreeMap, BTreeSet, DependencyGraph, Diagnostic,
-    DiagnosticCode, DiagnosticSet, DiagnosticStage, ModuleType, NativeBuildContract,
-    NativeMetaAbsence, NativeOptionalMetaDependency, Result, TargetContext,
+    ArosError, BTreeMap, BTreeSet, DependencyGraph, Diagnostic, DiagnosticCode, DiagnosticSet,
+    DiagnosticStage, ModuleType, NativeBuildContract, NativeMetaAbsence,
+    NativeOptionalMetaDependency, Result, TargetContext, arch_compatible, arch_of, endpoint,
+    failure, has_public_link_archive, inventory_has_public_link_archive, inventory_runtime_name,
+    supports_genmodule_client_archives, target_runtime_name,
 };
 
 impl DependencyGraph {
@@ -68,10 +68,10 @@ impl DependencyGraph {
                 continue;
             };
             for dependency in dependencies {
-                if let Ok(bound) = endpoint(dependency, context) {
-                    if !report.reachable.contains(&bound) {
-                        parents.entry(bound).or_insert_with(|| name.clone());
-                    }
+                if let Ok(bound) = endpoint(dependency, context)
+                    && !report.reachable.contains(&bound)
+                {
+                    parents.entry(bound).or_insert_with(|| name.clone());
                 }
                 pending.insert(dependency.clone());
             }

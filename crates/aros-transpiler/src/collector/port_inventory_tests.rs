@@ -1,14 +1,18 @@
 use super::*;
 use crate::{
     fetch::collect_source_fetches,
-    testing::{dirs, target_context, TempTree},
+    testing::{TempTree, dirs, target_context},
 };
 use std::fs;
 
 fn owned(root: &Path) -> Vec<FetchDecl> {
     let (fetches, _, _) = collect_source_fetches(
         "%fetch mmake=fetch-sample archive=sample destination=$(PORTSDIR)/owned suffixes=tar.gz archive_origins=https://example.invalid",
-        Path::new(""),root,None,None);
+        Path::new(""),
+        root,
+        None,
+        None,
+    );
     assert_eq!(fetches.len(), 1);
     fetches
 }
@@ -100,12 +104,12 @@ fn mixed_inventory_requires_active_unambiguous_providers_and_real_inputs() {
         inventory.generated(&inv, &sources, plan, &groups).is_some()
     };
     let check = |body: &str| check_plan(body, None);
-    let named="#MM client : produce\nproduce :\n\tpython3 $(PORTSDIR)/owned/gen.py --out-c \"$(GENDIR)/test/unit.c\" --out-h \"$(GENDIR)/test/unit.h\"";
+    let named = "#MM client : produce\nproduce :\n\tpython3 $(PORTSDIR)/owned/gen.py --out-c \"$(GENDIR)/test/unit.c\" --out-h \"$(GENDIR)/test/unit.h\"";
     let grouped = named.replace(
         "produce :",
         "produce : $(GENDIR)/test/unit.c\n$(GENDIR)/test/unit.c $(GENDIR)/test/unit.h &: $(PORTSDIR)/owned/gen.py",
     );
-    let independent="#MM client : produce\nproduce : $(GENDIR)/test/unit.c\n$(GENDIR)/test/unit.c $(GENDIR)/test/unit.h $(GENDIR)/test/aux.h : $(PORTSDIR)/owned/gen.py\n\t$(Q)$(PYTHON) $(PYTHON_FLAGS) $< -C $(GENDIR)/test/unit.c --extra-hdr $(GENDIR)/test/aux.h -H $(GENDIR)/test/unit.h";
+    let independent = "#MM client : produce\nproduce : $(GENDIR)/test/unit.c\n$(GENDIR)/test/unit.c $(GENDIR)/test/unit.h $(GENDIR)/test/aux.h : $(PORTSDIR)/owned/gen.py\n\t$(Q)$(PYTHON) $(PYTHON_FLAGS) $< -C $(GENDIR)/test/unit.c --extra-hdr $(GENDIR)/test/aux.h -H $(GENDIR)/test/unit.h";
     assert!(check(independent));
     let mut plan = crate::rust_rules::Plan::default();
     let output = format!("{GENERATED}test/unit.c");
@@ -251,10 +255,8 @@ IDS := $(shell $(SED) -n "/^ids = \[/,/^\]/p" $(src)/list | grep -o "'id[0-9a-f]
             "${AROS_PORTS_DIR}/owned/id01"
         ]
     );
-    assert!(parsed.native_graph_errors.iter().any(|d| d
-        .context
-        .as_ref()
-        .and_then(|c| c.target.as_deref())
-        == Some("client")
-        && d.message.contains("native manifest binding")));
+    assert!(parsed.native_graph_errors.iter().any(|d| {
+        d.context.as_ref().and_then(|c| c.target.as_deref()) == Some("client")
+            && d.message.contains("native manifest binding")
+    }));
 }

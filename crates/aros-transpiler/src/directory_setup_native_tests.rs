@@ -1,7 +1,7 @@
 use super::collect_native_directory_setups;
 use crate::dirs::DirVars;
 use crate::make_vars::collect_vars_impl;
-use crate::parser::{join_continuations, TargetContext};
+use crate::parser::{TargetContext, join_continuations};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;

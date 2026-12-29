@@ -174,9 +174,11 @@ fn explicit_jsonl_log_uses_the_stable_schema() {
         .collect();
     assert_eq!(records[0]["schema"], "aros-romtool-log-v1");
     assert_eq!(records[0]["event"], "invocation.start");
-    assert!(records
-        .iter()
-        .any(|record| record["event"] == "invocation.complete"));
+    assert!(
+        records
+            .iter()
+            .any(|record| record["event"] == "invocation.complete")
+    );
     assert!(records[0].get("timestamp").is_none());
     assert!(records[0].get("hostname").is_none());
 }
@@ -366,13 +368,15 @@ fn post_rename_sync_failure_reports_uncertain_without_deleting_extraction() {
     let package = directory.path().join("kickstart.pkg");
     let destination = directory.path().join("extracted");
     fs::write(&member, b"\x7fELFpayload").unwrap();
-    assert!(Command::new(env!("CARGO_BIN_EXE_aros-romtool"))
-        .args(["pkg", "create", "--output"])
-        .arg(&package)
-        .arg(&member)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_aros-romtool"))
+            .args(["pkg", "create", "--output"])
+            .arg(&package)
+            .arg(&member)
+            .status()
+            .unwrap()
+            .success()
+    );
 
     let result = Command::new(env!("CARGO_BIN_EXE_aros-romtool"))
         .env(

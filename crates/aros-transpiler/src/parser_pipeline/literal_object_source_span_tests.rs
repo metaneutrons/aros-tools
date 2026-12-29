@@ -102,20 +102,24 @@ fn path_valued_rejected_rule_owner_uses_exact_source_chain_proof() {
             .and_then(|context| context.target.as_deref()),
         Some("canonical-owner")
     );
-    assert!(diagnostics[0]
-        .message
-        .contains("exact source consumer chain: build/tools/helper -> canonical-owner"));
+    assert!(
+        diagnostics[0]
+            .message
+            .contains("exact source consumer chain: build/tools/helper -> canonical-owner")
+    );
 
-    assert!(super::rejected_rule_owner_proofs(
-        "canonical-owner",
-        true,
-        (snapshot, Some(&line_states)),
-        &scope,
-        &dirs,
-        (tree.path(), Path::new("arch/example")),
-        2,
-    )
-    .is_none());
+    assert!(
+        super::rejected_rule_owner_proofs(
+            "canonical-owner",
+            true,
+            (snapshot, Some(&line_states)),
+            &scope,
+            &dirs,
+            (tree.path(), Path::new("arch/example")),
+            2,
+        )
+        .is_none()
+    );
     let canonical = super::source_rejection_diagnostics(
         source,
         Some(2),
@@ -142,16 +146,18 @@ fn rejected_rule_owner_proof_keeps_incomplete_and_unknown_snapshots_unowned() {
     );
     let dirs = crate::dirs::DirVars::load(tree.path());
     for configuration_is_complete in [false, true] {
-        assert!(super::rejected_rule_owner_proofs(
-            "build/tools/helper",
-            configuration_is_complete,
-            (snapshot, Some(&line_states)),
-            &scope,
-            &dirs,
-            (tree.path(), Path::new("arch/example")),
-            2,
-        )
-        .is_none());
+        assert!(
+            super::rejected_rule_owner_proofs(
+                "build/tools/helper",
+                configuration_is_complete,
+                (snapshot, Some(&line_states)),
+                &scope,
+                &dirs,
+                (tree.path(), Path::new("arch/example")),
+                2,
+            )
+            .is_none()
+        );
     }
 }
 
@@ -180,7 +186,7 @@ fn rejected_rule_owner_proof_cannot_ignore_optional_generated_dependency_include
 }
 
 use super::{join_continuations, literal_object_source_anchors};
-use crate::local_make_includes::{inline_native_make_configuration, LocalMakeIncludeLimits};
+use crate::local_make_includes::{LocalMakeIncludeLimits, inline_native_make_configuration};
 use std::collections::BTreeMap;
 use std::path::Path;
 

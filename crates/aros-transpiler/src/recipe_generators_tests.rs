@@ -4,7 +4,7 @@ use crate::{
     collector::port_inventory::Inventory,
     fetch::collect_source_fetches,
     make_vars::collect_port_scope,
-    testing::{dirs, target_context, TempTree},
+    testing::{TempTree, dirs, target_context},
 };
 use std::{fs, path::Path};
 
@@ -124,9 +124,11 @@ fn file_rules_chain_and_publish_grouped_targets_once() {
         arguments(&group, 2)[..3],
         ["--tool-version=0.29.4", "cbindgen", "-q"]
     );
-    assert!(group
-        .local_inputs
-        .contains(&"${AROS_SOURCE_DIR}/local.sh".to_owned()));
+    assert!(
+        group
+            .local_inputs
+            .contains(&"${AROS_SOURCE_DIR}/local.sh".to_owned())
+    );
 }
 
 #[test]

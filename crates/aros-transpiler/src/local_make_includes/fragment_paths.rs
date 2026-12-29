@@ -16,7 +16,7 @@
 
 use crate::dirs::DirVars;
 use crate::make_vars::collect_vars;
-use crate::{evaluate_make_expr, MakeExprContext};
+use crate::{MakeExprContext, evaluate_make_expr};
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
 

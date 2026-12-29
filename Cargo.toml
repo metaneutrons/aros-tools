@@ -1,5 +1,5 @@
 [workspace]
-resolver = "2"
+resolver = "3"
 members = [
     "crates/aros-common",
     "crates/aros-cache",
@@ -20,7 +20,7 @@ members = [
 
 [workspace.package]
 version = "0.6.28"
-edition = "2021"
+edition = "2024"
 rust-version = "1.101"
 authors = ["AROS Development Team <core@aros.org>", "Fabian Schmieder <@metaneutrons>"]
 license = "GPL-3.0-or-later"

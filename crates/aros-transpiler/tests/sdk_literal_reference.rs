@@ -1,6 +1,6 @@
 //! Byte comparison of the native literal pkg-config recipe and its generated build.
 use aros_transpiler::{
-    generate_cmake, parse_mmakefile_with_context, DependencyGraph, TargetContext,
+    DependencyGraph, TargetContext, generate_cmake, parse_mmakefile_with_context,
 };
 use std::{fs, path::PathBuf, process::Command};
 
@@ -34,10 +34,12 @@ fn literal_pc_matches_make() {
         "{:?}",
         parsed.capability_errors
     );
-    assert!(parsed
-        .targets
-        .iter()
-        .any(|t| t.mmake_name == "workbench-libs-z" && t.genmodule_abi));
+    assert!(
+        parsed
+            .targets
+            .iter()
+            .any(|t| t.mmake_name == "workbench-libs-z" && t.genmodule_abi)
+    );
     let rule = parsed
         .sdk_text_rules
         .into_iter()
@@ -203,7 +205,7 @@ fn version_header_matches_make() {
     let root = temp.path().canonicalize().unwrap();
     let build = root.join("build");
     let rel = "libssh/libssh-0.12.2/include/libssh/libssh_version.h";
-    let template="@libssh_VERSION_MAJOR@ @libssh_VERSION_MAJOR@\r\n@libssh_VERSION_MINOR@.@libssh_VERSION_PATCH@\n@libssh_VERSION_PATCH@";
+    let template = "@libssh_VERSION_MAJOR@ @libssh_VERSION_MAJOR@\r\n@libssh_VERSION_MINOR@.@libssh_VERSION_PATCH@\n@libssh_VERSION_PATCH@";
     for folder in [root.join("native"), build.join("ports")] {
         let path = folder.join(format!("{rel}.cmake"));
         fs::create_dir_all(path.parent().unwrap()).unwrap();
