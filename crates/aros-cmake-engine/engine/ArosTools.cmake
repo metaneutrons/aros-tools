@@ -37,7 +37,7 @@ function(aros_configure_rust_tools)
 
     if(NOT AROS_RUST_TOOLS_DIR)
         message(FATAL_ERROR
-            "AROS-NX requires the aros-tools host executable suite. Install "
+            "The AROS engine requires the aros-tools host executable suite. Install "
             "aros-tools so aros-transpiler is in PATH, or configure "
             "-DAROS_RUST_TOOLS_DIR=/absolute/path/to/bin. aros-cli supplies "
             "this setting automatically.")

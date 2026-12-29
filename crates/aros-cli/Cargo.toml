@@ -18,7 +18,7 @@ copyright = "2026, AROS Development Team and Fabian Schmieder"
 license-file = ["../../LICENSE", "0"]
 extended-description = """\
 Native host-side build, translation, verification and board tooling for \
-pristine upstream AROS and AROS-NX source checkouts."""
+pristine upstream AROS source checkouts."""
 depends = "$auto, ca-certificates, cmake, curl, git, ninja-build, patch, python3"
 section = "devel"
 priority = "optional"

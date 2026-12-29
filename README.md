@@ -7,7 +7,7 @@
 [Documentation](https://aros.metaneutrons.cc/aros-tools/) ·
 [Installation](https://aros.metaneutrons.cc/aros-tools/getting-started/installation/) ·
 [Command reference](https://aros.metaneutrons.cc/aros-tools/reference/cli/) ·
-[AROS-NX](https://github.com/metaneutrons/AROS-NX) ·
+[AROS](https://github.com/aros-development-team/AROS) ·
 [Toolchains](https://github.com/metaneutrons/aros-toolchains)
 
 [![Workspace CI](https://github.com/metaneutrons/aros-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/metaneutrons/aros-tools/actions/workflows/ci.yml)
@@ -48,9 +48,8 @@ machine-local conventions. `aros-tools` makes those boundaries explicit:
 - deterministic artifacts, manifests, SBOMs, checksums and provenance are
   release requirements, not afterthoughts.
 
-The goal is practical: contributors can develop against a pristine upstream
-checkout, while AROS-NX can add reviewed extensions without forking the tool
-experience.
+The goal is practical: contributors develop against a pristine upstream
+checkout, and the tools carry everything they need beside it.
 
 ## Quick start: build from source
 
@@ -77,12 +76,12 @@ tools as separate processes, so their command contracts, logs and failure
 boundaries remain independent. A workspace build also creates the internal
 `aros-release` qualification producer; it is not part of an installation.
 
-For an AROS checkout, begin with the workflow guide that matches your source:
+For an AROS checkout, begin with one of these guides:
 
-| Source tree | Guide | Current boundary |
+| Task | Guide | Current boundary |
 | --- | --- | --- |
-| Pristine upstream AROS | [Upstream AROS workflow](https://aros.metaneutrons.cc/aros-tools/workflows/upstream-aros/) | source initialization, graph validation and independent component tools use built-in target defaults; a complete product still needs the reviewed source compatibility layer |
-| AROS-NX | [AROS-NX workflow](https://aros.metaneutrons.cc/aros-tools/workflows/aros-nx/) | reviewed target and release contracts are available through the selected checkout |
+| Work with the source | [Upstream AROS workflow](https://aros.metaneutrons.cc/aros-tools/workflows/upstream-aros/) | source initialization, graph validation and independent component tools use built-in target defaults |
+| Build AROS | [Build workflow](https://aros.metaneutrons.cc/aros-tools/workflows/build/) | `pc-x86_64` with an explicit LLVM cross-toolchain; the guide lists what is confirmed |
 
 Do not use an unpublished release URL as a shortcut. The
 [installation guide](https://aros.metaneutrons.cc/aros-tools/getting-started/installation/)
@@ -201,7 +200,7 @@ checkout, documentation build or real product builds. Run `docs` for the locked
 Astro build and link checks; it requires Node.js 24 or newer and npm.
 
 `source-test` adds the full source-coupled Rust suite with an explicit, exact
-qualified AROS-NX checkout. The expensive CMake-engine sweep is reserved for
+qualified AROS checkout. The expensive CMake-engine sweep is reserved for
 explicit `test`/`all` integration checkpoints and the integrated `main` CI lane,
 not every PR iteration. `all` also includes quality and documentation.
 The real GRUB fixture runs only on Darwin/arm64; Linux reports that omission
@@ -301,8 +300,8 @@ covers content structure, source verification and local preview.
 Unless a file states otherwise, the Rust workspace and documentation are
 available under the [GNU General Public License, version 3 or later](LICENSE).
 
-That covers this tooling, not what it produces. AROS sources, AROS-NX sources
-and every build product keep the licenses of their own upstreams, and nothing
+That covers this tooling, not what it produces. AROS sources and
+every build product keep the licenses of their own upstreams, and nothing
 here changes them.
 
 ## Contributing and security

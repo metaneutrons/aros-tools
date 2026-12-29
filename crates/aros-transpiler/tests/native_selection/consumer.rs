@@ -686,7 +686,7 @@ fn cmake_forwards_consumer_binding_to_both_real_graph_passes() {
         engine
             .find("aros_validate_native_consumer_contract()")
             .unwrap()
-            < engine.find("project(AROS-NX").unwrap()
+            < engine.find("project(AROS-Engine").unwrap()
     );
 }
 

@@ -46,8 +46,8 @@ Fork contributors can keep the fork as `origin` while recording the reviewed
 upstream identity separately:
 
 ```console
-aros source init ./AROS-NX \
-  --fork git@github.com:example/AROS-NX.git \
+aros source init ./AROS \
+  --fork git@github.com:example/AROS.git \
   --upstream https://github.com/aros-development-team/AROS.git \
   --ref refs/heads/master
 ```
@@ -74,11 +74,10 @@ refs, grafts, repository-local attributes, filters, sparse-checkout controls,
 URL rewrites, credential helpers and other checkout-affecting local Git config
 are rejected.
 
-Target-graph validation supplies the complete MetaMake selector context. New
-profiles declare `[targets.transpiler]` in `aros-targets.toml`; the bridge for
-older AROS-NX revisions accepts only a matching named CMake preset and reviewed
-CMake defaults. A changed or incomplete context fails closed instead of being
-re-derived from architecture guesses.
+Target-graph validation supplies the complete MetaMake selector context. Every
+profile declares `[targets.transpiler]`, either in the embedded defaults or in
+the checkout's `aros-targets.toml`. A missing or incomplete context fails closed
+instead of being re-derived from architecture guesses.
 
 A persistent owner record protected by a non-blocking kernel lock serializes
 `aros` source operations; its file is deliberately reused and must not be

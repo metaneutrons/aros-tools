@@ -28,7 +28,7 @@ Run the canonical aros-tools workspace gate from any directory.
 
 The source-test, test and all gates require AROS_TEST_SOURCE_ROOT to name the
 exact upstream AROS checkout used by the versioned source contract. Their
-source-coupled tests were qualified against the retired AROS-NX tree and are
+source-coupled tests were qualified against a retired AROS fork and are
 being re-qualified against upstream; CI runs portable-test until then.
 check and portable-test reject that variable rather than silently ignore it.
 Use test/all at the integration checkpoints documented in CONTRIBUTING.md;

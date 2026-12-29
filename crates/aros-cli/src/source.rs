@@ -986,7 +986,7 @@ fn validate_target_graphs(
         fs::create_dir_all(&profile_dir).into_diagnostic()?;
         let graph = profile_dir.join("generated_targets.cmake");
 
-        let context = transpiler_context::resolve(checkout, profile)?;
+        let context = transpiler_context::resolve(profile)?;
         let mut command = Command::new(&transpiler);
         let architecture = match &producer {
             Some(export) if profile.native_build_contract.is_some() => {

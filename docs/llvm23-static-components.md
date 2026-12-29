@@ -32,4 +32,4 @@ included in the current inventory.
 
 This measurement establishes component selection, not successful AROS target
 compilation, Mesa linking, or runtime behavior. Those require qualification
-against the exact released `aros-tools`, AROS-NX source, and compiler SDK.
+against the exact released `aros-tools`, AROS source, and compiler SDK.

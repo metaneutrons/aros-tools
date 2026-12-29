@@ -350,7 +350,7 @@ jobs:
           rustup toolchain install "$toolchain" --profile minimal
           rustup show active-toolchain
       # The source-coupled Rust tests and the source-dependent CMake engine
-      # fixtures were qualified against the retired AROS-NX tree. Until they
+      # fixtures were qualified against a retired AROS fork. Until they
       # are re-qualified against upstream AROS, every lane compiles them and
       # runs only the source-independent suite.
       - name: Run portable workspace tests

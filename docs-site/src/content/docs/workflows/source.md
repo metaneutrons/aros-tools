@@ -32,11 +32,12 @@ aros source init ~/Source/AROS \
 `origin` points at your fork; `upstream` keeps the canonical repository.
 Git transport is non-interactive, so configure SSH access before running it.
 
-To make AROS-NX the canonical source instead:
+To follow a different repository as the canonical source, name it with
+`--upstream`:
 
 ```sh
-aros source init ~/Source/AROS-NX \
-  --upstream https://github.com/metaneutrons/AROS-NX.git
+aros source init ~/Source/AROS-fork \
+  --upstream https://github.com/OWNER/AROS.git
 ```
 
 ## Select a branch, tag, or commit

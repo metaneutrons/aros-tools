@@ -64,8 +64,8 @@ pub struct NativeBuildContract {
     pub host_file_generators: Vec<crate::native_host_generator::NativeHostFileGenerator>,
     /// How `%build_archspecific ... compiler=kernel` sources are compiled.
     /// The only admitted value, `target`, is the source's declaration that
-    /// its kernel code builds in the target compiler role, as AROS-NX already
-    /// builds pc's kernel. Absent, such sources have no native producer.
+    /// its kernel code builds in the target compiler role.
+    /// Absent, such sources have no native producer.
     #[serde(default)]
     pub kernel_compiler_role: Option<String>,
     pub inputs: Vec<NativeBuildInput>,
