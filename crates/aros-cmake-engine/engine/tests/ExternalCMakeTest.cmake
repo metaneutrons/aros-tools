@@ -123,9 +123,9 @@ endfunction()
 file(SHA256 "${_archive}" _original_archive_digest)
 _configure(success TRUE "")
 _sdk_build(FALSE)
-file(TOUCH "${_success_build}/SDK/include/fixture-abi.h")
+file(TOUCH "${_success_build}/SYS/Developer/include/fixture-abi.h")
 _sdk_build(FALSE)
-file(WRITE "${_success_build}/SDK/include/fixture-abi.h"
+file(WRITE "${_success_build}/SYS/Developer/include/fixture-abi.h"
     "#define FIXTURE_ABI_SIZE 232\n")
 _sdk_build(TRUE)
 file(SHA256 "${_archive}" _changed_archive_digest)
@@ -133,9 +133,9 @@ if(_original_archive_digest STREQUAL _changed_archive_digest)
     message(FATAL_ERROR "SDK ABI change did not reach the compiled external archive")
 endif()
 _sdk_build(FALSE)
-file(WRITE "${_success_build}/SDK/include/new-public-header.h" "/* new API */\n")
+file(WRITE "${_success_build}/SYS/Developer/include/new-public-header.h" "/* new API */\n")
 _sdk_build(TRUE)
-file(REMOVE "${_success_build}/SDK/include/new-public-header.h")
+file(REMOVE "${_success_build}/SYS/Developer/include/new-public-header.h")
 _sdk_build(TRUE)
 _sdk_build(FALSE)
 
@@ -290,16 +290,35 @@ _configure(component-group-no-targets FALSE
     "component library group requires explicit build targets")
 _configure(component-group-no-components FALSE
     "selective build requires explicit install components")
-_configure(component-host-tool-missing FALSE
-    "missing verified cross-toolchain host tool")
-# Expect the reported version too: a tool that does not start at all fails
-# with the same "is not runnable" text.
-_configure(component-host-tool-wrong-version FALSE
-    "llvm-ar is not runnable host LLVM 11.0.0: LLVM version 12.0.0")
-_configure(component-host-tool-version-prefix FALSE
-    "llvm-ar is not runnable host LLVM 11.0.0: LLVM version 11.0.01")
+_configure(component-host-tool-invalid FALSE "invalid host-tool binding")
+_configure(component-host-tool-options-only FALSE
+    "host-tool options require host tools")
 _configure(component-host-tool-duplicate-key FALSE
     "duplicate host-tool binding")
+
+# The tool runs on this machine and writes a source of the target library.
+_configure(component-host-tool TRUE "")
+set(_host_tool_build "${_root}/component-host-tool")
+foreach(_run IN ITEMS first second)
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" --build "${_host_tool_build}"
+            --target fixture-components
+        RESULT_VARIABLE _host_tool_result
+        OUTPUT_VARIABLE _host_tool_log
+        ERROR_VARIABLE _host_tool_log)
+    if(NOT _host_tool_result EQUAL 0)
+        message(FATAL_ERROR "host tool build failed:\n${_host_tool_log}")
+    endif()
+    if(_run STREQUAL "second" AND _host_tool_log MATCHES "Building host tools")
+        message(FATAL_ERROR "host tools were built again:\n${_host_tool_log}")
+    endif()
+endforeach()
+file(READ
+    "${_host_tool_build}/gen/external-cmake/fixture-components/generated.c"
+    _generated)
+if(NOT _generated STREQUAL "int fixture_generated(void) { return 7; }\n")
+    message(FATAL_ERROR "host tool wrote unexpected output: ${_generated}")
+endif()
 
 _configure(missing-output TRUE "")
 execute_process(

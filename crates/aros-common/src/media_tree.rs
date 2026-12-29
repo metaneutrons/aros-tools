@@ -9,7 +9,9 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
-const MAX_ENTRIES: usize = 20_000;
+/// The complete PC image has about 29,000 entries, more than half of them the
+/// Boost headers in `Developer/`.
+pub const MAX_MEDIA_TREE_ENTRIES: usize = 100_000;
 
 /// One measured regular file under a declared source tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,7 +73,7 @@ pub fn measure_media_tree(root: &Path) -> Result<MediaTreeInventory, std::io::Er
         } else {
             return Err(invalid("media tree contains a symlink or special entry"));
         }
-        if directories.len() + files.len() > MAX_ENTRIES {
+        if directories.len() + files.len() > MAX_MEDIA_TREE_ENTRIES {
             return Err(invalid("media tree exceeds its entry limit"));
         }
     }

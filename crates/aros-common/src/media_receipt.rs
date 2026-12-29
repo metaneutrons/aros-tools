@@ -489,7 +489,10 @@ fn validate_receipt(receipt: &MediaBuildReceipt) -> Result<(), MediaReceiptError
         if !crate::media_profile::valid_destination(&tree.path) || !tree_paths.insert(&tree.path) {
             return Err(invalid("tree path is unsafe or duplicated"));
         }
-        if tree.file_count == 0 || tree.file_count > 20_000 || tree.directory_count > 20_000 {
+        if tree.file_count == 0
+            || tree.file_count > crate::media_tree::MAX_MEDIA_TREE_ENTRIES
+            || tree.directory_count > crate::media_tree::MAX_MEDIA_TREE_ENTRIES
+        {
             return Err(invalid("tree inventory has invalid cardinality"));
         }
     }

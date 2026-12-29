@@ -13,9 +13,10 @@ pub const METATARGET_SELECTORS: [&str; 5] = [
     "TARGET_USELOGRES",
 ];
 
-/// Versions that `configure.in` reads from a file of the source tree and
-/// `config/build.cfg.in` passes on. The versions in `target.cfg.in` belong to
-/// the toolchain and have options of their own.
+/// Versions that `configure.in` reads from a file of the source tree. It passes
+/// them on through `config/build.cfg.in`, or as the default of an option whose
+/// value it appends to the target configuration. The versions in
+/// `target.cfg.in` belong to the toolchain and have options of their own.
 fn version_defaults(source: &Path) -> BTreeMap<String, String> {
     let read = |path: &str| read_source(&source.join(path)).unwrap_or_default();
     let configure = read("configure.in");
@@ -27,6 +28,24 @@ fn version_defaults(source: &Path) -> BTreeMap<String, String> {
         let version = read(line.strip_suffix('`')?).trim().to_owned();
         (!version.is_empty()).then_some(version)
     };
+    // `NAME := $variable$export_newline` in the text for the target
+    // configuration, and `variable="$default_name"` in AC_ARG_WITH.
+    let options = configure.lines().filter_map(|line| {
+        let (before, value) = line.split_once(":=")?;
+        let variable = value
+            .trim_start()
+            .strip_prefix('$')?
+            .split_once("$export_newline")?
+            .0;
+        let name = before.trim_end().rsplit(['"', ' ', '\t']).next()?;
+        let start = format!("{variable}=\"$default_");
+        let default_name = configure
+            .lines()
+            .filter(|line| line.starts_with("AC_ARG_WITH("))
+            .find_map(|line| line.split_once(&start)?.1.split_once('"'))?
+            .0;
+        Some((name.to_owned(), default(default_name)?))
+    });
     read("config/build.cfg.in")
         .lines()
         .filter_map(|line| {
@@ -34,6 +53,7 @@ fn version_defaults(source: &Path) -> BTreeMap<String, String> {
             let version = value.trim().strip_prefix("@target_")?.strip_suffix('@')?;
             Some((name.trim().to_owned(), default(version)?))
         })
+        .chain(options)
         .collect()
 }
 
@@ -105,7 +125,10 @@ mod tests {
             ("tool_def", "2.16\n"),
             (
                 "configure.in",
-                "default_tool_version=`cat ${srcdir}/tool_def`\n",
+                "default_tool_version=`cat ${srcdir}/tool_def`\n\
+                 AC_ARG_WITH(tool,[help],use_tool=\"$withval\",use_tool=\"$default_tool_version\")\n\
+                 options+=\"$export_newline\"\"OPT_TOOL   := $use_tool$export_newline\"\n\
+                 options+=\"$export_newline\"\"OPT_OTHER  := $other$export_newline\"\n",
             ),
             (
                 "config/build.cfg.in",
@@ -117,6 +140,8 @@ mod tests {
         let values = configure_defaults(None, None, None, None, root.path());
         assert_eq!(values["TOOL_VERSION"], "2.16");
         assert!(!values.contains_key("OTHER"));
+        assert_eq!(values["OPT_TOOL"], "2.16");
+        assert!(!values.contains_key("OPT_OTHER"));
     }
 
     #[test]

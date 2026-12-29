@@ -3,6 +3,10 @@ include_guard(GLOBAL)
 
 set(_AROS_SYSTEM_FILES_CHECK "${CMAKE_CURRENT_LIST_DIR}/CheckSystemFiles.cmake")
 
+# The generated declarations name the interpreter at directory scope. Without
+# one, only a recipe that uses Python is refused.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+
 # Files that hand-written Make rules put into the system image.
 #
 # aros_generate_system_files(OWNER <metatarget>

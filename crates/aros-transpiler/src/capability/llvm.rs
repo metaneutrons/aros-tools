@@ -15,6 +15,36 @@ pub(crate) const DIRECTORY: &str = "workbench/libs/llvm";
 pub(crate) const LLVM_VERSION: &str = "23.1.0";
 pub(crate) const LLVM23_PREFIX: &str = "${AROS_BUILD_DIR}/gen/external-install/llvm23";
 
+/// The recipe's `llvm-host-tblgen` options that matter for `llvm-tblgen` alone.
+const HOST_TOOL_OPTIONS: [&str; 14] = [
+    "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DLLVM_TARGETS_TO_BUILD=",
+    "-DLLVM_ENABLE_PROJECTS=",
+    "-DLLVM_ENABLE_RUNTIMES=",
+    "-DLLVM_ENABLE_ASSERTIONS=OFF",
+    "-DLLVM_ENABLE_BINDINGS=OFF",
+    "-DLLVM_INCLUDE_DOCS=OFF",
+    "-DLLVM_INCLUDE_TESTS=OFF",
+    "-DLLVM_INCLUDE_EXAMPLES=OFF",
+    "-DLLVM_INCLUDE_BENCHMARKS=OFF",
+    "-DLLVM_ENABLE_LIBXML2=OFF",
+    "-DLLVM_ENABLE_ZLIB=OFF",
+    "-DLLVM_ENABLE_ZSTD=OFF",
+];
+
+impl TargetContext {
+    /// Without a requested version the target libraries use the supported
+    /// release. Every recipe that builds against them has to see the same one.
+    pub fn select_default_llvm_version(&mut self) {
+        if self.toolchain.as_deref() == Some("llvm")
+            && self.target_llvm_ver.as_deref().is_none_or(str::is_empty)
+        {
+            self.target_llvm_ver = Some(LLVM_VERSION.to_owned());
+        }
+    }
+}
+
 pub(crate) fn require_supported_version(target: &TargetContext) -> Result<(), String> {
     match target.target_llvm_ver.as_deref() {
         None | Some("" | LLVM_VERSION) => Ok(()),
@@ -197,7 +227,8 @@ pub(crate) fn admit(
         build_targets: components,
         install_components: vec!["llvm-headers".to_owned()],
         library_group: true,
-        host_tools: vec![format!("LLVM_TABLEGEN=llvm-tblgen@{LLVM_VERSION}")],
+        host_tools: vec!["LLVM_TABLEGEN=llvm-tblgen".to_owned()],
+        host_tool_options: HOST_TOOL_OPTIONS.map(str::to_owned).to_vec(),
         compile_defines: vec!["_GNU_SOURCE".to_owned()],
         dir_path: PathBuf::from(DIRECTORY),
     };

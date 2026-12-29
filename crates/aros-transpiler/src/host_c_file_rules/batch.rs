@@ -10,6 +10,7 @@ pub struct Batch {
     tool: String,
     flags: Vec<String>,
     cache: String,
+    url: String,
     staged: String,
     products: Vec<Product>,
 }
@@ -19,6 +20,30 @@ struct Product {
     input: String,
     option: String,
     staged: bool,
+}
+
+/// The address from which the tool's Makefile loads `file` into the ports
+/// sources, or an empty string if it has no such rule.
+fn download_url(makefile: &str, file: &str) -> Result<String, String> {
+    let target = format!("$(PORTSSOURCEDIR)/{file}");
+    let mut lines = makefile.lines().skip_while(|line| {
+        line.split_once(':')
+            .is_none_or(|(name, _)| name.trim() != target)
+    });
+    if lines.next().is_none() {
+        return Ok(String::new());
+    }
+    lines
+        .take_while(|line| line.starts_with('\t'))
+        .find_map(|line| line.trim().strip_prefix("@curl -o $@ "))
+        .filter(|url| {
+            url.strip_prefix("https://").is_some_and(|rest| {
+                rest.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"/._-+~%".contains(&b))
+            })
+        })
+        .map(str::to_owned)
+        .ok_or_else(|| format!("unsupported download rule for {file}"))
 }
 
 fn path(value: &str) -> bool {
@@ -215,6 +240,7 @@ fn parse(source: &str, root: &Path, directory: String, dirs: &DirVars) -> Result
         source: format!("tools/{tool}/{tool}.c"),
         recipe: format!("tools/{tool}/Makefile"),
     };
+    let url = download_url(&super::read_source_file(root, &compiler.recipe)?, cache)?;
     let (_, flags) = compiler.resolve(root, InputRoute::CopyPattern)?;
     if flags.len() > 16
         || !flags
@@ -229,6 +255,7 @@ fn parse(source: &str, root: &Path, directory: String, dirs: &DirVars) -> Result
         tool,
         flags,
         cache: cache.into(),
+        url,
         staged,
         products,
     })
@@ -238,12 +265,13 @@ impl Batch {
     pub(crate) fn emit(&self, out: &mut String) {
         writeln!(
             out,
-            "aros_host_data_batch({} \"${{AROS_SOURCE_DIR}}/{}\" {} \"{}\" {} \"{}\"",
+            "aros_host_data_batch({} \"${{AROS_SOURCE_DIR}}/{}\" {} \"{}\" {} \"{}\" \"{}\"",
             self.owner,
             self.directory,
             self.tool,
             self.staged,
             self.cache,
+            self.url,
             self.flags.join(";")
         )
         .unwrap();
@@ -263,6 +291,24 @@ impl Batch {
 mod tests {
     use super::*;
     #[test]
+    fn download_url_follows_the_rule_of_the_requested_file() {
+        let makefile = "$(PORTSSOURCEDIR)/a.txt : | $(PORTSSOURCEDIR)\n\
+                        \t@$(ECHO) \"Fetching\"\n\
+                        \t@curl -o $@ https://example.org/x/a.txt\n\n\
+                        $(PORTSSOURCEDIR)/b.txt :\n\
+                        \t@curl -o $@ https://example.org/b.txt;touch\n\
+                        $(PORTSSOURCEDIR)/c.txt :\n\n\
+                        \t@curl -o $@ https://example.org/other\n";
+        assert_eq!(
+            download_url(makefile, "a.txt").unwrap(),
+            "https://example.org/x/a.txt"
+        );
+        assert!(download_url(makefile, "b.txt").is_err());
+        assert!(download_url(makefile, "c.txt").is_err());
+        assert_eq!(download_url(makefile, "d.txt").unwrap(), "");
+    }
+
+    #[test]
     fn native_batch_preserves_pattern_and_rejects_unproven_recipes() {
         let Some(root) = std::env::var_os("AROS_TEST_SOURCE_ROOT") else {
             return;
@@ -274,6 +320,10 @@ mod tests {
         let check = |s: &str| parse(s, root, dir.into(), &dirs);
         let batch = check(&source).unwrap();
         assert_eq!(batch.products.len(), 3);
+        assert_eq!(
+            batch.url,
+            "https://www.unicode.org/Public/UCD/latest/ucd/UnicodeData.txt"
+        );
         assert_eq!(
             batch.products[0].output,
             "${AROS_BUILD_DIR}/SYS/Locale/Charsets/%.ctbl"

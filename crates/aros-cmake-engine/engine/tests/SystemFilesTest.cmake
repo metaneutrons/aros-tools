@@ -73,6 +73,11 @@ function(_expect file content)
     endif()
 endfunction()
 
+_configure(python [=[
+aros_generate_system_files(OWNER texts OUTPUT "${O}/version"
+    COMMANDS "@${S}" ":${Python3_EXECUTABLE}" ":--version")
+]=] "")
+
 _configure(good [=[
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/fetch.stamp"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${AROS_PORTS_DIR}"

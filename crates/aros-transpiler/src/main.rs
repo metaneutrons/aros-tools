@@ -269,10 +269,13 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
     });
     let native_contract =
         load_native_selection(args, target.as_ref()).map_err(native_selection_input_error)?;
-    if native_contract.is_none()
-        && let Some(cpu32) = args.cpu32.as_deref().filter(|cpu| !cpu.is_empty())
-    {
-        dirs.bind_engine_companion(cpu32);
+    if native_contract.is_none() {
+        if let Some(target) = &mut target {
+            target.select_default_llvm_version();
+        }
+        if let Some(cpu32) = args.cpu32.as_deref().filter(|cpu| !cpu.is_empty()) {
+            dirs.bind_engine_companion(cpu32);
+        }
     }
     if let (Some(contract), Some(target)) = (&native_contract, &mut target) {
         dirs.bind_native_target_tool_roles();
