@@ -434,7 +434,9 @@ function(_aros_host_c_file_generator_validate_manifest json mode root label
 endfunction()
 
 # A source-validated host compiler rule shared by pattern and literal products.
-function(aros_host_data_batch owner source tool staging cache flags)
+# url names the file that the tool's Makefile downloads into the ports sources.
+# It is empty when that Makefile has no such rule.
+function(aros_host_data_batch owner source tool staging cache url flags)
     find_program(_compiler NAMES "${AROS_HOST_CC}" REQUIRED NO_CMAKE_FIND_ROOT_PATH NO_CACHE)
     set(_dir "${AROS_SOURCE_DIR}/tools/${tool}")
     set(_exe "${CMAKE_BINARY_DIR}/hosttools/${tool}")
@@ -444,6 +446,15 @@ function(aros_host_data_batch owner source tool staging cache flags)
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/hosttools"
         COMMAND "${_compiler}" ${flags} "-I${_dir}" "${_dir}/${tool}.c" -o "${_exe}"
         DEPENDS "${_dir}/${tool}.c" "${_dir}/Makefile" "${_compiler}" VERBATIM)
+    if(url)
+        add_custom_command(OUTPUT "${_cached}"
+            COMMAND "${CMAKE_COMMAND}" "-DURL=${url}" "-DOUTPUT=${_cached}"
+                "-DOFFLINE=${AROS_FETCH_OFFLINE}"
+                "-DREQUIRE_CHECKSUMS=${AROS_FETCH_REQUIRE_CHECKSUMS}"
+                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/DownloadFile.cmake"
+            COMMENT "Downloading ${cache}"
+            VERBATIM)
+    endif()
     add_custom_command(OUTPUT "${_data}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${staging}"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_cached}" "${_data}"
