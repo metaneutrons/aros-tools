@@ -1,4 +1,4 @@
-# AROS-NX SDK Header Bootstrap
+# AROS engine: SDK header bootstrap
 
 include("${CMAKE_CURRENT_LIST_DIR}/Executable.cmake")
 
@@ -135,7 +135,7 @@ function(aros_generate_asm_header sdk_inc geninc)
     )
     if(NOT _res EQUAL 0 OR NOT EXISTS "${_asm}")
         message(FATAL_ERROR
-            "AROS-NX could not generate required aros/${AROS_TARGET_CPU}/asm.h "
+            "The AROS engine could not generate required aros/${AROS_TARGET_CPU}/asm.h "
             "with ${CMAKE_C_COMPILER} (exit ${_res}).\n${_err}")
     endif()
 
@@ -153,7 +153,7 @@ function(aros_generate_asm_header sdk_inc geninc)
 
     if(_out STREQUAL "")
         message(FATAL_ERROR
-            "AROS-NX generated no definitions for required "
+            "The AROS engine generated no definitions for required "
             "aros/${AROS_TARGET_CPU}/asm.h from ${_asm}")
     endif()
 
@@ -162,7 +162,7 @@ function(aros_generate_asm_header sdk_inc geninc)
     endforeach()
     string(REGEX MATCHALL "\n" _nl "${_out}")
     list(LENGTH _nl _n)
-    message(STATUS "🔧 AROS-NX: generated aros/${AROS_TARGET_CPU}/asm.h (${_n} lines)")
+    message(STATUS "🔧 AROS engine: generated aros/${AROS_TARGET_CPU}/asm.h (${_n} lines)")
 endfunction()
 
 # Build metadata that lives beside headers in the AROS source tree. None of it
@@ -421,7 +421,7 @@ function(aros_bootstrap_sdk_includes)
             "${_aros_platform_abi}" "${_aros_exec_smp}" "${_aros_riscv_privilege}")
     else()
         file(WRITE "${CONFIG_H}"
-"/* AROS-NX v0.1.0: Auto-generated aros/config.h */
+"/* AROS engine v0.1.0: Auto-generated aros/config.h */
 #ifndef AROS_CONFIG_H
 #define AROS_CONFIG_H
 
@@ -467,7 +467,7 @@ ${_aros_riscv_privilege}
     file(GLOB _stale_libdefs "${SDK_INC}/*_libdefs.h")
     if(_stale_libdefs)
         list(LENGTH _stale_libdefs _n_stale)
-        message(STATUS "🧹 AROS-NX: removing ${_n_stale} stale <mod>_libdefs.h from the shared SDK")
+        message(STATUS "🧹 AROS engine: removing ${_n_stale} stale <mod>_libdefs.h from the shared SDK")
         file(REMOVE ${_stale_libdefs})
     endif()
     # genmodule takes the list space-separated, CMake stores it with semicolons.
@@ -479,7 +479,7 @@ ${_aros_riscv_privilege}
     endif()
     if(NOT _aros_genmodule_executable)
         message(FATAL_ERROR
-            "AROS-NX requires executable aros-genmodule at "
+            "The AROS engine requires executable aros-genmodule at "
             "${AROS_GENMODULE_BIN}. Install a complete aros-tools release, or "
             "set AROS_RUST_TOOLS_DIR / AROS_GENMODULE_BIN explicitly.")
     endif()
@@ -499,7 +499,7 @@ ${_aros_riscv_privilege}
     )
     if(NOT GENMODULE_RES EQUAL 0)
         message(FATAL_ERROR
-            "AROS-NX SDK generator failed (${GENMODULE_RES}).\n"
+            "AROS engine: SDK generator failed (${GENMODULE_RES}).\n"
             "${_aros_genmodule_error}")
     endif()
 
@@ -512,5 +512,5 @@ ${_aros_riscv_privilege}
     # architecture-specific source overrides consist of.
     aros_generate_asm_header("${SDK_INC}" "${CMAKE_BINARY_DIR}/GENINCDIR")
 
-    message(STATUS "✅ AROS-NX SDK include tree populated at: ${SDK_INC}")
+    message(STATUS "✅ AROS engine: SDK include tree populated at: ${SDK_INC}")
 endfunction()

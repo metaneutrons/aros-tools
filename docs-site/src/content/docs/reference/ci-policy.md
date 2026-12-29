@@ -31,8 +31,8 @@ Any change outside the documentation-only set runs the complete native matrix:
 | macOS AArch64 | `macos-15` |
 
 That includes Rust crates, Cargo inputs, scripts, workflow definitions,
-contracts, package metadata and unknown paths. Linux x86-64 uses the exact
-qualified AROS-NX source; the other hosts run the closed portable suite.
+contracts, package metadata and unknown paths. Every host runs the closed
+portable suite.
 
 macOS Intel is intentionally absent because it is not an `aros-tools` native
 release target. A three-host run establishes coverage only for the maintained

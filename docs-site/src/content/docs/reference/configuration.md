@@ -48,12 +48,9 @@ use_mmu = true
 
 `float_abi`, when needed, remains a target-level field. These selectors are
 configuration, not architecture guesses: `source sync` passes every value to
-the isolated transpiler validation. For already-published AROS-NX revisions
-without this table, a compatibility bridge accepts only explicit matching
-`CMakePresets.json` values and the reviewed CMake defaults known to that tools
-version. If those defaults change, synchronization stops with a request to add
-the explicit table or update `aros-tools`; it never silently invents a new
-target context.
+the isolated transpiler validation. A profile without this table stops
+synchronization with a request to add it; the tools never invent a target
+context.
 
 This example is a target block, not a complete host-compiler or release-lock
 configuration. Optional `features` describe the profile; they are not evidence

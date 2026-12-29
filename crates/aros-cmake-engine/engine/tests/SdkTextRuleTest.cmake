@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 # The two fixture files are byte-for-byte snapshots of the cached locked
-# zlib 1.3.1 and zstd 1.5.7 templates in AROS-NX's pc-x86_64 build tree.
+# zlib 1.3.1 and zstd 1.5.7 templates in a pc-x86_64 build tree.
 find_program(_ninja NAMES ninja ninja-build REQUIRED)
 find_program(_sed NAMES sed REQUIRED)
 get_filename_component(_engine_dir "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)

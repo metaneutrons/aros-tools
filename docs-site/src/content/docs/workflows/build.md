@@ -1,38 +1,49 @@
 ---
-title: Build with AROS-NX
-description: Configure an integrated product build, choose a target, and inspect the resulting PC boot evidence.
+title: Build AROS
+description: Build an AROS target from upstream source, choose components, and inspect the resulting PC boot evidence.
 ---
 
 Start with [the installed tools](/aros-tools/getting-started/installation/),
 the [host prerequisites](/aros-tools/getting-started/prerequisites/), and an
-AROS-NX checkout. The checkout supplies source compatibility and compiler
-selection; the tools supply the CMake engine.
+[AROS checkout](/aros-tools/workflows/source/). The checkout supplies the source
+and its MetaMake recipes; the tools supply the target defaults and the CMake
+engine.
+
+:::note[Confirmed so far]
+Complete builds are confirmed for `pc-x86_64` with an LLVM cross-toolchain, on
+the `next` branch of [`metaneutrons/AROS`](https://github.com/metaneutrons/AROS),
+which is upstream plus pull requests in preparation. Those builds configured
+the CMake engine directly; a complete run through `aros build` is not shown yet,
+and neither are complete builds of the other three profiles.
+:::
 
 ## Select source and compiler
 
 ```sh
-aros source init ~/Source/AROS-NX \
-  --upstream https://github.com/metaneutrons/AROS-NX.git
-cd ~/Source/AROS-NX
+aros source init ~/Source/AROS
+cd ~/Source/AROS
 aros info
-aros toolchain list
-aros setup --preset pc-x86_64
-aros toolchain verify --preset pc-x86_64
+aros toolchain verify --preset pc-x86_64 --local /absolute/path/to/toolchain
 ```
 
 For a tested source revision, pass its exact commit with `--ref`; this leaves
-HEAD detached. The tools' current test pin is in
+HEAD detached. The tools' current development pin is the `[integration]` table in
 [`contracts/aros-source-v1.toml`](https://github.com/metaneutrons/aros-tools/blob/main/contracts/aros-source-v1.toml).
+
+A checkout with an `aros-toolchains.lock.toml` selects a released compiler
+instead. Install it with `aros setup --preset pc-x86_64` and omit
+`--toolchain-dir` below.
 
 ## Build
 
 ```sh
-aros build --preset pc-x86_64
+aros build --preset pc-x86_64 --toolchain-dir /absolute/path/to/toolchain
 ```
 
 The build materializes its engine in `build/pc-x86_64/cmake-engine`,
 configures the generated graph, and invokes Ninja. It verifies the six required
-build helpers before configuring.
+build helpers before configuring. The examples below leave out
+`--toolchain-dir`; add it to each `aros build` when the checkout has no lock.
 
 Useful variations:
 

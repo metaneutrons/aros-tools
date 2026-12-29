@@ -77,7 +77,7 @@ use completion_model::CompletionShell;
     author = "AROS Development Team & Fabian Schmieder (@metaneutrons)",
     version,
     about = "Build, verify, and deploy AROS with explicit source and toolchain inputs",
-    long_about = "Upstream-compatible host tooling for reproducible AROS and AROS-NX development workflows.",
+    long_about = "Upstream-compatible host tooling for reproducible AROS development workflows.",
     after_help = "OBSERVABILITY:\n  --diagnostic-format human|json\n  --log-level off|error|warn|info|debug|trace\n  --log-format human|jsonl\n  --log-file PATH\n\nThe same settings are available through AROS_DIAGNOSTIC_FORMAT, AROS_LOG_LEVEL,\nAROS_LOG_FORMAT, and AROS_LOG_FILE. Logging is off by default. A selected file\nwithout a selected level uses info; explicit off creates no sink, and a non-off\nlevel requires a local file."
 )]
 struct Cli {

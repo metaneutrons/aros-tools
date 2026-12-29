@@ -76,7 +76,7 @@ foreach(_retired IN ITEMS
     "3fdbd183fd103162bba084ff5d17c7a7931016f485d6285dc742d085593db16e"
     "02ff4dcc8c3395fa3e7ab3a2f005ef0b2e6c3b777b316bb7d0a8bff5a0a26e19")
     if(_gca_module MATCHES "${_retired}")
-        message(FATAL_ERROR "Mesa 26 GCA module still admits an AROS-NX input: ${_retired}")
+        message(FATAL_ERROR "Mesa 26 GCA module still admits a retired input: ${_retired}")
     endif()
 endforeach()
 if(_gca_module MATCHES "mesa-26\\.0\\.0-aros\\.diff")

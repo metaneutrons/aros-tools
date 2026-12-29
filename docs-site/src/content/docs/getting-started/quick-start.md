@@ -1,54 +1,13 @@
 ---
 title: First checkout and build
-description: Create a checkout, verify the selected inputs, and attempt your first AROS-NX build or upstream workflow.
+description: Create an AROS checkout, verify a cross-toolchain, and build your first target.
 ---
 
 First complete [installation](/aros-tools/getting-started/installation/) and
 run `aros build-tools check`. The examples assume the complete suite is on
-PATH. Choose AROS-NX for the integrated product flow or pristine upstream for
-source/component work. The CMake engine is embedded in the tools in both cases.
+PATH. The CMake engine is embedded in the tools.
 
-## Path A: build an AROS-NX product
-
-This path needs the cross-toolchain lock in AROS-NX. Cloning the source does
-not install a compiler.
-
-Create and enter the AROS-NX checkout:
-
-```sh
-aros source init ~/Source/AROS-NX \
-  --upstream https://github.com/metaneutrons/AROS-NX.git
-cd ~/Source/AROS-NX
-```
-
-Inspect the exact checkout and release contracts, then install and verify the
-locked inputs for one target:
-
-```sh
-aros info
-aros toolchain list
-aros setup --preset pc-x86_64
-aros toolchain verify --preset pc-x86_64
-```
-
-Build, then run the PC boot test. Install `qemu-system-x86_64` from the
-[prerequisites](/aros-tools/getting-started/prerequisites/) first.
-
-```sh
-aros build --preset pc-x86_64
-aros test --preset pc-x86_64 --timeout 20
-```
-
-The test verdict requires a positive boot milestone in the serial or exception
-evidence; an empty log set, an unexplained early QEMU exit, or a timeout without
-the expected evidence is a failure. Every invocation retains a new private
-evidence directory below `build/pc-x86_64/boot-check` (or the root selected with
-`--evidence`). Add `--offline` to setup/build only after the exact archives are
-present in the verified cache and toolchain store.
-
-## Path B: work with pristine upstream AROS
-
-Create and enter a canonical upstream checkout:
+## Create a checkout
 
 ```sh
 aros source init ~/Source/AROS
@@ -66,15 +25,42 @@ reviewed `upstream` remote, create the checkout this way instead:
 ```sh
 aros source init ~/Source/AROS \
   --fork git@github.com:YOUR-NAME/AROS.git
-cd ~/Source/AROS
-aros info
 ```
 
-Use upstream's own configure/MetaMake instructions for a complete product
-build. The embedded profiles let `aros source sync` validate a candidate graph
-without checkout-owned tools metadata, but they do not invent a cross-toolchain
-lock or source compatibility patches. The standalone helpers remain directly
-useful in this checkout; inspect their closed contracts before invoking one:
+## Verify a cross-toolchain
+
+Cloning the source does not install a compiler. Verify the prefix of an
+AROS-built cross-toolchain for the target:
+
+```sh
+aros toolchain verify --preset pc-x86_64 --local /absolute/path/to/toolchain
+```
+
+The compiler family has to match the target profile; the embedded `pc-x86_64`
+profile uses LLVM. [Choose and verify a toolchain](/aros-tools/workflows/toolchains/)
+covers published packages and release locks.
+
+## Build and boot
+
+Install `qemu-system-x86_64` from the
+[prerequisites](/aros-tools/getting-started/prerequisites/) first.
+
+```sh
+aros build --preset pc-x86_64 --toolchain-dir /absolute/path/to/toolchain
+aros test --preset pc-x86_64 --timeout 20
+```
+
+The test verdict requires a positive boot milestone in the serial or exception
+evidence; an empty log set, an unexplained early QEMU exit, or a timeout without
+the expected evidence is a failure. Every invocation retains a new private
+evidence directory below `build/pc-x86_64/boot-check` (or the root selected with
+`--evidence`). Add `--offline` to the build only after the exact archives are
+present in the verified cache.
+
+## Use the standalone helpers
+
+The helpers work in the same checkout. Inspect their closed contracts before
+invoking one:
 
 ```sh
 aros-transpiler --help
@@ -84,15 +70,9 @@ aros-collect --help
 aros-verify --help
 ```
 
-The integrated locked cross-toolchain and translated-CMake product flow still
-require the reviewed consumer metadata and source compatibility carried by
-AROS-NX; they are not presented as pristine-upstream product commands. See the
-[upstream workflow](/aros-tools/workflows/upstream-aros/) for component examples
-and the current qualification boundary.
-
 ## Continue from here
 
-- [Build a selected target or debug variant](/aros-tools/workflows/aros-nx/).
+- [Build a selected target or debug variant](/aros-tools/workflows/build/).
 - [Update source safely](/aros-tools/workflows/source/).
 - [Diagnose a failed setup, build or boot](/aros-tools/reference/troubleshooting/).
 

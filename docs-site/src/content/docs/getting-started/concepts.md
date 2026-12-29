@@ -8,7 +8,7 @@ description: Understand the host tools, AROS source tree, compiler, and generate
 | Piece | What it contains | Where it belongs |
 | --- | --- | --- |
 | AROS tools | The `aros` frontend, seven companion programs, and the embedded CMake engine | A separate tools checkout or installation |
-| AROS source | Operating-system code, MetaMake recipes, and optional target overrides | Your chosen upstream or AROS-NX checkout |
+| AROS source | Operating-system code, MetaMake recipes, and optional target overrides | Your upstream or fork checkout |
 | Cross-toolchain | A compiler, linker, target runtime, headers, and collector drivers | A verified release store or explicitly selected local prefix |
 | Build tree | Generated CMake, SDK outputs, objects, packages, and boot evidence | `<AROS checkout>/build/<preset>` |
 
@@ -16,17 +16,15 @@ Your **host** is the computer running these tools. Your **target** is the AROS
 system being built. For example, an Apple-silicon Mac can build the
 `pc-x86_64` target. A host archive and a target profile are different choices.
 
-## Upstream AROS or AROS-NX?
+## Which AROS source?
 
-[Pristine upstream](/aros-tools/workflows/upstream-aros/) works with source
-initialization, synchronization and standalone components. Its target defaults
-are embedded in the tools. Full product builds still require source compatibility
-work and an explicit cross-toolchain choice.
+[Upstream AROS](/aros-tools/workflows/upstream-aros/) is the source. The tools
+carry their target defaults and engine data themselves, so a pristine checkout
+or your own fork of it is enough. No directory name is required; discovery
+inspects the source layout.
 
-[AROS-NX](/aros-tools/workflows/aros-nx/) carries reviewed source integration and
-consumer metadata for the integrated build workflow. It is the source used by
-the current qualification contract. The tools do not require that directory
-name; discovery inspects the source layout.
+[Building AROS](/aros-tools/workflows/build/) also needs an explicit
+cross-toolchain for the target.
 
 ## What a preset selects
 

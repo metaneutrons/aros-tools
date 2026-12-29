@@ -30,12 +30,12 @@ In scope: PC x86-64 BIOS ISO, native SD boot media for Raspberry Pi 3/4/5,
 and UEFI SD boot media for Milk-V Titan. The existing Pi 4 U-Boot USB-ECM
 transport must remain compatible but is not a substitute for native SD boot.
 The build and media path must work with a pristine upstream AROS checkout when
-its required source capabilities exist; AROS-NX-only behavior remains explicit.
+its required source capabilities exist.
 
 Out of scope: an ISO for every board, new AROS installation images, a generic
 script runner hidden in profile data, automatic writes to removable devices,
 and publication of unqualified media. This plan does not authorize edits to
-AROS-NX source; obtain Fabian's separate approval before any such edit.
+AROS source; obtain Fabian's separate approval before any such edit.
 
 ## Design and decisions
 
@@ -84,8 +84,7 @@ Dependencies: none
 - BM1-A2: One repository registry supplies the portable profiles without
   copying layouts into Rust or target presets. Profile selection is explicit
   when several media profiles match a target. The resolved profile digest is
-  recorded in a receipt. Pristine-upstream and AROS-NX selection fixtures
-  remain distinct and documented.
+  recorded in a receipt. Upstream selection fixtures are documented.
 - BM1-A3: The existing Pi 4 and Titan bundle contracts have an explicit,
   tested migration path; no currently valid user command silently changes
   meaning. Astro reference and CLI examples agree with the implemented state.
@@ -185,7 +184,7 @@ release; no historical image or tag is rewritten.
 The principal risks are the legacy KOBJ bridge, bootloader/firmware licensing
 and availability, the unpublished RISC-V toolchain, host-specific ISO tools,
 and access to all physical boards. Missing prerequisites block only the
-affected platform claim, not contract work. No AROS-NX source change occurs
+affected platform claim, not contract work. No AROS source change occurs
 without Fabian's separate approval. Focused fixtures and synthetic images
 precede full builds; full host/board qualification is reserved for milestone
 acceptance and release candidates. No duration or runner budget is asserted
