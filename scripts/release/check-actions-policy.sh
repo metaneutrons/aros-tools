@@ -412,7 +412,7 @@ for workflow_name in ('publish-ecosystem.yml',):
             # in its post step. There is no plaintext key file or shell cleanup.
             if (step_domains == {'apt-archive-publication'} and
                 'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e' in step and
-                'repositories: apt-archive' in step and
+                'repositories: release-hub' in step and
                 'permission-actions: write' in step and
                 'permission-contents: read' in step and
                 'skip-token-revoke' not in step):

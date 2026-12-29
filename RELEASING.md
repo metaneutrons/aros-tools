@@ -140,7 +140,7 @@ isolate the Administration-read immutable-release check (`release`), the
 central archive request (`apt-archive-publication`), Homebrew
 (`homebrew-publication`) and AUR (`aur-publication`). No runner may combine
 credential domains. The archive request uses a short-lived GitHub App token
-restricted to `metaneutrons/apt-archive`, with Actions write and Contents read.
+restricted to `metaneutrons/release-hub`, with Actions write and Contents read.
 Its private-key action revokes the installation token at job completion; no
 archive signing key or storage credential belongs in this repository.
 
@@ -241,7 +241,7 @@ rewrite successful immutable state and do not describe it as rolled back.
 Rerun the exact tag to roll the remaining stages forward, record an incident if
 convergence is delayed, and publish a new fixed version for a payload defect.
 
-APT refresh and damaged-index recovery belong to `metaneutrons/apt-archive`.
+APT refresh and damaged-index recovery belong to `metaneutrons/release-hub`.
 There is no project-owned scheduled refresh or second signing key. If its
 publication fails after the immutable GitHub release is public, diagnose the
 exact archive run and recover there; rerunning the unchanged tools tag can
