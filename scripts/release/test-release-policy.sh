@@ -1163,7 +1163,7 @@ printf '\n# forbidden secret: ${{ secrets.APT_GPG_PRIVATE_KEY }}\n' \
 expect_failure "$root/scripts/release/verify-apt-workflow-contract.sh" "$work/apt-workflow-contract"
 cp "$root/.github/workflows/publish-ecosystem.yml" \
     "$work/apt-workflow-contract/.github/workflows/publish-ecosystem.yml"
-sed -i.bak 's/repositories: apt-archive/repositories: another-repository/' \
+sed -i.bak 's/repositories: release-hub/repositories: another-repository/' \
     "$work/apt-workflow-contract/.github/workflows/publish-ecosystem.yml"
 expect_failure "$root/scripts/release/verify-apt-workflow-contract.sh" "$work/apt-workflow-contract"
 
