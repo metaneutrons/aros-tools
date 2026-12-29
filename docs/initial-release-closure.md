@@ -9,7 +9,7 @@ hardware-boot claim.
 - Release Please owns SemVer and the changelog PR. An annotated immutable tag
   starts qualification; neither Release Please nor a maintainer may retarget a
   tag or release.
-- APT publication belongs exclusively to `metaneutrons/apt-archive`. The tools
+- APT publication belongs exclusively to `metaneutrons/release-hub`. The tools
   repository supplies the verified `.deb` payloads and delegates publication
   through its restricted Archive Dispatch App.
 - Homebrew uses its separate tap-only GitHub App; AUR uses its dedicated SSH

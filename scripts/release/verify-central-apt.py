@@ -68,7 +68,7 @@ def load_contract(path: Path = CONTRACT) -> dict:
     require(set(contract) == fields and type(contract["schema_version"]) is int
             and contract["schema_version"] == 1,
             "central APT contract has unexpected fields or schema")
-    require(contract["repository"] == "metaneutrons/apt-archive"
+    require(contract["repository"] == "metaneutrons/release-hub"
             and contract["workflow"] == "publish.yml"
             and contract["domain"] == "metaneutrons.cc"
             and contract["project"] == "aros-tools" and contract["layout"] == "shared-root-v1"
@@ -246,7 +246,7 @@ class Archive:
                 "signed Release publication time is inconsistent or in the future")
         require(expires - published == policy["valid_until_days"] * 86400,
                 "signed Release validity period differs from the archive contract")
-        require(mode == "preflight" or now < expires, "central APT metadata expired; refresh apt-archive")
+        require(mode == "preflight" or now < expires, "central APT metadata expired; refresh release-hub")
         identities: dict[str, dict[str, tuple[str, int]]] = {}
         expected_paths = {f"main/binary-{arch}/{name}" for arch in policy["architectures"]
                           for name in ("Packages", "Packages.gz")}

@@ -200,7 +200,7 @@ jobs:
           client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
           private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}
           owner: metaneutrons
-          repositories: apt-archive
+          repositories: release-hub
           permission-actions: write
           permission-contents: read
       - name: Dispatch and follow only the exact central publication run

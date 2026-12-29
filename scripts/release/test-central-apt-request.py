@@ -19,7 +19,7 @@ assert SPEC is not None and SPEC.loader is not None
 contract_module = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(contract_module)
 SHA = "a" * 40
-REPOSITORY = "metaneutrons/apt-archive"
+REPOSITORY = "metaneutrons/release-hub"
 RUN_ID = 12345
 WORKFLOW_ID = 456
 RUN_URL = f"https://github.com/{REPOSITORY}/actions/runs/{RUN_ID}"

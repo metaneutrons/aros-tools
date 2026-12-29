@@ -138,7 +138,7 @@ elif [[ "$mode" == exact ]]; then
 fi
 
 # Central APT is a read-only consumer boundary. Signing, metadata recovery and
-# retention belong to apt-archive; the tools only accept its signed, exact bytes.
+# retention belong to release-hub; the tools only accept its signed, exact bytes.
 apt_args=(--mode "$mode" --version "$version" --candidate-dir "$candidate_dir")
 if [[ -n "$fixture_root" ]]; then
     apt_args+=(--fixture-root "$fixture_root/apt" --contract "$fixture_root/apt-contract.toml")
