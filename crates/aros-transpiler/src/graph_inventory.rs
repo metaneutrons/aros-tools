@@ -2,12 +2,12 @@
 
 use super::supports_genmodule_client_archives;
 use super::{
-    catalog_compile_target_for_source, define_header_compile_targets, normalize_root_relative_path,
-    relative_catalog_source_parent, source_is_flexcat_product, source_shares_logical_directory,
     AhiBuildDecl, BTreeSet, CatalogDecl, ConfigureBuildDecl, DefineHeaderDecl, DependencyGraph,
     ExternalCMakeDecl, FetchDecl, FlexCatHeaderDecl, FlexCatSourceDecl, GrubBuildDecl, HashMap,
     HashSet, HeaderTransformDecl, IconSet, IconTarget, IlbmSourceDecl, ModuleType, Path,
-    PythonOutputsDecl, TargetDefinition,
+    PythonOutputsDecl, TargetDefinition, catalog_compile_target_for_source,
+    define_header_compile_targets, normalize_root_relative_path, relative_catalog_source_parent,
+    source_is_flexcat_product, source_shares_logical_directory,
 };
 use crate::ast::PythonGeneratorJob;
 

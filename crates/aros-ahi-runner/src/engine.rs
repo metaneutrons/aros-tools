@@ -10,8 +10,8 @@ use std::process::{Command, ExitStatus};
 use std::time::SystemTime;
 
 use aros_common::{
-    bounded_output_detail, run_output, Diagnostic, DiagnosticCode, DiagnosticContext,
-    DiagnosticStage, ProcessOutput,
+    Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage, ProcessOutput,
+    bounded_output_detail, run_output,
 };
 use sha2::{Digest, Sha256};
 

@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use super::json::parse;
-use super::{fail, integrity, require, Result, MAX_API_BYTES, REPOSITORY};
+use super::{MAX_API_BYTES, REPOSITORY, Result, fail, integrity, require};
 
 pub const API_TIMEOUT: Duration = Duration::from_secs(30);
 pub const MAX_API_STDERR: usize = 64 * 1024;
@@ -553,9 +553,11 @@ mod tests {
         // The test environment never sets GH_HOST=github.com together with a
         // token for the fixed provider; the command builder must refuse.
         if std::env::var("GH_HOST").as_deref() != Ok("github.com") {
-            assert!(GhProvider
-                .get("repos/metaneutrons/aros-toolchains")
-                .is_err());
+            assert!(
+                GhProvider
+                    .get("repos/metaneutrons/aros-toolchains")
+                    .is_err()
+            );
         }
     }
 }

@@ -1431,7 +1431,7 @@ fn omit_inactive_lines(
     target: &crate::TargetContext,
     extra: impl Fn(&str) -> bool,
 ) -> String {
-    use crate::make_vars::{collect_vars_impl_with_forward_locals, ConditionalTruth};
+    use crate::make_vars::{ConditionalTruth, collect_vars_impl_with_forward_locals};
     let text = format!("{prefix}\n{body}");
     let (joined, origins) = crate::parser::join_continuations_with_origins(&text);
     let (_, states) = collect_vars_impl_with_forward_locals(&joined, Some(target), true);

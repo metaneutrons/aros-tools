@@ -1,10 +1,10 @@
 //! Link-library, default-link-set, and package resolution.
 
 use super::{
-    arch_compatible, arch_of, has_public_link_archive, inventory_runtime_name,
+    DefaultLinkSet, DependencyGraph, ModuleType, ResolvedDefaultLinkItem, ResolvedPackageMember,
+    TargetDefinition, arch_compatible, arch_of, has_public_link_archive, inventory_runtime_name,
     needs_canonical_link_archive, raw_link_archive_visible, runtime_name,
-    supports_genmodule_client_archives, target_runtime_name, DefaultLinkSet, DependencyGraph,
-    ModuleType, ResolvedDefaultLinkItem, ResolvedPackageMember, TargetDefinition,
+    supports_genmodule_client_archives, target_runtime_name,
 };
 
 use std::collections::BTreeMap;

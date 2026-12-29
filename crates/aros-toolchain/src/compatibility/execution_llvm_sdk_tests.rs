@@ -14,26 +14,26 @@ use std::time::Duration;
 
 use aros_common::sdk_manifest::{SdkIdentity, SdkSourceIdentity, SdkTarget};
 use aros_common::{
-    sha256_bytes, toolchain_tree_inventory, ArosCompilerIdentity, ArosToolchainManifest,
-    CancellationToken,
+    ArosCompilerIdentity, ArosToolchainManifest, CancellationToken, sha256_bytes,
+    toolchain_tree_inventory,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::{
-    execute_native_compatibility, export_retained_native_compatibility,
-    readback_retained_native_compatibility, NativeCompatibilityRequest,
+    NativeCompatibilityRequest, execute_native_compatibility, export_retained_native_compatibility,
+    readback_retained_native_compatibility,
 };
 use crate::compatibility::{
-    native_compatibility_host_tools, prepare, prepare_host_tool_closure, CompatibilityHostTool,
-    CompatibilityPreparationRequest, HostToolClosureRequest,
+    CompatibilityHostTool, CompatibilityPreparationRequest, HostToolClosureRequest,
+    native_compatibility_host_tools, prepare, prepare_host_tool_closure,
 };
 use crate::compatibility_source::{
-    materialize_engine_free_source, CommittedSourceIdentity, EngineFreeSourceRequest,
+    CommittedSourceIdentity, EngineFreeSourceRequest, materialize_engine_free_source,
 };
 use crate::package_verify::VerifiedPackage;
 use crate::profiles::Profiles;
 use crate::recipe::GitObjectId;
-use crate::sdk_source::{verify_sdk_source, SdkSourceVerificationRequest, VerifiedSdkSource};
+use crate::sdk_source::{SdkSourceVerificationRequest, VerifiedSdkSource, verify_sdk_source};
 
 const LLVM_VERSION: &str = "18.1.0";
 const LLVM_SDK_RECEIPT_SCHEMA: &str = "aros-toolchain-native-compatibility-receipt-v6";
@@ -325,11 +325,13 @@ fn missing_or_stale_cmake_sdk_binding_prevents_the_aggregate_receipt() {
             ),
         );
         assert!(fixture.cmake_log.is_file());
-        assert!(!fixture
-            .request
-            .reports_root
-            .join("native-compatibility.receipt.json")
-            .exists());
+        assert!(
+            !fixture
+                .request
+                .reports_root
+                .join("native-compatibility.receipt.json")
+                .exists()
+        );
     }
 }
 
@@ -355,9 +357,11 @@ fn rejects_source_declared_compiler_profile_mismatch_before_writes() {
     );
     let error =
         execute_native_compatibility(&fixture.request, &CancellationToken::default()).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("LLVM SDK source, preparation and compiler target/profile selection differ"));
+    assert!(
+        error
+            .to_string()
+            .contains("LLVM SDK source, preparation and compiler target/profile selection differ")
+    );
     assert_no_execution_outputs(&fixture);
 }
 

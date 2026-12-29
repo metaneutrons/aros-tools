@@ -1,7 +1,7 @@
 //! Declaration-local compiler state shared by all build macro families.
 use super::{
-    attach_conditional, collect_flags_at_in, condition_tag, conditionally_replaced_before,
-    unconditional_scope, FlagSet, VarScope,
+    FlagSet, VarScope, attach_conditional, collect_flags_at_in, condition_tag,
+    conditionally_replaced_before, unconditional_scope,
 };
 use std::path::Path;
 

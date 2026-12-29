@@ -8,16 +8,16 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget};
-use aros_common::{sha256_bytes, toolchain_tree_inventory_excluding, Sha256Digest};
-use serde_json::{json, Value};
+use aros_common::{Sha256Digest, sha256_bytes, toolchain_tree_inventory_excluding};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::portable_tests::{
-    copy_package, guarded_gnu_package_for_host, guarded_package_for_host, GuardedPackage,
+    GuardedPackage, copy_package, guarded_gnu_package_for_host, guarded_package_for_host,
 };
 use super::{
-    export_finished_package_measurement, package_finished_candidate, readback_release_builds_v2,
     ReleaseBuildLaneRequestV2, ReleaseBuildReadbackRequestV2, ReleaseBuildSideRequestV2,
+    export_finished_package_measurement, package_finished_candidate, readback_release_builds_v2,
 };
 use crate::package_verify::PackageVerificationRequest;
 use crate::release_attestation_manifest_v2::write_attestation_manifest_v2;
@@ -27,7 +27,7 @@ use crate::release_index_v2::PROVENANCE_NAME;
 use crate::release_index_v2_builder::MeasuredReleaseIndexRequestV2;
 use crate::release_index_v2_readback::IndexedPackageReadbackRequestV2;
 use crate::release_index_v2_writer::write_measured_index_v2;
-use crate::release_inputs::{ReleaseInputs, ACTIVE_HOSTS};
+use crate::release_inputs::{ACTIVE_HOSTS, ReleaseInputs};
 use crate::sdk_package::{self, SdkPackageRequest, SdkVerificationRequest};
 use crate::sdk_sbom::build_measured_sdk_sbom;
 

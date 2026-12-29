@@ -9,14 +9,14 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use aros_common::{
-    measure_regular_file_bounded, measure_tree_content_cas_bounded, sha256_bytes, Sha256Digest,
-    TreeTraversalLimits,
+    Sha256Digest, TreeTraversalLimits, measure_regular_file_bounded,
+    measure_tree_content_cas_bounded, sha256_bytes,
 };
 
 use crate::contract::{Cli, FetchRequest};
 use crate::{FetchFailure, FetchResult};
 
-use super::{source_contract_id, PatchReceiptDeclaration, SourceReceipt, SourceReceiptDeclaration};
+use super::{PatchReceiptDeclaration, SourceReceipt, SourceReceiptDeclaration, source_contract_id};
 
 const RECEIPT_NAMESPACE: &str = ".aros-fetch";
 const MAX_RECEIPT_BYTES: u64 = 1024 * 1024;

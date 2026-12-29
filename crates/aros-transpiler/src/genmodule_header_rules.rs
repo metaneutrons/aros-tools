@@ -8,7 +8,7 @@
 //! the graph layer can fail closed when that target is selected.
 
 use crate::make_vars::ConditionalTruth;
-use crate::{evaluate_make_expr, MakeExprContext};
+use crate::{MakeExprContext, evaluate_make_expr};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1408,7 +1408,7 @@ fn include_name_from_config(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{root, TempTree};
+    use crate::testing::{TempTree, root};
 
     const RECIPE: &str = concat!(
         "owner: $(GENDIR)/$(CURDIR)/.includes-generated\n",
@@ -1529,9 +1529,11 @@ mod tests {
         assert!(scan.declarations.is_empty());
         assert_eq!(scan.rejected.len(), 1);
         assert_eq!(scan.rejected[0].owner, "workbench-libs-vhi-includes");
-        assert!(scan.rejected[0]
-            .reason
-            .contains("order-only directory producer"));
+        assert!(
+            scan.rejected[0]
+                .reason
+                .contains("order-only directory producer")
+        );
 
         let unsafe_recipe = content.replace("%mkdir_q dir=\"$@\"", "mkdir -p \"$@\"");
         let scan = collect_genmodule_header_rules(&unsafe_recipe, &source, directory);
@@ -1572,14 +1574,18 @@ mod tests {
         assert!(scan.rejected.is_empty(), "{:#?}", scan.rejected);
         assert_eq!(scan.declarations[0].owner, "arbitrary-resource-api");
         assert_eq!(scan.declarations[0].include_name, "custom_api");
-        assert!(scan.declarations[0]
-            .outputs
-            .iter()
-            .any(|output| output.relative_path == "proto/custom_api.h"));
-        assert!(scan.declarations[0]
-            .outputs
-            .iter()
-            .any(|output| output.relative_path == "arbmod_libdefs.h"));
+        assert!(
+            scan.declarations[0]
+                .outputs
+                .iter()
+                .any(|output| output.relative_path == "proto/custom_api.h")
+        );
+        assert!(
+            scan.declarations[0]
+                .outputs
+                .iter()
+                .any(|output| output.relative_path == "arbmod_libdefs.h")
+        );
     }
 
     #[test]

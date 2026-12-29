@@ -4,7 +4,7 @@
 //! the source tree and against what the recipe has copied so far, as in a
 //! build that starts with an empty image.
 
-use super::{is_system, resolve, Collector};
+use super::{Collector, is_system, resolve};
 use crate::make_expr::evaluate_make_expr;
 use std::collections::BTreeMap;
 

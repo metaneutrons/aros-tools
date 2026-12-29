@@ -16,7 +16,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
 use crate::make_vars::VarScope;
 
 /// One resolved `%rule_link_binary`.

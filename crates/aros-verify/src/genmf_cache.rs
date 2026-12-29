@@ -15,14 +15,16 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use aros_cache::{
+    CacheCapability, CacheFamily, CacheLifecycleError, CacheObjectKind, CacheObjectLease,
+    CacheObjectRequest, CacheRetentionRecord, CacheSideEffects, RootObservation,
     acquire_read_lease, acquire_write_lease, keep_many_validated, observe_root,
-    resolve_explicit_root, CacheCapability, CacheFamily, CacheLifecycleError, CacheObjectKind,
-    CacheObjectLease, CacheObjectRequest, CacheRetentionRecord, CacheSideEffects, RootObservation,
+    resolve_explicit_root,
 };
 use aros_common::{
+    AdvisoryFileLock, CancellationToken, DEFAULT_CAPTURE_LIMIT, PortableOutputName,
     bounded_output_detail, directory_entry_names_nofollow_bounded, ensure_directory_nofollow,
     measure_regular_file_bounded, publish_flat_tree_noclobber, run_output_with_control,
-    sha256_bytes, AdvisoryFileLock, CancellationToken, PortableOutputName, DEFAULT_CAPTURE_LIMIT,
+    sha256_bytes,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -1156,7 +1158,7 @@ fn acquire_generation_lock(
                 return Err(GenmfCacheError::state(format!(
                     "cannot acquire GenMF cache generation lock '{}': {error}",
                     lock_path.display()
-                )))
+                )));
             }
         }
     }

@@ -92,10 +92,10 @@ pub(super) fn audit_endpoint(
 #[cfg(test)]
 mod tests {
     use crate::{
+        DependencyGraph, TargetContext,
         ast::{CopyDirectoryDecl, MetaTargetRule},
         binary_objects::BinaryObjectDecl,
         icons::IconTarget,
-        DependencyGraph, TargetContext,
     };
     use aros_common::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage};
 
@@ -197,9 +197,11 @@ mod tests {
             3,
             "audit must not synthesize providers"
         );
-        assert!(graph
-            .selected_dependency_closure(&roots, &TargetContext::default(), &[])
-            .is_err());
+        assert!(
+            graph
+                .selected_dependency_closure(&roots, &TargetContext::default(), &[])
+                .is_err()
+        );
     }
 
     #[test]

@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use aros_common::sdk_manifest::SdkIdentity;
-use aros_common::{sha256_bytes, DiagnosticCode};
-use aros_toolchain::{canonical, release_inputs::ReleaseInputs, ContractError};
-use serde_json::{json, Value};
+use aros_common::{DiagnosticCode, sha256_bytes};
+use aros_toolchain::{ContractError, canonical, release_inputs::ReleaseInputs};
+use serde_json::{Value, json};
 
 const GNU_SOURCE_COMMIT: &str = "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1";
 const LLVM_SOURCE_COMMIT: &str = "d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2";
@@ -872,17 +872,21 @@ fn sdk_identity_documents_must_be_exactly_selected_and_raw_hash_bound() {
     let mut missing = sdk_fixture();
     let identity_file = sdk_identity_file(&missing, 0);
     missing.documents.remove(&identity_file);
-    assert!(parse_error(&missing)
-        .to_string()
-        .contains("exactly the referenced filenames"));
+    assert!(
+        parse_error(&missing)
+            .to_string()
+            .contains("exactly the referenced filenames")
+    );
 
     let mut extra = sdk_fixture();
     extra
         .documents
         .insert("unselected-identity.json".into(), b"{}".to_vec());
-    assert!(parse_error(&extra)
-        .to_string()
-        .contains("exactly the referenced filenames"));
+    assert!(
+        parse_error(&extra)
+            .to_string()
+            .contains("exactly the referenced filenames")
+    );
 
     let mut changed = sdk_fixture();
     let identity_file = sdk_identity_file(&changed, 0);

@@ -2,19 +2,19 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 use aros_common::{
-    effective_log_level, CommitState, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSet,
-    DiagnosticStage,
+    CommitState, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSet, DiagnosticStage,
+    effective_log_level,
 };
+use aros_fetch::FetchFailure;
 use aros_fetch::contract::{
-    archive_payload_options, command_with_payload_options, normalize_legacy_arguments, Cli,
-    FetchRequest,
+    Cli, FetchRequest, archive_payload_options, command_with_payload_options,
+    normalize_legacy_arguments,
 };
 use aros_fetch::engine;
 use aros_fetch::observability::{
-    render, requested_diagnostic_format, DiagnosticFormat, LogLevel, Logger,
+    DiagnosticFormat, LogLevel, Logger, render, requested_diagnostic_format,
 };
-use aros_fetch::FetchFailure;
-use clap::{error::ErrorKind, parser::ValueSource, FromArgMatches};
+use clap::{FromArgMatches, error::ErrorKind, parser::ValueSource};
 
 #[tokio::main]
 async fn main() -> ExitCode {

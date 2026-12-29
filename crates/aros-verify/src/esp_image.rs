@@ -4,7 +4,7 @@
 //! This verifies the image container, not application runtime or secure boot.
 //! Signed images, RAM-only multi-header images and trailing data are refused.
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 use serde::Serialize;
 
 const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -232,9 +232,11 @@ mod tests {
         for length in (1..=32).filter(|length| length % 4 != 0) {
             // fixture() calculates valid XOR and SHA-256 for this exact
             // container, so authentication cannot mask the format error.
-            assert!(verify_esp_image(&fixture(length), policy())
-                .unwrap_err()
-                .contains("four-byte aligned"));
+            assert!(
+                verify_esp_image(&fixture(length), policy())
+                    .unwrap_err()
+                    .contains("four-byte aligned")
+            );
         }
     }
 
@@ -257,19 +259,25 @@ mod tests {
         assert!(verify_esp_image(&bad, policy()).is_err());
         let mut wrong = policy();
         wrong.maximum_image_bytes = 32;
-        assert!(verify_esp_image(&bytes, wrong)
-            .unwrap_err()
-            .contains("range"));
+        assert!(
+            verify_esp_image(&bytes, wrong)
+                .unwrap_err()
+                .contains("range")
+        );
         let mut wrong = policy();
         wrong.revision_max = 299;
-        assert!(verify_esp_image(&bytes, wrong)
-            .unwrap_err()
-            .contains("revision"));
+        assert!(
+            verify_esp_image(&bytes, wrong)
+                .unwrap_err()
+                .contains("revision")
+        );
         let mut wrong = policy();
         wrong.chip_id = 19;
-        assert!(verify_esp_image(&bytes, wrong)
-            .unwrap_err()
-            .contains("chip"));
+        assert!(
+            verify_esp_image(&bytes, wrong)
+                .unwrap_err()
+                .contains("chip")
+        );
     }
 
     fn refresh_digest(bytes: &mut Vec<u8>) {
@@ -300,20 +308,26 @@ mod tests {
         let mut overlap = bytes.clone();
         overlap[48..52].copy_from_slice(&0x4ff0_0000_u32.to_le_bytes());
         refresh_digest(&mut overlap);
-        assert!(verify_esp_image(&overlap, policy())
-            .unwrap_err()
-            .contains("overlap"));
+        assert!(
+            verify_esp_image(&overlap, policy())
+                .unwrap_err()
+                .contains("overlap")
+        );
         let mut overflow = bytes.clone();
         overflow[48..52].copy_from_slice(&0xffff_fff8_u32.to_le_bytes());
         refresh_digest(&mut overflow);
-        assert!(verify_esp_image(&overflow, policy())
-            .unwrap_err()
-            .contains("address space"));
+        assert!(
+            verify_esp_image(&overflow, policy())
+                .unwrap_err()
+                .contains("address space")
+        );
         let mut unmapped = bytes;
         unmapped[4..8].copy_from_slice(&0x1234_5678_u32.to_le_bytes());
         refresh_digest(&mut unmapped);
-        assert!(verify_esp_image(&unmapped, policy())
-            .unwrap_err()
-            .contains("entry point"));
+        assert!(
+            verify_esp_image(&unmapped, policy())
+                .unwrap_err()
+                .contains("entry point")
+        );
     }
 }

@@ -59,7 +59,10 @@ impl Fixture {
     }
 
     fn declaration(name: &str, output: &Path, hash: &str) -> String {
-        format!("aros_write_source_literal_text(NAME {name} OUTPUT \"{}\" FILE {FILE} FILE_SHA256 {hash} TEXT [==[{TEXT}]==])\n", output.display())
+        format!(
+            "aros_write_source_literal_text(NAME {name} OUTPUT \"{}\" FILE {FILE} FILE_SHA256 {hash} TEXT [==[{TEXT}]==])\n",
+            output.display()
+        )
     }
 
     fn configure(&self, declarations: &str) -> Output {
@@ -130,14 +133,16 @@ fn source_literal_bytes_are_data_and_second_build_is_incremental() {
 #[test]
 fn source_drift_after_configuration_refuses_output() {
     let fixture = Fixture::new();
-    assert!(fixture
-        .configure(&Fixture::declaration(
-            "literal-owner",
-            &fixture.output,
-            &fixture.hash
-        ))
-        .status
-        .success());
+    assert!(
+        fixture
+            .configure(&Fixture::declaration(
+                "literal-owner",
+                &fixture.output,
+                &fixture.hash
+            ))
+            .status
+            .success()
+    );
     fs::write(fixture.source.join(FILE), b"changed source recipe\n").unwrap();
     assert_failed(&fixture.run(), "SHA256 drifted");
     assert!(!fixture.output.exists());
@@ -146,14 +151,16 @@ fn source_drift_after_configuration_refuses_output() {
 #[test]
 fn newer_unchanged_source_does_not_leave_a_perpetually_dirty_build() {
     let fixture = Fixture::new();
-    assert!(fixture
-        .configure(&Fixture::declaration(
-            "literal-owner",
-            &fixture.output,
-            &fixture.hash
-        ))
-        .status
-        .success());
+    assert!(
+        fixture
+            .configure(&Fixture::declaration(
+                "literal-owner",
+                &fixture.output,
+                &fixture.hash
+            ))
+            .status
+            .success()
+    );
     assert!(fixture.run().status.success());
     checked(
         Command::new("cmake")
@@ -175,14 +182,16 @@ fn newer_unchanged_source_does_not_leave_a_perpetually_dirty_build() {
 #[test]
 fn private_payload_drift_after_configuration_refuses_output() {
     let fixture = Fixture::new();
-    assert!(fixture
-        .configure(&Fixture::declaration(
-            "literal-owner",
-            &fixture.output,
-            &fixture.hash
-        ))
-        .status
-        .success());
+    assert!(
+        fixture
+            .configure(&Fixture::declaration(
+                "literal-owner",
+                &fixture.output,
+                &fixture.hash
+            ))
+            .status
+            .success()
+    );
     let files = fs::read_dir(fixture.build.join(".aros-source-literal-rules"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -256,14 +265,16 @@ fn source_and_generated_directory_symlinks_are_rejected() {
 #[test]
 fn direct_runner_rechecks_payload_and_output_path() {
     let fixture = Fixture::new();
-    assert!(fixture
-        .configure(&Fixture::declaration(
-            "literal-owner",
-            &fixture.output,
-            &fixture.hash
-        ))
-        .status
-        .success());
+    assert!(
+        fixture
+            .configure(&Fixture::declaration(
+                "literal-owner",
+                &fixture.output,
+                &fixture.hash
+            ))
+            .status
+            .success()
+    );
     let payloads = fs::read_dir(fixture.build.join(".aros-source-literal-rules"))
         .unwrap()
         .map(|entry| entry.unwrap().path())

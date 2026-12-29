@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::context::{self, ContextExt};
 use super::json::{digest, exact, is_hex, positive, string};
-use super::{fail, require, Result, MAIN_REF, REPOSITORY};
+use super::{MAIN_REF, REPOSITORY, Result, fail, require};
 
 pub const WORKFLOW: &str = ".github/workflows/compiler-sdk-release-start.yml";
 pub const JOB: &str = "Create protected compiler and SDK start";
@@ -235,10 +235,10 @@ pub fn validate(value: &Value, source_context: &Value) -> Result<Value> {
 
 #[cfg(test)]
 pub(crate) mod fixtures {
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
     use sha2::{Digest, Sha256};
 
-    use crate::dispatcher::context::fixtures::{source, COMMIT};
+    use crate::dispatcher::context::fixtures::{COMMIT, source};
 
     pub fn hex(label: &str) -> String {
         crate::dispatcher::json::hex(&Sha256::digest(label.as_bytes()))
@@ -278,7 +278,7 @@ pub(crate) mod fixtures {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     use super::fixtures::{hex, record};
     use super::*;

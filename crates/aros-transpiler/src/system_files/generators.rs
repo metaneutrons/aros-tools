@@ -5,7 +5,7 @@
 //! a file, Make expects that file from it. The recipe of a metatarget names
 //! only the directories it writes to, so these stand for the unknown files.
 
-use super::{is_below, is_system, resolve, Automatic, Collector, PORTS, SOURCE};
+use super::{Automatic, Collector, PORTS, SOURCE, is_below, is_system, resolve};
 use crate::ast::SystemGenerator;
 
 const PYTHON: &str = "@PYTHON@";

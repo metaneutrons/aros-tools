@@ -4,13 +4,14 @@
 //! handler here owns the validation and orchestration for one command family.
 
 use super::{
-    artifact, board, boot, build, cache, golden, host_compiler, image, observability, repo, source,
-    toolchain, BoardCommand, BoardProfileSelection, BuildCompilerCache, BuildToolsCommand,
+    BoardCommand, BoardProfileSelection, BuildCompilerCache, BuildToolsCommand,
     CacheArchivesCommand, CacheCargoCommand, CacheCommand, CacheCompilerBackend,
     CacheCompilerCommand, CacheGenmfCommand, CacheSourcesCommand, Commands, GoldenAction,
     HostCompilerCommands, ManagedCompilerBackend, SdCommand, SourceCommand, ToolchainCommands,
+    artifact, board, boot, build, cache, golden, host_compiler, image, observability, repo, source,
+    toolchain,
 };
-use console::{style, Emoji};
+use console::{Emoji, style};
 use miette::Result;
 use serde::Serialize;
 use std::fs;
@@ -1289,7 +1290,7 @@ fn load_board(selection: &BoardProfileSelection) -> Result<board::config::Board>
 
 #[cfg(test)]
 mod tests {
-    use super::{test, validate_test_mode, TestOptions};
+    use super::{TestOptions, test, validate_test_mode};
     use std::path::PathBuf;
 
     #[test]
@@ -1337,14 +1338,16 @@ mod tests {
 
     #[test]
     fn direct_mode_keeps_the_existing_multiboot_module_policy() {
-        assert!(validate_test_mode(
-            "rpi-aarch64",
-            true,
-            &[PathBuf::from("package.pkg")],
-            false,
-            false,
-        )
-        .is_ok());
+        assert!(
+            validate_test_mode(
+                "rpi-aarch64",
+                true,
+                &[PathBuf::from("package.pkg")],
+                false,
+                false,
+            )
+            .is_ok()
+        );
     }
 
     #[test]

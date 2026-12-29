@@ -7,7 +7,7 @@ use aros_common::Sha256Digest;
 use aros_toolchain::release_inputs::ReleaseInputs;
 use clap::Args;
 
-use super::{native_error, print_json, ResultFormat};
+use super::{ResultFormat, native_error, print_json};
 
 #[derive(Args)]
 pub(super) struct ReleasePlanArgs {

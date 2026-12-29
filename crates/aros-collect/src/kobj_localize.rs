@@ -7,7 +7,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use aros_common::{AtomicFilePolicy, CancellationToken, DurableFileSet, FileIdentity};
 
 const MAX_ELF_BYTES: u64 = 256 * 1024 * 1024;
@@ -644,10 +644,12 @@ mod tests {
     fn localization_argument_budget_refuses_an_incomplete_recipe() {
         let row = b"00000000 T __aros_lib_fixture\n";
         let excessive = row.repeat(MAX_LOCALIZATION_ARGUMENT_BYTES / 10);
-        assert!(localization_symbols(&excessive)
-            .unwrap_err()
-            .to_string()
-            .contains("argument"));
+        assert!(
+            localization_symbols(&excessive)
+                .unwrap_err()
+                .to_string()
+                .contains("argument")
+        );
     }
 
     #[test]
@@ -660,9 +662,11 @@ mod tests {
             command.get_args().collect::<Vec<_>>(),
             [OsStr::new("--"), OsStr::new("/tmp/.kernel.KOBJ.tmp")]
         );
-        assert!(command
-            .get_envs()
-            .any(|(key, value)| key == OsStr::new("LC_ALL") && value == Some(OsStr::new("C"))));
+        assert!(
+            command
+                .get_envs()
+                .any(|(key, value)| key == OsStr::new("LC_ALL") && value == Some(OsStr::new("C")))
+        );
 
         let symbols = vec!["DOSBase".to_owned(), "__foo_LIST__".to_owned()];
         let command = objcopy_command(Path::new("/tools/riscv-aros-objcopy"), input, &symbols);

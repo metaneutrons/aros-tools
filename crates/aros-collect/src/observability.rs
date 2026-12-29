@@ -5,9 +5,9 @@ use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 
 use aros_common::{
-    render_diagnostics, requested_diagnostic_format as shared_requested_diagnostic_format,
     Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticFailure, DiagnosticSet,
-    DiagnosticStage, Logger as SharedLogger, ObservabilityPolicy,
+    DiagnosticStage, Logger as SharedLogger, ObservabilityPolicy, render_diagnostics,
+    requested_diagnostic_format as shared_requested_diagnostic_format,
 };
 pub use aros_common::{DiagnosticFormat, LogFormat, LogLevel};
 

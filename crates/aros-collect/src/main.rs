@@ -17,12 +17,12 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use aros_common::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSet, DiagnosticStage};
-use clap::{error::ErrorKind, Parser};
+use clap::{Parser, error::ErrorKind};
 
 use observability::{
-    failure, requested_diagnostic_format, CollectorResult, LogLevel, Logger, RuntimeOptions,
+    CollectorResult, LogLevel, Logger, RuntimeOptions, failure, requested_diagnostic_format,
 };
 
 #[derive(Parser, Debug)]

@@ -306,11 +306,7 @@ pub(crate) fn expand_module_arg(
         if !name.contains(['$', ' ', ')']) {
             if let Some(value) = local(name) {
                 return dirs.expand_with(&value, &|nested| {
-                    if nested == name {
-                        None
-                    } else {
-                        local(nested)
-                    }
+                    if nested == name { None } else { local(nested) }
                 });
             }
         }

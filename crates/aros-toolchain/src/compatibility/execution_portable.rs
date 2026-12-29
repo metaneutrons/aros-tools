@@ -6,24 +6,24 @@ use std::io::Read as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use aros_common::{open_regular_file_nofollow, sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, open_regular_file_nofollow, sha256_bytes};
 use serde::{Deserialize, Serialize};
 
 use super::retained::ExpectedRetainedEvidence;
 use super::{
-    readback_native_compatibility_receipt, standalone_triples, NativeCompatibilityCommandLogs,
-    NativeCompatibilityExpectedPackage, NativeCompatibilityExpectedPortSource,
-    NativeCompatibilityReceiptReadback, NativeCompatibilityReceiptReadbackRequest,
-    NativeCompatibilityRequest,
+    NativeCompatibilityCommandLogs, NativeCompatibilityExpectedPackage,
+    NativeCompatibilityExpectedPortSource, NativeCompatibilityReceiptReadback,
+    NativeCompatibilityReceiptReadbackRequest, NativeCompatibilityRequest,
+    readback_native_compatibility_receipt, standalone_triples,
 };
+use crate::ContractError;
 use crate::compatibility::{
-    verify_standalone_outputs_with_compilers, CompatibilityHelperReport,
-    CompatibilityHostToolReport, CompatibilityPhase, StandaloneOutputReport,
-    StandaloneOutputRequest, StandaloneTargetArtifacts,
+    CompatibilityHelperReport, CompatibilityHostToolReport, CompatibilityPhase,
+    StandaloneOutputReport, StandaloneOutputRequest, StandaloneTargetArtifacts,
+    verify_standalone_outputs_with_compilers,
 };
 use crate::profiles::{Profile, Profiles};
 use crate::recipe::GitObjectId;
-use crate::ContractError;
 
 /// Protected evidence manifest, not a public toolchain release asset.
 pub const PORTABLE_NATIVE_COMPATIBILITY_MANIFEST: &str = "compatibility-measurement.json";

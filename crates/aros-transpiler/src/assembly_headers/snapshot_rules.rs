@@ -1,8 +1,8 @@
 //! Physical snapshot parsing into Make rules and path classification helpers.
 
 use super::{
-    strip_make_comment, Component, ConditionalTruth, MetaRule, Path, Recipe, Rule, SnapshotRules,
-    BUILD_ALIAS, MAX_RULES, SOURCE_ALIAS,
+    BUILD_ALIAS, Component, ConditionalTruth, MAX_RULES, MetaRule, Path, Recipe, Rule,
+    SOURCE_ALIAS, SnapshotRules, strip_make_comment,
 };
 
 pub(super) fn parse_snapshot(snapshot: &str, line_states: &[ConditionalTruth]) -> SnapshotRules {

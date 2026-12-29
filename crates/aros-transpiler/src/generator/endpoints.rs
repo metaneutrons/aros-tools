@@ -1,5 +1,5 @@
 use crate::ast::ModuleType;
-use crate::graph::{supports_genmodule_client_archives, DependencyGraph};
+use crate::graph::{DependencyGraph, supports_genmodule_client_archives};
 use std::collections::HashSet;
 
 /// Collects every name the generated file declares as a CMake target or

@@ -6,8 +6,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use aros_common::{sha256_bytes, sha256_file};
-use flate2::write::GzEncoder;
 use flate2::Compression;
+use flate2::write::GzEncoder;
 
 fn fixture() -> (tempfile::TempDir, String) {
     let root = tempfile::tempdir().unwrap();
@@ -668,9 +668,11 @@ fn invalid_invocation_is_one_versioned_json_diagnostic() {
     assert_eq!(value["schema"], "aros-tool-diagnostics-v1");
     assert_eq!(value["diagnostics"].as_array().unwrap().len(), 1);
     assert_eq!(value["diagnostics"][0]["code"], "AF0001");
-    assert!(value["diagnostics"][0]["hint"]
-        .as_str()
-        .is_some_and(|hint| !hint.trim().is_empty()));
+    assert!(
+        value["diagnostics"][0]["hint"]
+            .as_str()
+            .is_some_and(|hint| !hint.trim().is_empty())
+    );
 }
 
 #[test]
@@ -1642,9 +1644,11 @@ fn local_patch_change_before_commit_fails_completion_revalidation() {
         fs::read(root_path.join("revalidation-destination/preexisting")).unwrap(),
         b"preserved"
     );
-    assert!(!root_path
-        .join("revalidation-destination/fixture-src")
-        .exists());
+    assert!(
+        !root_path
+            .join("revalidation-destination/fixture-src")
+            .exists()
+    );
 }
 
 #[test]

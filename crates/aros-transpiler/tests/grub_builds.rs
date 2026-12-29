@@ -2,8 +2,8 @@ mod common;
 
 use aros_transpiler::dirs::DirVars;
 use aros_transpiler::{
-    generate_cmake, parse_mmakefile_with_dirs_and_context, DependencyGraph, GrubBuildDecl,
-    TargetContext,
+    DependencyGraph, GrubBuildDecl, TargetContext, generate_cmake,
+    parse_mmakefile_with_dirs_and_context,
 };
 use std::path::PathBuf;
 
@@ -87,9 +87,11 @@ fn grub2_contract_selects_the_three_exact_x86_host_lanes() {
         .trim()
         .to_owned();
     assert!(matches!(version.as_str(), "2.12" | "2.16"));
-    assert!(declarations
-        .iter()
-        .all(|declaration| declaration.version == version));
+    assert!(
+        declarations
+            .iter()
+            .all(|declaration| declaration.version == version)
+    );
 }
 
 #[test]

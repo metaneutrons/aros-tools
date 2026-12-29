@@ -11,22 +11,22 @@
 use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
 use aros_common::{
-    exit_signal, measure_tree_content_cas, publication_failure_class,
-    publish_prepared_tree_noclobber, run_output_with_input_and_control, sha256_bytes, sha256_file,
-    CancellationToken, DiagnosticContext, PublicationFailureClass, Sha256Digest,
+    CancellationToken, DiagnosticContext, PublicationFailureClass, Sha256Digest, exit_signal,
+    measure_tree_content_cas, publication_failure_class, publish_prepared_tree_noclobber,
+    run_output_with_input_and_control, sha256_bytes, sha256_file,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::cargo_vendor::{
-    open_verified_vendor_generation, CargoVendorEnvironment, CargoVendorGeneration,
-    CargoVendorGenerationLease, CargoVendorRequest,
+    CargoVendorEnvironment, CargoVendorGeneration, CargoVendorGenerationLease, CargoVendorRequest,
+    open_verified_vendor_generation,
 };
 use crate::cargo_working_directory::CargoWorkingDirectory;
 use crate::executor::{BuildRequest, BuildResult, Evidence, Output, ResumePhase, ToolObservation};
@@ -45,7 +45,7 @@ use crate::snapshot::{SourceRole, SourceSnapshot};
 use crate::source_cache;
 use crate::source_cache_request::SourceCacheRequest;
 use crate::workspace::RunDirectories;
-use crate::{canonical, ContractError, Recipe};
+use crate::{ContractError, Recipe, canonical};
 
 const CAPTURE_LIMIT: usize = 256 * 1024;
 const CONTRACT_PATH: &str = "toolchains/producer-executor-v1.toml";
@@ -1050,7 +1050,9 @@ impl LifecyclePaths {
             Ok(_) => Err(ContractError::state(format!(
                 "retained {phase} receipt already exists; an explicit collector resume cannot overwrite completed or foreign state"
             ))),
-            Err(_) => Err(ContractError::state("cannot inspect retained phase receipt")),
+            Err(_) => Err(ContractError::state(
+                "cannot inspect retained phase receipt",
+            )),
         }
     }
 
@@ -1063,7 +1065,7 @@ impl LifecyclePaths {
                 Err(_) => {
                     return Err(ContractError::state(
                         "cannot inspect retained collector resume target directory",
-                    ))
+                    ));
                 }
             }
         }
@@ -1284,7 +1286,7 @@ fn selected_rust_channel(producer: &Path) -> Result<Option<String>, ContractErro
         Err(_) => {
             return Err(ContractError::environment(
                 "selected producer Rust toolchain file is unreadable",
-            ))
+            ));
         }
     };
     let channel = text
@@ -1412,13 +1414,13 @@ fn remove_llvm_config(prefix: &Path) -> Result<(), ContractError> {
         Ok(_) => {
             return Err(ContractError::collector(
                 "producer-only llvm-config is not a regular file",
-            ))
+            ));
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => {
             return Err(ContractError::collector(
                 "cannot inspect producer-only llvm-config",
-            ))
+            ));
         }
     }
     Ok(())

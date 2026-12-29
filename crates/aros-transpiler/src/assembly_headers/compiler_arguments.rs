@@ -1,8 +1,8 @@
 //! Compiler argument parsing and validation for assembly-header recipes.
 
 use super::{
-    evaluate_make_expr, evaluate_make_list, is_build_path, BTreeMap, DirVars, MakeExprContext,
-    Path, VarScope, BUILD_ALIAS, SOURCE_ALIAS,
+    BTreeMap, BUILD_ALIAS, DirVars, MakeExprContext, Path, SOURCE_ALIAS, VarScope,
+    evaluate_make_expr, evaluate_make_list, is_build_path,
 };
 
 pub(super) fn compiler_arguments(

@@ -1,10 +1,10 @@
 //! Repository-local semantic state used by transactional source synchronization.
 
 use super::{
-    capture_git_stdout, direct_submodules, git_at, git_capture, transport_argument, validate_url,
-    TransportKind,
+    TransportKind, capture_git_stdout, direct_submodules, git_at, git_capture, transport_argument,
+    validate_url,
 };
-use miette::{bail, IntoDiagnostic, Result, WrapErr};
+use miette::{IntoDiagnostic, Result, WrapErr, bail};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read};
@@ -228,7 +228,7 @@ fn read_bounded_regular_file(path: &Path, limit: usize) -> Result<Option<Vec<u8>
     bail!("source synchronization semantic snapshots are not supported on this platform");
     #[cfg(unix)]
     {
-        use rustix::fs::{open, Mode, OFlags};
+        use rustix::fs::{Mode, OFlags, open};
 
         let descriptor = match open(
             path,

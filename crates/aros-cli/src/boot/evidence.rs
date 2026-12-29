@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use miette::{miette, Result};
+use miette::{Result, miette};
 
 use super::{BootReport, Fault, LlvmPipeJitProof, Milestone};
 

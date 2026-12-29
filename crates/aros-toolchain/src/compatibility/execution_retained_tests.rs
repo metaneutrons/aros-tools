@@ -4,18 +4,18 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::{symlink, MetadataExt};
+use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use aros_common::{CancellationToken, DiagnosticCode};
 use serde_json::json;
 
-use super::gnu_tests::{gnu_fixture, Fixture};
+use super::gnu_tests::{Fixture, gnu_fixture};
 use super::retained::ExpectedRetainedEvidence;
 use super::{
-    execute_native_compatibility, readback_retained_native_compatibility, CompatibilityPhase,
-    NativeCompatibilityRequest,
+    CompatibilityPhase, NativeCompatibilityRequest, execute_native_compatibility,
+    readback_retained_native_compatibility,
 };
 use crate::profiles::{Profile, Profiles};
 
@@ -472,8 +472,10 @@ fn rejects_mismatched_upstream_selection_before_output_creation() {
         error.diagnostics().diagnostics[0].code,
         DiagnosticCode::ProducerCompatibility
     );
-    assert!(error
-        .to_string()
-        .contains("profiles differ from the independently selected inputs"));
+    assert!(
+        error
+            .to_string()
+            .contains("profiles differ from the independently selected inputs")
+    );
     assert_output_roots_absent(&fixture.request, "after rejecting upstream mismatch");
 }

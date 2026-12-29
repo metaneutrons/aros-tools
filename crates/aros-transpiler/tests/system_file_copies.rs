@@ -7,8 +7,8 @@
 //! trace of why.
 
 use aros_transpiler::{
-    ast::CopyDirectoryDecl, dirs::DirVars, generate_cmake, parse_mmakefile_with_dirs_and_context,
-    DependencyGraph, TargetContext,
+    DependencyGraph, TargetContext, ast::CopyDirectoryDecl, dirs::DirVars, generate_cmake,
+    parse_mmakefile_with_dirs_and_context,
 };
 use std::{fs, path::Path, process::Command};
 
@@ -311,9 +311,11 @@ fn a_copy_that_shares_its_name_with_a_program_follows_the_program() {
     for target in parsed.targets {
         graph.add_target(target);
     }
-    assert!(graph
-        .add_copy_directories(parsed.copy_directories)
-        .is_empty());
+    assert!(
+        graph
+            .add_copy_directories(parsed.copy_directories)
+            .is_empty()
+    );
     let text = generate_cmake(&graph);
     let program = text.find("aros_add_program(").expect("the program");
     let shared = text

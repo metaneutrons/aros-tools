@@ -2,14 +2,14 @@ use std::fs;
 use std::time::Duration;
 
 use aros_cache::{
-    apply_removal, apply_retention_release, preview_removal, preview_retention_release,
-    CacheFamily, CacheRetentionRelease,
+    CacheFamily, CacheRetentionRelease, apply_removal, apply_retention_release, preview_removal,
+    preview_retention_release,
 };
 use aros_common::CancellationToken;
 
 use crate::genmf_cache::{
-    list, materialize, materialize_selected, refresh, retain, select, select_lifecycle_object,
-    status, verify, GenmfCacheEntryState, GenmfCacheRequest,
+    GenmfCacheEntryState, GenmfCacheRequest, list, materialize, materialize_selected, refresh,
+    retain, select, select_lifecycle_object, status, verify,
 };
 
 fn fixture() -> (tempfile::TempDir, GenmfCacheRequest) {
@@ -65,10 +65,12 @@ fn status_is_passive_and_refresh_publishes_a_verified_immutable_generation() {
 
     let refreshed = refresh(&request, &CancellationToken::default()).unwrap();
     assert_eq!(refreshed.entries.len(), 1);
-    assert!(refreshed.entries[0]
-        .generation_dir
-        .join("expansion.mk")
-        .is_file());
+    assert!(
+        refreshed.entries[0]
+            .generation_dir
+            .join("expansion.mk")
+            .is_file()
+    );
     let verified = verify(&request).unwrap();
     assert_eq!(verified.entries.len(), 1);
     assert_eq!(
@@ -119,11 +121,13 @@ fn lifecycle_retention_is_closed_and_removal_is_exact_and_lease_safe() {
     let preview = preview_removal(&object).unwrap();
     let removed = apply_removal(&object, &preview.apply_token).unwrap();
     assert_eq!(removed.outcome, "object_removed");
-    assert!(!request
-        .cache_dir
-        .join("genmf/v1")
-        .join(&entry.generation)
-        .exists());
+    assert!(
+        !request
+            .cache_dir
+            .join("genmf/v1")
+            .join(&entry.generation)
+            .exists()
+    );
     let other = select_lifecycle_object(&request, "workbench/mmakefile")
         .unwrap()
         .0;
@@ -181,8 +185,7 @@ fn content_identities_reject_preserved_mtime_staleness_and_legacy_path_collision
     };
     let alternate = refresh(&alternate_request, &CancellationToken::default()).unwrap();
     assert_ne!(
-        alternate.entries[0].selection.generation,
-        refreshed.entries[0].selection.generation,
+        alternate.entries[0].selection.generation, refreshed.entries[0].selection.generation,
         "a same-named MMake file in another source root with different bytes must not reuse a stale generation"
     );
     assert!(verify(&alternate_request).is_ok());
@@ -282,9 +285,11 @@ fn timed_out_generator_process_group_never_publishes_a_final_generation() {
         .as_ref()
         .expect_err("the long-running generator must time out");
     assert!(failure.timed_out);
-    assert!(failure
-        .message
-        .contains("GenMF cache refresh exceeded its invocation deadline"));
+    assert!(
+        failure
+            .message
+            .contains("GenMF cache refresh exceeded its invocation deadline")
+    );
     assert!(marker.is_file(), "the generator branch must have started");
     assert!(!request.cache_dir.join("genmf/v1").join(generation).exists());
 }

@@ -2,8 +2,8 @@
 
 use crate::media_profile::valid_destination;
 use crate::{
-    open_regular_file_nofollow, sha256_reader, validate_existing_directory_prefix_nofollow,
-    Sha256Digest,
+    Sha256Digest, open_regular_file_nofollow, sha256_reader,
+    validate_existing_directory_prefix_nofollow,
 };
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};

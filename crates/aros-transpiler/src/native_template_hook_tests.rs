@@ -1,6 +1,6 @@
 use super::{NativeMetaSemanticsSelection, NativeOwnerProjection};
 use crate::ast::MetaTargetRule;
-use crate::genmf_projection::{expand_bytes, Limits as GenmfLimits};
+use crate::genmf_projection::{Limits as GenmfLimits, expand_bytes};
 use crate::metamake_owner_graph::{Limits as MetaMakeLimits, MetaMakeOwnerGraph};
 use crate::{DependencyGraph, TargetContext};
 use aros_common::native_build_contract::{NativeMetaAbsence, NativeOptionalMetaDependency};
@@ -55,10 +55,12 @@ fn native_header_flag_catalog_seals_source_and_both_template_roles() {
         source.replace("FIRST=1", "FIRST=2"),
     )
     .unwrap();
-    assert!(fixture
-        .projection
-        .native_header_context(fixture.root.path())
-        .is_err());
+    assert!(
+        fixture
+            .projection
+            .native_header_context(fixture.root.path())
+            .is_err()
+    );
     fs::write(fixture.root.path().join(RECIPE), source).unwrap();
     let altered = ARCH_FLAG_TEMPLATE.replace("%(includeflag)+=", "%(includeflag):=");
     fs::write(fixture.root.path().join(TEMPLATE), &altered).unwrap();
@@ -189,9 +191,11 @@ fn verified_empty_library_list_removes_only_the_generated_edge() {
         assert_eq!(evidence.empty_library_list_omissions.len(), 1, "{args}");
         assert!(!graph.meta_targets["kernel-example"].contains("linklibs-"));
         assert!(graph.meta_targets["kernel-example"].contains("core-linklibs"));
-        assert!(!graph
-            .native_metadata_endpoint_names(&fixture.context)
-            .contains("linklibs-"));
+        assert!(
+            !graph
+                .native_metadata_endpoint_names(&fixture.context)
+                .contains("linklibs-")
+        );
     }
 }
 
@@ -203,10 +207,12 @@ fn nonempty_or_unresolved_library_lists_are_never_normalized() {
         let result = bind(&fixture, &mut graph, &roots, &[], &origins);
         if let Ok(evidence) = result {
             assert!(evidence.empty_library_list_omissions.is_empty());
-            assert!(!graph
-                .audit_native_dependency_graph(&roots, &fixture.context, &[])
-                .missing_endpoints
-                .is_empty());
+            assert!(
+                !graph
+                    .audit_native_dependency_graph(&roots, &fixture.context, &[])
+                    .missing_endpoints
+                    .is_empty()
+            );
         }
     }
 }
@@ -325,9 +331,11 @@ fn changed_template_cannot_authorize_empty_library_normalization() {
     );
     let fixture = fixture_from_text(&[], source, &changed);
     let (mut graph, roots, origins) = empty_library_graph();
-    assert!(bind(&fixture, &mut graph, &roots, &[], &origins)
-        .unwrap_err()
-        .contains("supported semantics"));
+    assert!(
+        bind(&fixture, &mut graph, &roots, &[], &origins)
+            .unwrap_err()
+            .contains("supported semantics")
+    );
     assert!(graph.meta_targets["kernel-example"].contains("linklibs-"));
 }
 
@@ -348,11 +356,13 @@ fn extra_native_origin_vetoes_empty_library_normalization() {
 #[test]
 fn empty_library_list_on_a_real_kobj_owner_does_not_replace_its_producer() {
     let fixture = empty_library_fixture("", "");
-    assert!(fixture
-        .projection
-        .graph
-        .owner_files("kernel-example-kobj")
-        .is_some());
+    assert!(
+        fixture
+            .projection
+            .graph
+            .owner_files("kernel-example-kobj")
+            .is_some()
+    );
     let (mut graph, roots) = request_graph(vec!["kernel-example-kobj".into()]);
     graph.add_meta_rule(MetaTargetRule {
         name: "kernel-example-kobj".into(),
@@ -365,11 +375,13 @@ fn empty_library_list_on_a_real_kobj_owner_does_not_replace_its_producer() {
     let evidence = bind(&fixture, &mut graph, &roots, &[], &origins).unwrap();
     assert_eq!(evidence.empty_library_list_omissions.len(), 2);
     assert!(!graph.meta_targets["kernel-example-kobj"].contains("linklibs-"));
-    assert!(fixture
-        .projection
-        .graph
-        .owner_files("kernel-example-kobj")
-        .is_some());
+    assert!(
+        fixture
+            .projection
+            .graph
+            .owner_files("kernel-example-kobj")
+            .is_some()
+    );
 }
 
 #[test]
@@ -446,9 +458,11 @@ fn fixture_from_text(families: &[&str], source: &str, template: &str) -> Fixture
     for origin in expanded.provenance {
         let fragment = &expanded.text[origin.output_start_byte..origin.output_end_byte];
         if fragment.starts_with("#MM") {
-            assert!(expansion_origins
-                .insert((OWNER.to_owned(), origin.output_line), origin)
-                .is_none());
+            assert!(
+                expansion_origins
+                    .insert((OWNER.to_owned(), origin.output_line), origin)
+                    .is_none()
+            );
         }
     }
     let source_digest = aros_common::sha256_bytes(source.as_bytes()).to_string();
@@ -679,10 +693,12 @@ fn selected_policy_omits_only_the_three_generated_variant_slots() {
         edges.iter().map(|edge| edge.family).collect()
     );
     for edge in &edges {
-        assert!(!graph
-            .meta_targets
-            .get(&edge.target)
-            .is_some_and(|dependencies| dependencies.contains(&edge.dependency)));
+        assert!(
+            !graph
+                .meta_targets
+                .get(&edge.target)
+                .is_some_and(|dependencies| dependencies.contains(&edge.dependency))
+        );
     }
     assert!(missing(&graph, &fixture, &roots, &[]).is_empty());
 }
@@ -756,11 +772,13 @@ fn physical_and_bare_source_owners_of_a_child_keep_the_edge_required() {
         format!("#MM-\n{} :\n", edge.dependency),
     ] {
         let fixture = standard_fixture(&["module"], "demo", &declaration);
-        assert!(fixture
-            .projection
-            .graph
-            .owner_files(&edge.dependency)
-            .is_some());
+        assert!(
+            fixture
+                .projection
+                .graph
+                .owner_files(&edge.dependency)
+                .is_some()
+        );
         let owner_declaration = fixture
             .projection
             .graph
@@ -1091,10 +1109,12 @@ fn duplicate_architecture_suffix_is_literal_and_not_normalized() {
         omission.target == edge.target && omission.dependency == edge.dependency
     }));
     assert_ne!(normalized_child, edge.dependency);
-    assert!(!evidence
-        .architecture_hook_omissions
-        .iter()
-        .any(|omission| omission.dependency == normalized_child));
+    assert!(
+        !evidence
+            .architecture_hook_omissions
+            .iter()
+            .any(|omission| omission.dependency == normalized_child)
+    );
     assert!(!graph.meta_targets[&edge.target].contains(&edge.dependency));
     assert!(graph.meta_targets["requested"].contains(&normalized_child));
     let missing = missing(&graph, &fixture, &roots, &[]);

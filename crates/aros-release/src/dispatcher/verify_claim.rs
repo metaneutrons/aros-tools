@@ -19,9 +19,9 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::claim::{sha256_hex, validate_claim, Dispatcher, CLAIM_NAME};
+use super::claim::{CLAIM_NAME, Dispatcher, sha256_hex, validate_claim};
 use super::context::{self, ContextExt};
 use super::files;
 use super::json::{canonical_line, digest, parse, positive, provider_id};
@@ -32,7 +32,7 @@ use super::observe::{
 use super::provider::{Attestation, Provider};
 use super::runtime;
 use super::start::{self, JOB, WORKFLOW};
-use super::{integrity, require, require_integrity, Result, MAX_BUNDLE, MAX_RECORD, REPOSITORY};
+use super::{MAX_BUNDLE, MAX_RECORD, REPOSITORY, Result, integrity, require, require_integrity};
 
 pub const SCHEMA: &str = "aros-toolchains-claimed-start-verification-v2";
 pub const ASSURANCE: &str = "signed-start-in-claim-phase-only-not-native-or-dispatch-authority";

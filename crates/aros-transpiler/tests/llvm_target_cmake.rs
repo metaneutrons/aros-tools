@@ -1,8 +1,8 @@
 mod common;
 
 use aros_transpiler::{
-    dirs::DirVars, generate_cmake, parse_mmakefile_with_dirs_and_context, DependencyGraph,
-    TargetContext,
+    DependencyGraph, TargetContext, dirs::DirVars, generate_cmake,
+    parse_mmakefile_with_dirs_and_context,
 };
 
 fn context() -> TargetContext {
@@ -42,19 +42,25 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
     assert_eq!(declaration.library_products.len(), 67);
     assert_eq!(declaration.build_targets.len(), 67);
     assert_eq!(declaration.header_products.len(), 8);
-    assert!(!declaration
-        .header_products
-        .iter()
-        .any(|path| path.ends_with("/Config/config.h")));
+    assert!(
+        !declaration
+            .header_products
+            .iter()
+            .any(|path| path.ends_with("/Config/config.h"))
+    );
     assert_eq!(declaration.install_components, ["llvm-headers"]);
     assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen@23.1.0"]);
     assert!(declaration.library_group);
-    assert!(declaration
-        .options
-        .contains(&"-DLLVM_ENABLE_RTTI=ON".to_owned()));
-    assert!(declaration
-        .options
-        .contains(&"-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON".to_owned()));
+    assert!(
+        declaration
+            .options
+            .contains(&"-DLLVM_ENABLE_RTTI=ON".to_owned())
+    );
+    assert!(
+        declaration
+            .options
+            .contains(&"-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON".to_owned())
+    );
     assert_eq!(
         &declaration.options[3..6],
         [
@@ -67,9 +73,11 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
         panic!("must own only the selected LLVM 23 source");
     };
     assert_eq!(fetch.archive, "llvm-project-23.1.0.src");
-    assert!(fetch
-        .checksums
-        .contains("ab1f0e3ec52448c33e8782eaf0422504b87c7b016b22514653ee0d8fcee479ff"));
+    assert!(
+        fetch
+            .checksums
+            .contains("ab1f0e3ec52448c33e8782eaf0422504b87c7b016b22514653ee0d8fcee479ff")
+    );
     assert_eq!(
         fetch.patches,
         "llvm-23.1.0.src-aros.diff:llvm-project-23.1.0.src/llvm:-p2"
@@ -138,21 +146,25 @@ fn target_llvm_rejects_changed_recipe_instead_of_emitting_empty_meta_success() {
     )
     .unwrap();
     assert!(parsed.external_cmake.is_empty());
-    assert!(parsed
-        .capability_errors
-        .iter()
-        .any(|error| error.message.contains("unsupported upstream recipe drift")));
+    assert!(
+        parsed
+            .capability_errors
+            .iter()
+            .any(|error| error.message.contains("unsupported upstream recipe drift"))
+    );
     let mut graph = DependencyGraph::new();
     for rule in parsed.meta_rules {
         graph.add_meta_rule(rule);
     }
-    assert!(graph
-        .selected_dependency_closure(
-            &["workbench-libs-llvm".into()],
-            &context(),
-            &parsed.capability_errors
-        )
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(
+                &["workbench-libs-llvm".into()],
+                &context(),
+                &parsed.capability_errors
+            )
+            .is_err()
+    );
 }
 
 fn raspi_context(cpu: &str, float_abi: &str) -> TargetContext {
@@ -227,15 +239,19 @@ fn raspi_target_llvm_owns_architecture_specific_complete_products() {
                 declaration.build_targets.contains(&library),
                 "missing {library}"
             );
-            assert!(declaration
-                .library_products
-                .iter()
-                .any(|path| path.ends_with(&format!("/lib{library}.a"))));
+            assert!(
+                declaration
+                    .library_products
+                    .iter()
+                    .any(|path| path.ends_with(&format!("/lib{library}.a")))
+            );
         }
-        assert!(!declaration
-            .build_targets
-            .iter()
-            .any(|name| name.starts_with("LLVMX86")));
+        assert!(
+            !declaration
+                .build_targets
+                .iter()
+                .any(|name| name.starts_with("LLVMX86"))
+        );
         for option in [
             format!("-DLLVM_TARGETS_TO_BUILD={backend}"),
             format!("-DLLVM_DEFAULT_TARGET_TRIPLE={triple}"),
@@ -245,10 +261,12 @@ fn raspi_target_llvm_owns_architecture_specific_complete_products() {
             assert!(declaration.options.contains(&option), "missing {option}");
         }
         for header in ["llvm-c/Core.h", "llvm/Config/llvm-config.h"] {
-            assert!(declaration
-                .header_products
-                .iter()
-                .any(|path| path.ends_with(header)));
+            assert!(
+                declaration
+                    .header_products
+                    .iter()
+                    .any(|path| path.ends_with(header))
+            );
         }
         assert_eq!(declaration.install_components, ["llvm-headers"]);
         assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen@23.1.0"]);
@@ -266,9 +284,11 @@ fn raspi_target_llvm_rejects_unqualified_version_and_selector_substitutions() {
         let error =
             parse_mmakefile_with_dirs_and_context(&recipe, &root, &DirVars::load(&root), &target)
                 .unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("unsupported TARGET_LLVM_VER=21.1.0"));
+        assert!(
+            error
+                .to_string()
+                .contains("unsupported TARGET_LLVM_VER=21.1.0")
+        );
     }
     for mut target in [
         raspi_context("arm", "soft"),
@@ -280,10 +300,12 @@ fn raspi_target_llvm_rejects_unqualified_version_and_selector_substitutions() {
         let parsed =
             parse_mmakefile_with_dirs_and_context(&recipe, &root, &DirVars::load(&root), &target)
                 .unwrap();
-        assert!(!parsed
-            .external_cmake
-            .iter()
-            .any(|item| item.provided_library == "LLVM"));
+        assert!(
+            !parsed
+                .external_cmake
+                .iter()
+                .any(|item| item.provided_library == "LLVM")
+        );
     }
 }
 
@@ -313,10 +335,12 @@ fn target_llvm_rejects_drift_in_included_version_logic_and_patch() {
         )
         .unwrap();
         assert!(parsed.external_cmake.is_empty());
-        assert!(parsed
-            .capability_errors
-            .iter()
-            .any(|e| e.message.contains(changed)
-                && e.message.contains("unsupported upstream recipe drift")));
+        assert!(
+            parsed
+                .capability_errors
+                .iter()
+                .any(|e| e.message.contains(changed)
+                    && e.message.contains("unsupported upstream recipe drift"))
+        );
     }
 }

@@ -130,10 +130,12 @@ compiler-includes : setup $(DEST_INCLUDES) $(GEN_INCLUDES) includes-execbase_h\n
     assert_eq!(declarations.len(), 1);
     assert_eq!(declarations[0].owner, "includes-execbase_h");
     assert_eq!(declarations[0].steps.len(), 2);
-    assert!(declarations[0]
-        .steps
-        .iter()
-        .all(|step| matches!(step, SourceHeaderPipelineStep::Copy { .. })));
+    assert!(
+        declarations[0]
+            .steps
+            .iter()
+            .all(|step| matches!(step, SourceHeaderPipelineStep::Copy { .. }))
+    );
 
     let unrelated_copy = content.replace(
         "$(AROS_INCLUDES)/exec/execbase.h : $(GENINCDIR)/exec/execbase.h",
@@ -291,9 +293,11 @@ fn malformed_cp_and_unknown_copy_branch_remain_candidate_rejections() {
         .position(|line| line.starts_with("$(GENINCDIR)/exec/execbase.h :"))
         .unwrap()
         + 1;
-    assert!(rejected
-        .iter()
-        .any(|item| item.line == guarded_generated_line));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.line == guarded_generated_line)
+    );
 }
 
 #[test]
@@ -314,10 +318,12 @@ fn configured_non_smp_literal_quote_empty_omits_the_conditional_sed_recipe() {
     assert!(rejected.is_empty(), "{rejected:#?}");
     assert_eq!(declarations.len(), 1);
     assert_eq!(declarations[0].steps.len(), 2);
-    assert!(declarations[0]
-        .steps
-        .iter()
-        .all(|step| matches!(step, SourceHeaderPipelineStep::Copy { .. })));
+    assert!(
+        declarations[0]
+            .steps
+            .iter()
+            .all(|step| matches!(step, SourceHeaderPipelineStep::Copy { .. }))
+    );
 }
 
 #[test]

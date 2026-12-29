@@ -7,10 +7,10 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use aros_common::{
-    exchange_prepared_source_tree_if_unchanged, measure_regular_file, measure_tree_content_cas,
-    publication_failure_class, publish_atomic_file, publish_flat_tree_noclobber, run_status,
-    sha256_bytes, AtomicFilePolicy, CommitState, DiagnosticContext, LogLevel, PortableOutputName,
-    PublicationFailureClass, Sha256Digest,
+    AtomicFilePolicy, CommitState, DiagnosticContext, LogLevel, PortableOutputName,
+    PublicationFailureClass, Sha256Digest, exchange_prepared_source_tree_if_unchanged,
+    measure_regular_file, measure_tree_content_cas, publication_failure_class, publish_atomic_file,
+    publish_flat_tree_noclobber, run_status, sha256_bytes,
 };
 use bzip2::read::BzDecoder;
 use flate2::read::GzDecoder;
@@ -20,9 +20,9 @@ use serde::{Deserialize, Serialize};
 use tempfile::Builder;
 use xz2::read::XzDecoder;
 
+use crate::FetchResult;
 use crate::contract::{ArchivePayloadOptions, FetchRequest, PatchSpec};
 use crate::observability::Logger;
-use crate::FetchResult;
 
 mod budget;
 use budget::{ExtractionBudget, MAX_ARCHIVE_ENTRIES};
@@ -35,9 +35,9 @@ pub mod source_receipt;
 mod tar_links;
 mod zip_links;
 use diagnostics::{
-    cache_failure, context, contract_failure, error_chain, extraction_failure, integrity_failure,
-    network_failure, patch_failure, publication_failure, publication_failure_with_state,
-    FailureHint,
+    FailureHint, cache_failure, context, contract_failure, error_chain, extraction_failure,
+    integrity_failure, network_failure, patch_failure, publication_failure,
+    publication_failure_with_state,
 };
 mod patch_directory;
 mod payload;
@@ -45,7 +45,7 @@ mod receipt_reuse;
 mod shared_destination;
 mod tree_staging;
 use payload::PreparedPayload;
-use receipt_reuse::{published_payload_still_present, source_receipt_matches, ReceiptMatch};
+use receipt_reuse::{ReceiptMatch, published_payload_still_present, source_receipt_matches};
 use shared_destination::{already_applied, earlier_patches};
 use tree_staging::{copy_tree_contents, merge_staged_archive};
 mod locking;

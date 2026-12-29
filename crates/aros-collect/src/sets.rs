@@ -108,7 +108,7 @@ fn parse(section: &str) -> Option<Result<Parsed, String>> {
                 return Some(Err(format!(
                     "{section}: `{suffix}` is not a priority, so the section \
                      cannot be placed in a set"
-                )))
+                )));
             }
         },
         None => (rest, None, section.to_owned()),

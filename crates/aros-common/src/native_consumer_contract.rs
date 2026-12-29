@@ -7,7 +7,7 @@
 use crate::native_build_contract::{
     self, NativeBuildAbi, NativeBuildInput, NativeOptionalMetaDependency,
 };
-use crate::native_consumer_graph::{validate_native_consumer_graph, NativeConsumerGraphView};
+use crate::native_consumer_graph::{NativeConsumerGraphView, validate_native_consumer_graph};
 use crate::{ArosCompilerIdentity, ArosError, Result, Sha256Digest, TargetProfile};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

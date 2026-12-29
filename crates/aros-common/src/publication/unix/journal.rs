@@ -1,10 +1,10 @@
 //! Durable journal validation, encoding, replacement, and stage cleanup.
 
 use super::{
-    casefold_path_key, combine_primary_and_cleanup, identity_at, io_failure, open_parent,
-    read_regular, remove_regular_exact, rename_noclobber, rfs, sha256_bytes, sibling_name,
-    test_fail_point, write_new_file_mode, BTreeSet, ErrorKind, Journal, JournalState, Path,
-    PathBuf, PublicationError, JOURNAL_STAGE_MAGIC,
+    BTreeSet, ErrorKind, JOURNAL_STAGE_MAGIC, Journal, JournalState, Path, PathBuf,
+    PublicationError, casefold_path_key, combine_primary_and_cleanup, identity_at, io_failure,
+    open_parent, read_regular, remove_regular_exact, rename_noclobber, rfs, sha256_bytes,
+    sibling_name, test_fail_point, write_new_file_mode,
 };
 pub(super) fn validate_journal(journal: &Journal, journal_path: &Path) -> std::io::Result<()> {
     let mode_aware = match journal.schema.as_str() {

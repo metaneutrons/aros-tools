@@ -11,8 +11,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use aros_common::{sha256_bytes, Sha256Digest};
-use serde_json::{json, Map, Value};
+use aros_common::{Sha256Digest, sha256_bytes};
+use serde_json::{Map, Value, json};
 
 use crate::compatibility::NativeCompatibilityReceiptExpectations;
 use crate::release_index_v2::INDEX_NAME;
@@ -110,9 +110,11 @@ pub(super) fn probe_if_configured(
     let archive_size = wrong_sdk_size["sdk_packages"][sdk_id]["archive_size"]
         .as_u64()
         .expect("selected SDK archive size should be an unsigned integer");
-    wrong_sdk_size["sdk_packages"][sdk_id]["archive_size"] = json!(archive_size
-        .checked_add(1)
-        .expect("fixture SDK archive size should admit an increment"));
+    wrong_sdk_size["sdk_packages"][sdk_id]["archive_size"] = json!(
+        archive_size
+            .checked_add(1)
+            .expect("fixture SDK archive size should admit an increment")
+    );
     let (wrong_size_path, wrong_size_sha256) = write_selection(
         &metadata_root,
         "selection-wrong-sdk-size.json",

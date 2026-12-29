@@ -25,7 +25,7 @@ pub mod llvm;
 pub(crate) mod profile;
 
 use crate::make_vars::strip_make_comment;
-use crate::parser::{join_continuations, macro_arg, macro_argument_names, Invocation};
+use crate::parser::{Invocation, join_continuations, macro_arg, macro_argument_names};
 use std::path::Path;
 
 /// Verifies an input whose exact bytes are inseparable from a hard-coded

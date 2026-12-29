@@ -359,7 +359,9 @@ fn cache_status_is_passive_versioned_and_never_starts_a_backend() {
     assert!(!relative.status.success());
     let diagnostic: Value = serde_json::from_slice(&relative.stderr).unwrap();
     assert_eq!(diagnostic["diagnostics"][0]["code"], "AR0201");
-    assert!(diagnostic["diagnostics"][0]["message"]
-        .as_str()
-        .is_some_and(|message| message.contains("--dir must be an absolute path")));
+    assert!(
+        diagnostic["diagnostics"][0]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("--dir must be an absolute path"))
+    );
 }

@@ -1,7 +1,7 @@
 mod common;
 
 use aros_transpiler::{
-    dirs::DirVars, parse_mmakefile_with_dirs_and_context, ModuleType, TargetContext,
+    ModuleType, TargetContext, dirs::DirVars, parse_mmakefile_with_dirs_and_context,
 };
 use std::path::PathBuf;
 
@@ -76,10 +76,12 @@ fn softfloat_selects_one_complete_specialization_for_each_current_cpu() {
             assert!(recipe.contains("ifneq (,$(findstring arm,$(AROS_TARGET_CPU)))"));
             for lane in ["8086-SSE", "ARM-VFPv2"] {
                 assert!(!target.include_dirs.iter().any(|p| p.ends_with(lane)));
-                assert!(!target
-                    .source_files
-                    .iter()
-                    .any(|p| p.contains(&format!("/{lane}/"))));
+                assert!(
+                    !target
+                        .source_files
+                        .iter()
+                        .any(|p| p.contains(&format!("/{lane}/")))
+                );
             }
             assert!(target.source_files.iter().any(|p| p.ends_with("/f32_add")));
             continue;

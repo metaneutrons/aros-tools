@@ -1,6 +1,6 @@
 //! Match %rust_crate declarations to checksums in the fetched Meson wraps.
 //! A crate is never selected by name alone or by the host Cargo cache.
-use super::{Inventory, Plan, PORTS};
+use super::{Inventory, PORTS, Plan};
 use crate::{fetch::FetchDecl, parser::macro_arg};
 use std::collections::{BTreeMap, BTreeSet};
 

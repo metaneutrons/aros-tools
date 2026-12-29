@@ -9,10 +9,10 @@
 
 use crate::ast::CopyDirectoryDecl;
 use crate::make_expr::{
-    evaluate_make_expr, evaluate_make_list, MakeExprContext, MAX_EXPANSION_DEPTH,
+    MAX_EXPANSION_DEPTH, MakeExprContext, evaluate_make_expr, evaluate_make_list,
 };
 use crate::make_vars::{ConditionalTruth, VarScope};
-use crate::parser::{macro_arg, macro_argument_names, Invocation};
+use crate::parser::{Invocation, macro_arg, macro_argument_names};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path};

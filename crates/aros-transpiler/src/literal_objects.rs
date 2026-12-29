@@ -5,9 +5,9 @@
 //! compiler and does not infer arguments from CMake's global flag variables.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
 use crate::make_vars::{
-    strip_make_comment, undefine_directive, variable_assignment, ConditionalTruth, VarScope,
+    ConditionalTruth, VarScope, strip_make_comment, undefine_directive, variable_assignment,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -259,7 +259,7 @@ pub(crate) fn collect_from_snapshot(
                 return (
                     Vec::new(),
                     vec![rejection("<unknown>", &file, line, reason)],
-                )
+                );
             }
         }
     }

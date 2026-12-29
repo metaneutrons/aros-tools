@@ -1,14 +1,14 @@
 //! Reviewed boot-media planning, composition and artifact inspection commands.
 
 use aros_board::sd::{
-    stage_fat32_media_plan_with_gate, stage_iso_media_plan_with_gate, verify_fat32_media_artifact,
-    verify_iso_media_artifact, VerifiedMediaArtifact,
+    VerifiedMediaArtifact, stage_fat32_media_plan_with_gate, stage_iso_media_plan_with_gate,
+    verify_fat32_media_artifact, verify_iso_media_artifact,
 };
-use aros_common::media_plan::{plan_media_image, MediaExternalFile};
-use aros_common::media_profile::{built_in_media_profiles, MediaLayout};
+use aros_common::media_plan::{MediaExternalFile, plan_media_image};
+use aros_common::media_profile::{MediaLayout, built_in_media_profiles};
 use aros_common::media_receipt::{
-    measure_media_build_identity, parse_media_build_receipt, verify_media_build_identity,
-    verify_media_build_receipt, MediaBuildFile, MediaBuildReceipt, MediaBuildTree,
+    MediaBuildFile, MediaBuildReceipt, MediaBuildTree, measure_media_build_identity,
+    parse_media_build_receipt, verify_media_build_identity, verify_media_build_receipt,
 };
 use aros_common::media_tree::measure_media_tree;
 use aros_common::{

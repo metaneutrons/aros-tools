@@ -1,6 +1,6 @@
 use super::collect;
 use crate::dirs::DirVars;
-use crate::parser::{parse_mmakefile_with_context, TargetContext};
+use crate::parser::{TargetContext, parse_mmakefile_with_context};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -297,7 +297,10 @@ fn refuses_raw_inline_genmf_calls_in_prefix_comments_recipes_and_false_branches(
         "unrelated:\n\t%rule_compile_multi mmake=shadow basenames=unit targetdir=shadow\n",
         "ifeq (no,yes)\nprefix %rule_compile_multi mmake=shadow basenames=unit targetdir=shadow\nendif\n",
     ] {
-        assert_rejected(&format!("{prefix}{}", valid_source()), "unproven inline GenMF macro");
+        assert_rejected(
+            &format!("{prefix}{}", valid_source()),
+            "unproven inline GenMF macro",
+        );
     }
     let source = format!(
         "# %rule_compile_multi is a real column-zero GenMF comment\n{}",
@@ -1070,9 +1073,10 @@ fn string_definitions_preserve_one_literal_argv_word_in_both_contexts() {
             &object.arguments,
             &object.dependency.as_ref().unwrap().arguments,
         ] {
-            assert!(args
-                .windows(2)
-                .any(|pair| pair == [r#"-DHEADER="api.h""#, r#"-DSETTING="VOL:dir/file""#]));
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair == [r#"-DHEADER="api.h""#, r#"-DSETTING="VOL:dir/file""#])
+            );
         }
     }
     for injected in ["api;cmd", "api|cmd", "api`cmd`", "api\\tail", "api\"quote"] {

@@ -1,10 +1,11 @@
 //! Stable `aros` diagnostics and opt-in local logging.
 
 use aros_common::{
-    bounded_output_detail, exit_signal, run_output_with_limit, run_output_with_timeout,
-    run_status as execute_status, run_status_with_timeout, CapturedStream, CommitState, Diagnostic,
-    DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet, DiagnosticStage, LogLevel,
-    Logger, ObservabilityPolicy, ProcessOutput, TimedProcessStatus, DEFAULT_CAPTURE_LIMIT,
+    CapturedStream, CommitState, DEFAULT_CAPTURE_LIMIT, Diagnostic, DiagnosticCode,
+    DiagnosticContext, DiagnosticFormat, DiagnosticSet, DiagnosticStage, LogLevel, Logger,
+    ObservabilityPolicy, ProcessOutput, TimedProcessStatus, bounded_output_detail, exit_signal,
+    run_output_with_limit, run_output_with_timeout, run_status as execute_status,
+    run_status_with_timeout,
 };
 use std::io::Write;
 use std::process::{Command, ExitStatus};
@@ -829,9 +830,11 @@ mod tests {
         let mut command = Command::new("sh");
         command.args(["-c", "yes probe | head -c 131072"]);
         let error = capture_stdout(&mut command, "oversized fixture").unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("stdout exceeded the 64 KiB machine-output limit"));
+        assert!(
+            error
+                .to_string()
+                .contains("stdout exceeded the 64 KiB machine-output limit")
+        );
     }
 
     #[cfg(unix)]

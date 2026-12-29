@@ -10,20 +10,20 @@ use std::process::{Command, Stdio};
 
 use aros_common::toolchain_layout::ToolchainToolLayout;
 use aros_common::{
-    measure_tree_content_cas, sha256_bytes, ArosCompilerIdentity, CancellationToken,
+    ArosCompilerIdentity, CancellationToken, measure_tree_content_cas, sha256_bytes,
 };
 use aros_toolchain::canonical;
 use aros_toolchain::cargo_vendor::{
-    fetch_vendor_generation, select_vendor_generation, CargoVendorRequest,
+    CargoVendorRequest, fetch_vendor_generation, select_vendor_generation,
 };
 use aros_toolchain::executor::{self, BuildRequest, BuildResult, ResumePhase};
 use aros_toolchain::native_candidate::{
-    readback_finished_build_result, readback_finished_candidate, FinishedBuildResultRequest,
-    FinishedCandidateRequest,
+    FinishedBuildResultRequest, FinishedCandidateRequest, readback_finished_build_result,
+    readback_finished_candidate,
 };
 use aros_toolchain::profiles::Profiles;
-use flate2::write::GzEncoder;
 use flate2::Compression;
+use flate2::write::GzEncoder;
 use serde_json::json;
 use tar::Builder;
 
@@ -904,23 +904,29 @@ fn real_native_compiler_cache(backend: aros_cache::CompilerBackend) {
     let mut changed = request.clone();
     changed.compiler_cache = aros_cache::CompilerBackendChoice::Off;
     changed.compiler_cache_dir = None;
-    assert!(executor::run(&changed, &CancellationToken::default())
-        .unwrap_err()
-        .to_string()
-        .contains("preflight receipt"));
+    assert!(
+        executor::run(&changed, &CancellationToken::default())
+            .unwrap_err()
+            .to_string()
+            .contains("preflight receipt")
+    );
     let launcher = lifecycle.join("compiler-launchers/cc");
     let original = fs::read(&launcher).unwrap();
     fs::write(&launcher, "#!/bin/sh\nexit 1\n").unwrap();
-    assert!(executor::run(&request, &CancellationToken::default())
-        .unwrap_err()
-        .to_string()
-        .contains("launcher changed"));
+    assert!(
+        executor::run(&request, &CancellationToken::default())
+            .unwrap_err()
+            .to_string()
+            .contains("launcher changed")
+    );
     fs::write(&launcher, original).unwrap();
     executor::run(&request, &CancellationToken::default()).unwrap();
-    assert!(fixture
-        .root
-        .join("output/toolchain/bin/aros-collect")
-        .is_file());
+    assert!(
+        fixture
+            .root
+            .join("output/toolchain/bin/aros-collect")
+            .is_file()
+    );
 }
 
 struct StopTestSccache {
@@ -1056,14 +1062,18 @@ fn native_lifecycle_runs_configure_compiler_and_collector_with_receipt_chain() {
     assert!(!prefix.join("bin/llvm-config").exists());
     // Upstream's `make sdk` configures compiler-rt against this package.
     assert!(prefix.join("lib/cmake/llvm").is_dir());
-    assert!(prefix
-        .join("share/licenses/llvm-project/llvm/LICENSE.TXT")
-        .is_file());
+    assert!(
+        prefix
+            .join("share/licenses/llvm-project/llvm/LICENSE.TXT")
+            .is_file()
+    );
     assert!(prefix.join("share/licenses/MODIFIED-SOURCES.md").is_file());
-    assert!(!fixture
-        .root
-        .join("output/.aros-native-toolchain-stage")
-        .exists());
+    assert!(
+        !fixture
+            .root
+            .join("output/.aros-native-toolchain-stage")
+            .exists()
+    );
     let build = fixture.root.join("work/native-lifecycle/build");
     let configure_args = fs::read_to_string(build.join("configure.args")).unwrap();
     for expected in [
@@ -1229,10 +1239,12 @@ fn native_gnu_lifecycle_builds_locked_rv64_tools_and_binds_collector_layout() {
             .to_str()
             .unwrap()
     );
-    assert!(fs::read_to_string(build.join("recursive-make-version"))
-        .unwrap()
-        .trim()
-        .starts_with('4'));
+    assert!(
+        fs::read_to_string(build.join("recursive-make-version"))
+            .unwrap()
+            .trim()
+            .starts_with('4')
+    );
 
     // These LLVM-shaped producer markers prove the GNU collector branch does
     // not apply LLVM's producer-only cleanup.
@@ -1244,10 +1256,12 @@ fn native_gnu_lifecycle_builds_locked_rv64_tools_and_binds_collector_layout() {
         fs::read(prefix.join("lib/cmake/llvm/producer.marker")).unwrap(),
         b"retained-by-gnu"
     );
-    assert!(!fixture
-        .root
-        .join("output/.aros-native-toolchain-stage")
-        .exists());
+    assert!(
+        !fixture
+            .root
+            .join("output/.aros-native-toolchain-stage")
+            .exists()
+    );
 
     let tuple_manifest: serde_json::Value = serde_json::from_slice(
         &fs::read(prefix.join("riscv64-aros/bin/aros-collector-tools.json")).unwrap(),
@@ -1403,14 +1417,18 @@ fn native_gnu_lifecycle_rejects_wrong_family_inputs_before_publication() {
         "{error}"
     );
     assert!(!fixture.root.join("output/toolchain").exists());
-    assert!(!fixture
-        .root
-        .join("output/.aros-native-toolchain-stage")
-        .exists());
-    assert!(!fixture
-        .root
-        .join("work/native-lifecycle/build/configure.args")
-        .exists());
+    assert!(
+        !fixture
+            .root
+            .join("output/.aros-native-toolchain-stage")
+            .exists()
+    );
+    assert!(
+        !fixture
+            .root
+            .join("work/native-lifecycle/build/configure.args")
+            .exists()
+    );
 }
 
 #[test]
@@ -1450,14 +1468,18 @@ fn native_gnu_configure_failure_never_publishes_a_final_prefix() {
         "{error}"
     );
     assert!(!fixture.root.join("output/toolchain").exists());
-    assert!(!fixture
-        .root
-        .join("work/native-lifecycle/receipts/configure.json")
-        .exists());
-    assert!(!fixture
-        .root
-        .join("work/native-lifecycle/receipts/publish.json")
-        .exists());
+    assert!(
+        !fixture
+            .root
+            .join("work/native-lifecycle/receipts/configure.json")
+            .exists()
+    );
+    assert!(
+        !fixture
+            .root
+            .join("work/native-lifecycle/receipts/publish.json")
+            .exists()
+    );
 }
 
 #[test]
@@ -1495,15 +1517,19 @@ fn native_gnu_collector_resume_reinstalls_contract_without_rebuilding_compiler()
     let result = executor::run(&request, &CancellationToken::default()).unwrap();
     assert_eq!(result.commit_state, "committed");
     assert_eq!(result.outputs.len(), 5);
-    assert!(fixture
-        .root
-        .join("output/toolchain/toolchain-tools.json")
-        .is_file());
+    assert!(
+        fixture
+            .root
+            .join("output/toolchain/toolchain-tools.json")
+            .is_file()
+    );
     assert!(!staging.exists());
     assert!(lifecycle.join("receipts/collector.json").is_file());
-    assert!(lifecycle
-        .join("logs/collector-resume-1.stdout.log")
-        .is_file());
+    assert!(
+        lifecycle
+            .join("logs/collector-resume-1.stdout.log")
+            .is_file()
+    );
     assert!(lifecycle.join("rust-target-resume-1").is_dir());
 }
 
@@ -1606,9 +1632,11 @@ fn exercise_native_v2_group_lifecycle(gnu: bool) {
         fixture.preset
     );
     assert!(!staging.exists());
-    assert!(lifecycle
-        .join("logs/collector-resume-1.stdout.log")
-        .is_file());
+    assert!(
+        lifecycle
+            .join("logs/collector-resume-1.stdout.log")
+            .is_file()
+    );
 }
 
 #[test]
@@ -1639,10 +1667,12 @@ fn native_lifecycle_v2_plan_rejects_changed_unselected_group_after_commit() {
     );
     assert!(!request.work_dir.unwrap().exists());
     assert!(!request.output_dir.unwrap().exists());
-    assert!(!fixture
-        .root
-        .join("work/native-lifecycle/build/configure.args")
-        .exists());
+    assert!(
+        !fixture
+            .root
+            .join("work/native-lifecycle/build/configure.args")
+            .exists()
+    );
 }
 
 #[test]
@@ -1695,10 +1725,12 @@ fn native_lifecycle_consumes_a_cold_vendor_generation_offline() {
     let fixture = Fixture::new_with_cold_vendor_generation();
     let result = executor::run(&fixture.request(), &CancellationToken::default()).unwrap();
     assert_eq!(result.commit_state, "committed");
-    assert!(fixture
-        .root
-        .join("output/toolchain/bin/aros-collect")
-        .is_file());
+    assert!(
+        fixture
+            .root
+            .join("output/toolchain/bin/aros-collect")
+            .is_file()
+    );
     assert_eq!(
         fs::read_dir(fixture.root.join("cache/cargo/v1"))
             .unwrap()
@@ -2001,15 +2033,19 @@ fn explicit_collector_resume_revalidates_predecessors_and_uses_a_fresh_cargo_tar
     request.resume_from = Some(ResumePhase::Compiler);
     let result = executor::run(&request, &CancellationToken::default()).unwrap();
     assert_eq!(result.commit_state, "committed");
-    assert!(fixture
-        .root
-        .join("output/toolchain/bin/aros-collect")
-        .is_file());
+    assert!(
+        fixture
+            .root
+            .join("output/toolchain/bin/aros-collect")
+            .is_file()
+    );
     assert!(!staging.exists());
     assert!(lifecycle.join("receipts/collector.json").is_file());
-    assert!(lifecycle
-        .join("logs/collector-resume-1.stdout.log")
-        .is_file());
+    assert!(
+        lifecycle
+            .join("logs/collector-resume-1.stdout.log")
+            .is_file()
+    );
     assert!(lifecycle.join("rust-target-resume-1").is_dir());
 }
 
@@ -2038,9 +2074,11 @@ fn collector_resume_rejects_a_tampered_retained_snapshot_before_execution() {
     let mut request = fixture.request();
     request.resume_from = Some(ResumePhase::Compiler);
     let error = executor::run(&request, &CancellationToken::default()).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("retained preflight receipt does not match the current verified input_sha256"));
+    assert!(
+        error.to_string().contains(
+            "retained preflight receipt does not match the current verified input_sha256"
+        )
+    );
     assert!(!lifecycle.join("rust-target-resume-1").exists());
 }
 
@@ -2085,18 +2123,24 @@ fn native_configure_failure_retains_owned_roots_and_phase_logs() {
     );
 
     let error = executor::run(&fixture.request(), &CancellationToken::default()).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("configure phase exited unsuccessfully"));
+    assert!(
+        error
+            .to_string()
+            .contains("configure phase exited unsuccessfully")
+    );
     let lifecycle = fixture.root.join("work/native-lifecycle");
-    assert!(fixture
-        .root
-        .join("work/.aros-toolchain-owner-v1.json")
-        .is_file());
-    assert!(fixture
-        .root
-        .join("output/.aros-toolchain-owner-v1.json")
-        .is_file());
+    assert!(
+        fixture
+            .root
+            .join("work/.aros-toolchain-owner-v1.json")
+            .is_file()
+    );
+    assert!(
+        fixture
+            .root
+            .join("output/.aros-toolchain-owner-v1.json")
+            .is_file()
+    );
     assert!(lifecycle.join("receipts/environment.json").is_file());
     assert!(lifecycle.join("logs/configure.stderr.log").is_file());
     assert!(!lifecycle.join("receipts/configure.json").exists());
@@ -2137,9 +2181,11 @@ printf 'crosstools:\n\t@$(FETCH) -a llvm-11.0.0.src -s tar.xz -l %s\n\t@mkdir -p
         fs::read(output.join("toolchain/preexisting")).unwrap(),
         b"retained"
     );
-    assert!(output
-        .join(".aros-native-toolchain-stage/bin/aros-collect")
-        .is_file());
+    assert!(
+        output
+            .join(".aros-native-toolchain-stage/bin/aros-collect")
+            .is_file()
+    );
     let receipts = fixture.root.join("work/native-lifecycle/receipts");
     assert!(receipts.join("collector.json").is_file());
     assert!(!receipts.join("publish.json").exists());
@@ -2189,10 +2235,12 @@ fn native_cancellation_reaps_configure_process_group_and_retains_roots() {
     );
     let lifecycle = fixture.root.join("work/native-lifecycle");
     assert!(fixture.root.join("work/source").is_dir());
-    assert!(fixture
-        .root
-        .join("output/.aros-toolchain-owner-v1.json")
-        .is_file());
+    assert!(
+        fixture
+            .root
+            .join("output/.aros-toolchain-owner-v1.json")
+            .is_file()
+    );
     assert!(lifecycle.join("receipts/environment.json").is_file());
     assert!(!lifecycle.join("receipts/configure.json").exists());
     assert!(lifecycle.join("logs/configure.stderr.log").is_file());

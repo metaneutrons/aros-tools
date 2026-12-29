@@ -13,8 +13,8 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::cargo_vendor::read_cargo_lock;
 use crate::ContractError;
+use crate::cargo_vendor::read_cargo_lock;
 
 const COLLECTOR: &str = "aros-collect";
 const MAX_TEXT_BYTES: u64 = 1024 * 1024;

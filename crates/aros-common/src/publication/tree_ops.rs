@@ -3,8 +3,8 @@
 #[cfg(not(unix))]
 use super::unsupported_durability;
 use super::{
-    absolute_path, unix, validate_target_leaf, FileIdentity, PortableOutputName, Sha256Digest,
-    TreeContentCas, TreeTraversalLimits,
+    FileIdentity, PortableOutputName, Sha256Digest, TreeContentCas, TreeTraversalLimits,
+    absolute_path, unix, validate_target_leaf,
 };
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

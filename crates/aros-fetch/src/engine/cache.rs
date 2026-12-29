@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Component, Path, PathBuf};
 
-use aros_common::{open_regular_file_nofollow, payload_casefold_path_key, Sha256Digest};
+use aros_common::{Sha256Digest, open_regular_file_nofollow, payload_casefold_path_key};
 use flate2::read::MultiGzDecoder;
 use flate2::{Compression, GzBuilder};
 use futures_util::StreamExt;
@@ -136,13 +136,13 @@ pub async fn acquire_https_cache_payload_with_normalization(
                 filename,
                 expected_size,
                 expected_sha256,
-            )
+            );
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => {
             return Err(cache_failure(
                 "cannot inspect selected direct cache payload before acquisition",
-            ))
+            ));
         }
     }
     if offline {
@@ -226,7 +226,7 @@ pub async fn acquire_unverified_https_cache_payload(
         Err(_) => {
             return Err(cache_failure(
                 "cannot inspect selected direct cache payload before acquisition",
-            ))
+            ));
         }
     }
     if offline {
@@ -1355,31 +1355,35 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(fs::read(payload.path()).unwrap(), bytes);
-        assert!(super::acquire_https_cache_payload(
-            temporary.path(),
-            "missing.tar.gz",
-            "https://example.invalid/missing.tar.gz",
-            1,
-            &sha256_bytes(b"x"),
-            true,
-        )
-        .await
-        .is_err());
+        assert!(
+            super::acquire_https_cache_payload(
+                temporary.path(),
+                "missing.tar.gz",
+                "https://example.invalid/missing.tar.gz",
+                1,
+                &sha256_bytes(b"x"),
+                true,
+            )
+            .await
+            .is_err()
+        );
     }
 
     #[tokio::test]
     async fn direct_acquisition_rejects_an_ambiguous_origin_before_transport() {
         let temporary = tempfile::tempdir().unwrap();
-        assert!(super::acquire_https_cache_payload(
-            temporary.path(),
-            "payload.tar.gz",
-            "https://example.invalid/payload.tar.gz?unreviewed=true",
-            1,
-            &sha256_bytes(b"x"),
-            false,
-        )
-        .await
-        .is_err());
+        assert!(
+            super::acquire_https_cache_payload(
+                temporary.path(),
+                "payload.tar.gz",
+                "https://example.invalid/payload.tar.gz?unreviewed=true",
+                1,
+                &sha256_bytes(b"x"),
+                false,
+            )
+            .await
+            .is_err()
+        );
     }
 
     #[test]
@@ -1403,13 +1407,15 @@ mod tests {
     fn wrong_identity_never_returns_a_snapshot() {
         let temporary = tempfile::tempdir().unwrap();
         fs::write(temporary.path().join("payload.tar.gz"), b"wrong\n").unwrap();
-        assert!(snapshot_verified_cache_payload(
-            temporary.path(),
-            "payload.tar.gz",
-            6,
-            &sha256_bytes(b"other\n"),
-        )
-        .is_err());
+        assert!(
+            snapshot_verified_cache_payload(
+                temporary.path(),
+                "payload.tar.gz",
+                6,
+                &sha256_bytes(b"other\n"),
+            )
+            .is_err()
+        );
     }
 
     #[tokio::test]
@@ -1430,15 +1436,17 @@ mod tests {
         assert_eq!(payload.size(), bytes.len() as u64);
         payload.revalidate().unwrap();
 
-        assert!(acquire_unverified_https_cache_payload(
-            temporary.path(),
-            "missing.tar.xz",
-            "https://example.invalid/missing.tar.xz",
-            1,
-            true,
-        )
-        .await
-        .is_err());
+        assert!(
+            acquire_unverified_https_cache_payload(
+                temporary.path(),
+                "missing.tar.xz",
+                "https://example.invalid/missing.tar.xz",
+                1,
+                true,
+            )
+            .await
+            .is_err()
+        );
         assert!(!temporary.path().join("missing.tar.xz").exists());
     }
 
@@ -1452,12 +1460,14 @@ mod tests {
                 .unwrap();
         assert_eq!(payload.sha256(), &sha256_bytes(bytes));
         assert_eq!(payload.size(), bytes.len() as u64);
-        assert!(snapshot_measured_cache_payload(
-            temporary.path(),
-            "product.tar.xz",
-            bytes.len() as u64 - 1,
-        )
-        .is_err());
+        assert!(
+            snapshot_measured_cache_payload(
+                temporary.path(),
+                "product.tar.xz",
+                bytes.len() as u64 - 1,
+            )
+            .is_err()
+        );
     }
 
     #[cfg(unix)]
@@ -1468,13 +1478,15 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         fs::write(temporary.path().join("real"), b"locked\n").unwrap();
         symlink("real", temporary.path().join("payload.tar.gz")).unwrap();
-        assert!(snapshot_verified_cache_payload(
-            temporary.path(),
-            "payload.tar.gz",
-            7,
-            &sha256_bytes(b"locked\n"),
-        )
-        .is_err());
+        assert!(
+            snapshot_verified_cache_payload(
+                temporary.path(),
+                "payload.tar.gz",
+                7,
+                &sha256_bytes(b"locked\n"),
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1617,13 +1629,15 @@ mod tests {
         let mut normalized = tempfile::Builder::new()
             .tempfile_in(temporary.path())
             .unwrap();
-        assert!(canonicalize_tar_gzip(
-            &source,
-            "truncated.tar.gz",
-            temporary.path(),
-            &mut normalized,
-        )
-        .is_err());
+        assert!(
+            canonicalize_tar_gzip(
+                &source,
+                "truncated.tar.gz",
+                temporary.path(),
+                &mut normalized,
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1639,13 +1653,15 @@ mod tests {
         let mut normalized = tempfile::Builder::new()
             .tempfile_in(temporary.path())
             .unwrap();
-        assert!(canonicalize_tar_gzip(
-            &source,
-            "trailing-member.tar.gz",
-            temporary.path(),
-            &mut normalized,
-        )
-        .is_err());
+        assert!(
+            canonicalize_tar_gzip(
+                &source,
+                "trailing-member.tar.gz",
+                temporary.path(),
+                &mut normalized,
+            )
+            .is_err()
+        );
     }
 
     #[test]

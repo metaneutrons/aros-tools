@@ -1,6 +1,6 @@
 //! Synthetic source contracts test admission, never real compiler execution.
 use super::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
 
 const PROFILE: &str = "[[targets]]\nname='example-sdk'\narch='riscv64'\nplatform='opensbi'\nbsp='example'\nfloat_abi='lp64d'\nnative_consumer_contract='consumer.json'\n[targets.transpiler]\nfamily=''\nvariant=''\ntoolchain='gnu'\ncpu32=''\nuse_mmu=true\nmesa_version='26.0.0'\n[targets.bootstrap_abi]\nflavour='native'\nplatform_smp=true\n";
@@ -77,11 +77,13 @@ fn consumer_contract_requires_no_core_package_or_media_and_binds_exact_bytes() {
     let (directory, profile, document) = fixture();
     let loaded = load(directory.path(), &profile, &document).unwrap();
     assert_eq!(loaded.contract.roots, ["includes", "linklibs"]);
-    assert!(!serde_json::to_value(&loaded.contract)
-        .unwrap()
-        .as_object()
-        .unwrap()
-        .contains_key("native_sdk_link_probes"));
+    assert!(
+        !serde_json::to_value(&loaded.contract)
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .contains_key("native_sdk_link_probes")
+    );
     assert_eq!(
         loaded.sha256,
         crate::sha256_file(&loaded.path).unwrap().digest
@@ -172,9 +174,11 @@ fn consumer_v2_probe_contract_rejects_missing_mismatched_and_unsafe_facts() {
         json!(["-Wl,--as-needed"]),
         json!(["../library"]),
         json!(["$(LIBRARY)"]),
-        json!((0..17)
-            .map(|index| format!("library{index}"))
-            .collect::<Vec<_>>()),
+        json!(
+            (0..17)
+                .map(|index| format!("library{index}"))
+                .collect::<Vec<_>>()
+        ),
     ] {
         let mut unsafe_library = v2.clone();
         unsafe_library["native_sdk_link_probes"]["c"]["libraries"] = libraries;
@@ -314,10 +318,12 @@ fn consumer_configuration_is_explicit_and_bounded_without_selector_overrides() {
             .unwrap()["AROS_HOST_CPU"],
         "aarch64"
     );
-    assert!(loaded
-        .contract
-        .make_variables_for_host("unlisted-host")
-        .is_err());
+    assert!(
+        loaded
+            .contract
+            .make_variables_for_host("unlisted-host")
+            .is_err()
+    );
     valid["host_make_variables"]["macos-aarch64"]["AROS_TOOLCHAIN_RELEASE"] = json!("1");
     assert!(load(directory.path(), &profile, &valid).is_err());
 }
@@ -333,23 +339,19 @@ fn consumer_json_is_closed_duplicate_safe_and_size_bounded() {
     let text = serde_json::to_string(&document).unwrap();
     let duplicate = text.replacen('{', "{\"schema\":\"duplicate\",", 1);
     fs::write(directory.path().join("consumer.json"), duplicate).unwrap();
-    assert!(load_bound_native_consumer_contract(
-        directory.path(),
-        Path::new("consumer.json"),
-        &profile
-    )
-    .is_err());
+    assert!(
+        load_bound_native_consumer_contract(directory.path(), Path::new("consumer.json"), &profile)
+            .is_err()
+    );
     fs::write(
         directory.path().join("consumer.json"),
         vec![b' '; MAX_BYTES as usize + 1],
     )
     .unwrap();
-    assert!(load_bound_native_consumer_contract(
-        directory.path(),
-        Path::new("consumer.json"),
-        &profile
-    )
-    .is_err());
+    assert!(
+        load_bound_native_consumer_contract(directory.path(), Path::new("consumer.json"), &profile)
+            .is_err()
+    );
 }
 
 #[test]
@@ -380,19 +382,15 @@ fn consumer_contract_path_must_be_the_measured_profile_binding() {
         serde_json::to_vec(&document).unwrap(),
     )
     .unwrap();
-    assert!(load_bound_native_consumer_contract(
-        directory.path(),
-        Path::new("other.json"),
-        &profile
-    )
-    .is_err());
+    assert!(
+        load_bound_native_consumer_contract(directory.path(), Path::new("other.json"), &profile)
+            .is_err()
+    );
     for relative in ["../consumer.json", "/consumer.json", "./consumer.json"] {
-        assert!(load_bound_native_consumer_contract(
-            directory.path(),
-            Path::new(relative),
-            &profile
-        )
-        .is_err());
+        assert!(
+            load_bound_native_consumer_contract(directory.path(), Path::new(relative), &profile)
+                .is_err()
+        );
     }
 }
 
@@ -404,12 +402,10 @@ fn consumer_rejects_contract_and_input_symlinks_without_following_them() {
     let bytes = serde_json::to_vec(&document).unwrap();
     fs::write(directory.path().join("real.json"), &bytes).unwrap();
     symlink("real.json", directory.path().join("consumer.json")).unwrap();
-    assert!(load_bound_native_consumer_contract(
-        directory.path(),
-        Path::new("consumer.json"),
-        &profile
-    )
-    .is_err());
+    assert!(
+        load_bound_native_consumer_contract(directory.path(), Path::new("consumer.json"), &profile)
+            .is_err()
+    );
     fs::remove_file(directory.path().join("consumer.json")).unwrap();
     fs::rename(
         directory.path().join("policy.json"),

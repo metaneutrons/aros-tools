@@ -106,8 +106,10 @@ mod error_mapping_tests {
                 .map(|location| location.path.as_str()),
             Some("toolchain-manifest.json")
         );
-        assert!(diagnostic
-            .message
-            .contains("unexpected toolchain manifest error"));
+        assert!(
+            diagnostic
+                .message
+                .contains("unexpected toolchain manifest error")
+        );
     }
 }

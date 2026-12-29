@@ -387,10 +387,12 @@ add_dependencies(owner-linklib-rel arch-owner-linklib)
         output_text(&endpoint_build)
     );
     assert!(!fixture.build.join("archives/libowner-linklib.a").exists());
-    assert!(!fixture
-        .build
-        .join("archives/libowner-linklib-rel.a")
-        .exists());
+    assert!(
+        !fixture
+            .build
+            .join("archives/libowner-linklib-rel.a")
+            .exists()
+    );
     let target_objects = files_under(&fixture.build.join("CMakeFiles"))
         .into_iter()
         .filter(|path| {
@@ -421,10 +423,12 @@ add_dependencies(owner-linklib-rel arch-owner-linklib)
             "main archive build failed for {target}:\n{}",
             output_text(&archive_build)
         );
-        assert!(fixture
-            .build
-            .join(format!("archives/lib{target}.a"))
-            .exists());
+        assert!(
+            fixture
+                .build
+                .join(format!("archives/lib{target}.a"))
+                .exists()
+        );
         let members = Command::new("ar")
             .arg("t")
             .arg(fixture.build.join(format!("archives/lib{target}.a")))
@@ -481,9 +485,10 @@ aros_bind_arch_source_endpoint(ENDPOINT nested-arch OWNER owner INCLUDE_OWNER in
     assert!(configured.status.success(), "{}", output_text(&configured));
     let built = fixture.build("nested-arch");
     assert!(built.status.success(), "{}", output_text(&built));
-    assert!(files_under(&fixture.build).iter().any(|path| path
-        .to_string_lossy()
-        .contains("nested-arch.dir/arch/math/value.c.o")));
+    assert!(files_under(&fixture.build).iter().any(|path| {
+        path.to_string_lossy()
+            .contains("nested-arch.dir/arch/math/value.c.o")
+    }));
     for name in ["math/../value", "math//value", "/math/value", "math/."] {
         assert_configure_rejected(
             &body.replace("BASENAMES math/value", &format!("BASENAMES {name}")),
@@ -495,14 +500,20 @@ aros_bind_arch_source_endpoint(ENDPOINT nested-arch OWNER owner INCLUDE_OWNER in
 #[test]
 fn architecture_source_endpoint_refuses_missing_shadowed_and_ambiguous_sources() {
     for basename in ["missing", "../selected", "selected;selected"] {
-        let body = format!("{}\naros_bind_arch_source_endpoint(ENDPOINT arch OWNER owner INCLUDE_OWNER include-owner DIRECTORY \"${{CMAKE_CURRENT_SOURCE_DIR}}\" BASENAMES \"{basename}\")", valid_targets());
+        let body = format!(
+            "{}\naros_bind_arch_source_endpoint(ENDPOINT arch OWNER owner INCLUDE_OWNER include-owner DIRECTORY \"${{CMAKE_CURRENT_SOURCE_DIR}}\" BASENAMES \"{basename}\")",
+            valid_targets()
+        );
         let fixture = Fixture::new(&body);
         assert!(
             !fixture.configure().status.success(),
             "unsafe source request accepted: {basename}"
         );
     }
-    let body = format!("{}\nfile(WRITE \"${{CMAKE_CURRENT_SOURCE_DIR}}/selected.cpp\" \"int alternative;\\n\")\ntarget_sources(owner PRIVATE \"${{CMAKE_CURRENT_SOURCE_DIR}}/selected.cpp\")\naros_bind_arch_source_endpoint(ENDPOINT arch OWNER owner INCLUDE_OWNER include-owner DIRECTORY \"${{CMAKE_CURRENT_SOURCE_DIR}}\" BASENAMES selected)", valid_targets());
+    let body = format!(
+        "{}\nfile(WRITE \"${{CMAKE_CURRENT_SOURCE_DIR}}/selected.cpp\" \"int alternative;\\n\")\ntarget_sources(owner PRIVATE \"${{CMAKE_CURRENT_SOURCE_DIR}}/selected.cpp\")\naros_bind_arch_source_endpoint(ENDPOINT arch OWNER owner INCLUDE_OWNER include-owner DIRECTORY \"${{CMAKE_CURRENT_SOURCE_DIR}}\" BASENAMES selected)",
+        valid_targets()
+    );
     assert_configure_rejected(&body, "no unique selected source");
 }
 

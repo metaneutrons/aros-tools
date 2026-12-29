@@ -14,8 +14,8 @@
 mod common;
 
 use aros_transpiler::{
-    collect_mmakefile_fetches_with_context, dirs::DirVars,
-    parse_mmakefile_with_dirs_and_context_and_fetches, TargetContext,
+    TargetContext, collect_mmakefile_fetches_with_context, dirs::DirVars,
+    parse_mmakefile_with_dirs_and_context_and_fetches,
 };
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;

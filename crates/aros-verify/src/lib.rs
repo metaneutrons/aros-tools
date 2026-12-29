@@ -28,12 +28,12 @@ use std::time::Duration;
 
 use anyhow::Result;
 use aros_common::{
-    effective_log_level, read_source, render_diagnostics, requested_diagnostic_format, Diagnostic,
-    DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet, DiagnosticStage, LogFormat,
-    LogLevel, Logger, ObservabilityPolicy, SourceLocation,
+    Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet,
+    DiagnosticStage, LogFormat, LogLevel, Logger, ObservabilityPolicy, SourceLocation,
+    effective_log_level, read_source, render_diagnostics, requested_diagnostic_format,
 };
 use clap::{
-    error::ErrorKind, parser::ValueSource, CommandFactory, FromArgMatches, Parser, ValueEnum,
+    CommandFactory, FromArgMatches, Parser, ValueEnum, error::ErrorKind, parser::ValueSource,
 };
 use rayon::prelude::*;
 use regex::Regex;
@@ -42,8 +42,8 @@ mod coverage_io;
 #[cfg(test)]
 use coverage_io::find_mmakefiles_with;
 use coverage_io::{
-    find_mmakefiles, read_optional_coverage_source, CoverageReadError, CoverageReadPhase,
-    CoverageReadResult,
+    CoverageReadError, CoverageReadPhase, CoverageReadResult, find_mmakefiles,
+    read_optional_coverage_source,
 };
 mod extensions;
 mod genmf;
@@ -52,7 +52,7 @@ mod native_core;
 mod native_residency;
 mod parity;
 mod shared_programs;
-use genmf::{expand_all, ExpansionFailure};
+use genmf::{ExpansionFailure, expand_all};
 #[cfg(test)]
 mod genmf_cache_tests;
 #[cfg(test)]
@@ -1382,7 +1382,7 @@ fn write_named_inventory_report(path: &Path, mut lines: Vec<String>, label: &str
 }
 
 mod make_conditions;
-use make_conditions::{make_conditional_line_states, strip_make_comment, MakeTruth};
+use make_conditions::{MakeTruth, make_conditional_line_states, strip_make_comment};
 
 /// Reads every `%build_* ... mmake=<name>` from the tree.
 ///

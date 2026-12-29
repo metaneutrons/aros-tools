@@ -14,7 +14,7 @@ use std::path::{Component, Path, PathBuf};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
-use crate::toolchain_manifest::{ArosToolchainManifestEntry, AROS_TOOLCHAIN_MANIFEST_FILE};
+use crate::toolchain_manifest::{AROS_TOOLCHAIN_MANIFEST_FILE, ArosToolchainManifestEntry};
 use crate::{finish_sha256, measure_regular_file, sha256_bytes};
 
 /// Failure while measuring a canonical toolchain payload inventory.
@@ -353,7 +353,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn matches_producer_known_answer_with_unicode_and_symlink() {
-        use std::os::unix::fs::{symlink, PermissionsExt as _};
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
 
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();

@@ -6,11 +6,11 @@
 //! Python scripts, shell scripts, cbindgen, Flex, Bison and literal `echo` or
 //! `printf` output are understood. Any other command rejects the group.
 use crate::{
+    MakeExprContext,
     ast::{PythonGeneratorJob, PythonOutputsDecl},
     collector::{owns_fetched_source, port_inventory::Inventory},
     evaluate_make_expr, evaluate_make_list,
     make_vars::ConditionalTruth,
-    MakeExprContext,
 };
 use std::{
     cell::Cell,
@@ -19,8 +19,8 @@ use std::{
 
 #[path = "recipe_generators/text.rs"]
 mod text;
+use text::{Recipe, shell_if};
 pub use text::{is_conditional, stem, target_variable};
-use text::{shell_if, Recipe};
 
 const GEN: &str = "${AROS_BUILD_DIR}/gen/";
 const PORTS: &str = "${AROS_PORTS_DIR}/";

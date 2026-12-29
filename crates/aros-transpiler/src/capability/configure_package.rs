@@ -6,13 +6,13 @@
 //! no change here. The compiler and its tools come from the engine, which
 //! also owns the order of configure, build and installation.
 
+use crate::MakeExprContext;
 use crate::ast::{ConfigureBuildDecl, ConfigurePackage, MetaTargetRule};
 use crate::composite_macros::expand_call;
 use crate::fetch::FetchDecl;
 use crate::macro_variables::MacroVariables;
 use crate::make_vars::collect_vars_with_source;
-use crate::parser::{join_continuations, Invocation, TargetContext};
-use crate::MakeExprContext;
+use crate::parser::{Invocation, TargetContext, join_continuations};
 use std::collections::BTreeMap;
 use std::path::Path;
 

@@ -13,10 +13,12 @@ fn native_executable_identity_streams_large_debug_binaries_under_a_work_ceiling(
     assert_eq!(executable_digest(&path).unwrap(), expected.digest);
     let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
     file.set_len(MAX_EXECUTABLE_BYTES + 1).unwrap();
-    assert!(executable_digest(&path)
-        .unwrap_err()
-        .to_string()
-        .contains("hash limit"));
+    assert!(
+        executable_digest(&path)
+            .unwrap_err()
+            .to_string()
+            .contains("hash limit")
+    );
 }
 
 fn write_configuration_fixture(build: &Path, cache: &str) {
@@ -175,26 +177,30 @@ fn local_native_consumer_stamp_binds_reloaded_contract_and_inputs() {
     })
     .unwrap();
     assert_eq!(identity.native_contract_sha256, *selected.sha256());
-    assert!(identity
-        .configure_arguments
-        .iter()
-        .any(|argument| { argument.starts_with("-DAROS_NATIVE_CONSUMER_CONTRACT_SHA256=") }));
+    assert!(
+        identity
+            .configure_arguments
+            .iter()
+            .any(|argument| { argument.starts_with("-DAROS_NATIVE_CONSUMER_CONTRACT_SHA256=") })
+    );
     identity.bind_build_tree(&build_tree).unwrap();
     let stamp_path = build_tree.join(STAMP_NAME);
     let stamp_before = fs::read(&stamp_path).unwrap();
 
     fs::write(source_root.path().join("policy.json"), b"changed policy").unwrap();
-    assert!(LocalNativeInputs::capture(&LocalNativeCapture {
-        root: source_root.path(),
-        preset: "fixture",
-        profile: &profile,
-        toolchain_root: toolchain_root.path(),
-        engine: engine.path(),
-        tools: tools.path(),
-        configure: &configure,
-        selected_contract: &selected,
-    })
-    .is_err());
+    assert!(
+        LocalNativeInputs::capture(&LocalNativeCapture {
+            root: source_root.path(),
+            preset: "fixture",
+            profile: &profile,
+            toolchain_root: toolchain_root.path(),
+            engine: engine.path(),
+            tools: tools.path(),
+            configure: &configure,
+            selected_contract: &selected,
+        })
+        .is_err()
+    );
     assert_eq!(fs::read(stamp_path).unwrap(), stamp_before);
 }
 
@@ -296,7 +302,7 @@ fn local_native_configuration_binds_discovered_external_program_bytes() {
 #[cfg(unix)]
 #[test]
 fn local_native_configuration_resolves_build_program_symlink_before_exclusion() {
-    use std::os::unix::fs::{symlink, PermissionsExt as _};
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
 
     let temp = tempfile::tempdir().unwrap();
     let build = temp.path().join("build");
@@ -390,9 +396,11 @@ fn local_native_configuration_binds_only_configured_board_input_members() {
     let kobj = &original.board_object_directories["AROS_RPI_CORE_KOBJ_DIR"];
     assert!(kobj.is_directory);
     assert_eq!(kobj.members.len(), KOBJ_MEMBERS.len());
-    assert!(!original
-        .board_object_directories
-        .contains_key("OTHER_SEARCH_PATH"));
+    assert!(
+        !original
+            .board_object_directories
+            .contains_key("OTHER_SEARCH_PATH")
+    );
 
     fs::write(
         &unrelated,
@@ -431,10 +439,12 @@ fn local_native_configuration_binds_configured_board_inputs_inside_build() {
     verify_configured_tree(&build, true).unwrap();
     let original = ConfiguredTree::capture(&build).unwrap();
     assert!(original.board_file_inputs.contains_key("AROS_RPI_DTB"));
-    assert!(original.board_object_directories["AROS_RPI_CORE_KOBJ_DIR"]
-        .members
-        .values()
-        .all(|member| member.internal_to_build && member.sha256.is_some()));
+    assert!(
+        original.board_object_directories["AROS_RPI_CORE_KOBJ_DIR"]
+            .members
+            .values()
+            .all(|member| member.internal_to_build && member.sha256.is_some())
+    );
 
     fs::write(&dtb, b"mutated in-build device tree").unwrap();
     assert!(verify_configured_tree(&build, false).is_err());

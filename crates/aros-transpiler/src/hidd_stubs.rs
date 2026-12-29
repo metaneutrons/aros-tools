@@ -30,8 +30,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
-use crate::make_vars::{strip_make_comment, variable_assignment, AssignmentKind, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
+use crate::make_vars::{AssignmentKind, VarScope, strip_make_comment, variable_assignment};
 
 /// One `%make_hidd_stubs` declaration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

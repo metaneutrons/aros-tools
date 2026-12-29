@@ -2,7 +2,7 @@ use super::*;
 use crate::dirs::DirVars;
 use crate::graph::DependencyGraph;
 use crate::parser::parse_mmakefile_with_dirs_and_context;
-use crate::testing::{target_context, TempTree};
+use crate::testing::{TempTree, target_context};
 use std::fs;
 
 /// The helper directory of a class that embeds its CAMD driver, written the
@@ -218,16 +218,27 @@ fn any_other_command_in_the_byte_array_recipe_is_refused() {
     for (from, to) in [
         ("$(ECHO) \"};\";", "$(ECHO) \"};\" | gzip;"),
         ("od -An -v -tx1 $<", "od -An -v -tx2 $<"),
-        ("$(ECHO) \"#include <exec/types.h>\";", "$(ECHO) \"$$HOME\";"),
-        ("$(CAMDOBJDIR)/$(SRCFILE).bin.o : $(OBJDIR)/$(SRCFILE)_blob.c | $(CAMDOBJDIR)\n\t%compile_q",
-         "$(CAMDOBJDIR)/$(SRCFILE).bin.o : $(OBJDIR)/$(SRCFILE)_blob.c | $(CAMDOBJDIR)\n\t%compile_q\n\ttouch $@"),
-        ("kernel-demo-camddriver : $(CAMDOBJDIR)/$(SRCFILE).bin.o",
-         "kernel-demo-camddriver : $(CAMDOBJDIR)/$(SRCFILE).bin.o other.o"),
+        (
+            "$(ECHO) \"#include <exec/types.h>\";",
+            "$(ECHO) \"$$HOME\";",
+        ),
+        (
+            "$(CAMDOBJDIR)/$(SRCFILE).bin.o : $(OBJDIR)/$(SRCFILE)_blob.c | $(CAMDOBJDIR)\n\t%compile_q",
+            "$(CAMDOBJDIR)/$(SRCFILE).bin.o : $(OBJDIR)/$(SRCFILE)_blob.c | $(CAMDOBJDIR)\n\t%compile_q\n\ttouch $@",
+        ),
+        (
+            "kernel-demo-camddriver : $(CAMDOBJDIR)/$(SRCFILE).bin.o",
+            "kernel-demo-camddriver : $(CAMDOBJDIR)/$(SRCFILE).bin.o other.o",
+        ),
     ] {
         assert!(HELPER.contains(from), "{from}");
         let tree = fixture(&HELPER.replace(from, to), MODULE);
         let helper = parse(&tree, "rom/demo/camd/mmakefile.src");
-        assert!(helper.object_arrays.is_empty(), "{to}: {:#?}", helper.object_arrays);
+        assert!(
+            helper.object_arrays.is_empty(),
+            "{to}: {:#?}",
+            helper.object_arrays
+        );
         if to.contains("-tx2") {
             // Not the admitted conversion at all: not this capability's rule.
             continue;

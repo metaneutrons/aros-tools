@@ -1,6 +1,6 @@
 use super::{cmake_arg, cmake_literal_arg, emit_configure_builds};
 use crate::ast::ModuleType;
-use crate::graph::{supports_genmodule_client_archives, DependencyGraph};
+use crate::graph::{DependencyGraph, supports_genmodule_client_archives};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 

@@ -11,17 +11,16 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Component, Path, PathBuf};
 
 use aros_common::sdk_manifest::SdkManifest;
-use aros_common::sdk_release_lock::{SdkReleaseLock, SDK_RELEASE_LOCK_MAX_BYTES};
+use aros_common::sdk_release_lock::{SDK_RELEASE_LOCK_MAX_BYTES, SdkReleaseLock};
 use aros_common::{
-    directory_entry_names_nofollow_bounded, ensure_directory_nofollow,
-    measure_regular_file_bounded, open_regular_file_nofollow,
+    AdvisoryFileLock, PortableOutputName, Sha256Digest, directory_entry_names_nofollow_bounded,
+    ensure_directory_nofollow, measure_regular_file_bounded, open_regular_file_nofollow,
     publish_prepared_source_tree_noclobber, validate_existing_directory_prefix_nofollow,
-    AdvisoryFileLock, PortableOutputName, Sha256Digest,
 };
 use serde::Serialize;
 
-use crate::sdk_package::{self, SdkLockedArchiveRequest};
 use crate::ContractError;
+use crate::sdk_package::{self, SdkLockedArchiveRequest};
 
 const STORE_VERSION: &str = "v2";
 const STORE_LOCK: &str = ".sdk-store.lock";

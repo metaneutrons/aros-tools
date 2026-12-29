@@ -7,26 +7,26 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt as _};
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use aros_common::elf::{self, riscv::TargetContract, AROS_ABI_VERSION, OS_ABI_AROS};
+use aros_common::elf::{self, AROS_ABI_VERSION, OS_ABI_AROS, riscv::TargetContract};
 use aros_common::{
-    measure_tree_content_cas, run_status, sha256_bytes, toolchain_tree_inventory,
     ArosCompilerIdentity, ArosToolchainManifest, CancellationToken, Sha256Digest,
+    measure_tree_content_cas, run_status, sha256_bytes, toolchain_tree_inventory,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::{
-    cmake_command, execute_native_compatibility, execute_native_compatibility_with_readback,
-    helpers_root, validate_inputs, NativeCompatibilityRequest, OutputRoots,
+    NativeCompatibilityRequest, OutputRoots, cmake_command, execute_native_compatibility,
+    execute_native_compatibility_with_readback, helpers_root, validate_inputs,
 };
 use crate::compatibility::{
+    C_COLLECTOR_SYMBOL, CXX_COLLECTOR_SYMBOL, CompatibilityCommand, CompatibilityEnvironment,
+    CompatibilityHostTool, CompatibilityPhase, CompatibilityProbeRequest,
+    CompatibilityProbeSetRequest, HostToolClosureRequest, TwoRootRelocation,
     native_compatibility_host_tools, prepare_host_tool_closure, run_probe, run_probe_set,
-    CompatibilityCommand, CompatibilityEnvironment, CompatibilityHostTool, CompatibilityPhase,
-    CompatibilityProbeRequest, CompatibilityProbeSetRequest, HostToolClosureRequest,
-    TwoRootRelocation, CXX_COLLECTOR_SYMBOL, C_COLLECTOR_SYMBOL,
 };
 use crate::package_extract::ExtractedPackage;
 use crate::package_verify::VerifiedPackage;
@@ -149,12 +149,14 @@ fn executes_consumer_v2_with_six_compatibility_phases_and_four_native_sdk_links(
         );
     }
     for source in ["native-sdk-probe.c", "native-sdk-probe.cpp"] {
-        assert!(fixture
-            .request
-            .preparation
-            .source_root
-            .join(source)
-            .is_file());
+        assert!(
+            fixture
+                .request
+                .preparation
+                .source_root
+                .join(source)
+                .is_file()
+        );
     }
 }
 
@@ -179,9 +181,11 @@ fn generic_sdk_contract_is_rejected_before_any_compatibility_phase_output() {
         &CancellationToken::default(),
     )
     .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("does not yet support a generic SDK consumer contract"));
+    assert!(
+        error
+            .to_string()
+            .contains("does not yet support a generic SDK consumer contract")
+    );
     assert_eq!(
         super::retained_tests::snapshot_tree(temporary.path()),
         before
@@ -200,9 +204,11 @@ fn native_sdk_requires_an_explicit_epoch_before_any_phase_output() {
         &CancellationToken::default(),
     )
     .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("native SDK generation requires an explicit consumer source-date epoch"));
+    assert!(
+        error
+            .to_string()
+            .contains("native SDK generation requires an explicit consumer source-date epoch")
+    );
     assert_eq!(
         super::retained_tests::snapshot_tree(temporary.path()),
         before
@@ -315,9 +321,11 @@ fn consumer_v2_portable_sdk_evidence_roundtrips_rootlessly_and_rejects_mutations
         downgrade_error.diagnostics().diagnostics[0].code,
         aros_common::DiagnosticCode::ProducerCompatibility
     );
-    assert!(downgrade_error
-        .to_string()
-        .contains("SDK requirement differs from independent source policy"));
+    assert!(
+        downgrade_error
+            .to_string()
+            .contains("SDK requirement differs from independent source policy")
+    );
 
     let files = execution
         .evidence()
@@ -494,21 +502,27 @@ fn assert_v2_binding_failure_has_no_aggregate_receipt(mode: NativeSdkBindingMode
     let fixture = gnu_native_sdk_fixture(temporary.path(), mode);
     let result = execute_native_compatibility(&fixture.request, &CancellationToken::default());
     assert!(result.is_err(), "{mode:?} SDK binding must fail");
-    assert!(!fixture
-        .request
-        .reports_root
-        .join("native-compatibility.receipt.json")
-        .exists());
-    assert!(fixture
-        .request
-        .cmake_build_root
-        .join("SYS/Developer/include/native-sdk-fixture.h")
-        .is_file());
-    assert!(fixture
-        .request
-        .reports_root
-        .join("standalone-cxx.report.json")
-        .is_file());
+    assert!(
+        !fixture
+            .request
+            .reports_root
+            .join("native-compatibility.receipt.json")
+            .exists()
+    );
+    assert!(
+        fixture
+            .request
+            .cmake_build_root
+            .join("SYS/Developer/include/native-sdk-fixture.h")
+            .is_file()
+    );
+    assert!(
+        fixture
+            .request
+            .reports_root
+            .join("standalone-cxx.report.json")
+            .is_file()
+    );
 }
 
 #[test]
@@ -815,9 +829,11 @@ fn builds_only_the_source_declared_native_consumer_roots_in_the_cmake_phase() {
     let configure_arguments =
         fs::read_to_string(reports_root.join("cmake-consumer.1.stdout.log")).unwrap();
     assert!(configure_arguments.lines().any(|argument| argument == "-S"));
-    assert!(!configure_arguments
-        .lines()
-        .any(|argument| argument == "--build"));
+    assert!(
+        !configure_arguments
+            .lines()
+            .any(|argument| argument == "--build")
+    );
 
     let build_arguments = fs::read_to_string(reports_root.join("cmake-consumer.2.stdout.log"))
         .unwrap()
@@ -867,9 +883,11 @@ fn stops_before_later_phases_and_receipt_when_native_consumer_build_fails() {
     assert!(reports_root.join("cmake-consumer.2.stdout.log").is_file());
     assert!(!reports_root.join("cmake-consumer.report.json").exists());
     assert!(!reports_root.join("upstream-configure.report.json").exists());
-    assert!(!reports_root
-        .join("native-compatibility.receipt.json")
-        .exists());
+    assert!(
+        !reports_root
+            .join("native-compatibility.receipt.json")
+            .exists()
+    );
 
     let invocations = fs::read_to_string(&fixture.cmake_log).unwrap();
     let invocation_markers = invocations
@@ -989,9 +1007,11 @@ fn rejects_standalone_output_with_wrong_riscv_float_abi_after_all_six_phases() {
     let error =
         execute_native_compatibility(&fixture.request, &CancellationToken::default()).unwrap_err();
 
-    assert!(error
-        .to_string()
-        .contains("source-bound RISC-V target contract"));
+    assert!(
+        error
+            .to_string()
+            .contains("source-bound RISC-V target contract")
+    );
     assert!(cmake_log.is_file());
     for phase in [
         "cmake-consumer",
@@ -1003,9 +1023,11 @@ fn rejects_standalone_output_with_wrong_riscv_float_abi_after_all_six_phases() {
     ] {
         assert!(reports_root.join(format!("{phase}.report.json")).is_file());
     }
-    assert!(!reports_root
-        .join("native-compatibility.receipt.json")
-        .exists());
+    assert!(
+        !reports_root
+            .join("native-compatibility.receipt.json")
+            .exists()
+    );
 }
 
 #[test]
@@ -1031,9 +1053,11 @@ fn rejects_a_package_tree_changed_by_a_successful_phase_before_receipt() {
     let reports_root = fixture.request.reports_root.clone();
     let error =
         execute_native_compatibility(&fixture.request, &CancellationToken::default()).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("extracted package differs from its verified inventory"));
+    assert!(
+        error
+            .to_string()
+            .contains("extracted package differs from its verified inventory")
+    );
     for phase in [
         "cmake-consumer",
         "upstream-configure",
@@ -1044,9 +1068,11 @@ fn rejects_a_package_tree_changed_by_a_successful_phase_before_receipt() {
     ] {
         assert!(reports_root.join(format!("{phase}.report.json")).is_file());
     }
-    assert!(!reports_root
-        .join("native-compatibility.receipt.json")
-        .exists());
+    assert!(
+        !reports_root
+            .join("native-compatibility.receipt.json")
+            .exists()
+    );
 }
 
 #[test]
@@ -1072,9 +1098,11 @@ fn rejects_a_missing_gnu_phase_before_starting_any_command() {
     };
 
     let error = run_probe_set(&probe_set, &CancellationToken::default()).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("does not contain every required phase"));
+    assert!(
+        error
+            .to_string()
+            .contains("does not contain every required phase")
+    );
     assert!(!fixture.cmake_log.exists());
     assert!(!fixture.request.reports_root.exists());
 }
@@ -1398,9 +1426,11 @@ fn requires_declared_host_generator_cache_before_creating_outputs() {
     fixture.request.host_generator_cache_root = None;
     let error =
         execute_native_compatibility(&fixture.request, &CancellationToken::default()).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("host generator inputs require an explicit"));
+    assert!(
+        error
+            .to_string()
+            .contains("host generator inputs require an explicit")
+    );
     assert!(!fixture.request.cmake_build_root.exists());
     assert!(!fixture.request.reports_root.exists());
 }
@@ -2257,11 +2287,7 @@ pub fn riscv_elf(
 ) -> Vec<u8> {
     let flags = float_flags(target.abi());
     let flags = if wrong_float_abi {
-        if flags == 0 {
-            2
-        } else {
-            0
-        }
+        if flags == 0 { 2 } else { 0 }
     } else {
         flags
     };

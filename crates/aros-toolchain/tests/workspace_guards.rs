@@ -3,10 +3,10 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt as _};
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
 
-use aros_common::{measure_tree_content_cas, sha256_bytes, CancellationToken, DiagnosticCode};
+use aros_common::{CancellationToken, DiagnosticCode, measure_tree_content_cas, sha256_bytes};
 use aros_toolchain::plan::PlanRequest;
 use aros_toolchain::workspace::RunDirectories;
 
@@ -140,12 +140,14 @@ fn explicit_resume_rejects_a_different_owner_without_mutation() {
     let guard = fixture.reserve().unwrap();
     guard.release().unwrap();
     let before = fixture.digest();
-    assert!(RunDirectories::resume(
-        &fixture.request,
-        &sha256_bytes(b"different operation binding"),
-        &fixture.token,
-    )
-    .is_err());
+    assert!(
+        RunDirectories::resume(
+            &fixture.request,
+            &sha256_bytes(b"different operation binding"),
+            &fixture.token,
+        )
+        .is_err()
+    );
     assert_eq!(fixture.digest(), before);
 }
 
@@ -334,11 +336,13 @@ fn fifo_marker_fails_without_blocking() {
     let guard = fixture.reserve().unwrap();
     let marker = fixture.work().join(MARKER);
     fs::rename(&marker, fixture.root.path().join("old marker")).unwrap();
-    assert!(std::process::Command::new("mkfifo")
-        .arg(&marker)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&marker)
+            .status()
+            .unwrap()
+            .success()
+    );
     let start = std::time::Instant::now();
     assert!(guard.revalidate(&fixture.token).is_err());
     assert!(start.elapsed() < std::time::Duration::from_secs(1));

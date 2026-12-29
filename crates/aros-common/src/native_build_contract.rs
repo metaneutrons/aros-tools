@@ -860,15 +860,16 @@ pub(crate) fn validate_native_invocation_configuration(
                 input.path
             )));
         }
-        let resolved =
-            crate::canonical_source_file(input_owner(root, producer, &input.path), &path).map_err(
-                |error| {
-                    invalid(format!(
+        let resolved = crate::canonical_source_file(
+            input_owner(root, producer, &input.path),
+            &path,
+        )
+        .map_err(|error| {
+            invalid(format!(
                 "inputs[{index}].path {:?} is not a regular source file below the root: {error}",
                 input.path
             ))
-                },
-            )?;
+        })?;
         if !resolved_paths.insert(resolved.clone()) {
             return Err(invalid(format!(
                 "inputs[{index}].path {:?} resolves to a file already declared by another input",

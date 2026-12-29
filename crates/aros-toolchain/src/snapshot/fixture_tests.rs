@@ -1,7 +1,7 @@
 //! Shared source snapshot fixtures for unit and integration tests.
 
-use super::{canonical, PlanRequest, Recipe, RunDirectories};
-use aros_common::{sha256_bytes, CancellationToken};
+use super::{PlanRequest, Recipe, RunDirectories, canonical};
+use aros_common::{CancellationToken, sha256_bytes};
 use serde_json::json;
 use std::os::unix::fs::PermissionsExt as _;
 use std::{fs, path::Path, process::Command, time::Duration};

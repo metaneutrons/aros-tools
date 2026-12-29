@@ -2,7 +2,7 @@
 
 #[cfg(not(unix))]
 use super::unsupported_durability;
-use super::{absolute_path, unix, validate_target_leaf, FileIdentity};
+use super::{FileIdentity, absolute_path, unix, validate_target_leaf};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 

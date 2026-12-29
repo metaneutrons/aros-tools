@@ -78,11 +78,7 @@ fn spec_section(content: &str, section: &str) -> Option<String> {
         }
         body.push_str(trimmed);
     }
-    if body.is_empty() {
-        None
-    } else {
-        Some(body)
-    }
+    if body.is_empty() { None } else { Some(body) }
 }
 
 /// Parses one spec expression into guarded `-l` items.

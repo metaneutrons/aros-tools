@@ -268,7 +268,9 @@ pub enum ClaimError {
     },
 
     /// The asynchronous claim did not complete before the supplied deadline.
-    #[error("timed out claiming {disk} after {timeout:?}; callback ownership was retained for safe cleanup")]
+    #[error(
+        "timed out claiming {disk} after {timeout:?}; callback ownership was retained for safe cleanup"
+    )]
     ClaimTimedOut {
         /// Requested whole disk.
         disk: BsdDiskName,
@@ -281,7 +283,9 @@ pub enum ClaimError {
     WorkerStopped(BsdDiskName),
 
     /// Explicit cleanup did not finish inside its fixed safety bound.
-    #[error("timed out releasing the Disk Arbitration claim for {0}; the owning worker retained all callback state")]
+    #[error(
+        "timed out releasing the Disk Arbitration claim for {0}; the owning worker retained all callback state"
+    )]
     ReleaseTimedOut(BsdDiskName),
 }
 

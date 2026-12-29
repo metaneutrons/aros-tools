@@ -5,7 +5,7 @@
 //! the matching, bounded producer chain and the host tool's own build rule.
 
 use crate::genmodule_header_rules::{
-    logical_lines, parse_rules, safe_relative_directory, safe_target_name, Rule,
+    Rule, logical_lines, parse_rules, safe_relative_directory, safe_target_name,
 };
 use crate::make_vars::ConditionalTruth;
 use aros_common::native_host_generator::NativeHostFileGenerator;
@@ -1236,9 +1236,7 @@ fn unique_make_assignment(
         })
         .collect();
     match assignments.as_slice() {
-        [assignment]
-            if !assignment.2 && !assignment.3 && assignment.0 == expected_operator =>
-        {
+        [assignment] if !assignment.2 && !assignment.3 && assignment.0 == expected_operator => {
             Ok(assignment.1.clone())
         }
         [assignment] if assignment.2 || assignment.3 => Err(format!(

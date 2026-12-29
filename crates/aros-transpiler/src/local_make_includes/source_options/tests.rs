@@ -1,7 +1,7 @@
-use crate::local_make_includes::{
-    inline_native_make_configuration_for_context, LocalMakeIncludeLimits,
-};
 use crate::TargetContext;
+use crate::local_make_includes::{
+    LocalMakeIncludeLimits, inline_native_make_configuration_for_context,
+};
 use std::fs;
 use std::path::Path;
 
@@ -129,8 +129,11 @@ fn later_include_replaces_earlier_assignment_without_globbing() {
 #[test]
 fn include_path_uses_preceding_not_later_assignment() {
     let (tree, context) = fixture();
-    let result = scan(tree.path(), &context,
-        "CHOICE := x86_64-all\ninclude $(SRCDIR)/arch/$(CHOICE)/utility/make.opts\nCHOICE := missing\n");
+    let result = scan(
+        tree.path(),
+        &context,
+        "CHOICE := x86_64-all\ninclude $(SRCDIR)/arch/$(CHOICE)/utility/make.opts\nCHOICE := missing\n",
+    );
     assert!(result.issues.is_empty(), "{:?}", result.issues);
     assert_eq!(result.fragments[0].path, Path::new(OPTIONS));
 }
@@ -160,9 +163,11 @@ fn unsealed_or_changed_present_bytes_never_enter_scope() {
             "include $(SRCDIR)/arch/x86_64-all/utility/make.opts\n",
         );
         assert_eq!(result.issues.len(), 1);
-        assert!(result.issues[0]
-            .detail
-            .contains("unsealed or its bytes changed"));
+        assert!(
+            result.issues[0]
+                .detail
+                .contains("unsealed or its bytes changed")
+        );
         assert!(!result.expanded.contains("-DCHANGED"));
     }
 }
@@ -182,14 +187,16 @@ fn optional_absence_is_rechecked_when_file_appears() {
     )
     .unwrap();
     assert!(super::verify_absent(&root, &result.fragments[0].path).is_err());
-    assert!(crate::parser::architecture_scope_positions(
-        &root,
-        Path::new(RECIPE),
-        text,
-        &result,
-        &result.expanded
-    )
-    .is_none());
+    assert!(
+        crate::parser::architecture_scope_positions(
+            &root,
+            Path::new(RECIPE),
+            text,
+            &result,
+            &result.expanded
+        )
+        .is_none()
+    );
     assert!(!scan(&root, &context, text).issues.is_empty());
 }
 
@@ -312,10 +319,12 @@ fn exact_source_options_cannot_be_replaced_by_mk_projection() {
         &context,
         "include $(SRCDIR)/arch/x86_64-all/utility/make.opts\n",
     );
-    assert!(result
-        .issues
-        .iter()
-        .any(|issue| issue.detail.contains("may not be replaced")));
+    assert!(
+        result
+            .issues
+            .iter()
+            .any(|issue| issue.detail.contains("may not be replaced"))
+    );
     assert!(!result.expanded.contains("WRONG"));
 }
 
@@ -333,10 +342,12 @@ fn optional_absence_obeys_include_budget() {
         &context,
     );
     assert_eq!(result.fragments.len(), 1);
-    assert!(result
-        .issues
-        .iter()
-        .any(|issue| issue.kind == crate::LocalMakeIncludeIssueKind::FileLimit));
+    assert!(
+        result
+            .issues
+            .iter()
+            .any(|issue| issue.kind == crate::LocalMakeIncludeIssueKind::FileLimit)
+    );
 }
 
 #[test]
@@ -362,9 +373,11 @@ fn architecture_effects_cannot_fallback_after_bad_source_options() {
     let result = result.unwrap();
     assert!(result.effects.is_empty());
     assert_eq!(result.rejected.len(), 1);
-    assert!(result.rejected[0]
-        .reason
-        .contains("source scope is incomplete"));
+    assert!(
+        result.rejected[0]
+            .reason
+            .contains("source scope is incomplete")
+    );
     assert_eq!(
         result.rejected[0].endpoint.as_deref(),
         Some("kernel-unit-x86_64")
@@ -428,10 +441,12 @@ fn parser_pipeline_reports_bad_native_configuration_as_capability_failure() {
     );
     match result {
         Err(error) => assert!(error.to_string().contains("scope is incomplete")),
-        Ok(parsed) => assert!(parsed
-            .native_graph_errors
-            .iter()
-            .any(|error| error.message.contains("source configuration is incomplete"))),
+        Ok(parsed) => assert!(
+            parsed
+                .native_graph_errors
+                .iter()
+                .any(|error| error.message.contains("source configuration is incomplete"))
+        ),
     }
 }
 
@@ -456,11 +471,13 @@ fn native_parser_adopts_nested_options_without_replacement_binding() {
         "arch/sibling.cfg",
         "include $(SRCDIR)/arch/x86_64-all/utility/make.opts\n",
     );
-    let text = concat!("include $(SRCDIR)/arch/sibling.cfg\n",
+    let text = concat!(
+        "include $(SRCDIR)/arch/sibling.cfg\n",
         "FILES := utility_archinit\n",
         "ifneq (,$(findstring DUSE_SSE_COPYMEM,$(USER_CPPFLAGS)))\n",
         "FILES += setmem\nendif\n",
-        "%build_archspecific mainmmake=kernel-utility modname=utility maindir=rom/utility arch=x86_64 files=$(FILES)\n");
+        "%build_archspecific mainmmake=kernel-utility modname=utility maindir=rom/utility arch=x86_64 files=$(FILES)\n"
+    );
     fs::write(tree.path().join(RECIPE), text).unwrap();
     for file in ["utility_archinit.c", "setmem.c"] {
         fs::write(
@@ -501,12 +518,14 @@ fn remaining_active_nonlocal_include_cannot_lend_stale_values_to_effect() {
     let text = concat!(
         "include $(SRCDIR)/arch/x86_64-all/utility/make.opts\n",
         "DIRECTORY := rom/unit\ninclude $(TOP)/config.mk\n",
-        "%set_archincludes mainmmake=kernel-unit modname=unit maindir=$(DIRECTORY) arch=x86_64 includes=-I$(SRCDIR)/rom/unit\n");
+        "%set_archincludes mainmmake=kernel-unit modname=unit maindir=$(DIRECTORY) arch=x86_64 includes=-I$(SRCDIR)/rom/unit\n"
+    );
     let scan = scan(tree.path(), &context, text);
-    assert!(scan
-        .issues
-        .iter()
-        .any(|issue| issue.line == 3 && issue.detail.contains("remains unbound")));
+    assert!(
+        scan.issues
+            .iter()
+            .any(|issue| issue.line == 3 && issue.detail.contains("remains unbound"))
+    );
     let result = crate::arch_endpoint_effects::collect_source_arch_endpoint_effects(
         text,
         Path::new(RECIPE),
@@ -526,7 +545,9 @@ fn remaining_active_nonlocal_include_cannot_lend_stale_values_to_effect() {
 fn optional_sinclude_synonyms_expand_sealed_options_and_prove_absence() {
     let (tree, context) = fixture();
     for directive in ["sinclude", "-sinclude"] {
-        let text = format!("{directive} $(SRCDIR)/missing.opts\n{directive} $(SRCDIR)/arch/x86_64-all/utility/make.opts\n");
+        let text = format!(
+            "{directive} $(SRCDIR)/missing.opts\n{directive} $(SRCDIR)/arch/x86_64-all/utility/make.opts\n"
+        );
         let result = scan(tree.path(), &context, &text);
         assert!(result.issues.is_empty(), "{:?}", result.issues);
         assert!(result.fragments[0].is_proven_absent());
@@ -539,7 +560,9 @@ fn optional_sinclude_synonyms_expand_sealed_options_and_prove_absence() {
 fn optional_sinclude_nonlocal_paths_cannot_evade_residual_guard() {
     let (tree, context) = fixture();
     for directive in ["sinclude", "-sinclude"] {
-        let text = format!("include $(SRCDIR)/arch/x86_64-all/utility/make.opts\n{directive} $(TOP)/config.mk\n%set_archincludes mainmmake=kernel-unit modname=unit maindir=rom/unit arch=x86_64 includes=-I$(SRCDIR)/rom/unit\n");
+        let text = format!(
+            "include $(SRCDIR)/arch/x86_64-all/utility/make.opts\n{directive} $(TOP)/config.mk\n%set_archincludes mainmmake=kernel-unit modname=unit maindir=rom/unit arch=x86_64 includes=-I$(SRCDIR)/rom/unit\n"
+        );
         let result = crate::arch_endpoint_effects::collect_source_arch_endpoint_effects(
             &text,
             Path::new(RECIPE),
@@ -580,10 +603,12 @@ fn independently_proved_plain_inventory_is_not_displaced_by_native_options_scope
         .find(|target| target.mmake_name == "native-library")
         .expect("the source-owned plain inventory remains available");
     assert_eq!(target.source_files, ["unit", "helper"]);
-    assert!(!parsed
-        .native_graph_errors
-        .iter()
-        .any(|error| error.message.contains("source configuration is incomplete")));
+    assert!(
+        !parsed
+            .native_graph_errors
+            .iter()
+            .any(|error| error.message.contains("source configuration is incomplete"))
+    );
 }
 
 #[test]
@@ -669,7 +694,8 @@ fn rejected_variable_with_non_options_suffix_cannot_hide_options_list() {
     let text = concat!(
         "BASE := $(SRCDIR)/arch/x86_64-all/utility/make.opts $(SRCDIR)/arch/x86_64-all/utility/base\n",
         "include $(BASE).mk\n",
-        "%build_linklib mmake=unit libname=unit files=unit\n");
+        "%build_linklib mmake=unit libname=unit files=unit\n"
+    );
     let result = scan(tree.path(), &context, text);
     assert!(!result.issues.is_empty());
     assert!(result.fragments.is_empty());
@@ -682,10 +708,12 @@ fn rejected_variable_with_non_options_suffix_cannot_hide_options_list() {
         &context,
     )
     .unwrap();
-    assert!(parsed
-        .native_graph_errors
-        .iter()
-        .any(|error| error.message.contains("source configuration is incomplete")));
+    assert!(
+        parsed
+            .native_graph_errors
+            .iter()
+            .any(|error| error.message.contains("source configuration is incomplete"))
+    );
 }
 
 #[test]
@@ -708,10 +736,12 @@ fn sealed_generated_include_path_is_not_misclassified_as_source_options() {
     .unwrap();
     let corrupt = scan(tree.path(), &context, text);
     assert!(!corrupt.issues.is_empty());
-    assert!(corrupt
-        .issues
-        .iter()
-        .any(|issue| issue.detail.contains("bytes changed")));
+    assert!(
+        corrupt
+            .issues
+            .iter()
+            .any(|issue| issue.detail.contains("bytes changed"))
+    );
     let unknown = scan(tree.path(), &context, "include $(UNKNOWN).mk\n");
     assert!(!unknown.issues.is_empty());
     assert!(super::contains_options(&unknown));

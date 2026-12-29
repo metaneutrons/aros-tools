@@ -48,16 +48,18 @@ fn gnu_default_does_not_hide_malformed_or_explicit_output_arguments() {
         strings(&["-L"]),
         strings(&["-m"]),
     ] {
-        assert!(parse_configured(
-            "collect-aros".into(),
-            "ld".into(),
-            "strip".into(),
-            None,
-            None,
-            Some(Path::new("a.out")),
-            arguments
-        )
-        .is_err());
+        assert!(
+            parse_configured(
+                "collect-aros".into(),
+                "ld".into(),
+                "strip".into(),
+                None,
+                None,
+                Some(Path::new("a.out")),
+                arguments
+            )
+            .is_err()
+        );
     }
     let explicit = parse_configured(
         "collect-aros".into(),
@@ -71,14 +73,16 @@ fn gnu_default_does_not_hide_malformed_or_explicit_output_arguments() {
     .unwrap();
     assert_eq!(explicit.output, Path::new("selected.o"));
     assert_eq!(explicit.args, strings(&["--output=selected.o", "input.o"]));
-    assert!(parse_configured(
-        "collect-aros".into(),
-        "ld.lld".into(),
-        "llvm-strip".into(),
-        None,
-        None,
-        None,
-        strings(&["input.o"])
-    )
-    .is_err());
+    assert!(
+        parse_configured(
+            "collect-aros".into(),
+            "ld.lld".into(),
+            "llvm-strip".into(),
+            None,
+            None,
+            None,
+            strings(&["input.o"])
+        )
+        .is_err()
+    );
 }

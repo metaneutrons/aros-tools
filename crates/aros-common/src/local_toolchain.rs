@@ -6,12 +6,12 @@
 //! separate, source-bound probes.
 
 use crate::toolchain_inventory::toolchain_tree_inventory_excluding;
-use crate::toolchain_layout::{ToolchainToolLayout, TOOLCHAIN_TOOLS_FILE};
+use crate::toolchain_layout::{TOOLCHAIN_TOOLS_FILE, ToolchainToolLayout};
 use crate::toolchain_manifest::{
-    ArosCompilerIdentity, ArosToolchainManifestEntry, AROS_TOOLCHAIN_MANIFEST_FILE,
+    AROS_TOOLCHAIN_MANIFEST_FILE, ArosCompilerIdentity, ArosToolchainManifestEntry,
 };
 use crate::{
-    toolchain_inventory_sha256, validate_existing_directory_prefix_nofollow, Sha256Digest,
+    Sha256Digest, toolchain_inventory_sha256, validate_existing_directory_prefix_nofollow,
 };
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -498,8 +498,8 @@ fn read_optional_descriptor(root: &Path) -> Result<Option<LocalToolchainDescript
 mod tests {
     use super::*;
     use crate::elf::riscv::TargetContract;
-    use serde_json::{json, Value};
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use serde_json::{Value, json};
+    use std::os::unix::fs::{PermissionsExt, symlink};
     use tempfile::TempDir;
 
     const TRIPLE: &str = "riscv-aros";
@@ -594,10 +594,12 @@ mod tests {
     fn captures_loads_and_verifies_a_local_only_prefix() {
         let (root, identity) = fixture();
         let descriptor = capture(root.path(), identity);
-        assert!(!descriptor_json(&descriptor)
-            .as_object()
-            .unwrap()
-            .contains_key("release_id"));
+        assert!(
+            !descriptor_json(&descriptor)
+                .as_object()
+                .unwrap()
+                .contains_key("release_id")
+        );
         assert!(descriptor.verify(root.path()).is_ok());
 
         let bytes = serde_json::to_vec(&descriptor).unwrap();
@@ -639,28 +641,32 @@ mod tests {
         let (root, identity) = fixture();
         let layout_path = root.path().join(TOOLCHAIN_TOOLS_FILE);
         fs::remove_file(&layout_path).unwrap();
-        assert!(LocalToolchainDescriptor::capture(
-            root.path(),
-            "macos-aarch64",
-            "esp32p4-guition",
-            TRIPLE,
-            identity.clone(),
-        )
-        .is_err());
+        assert!(
+            LocalToolchainDescriptor::capture(
+                root.path(),
+                "macos-aarch64",
+                "esp32p4-guition",
+                TRIPLE,
+                identity.clone(),
+            )
+            .is_err()
+        );
 
         fs::write(
             &layout_path,
             layout_bytes(&identity, "aros-toolchain-tools-v2"),
         )
         .unwrap();
-        assert!(LocalToolchainDescriptor::capture(
-            root.path(),
-            "macos-aarch64",
-            "esp32p4-guition",
-            TRIPLE,
-            identity.clone(),
-        )
-        .is_err());
+        assert!(
+            LocalToolchainDescriptor::capture(
+                root.path(),
+                "macos-aarch64",
+                "esp32p4-guition",
+                TRIPLE,
+                identity.clone(),
+            )
+            .is_err()
+        );
 
         let mut missing_objdump: Value =
             serde_json::from_slice(&layout_bytes(&identity, "aros-toolchain-tools-v3")).unwrap();
@@ -669,28 +675,32 @@ mod tests {
             .unwrap()
             .remove("objdump");
         fs::write(&layout_path, serde_json::to_vec(&missing_objdump).unwrap()).unwrap();
-        assert!(LocalToolchainDescriptor::capture(
-            root.path(),
-            "macos-aarch64",
-            "esp32p4-guition",
-            TRIPLE,
-            identity.clone(),
-        )
-        .is_err());
+        assert!(
+            LocalToolchainDescriptor::capture(
+                root.path(),
+                "macos-aarch64",
+                "esp32p4-guition",
+                TRIPLE,
+                identity.clone(),
+            )
+            .is_err()
+        );
 
         let v3 = layout_bytes(&identity, "aros-toolchain-tools-v3");
         let wrong_triple = String::from_utf8(v3)
             .unwrap()
             .replace(TRIPLE, "riscv64-aros");
         fs::write(&layout_path, wrong_triple).unwrap();
-        assert!(LocalToolchainDescriptor::capture(
-            root.path(),
-            "macos-aarch64",
-            "esp32p4-guition",
-            TRIPLE,
-            identity,
-        )
-        .is_err());
+        assert!(
+            LocalToolchainDescriptor::capture(
+                root.path(),
+                "macos-aarch64",
+                "esp32p4-guition",
+                TRIPLE,
+                identity,
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -746,14 +756,16 @@ mod tests {
             root.path().join("external-link"),
         )
         .unwrap();
-        assert!(LocalToolchainDescriptor::capture(
-            root.path(),
-            "macos-aarch64",
-            "esp32p4-guition",
-            TRIPLE,
-            identity,
-        )
-        .is_err());
+        assert!(
+            LocalToolchainDescriptor::capture(
+                root.path(),
+                "macos-aarch64",
+                "esp32p4-guition",
+                TRIPLE,
+                identity,
+            )
+            .is_err()
+        );
 
         let parent = tempfile::tempdir().unwrap();
         let linked_root = parent.path().join("prefix-link");
@@ -780,14 +792,16 @@ mod tests {
             root.path().join(AROS_TOOLCHAIN_MANIFEST_FILE),
         )
         .unwrap();
-        assert!(LocalToolchainDescriptor::capture(
-            root.path(),
-            "macos-aarch64",
-            "esp32p4-guition",
-            TRIPLE,
-            identity,
-        )
-        .is_err());
+        assert!(
+            LocalToolchainDescriptor::capture(
+                root.path(),
+                "macos-aarch64",
+                "esp32p4-guition",
+                TRIPLE,
+                identity,
+            )
+            .is_err()
+        );
     }
 
     #[test]

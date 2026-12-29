@@ -7,12 +7,12 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use aros_common::{
-    exit_signal, run_output_with_input_and_control, sha256_reader, CancellationToken,
-    DiagnosticContext, Sha256Digest,
+    CancellationToken, DiagnosticContext, Sha256Digest, exit_signal,
+    run_output_with_input_and_control, sha256_reader,
 };
 
-use crate::recipe::{safe_relative_path, GitObjectId};
-use crate::{canonical::MAX_DOCUMENT_BYTES, ContractError};
+use crate::recipe::{GitObjectId, safe_relative_path};
+use crate::{ContractError, canonical::MAX_DOCUMENT_BYTES};
 
 pub fn absolute(path: &Path) -> Result<PathBuf, ContractError> {
     if path.as_os_str().is_empty()
@@ -68,7 +68,7 @@ pub fn destination(path: &Path) -> Result<PathBuf, ContractError> {
             Err(_) => {
                 return Err(ContractError::preflight(
                     "destination ancestor cannot be inspected",
-                ))
+                ));
             }
         }
     }
@@ -82,7 +82,7 @@ pub fn destination(path: &Path) -> Result<PathBuf, ContractError> {
 /// Descriptor-relative no-follow traversal also prevents FIFO/device blocking.
 #[cfg(unix)]
 fn open_regular(path: &Path) -> Result<File, ContractError> {
-    use rustix::fs::{openat, Mode, OFlags};
+    use rustix::fs::{Mode, OFlags, openat};
     let path = absolute(path)?;
     let leaf = path
         .file_name()
@@ -186,7 +186,9 @@ impl<'a> Checkout<'a> {
             return Err(ContractError::identity(format!(
                 "checkout identity mismatch: expected commit {} / tree {}; observed commit {} / tree {}",
                 self.commit.as_str(),
-                self.tree.as_str(), head.as_str(), observed_tree.as_str()
+                self.tree.as_str(),
+                head.as_str(),
+                observed_tree.as_str()
             )));
         }
         Ok(())

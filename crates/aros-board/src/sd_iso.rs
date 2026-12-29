@@ -2,16 +2,16 @@
 //! `xorriso` is a fixed backend executable, never a command from profile data.
 
 use super::{
-    copy_and_hash, publish_staged_directory_noreplace, resolve_new_output_path,
-    validate_relative_path, validate_role, write_new_file, RawImage, StagedMediaImage,
-    VerifiedMediaArtifact, ARTIFACT_CHECKSUMS, MEDIA_ARTIFACT_MANIFEST, MEDIA_ISO_IMAGE_FILENAME,
+    ARTIFACT_CHECKSUMS, MEDIA_ARTIFACT_MANIFEST, MEDIA_ISO_IMAGE_FILENAME, RawImage,
+    StagedMediaImage, VerifiedMediaArtifact, copy_and_hash, publish_staged_directory_noreplace,
+    resolve_new_output_path, validate_relative_path, validate_role, write_new_file,
 };
-use aros_common::media_plan::{valid_iso_media_path, MediaImagePlan};
+use aros_common::media_plan::{MediaImagePlan, valid_iso_media_path};
 use aros_common::media_profile::MediaLayout;
 use aros_common::media_receipt::{
-    validate_media_build_identity, MediaBuildIdentity, MediaReceiptOrigin,
+    MediaBuildIdentity, MediaReceiptOrigin, validate_media_build_identity,
 };
-use aros_common::{open_regular_file_nofollow, sha256_bytes, sha256_reader, Sha256Digest};
+use aros_common::{Sha256Digest, open_regular_file_nofollow, sha256_bytes, sha256_reader};
 use miette::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -452,7 +452,9 @@ pub fn verify_iso_media_artifact(dir: &Path) -> Result<VerifiedMediaArtifact> {
         }
     }
     if expected_dirs != image_dirs {
-        miette::bail!("ISO directory inventory differs from its manifest: expected {expected_dirs:?}, found {image_dirs:?}.");
+        miette::bail!(
+            "ISO directory inventory differs from its manifest: expected {expected_dirs:?}, found {image_dirs:?}."
+        );
     }
     let mut expected_files = BTreeSet::new();
     let mut roles = BTreeSet::new();
@@ -496,7 +498,9 @@ pub fn verify_iso_media_artifact(dir: &Path) -> Result<VerifiedMediaArtifact> {
         || !expected_files.contains(&manifest.boot_image)
         || expected_files != image_files
     {
-        miette::bail!("ISO inventory differs from its manifest: expected {expected_files:?}, found {image_files:?}.");
+        miette::bail!(
+            "ISO inventory differs from its manifest: expected {expected_files:?}, found {image_files:?}."
+        );
     }
     if measure(&image_path)? != measured {
         miette::bail!("ISO changed during verification.");
@@ -825,12 +829,14 @@ mod tests {
         assert!(stage_iso_media_plan_with_gate(&plan, &first.artifact_dir, || Ok(())).is_err());
         let mut over_capacity = plan.clone();
         over_capacity.total_payload_bytes = u64::MAX;
-        assert!(stage_iso_media_plan_with_gate(
-            &over_capacity,
-            &temp.path().join("over-capacity"),
-            || Ok(())
-        )
-        .is_err());
+        assert!(
+            stage_iso_media_plan_with_gate(
+                &over_capacity,
+                &temp.path().join("over-capacity"),
+                || Ok(())
+            )
+            .is_err()
+        );
         assert!(!temp.path().join("over-capacity").exists());
         #[cfg(unix)]
         {
@@ -843,12 +849,10 @@ mod tests {
                 .find(|file| file.role == "bootstrap")
                 .unwrap()
                 .source_path = symlink;
-            assert!(stage_iso_media_plan_with_gate(
-                &linked,
-                &temp.path().join("linked"),
-                || Ok(())
-            )
-            .is_err());
+            assert!(
+                stage_iso_media_plan_with_gate(&linked, &temp.path().join("linked"), || Ok(()))
+                    .is_err()
+            );
             assert!(!temp.path().join("linked").exists());
             let nested_link = sys.join("Docs/link");
             std::os::unix::fs::symlink(sys.join("Docs/readme"), &nested_link).unwrap();

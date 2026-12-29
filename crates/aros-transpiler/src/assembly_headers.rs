@@ -21,10 +21,10 @@ use snapshot_rules::{
 };
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
 use crate::make_vars::{
-    collect_vars_impl, strip_make_comment, undefine_directive, variable_assignment, AssignmentKind,
-    ConditionalTruth, VarScope,
+    AssignmentKind, ConditionalTruth, VarScope, collect_vars_impl, strip_make_comment,
+    undefine_directive, variable_assignment,
 };
 use crate::parser::TargetContext;
 use std::collections::{BTreeMap, BTreeSet};

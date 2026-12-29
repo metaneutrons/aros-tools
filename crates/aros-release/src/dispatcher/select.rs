@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::claim::sha256_hex;
 use super::context::{self, ContextExt};
@@ -17,10 +17,10 @@ use super::json::{canonical_line, is_hex, parse, positive, provider_id};
 use super::observe::{authenticate_dispatcher, validate_trigger};
 use super::provider::Provider;
 use super::start::WORKFLOW as START_WORKFLOW;
-use super::zip_reader::{read_start_archive, BUNDLE_BASENAME, MAX_ARCHIVE, RECORD_BASENAME};
+use super::zip_reader::{BUNDLE_BASENAME, MAX_ARCHIVE, RECORD_BASENAME, read_start_archive};
 use super::{
-    fail, integrity, require, require_integrity, Result, MAIN_REF, MAX_EVENT_BYTES, MAX_PAGES,
-    PAGE_SIZE, REPOSITORY,
+    MAIN_REF, MAX_EVENT_BYTES, MAX_PAGES, PAGE_SIZE, REPOSITORY, Result, fail, integrity, require,
+    require_integrity,
 };
 
 pub const ASSURANCE: &str = "transport-selection-only-not-signature-or-native-authority";

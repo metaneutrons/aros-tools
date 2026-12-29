@@ -139,7 +139,7 @@ pub fn collect_make_opts(
 // This keeps the original declaration positions and Make's assignment order,
 // including later replacements. Do not collapse different variable flavours.
 fn literal_flag_appends(body: &str) -> Option<String> {
-    use crate::make_vars::{strip_make_comment, variable_assignment, AssignmentKind};
+    use crate::make_vars::{AssignmentKind, strip_make_comment, variable_assignment};
     let joined = crate::parser::join_continuations(body);
     let mut variable = None;
     let mut values = Vec::new();

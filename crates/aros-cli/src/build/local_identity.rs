@@ -2,9 +2,9 @@
 
 use super::native_contract::NativeContractSelection;
 use aros_common::{
-    local_source::LocalSourceIdentity,
-    local_toolchain::{LocalToolchainDescriptor, LOCAL_TOOLCHAIN_DESCRIPTOR_FILE},
     AtomicFilePolicy, Sha256Digest, TargetProfile, TreeTraversalLimits,
+    local_source::LocalSourceIdentity,
+    local_toolchain::{LOCAL_TOOLCHAIN_DESCRIPTOR_FILE, LocalToolchainDescriptor},
 };
 use miette::{IntoDiagnostic, Result, WrapErr};
 use serde::{Deserialize, Serialize};

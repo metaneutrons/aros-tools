@@ -6,14 +6,14 @@ mod transaction;
 mod varargs;
 
 use aros_common::{
-    canonical_source_file, casefold_path_key, effective_log_level, measure_regular_file,
-    render_diagnostics, requested_diagnostic_format, write_stdout, Diagnostic, DiagnosticCode,
-    DiagnosticContext, DiagnosticFormat, DiagnosticSet, DiagnosticStage, LogFormat, LogLevel,
-    Logger, ObservabilityPolicy, PortableOutputName, PublicationFailureClass, RecoveryOutcome,
-    SourceLocation,
+    Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet,
+    DiagnosticStage, LogFormat, LogLevel, Logger, ObservabilityPolicy, PortableOutputName,
+    PublicationFailureClass, RecoveryOutcome, SourceLocation, canonical_source_file,
+    casefold_path_key, effective_log_level, measure_regular_file, render_diagnostics,
+    requested_diagnostic_format, write_stdout,
 };
 use clap::{
-    error::ErrorKind as ClapErrorKind, parser::ValueSource, CommandFactory, FromArgMatches, Parser,
+    CommandFactory, FromArgMatches, Parser, error::ErrorKind as ClapErrorKind, parser::ValueSource,
 };
 use rayon::prelude::*;
 use std::ffi::OsString;

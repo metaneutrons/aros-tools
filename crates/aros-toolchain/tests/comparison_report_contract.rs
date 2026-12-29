@@ -1,6 +1,6 @@
 use aros_common::sha256_bytes;
 use aros_toolchain::{canonical, release_index::PackageComparisonReport};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const ARCHIVE: &str = "aros-toolchain-v1-llvm11.0.0-macos-aarch64-pc-x86_64.tar.xz";
 const MAX_REPORT_BYTES: usize = 16 * 1024 * 1024;

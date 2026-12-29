@@ -1,7 +1,7 @@
 use crate::{
     ast::ParsedMmakefile,
     parser::{parse_mmakefile_with_dirs, parse_mmakefile_with_dirs_and_context},
-    testing::{dirs, root, target_context, TempTree},
+    testing::{TempTree, dirs, root, target_context},
 };
 use std::fs;
 
@@ -50,11 +50,13 @@ USER_CXXFLAGS :=
             profiled,
         );
         assert!(!parsed.flags.ambiguous);
-        assert!(parsed
-            .flags
-            .skipped
-            .iter()
-            .any(|s| s.contains("UNSUPPORTED_EARLY")));
+        assert!(
+            parsed
+                .flags
+                .skipped
+                .iter()
+                .any(|s| s.contains("UNSUPPORTED_EARLY"))
+        );
         let find = |name| {
             parsed
                 .targets
@@ -69,10 +71,12 @@ USER_CXXFLAGS :=
         assert!(first.arch_defines.is_empty());
         assert!(first.include_dirs.iter().any(|s| s.ends_with("/first")));
         assert!(first.compile_options.iter().any(|s| s.contains("gnu++17")));
-        assert!(second
-            .arch_defines
-            .iter()
-            .any(|(tag, d)| tag == "arm" && d == "ONLY_ARM"));
+        assert!(
+            second
+                .arch_defines
+                .iter()
+                .any(|(tag, d)| tag == "arm" && d == "ONLY_ARM")
+        );
         assert_eq!(third.defines, ["THREE"]);
         assert!(third.arch_defines.is_empty());
         assert!(third.include_dirs.iter().any(|s| s.ends_with("/third")));
@@ -170,16 +174,19 @@ fn native_sibling_modules_keep_distinct_definitions() {
     );
     let net = parse("arch/riscv-esp32p4/network");
     assert_eq!(net.targets.len(), 3);
-    assert!(net
-        .targets
-        .windows(2)
-        .all(|pair| pair[0].defines == pair[1].defines));
+    assert!(
+        net.targets
+            .windows(2)
+            .all(|pair| pair[0].defines == pair[1].defines)
+    );
 }
 
 #[test]
 fn nested_archive_groups_are_ordered_and_closed() {
     let get = |words: &str| super::collect_flags(&format!("USER_LDFLAGS := {words}\n"));
-    let flags=get("-Wl,--wrap=work -Wl,--start-group -Wl,--whole-archive -lx -Wl,--no-whole-archive -ly -Wl,--end-group");
+    let flags = get(
+        "-Wl,--wrap=work -Wl,--start-group -Wl,--whole-archive -lx -Wl,--no-whole-archive -ly -Wl,--end-group",
+    );
     assert!(flags.skipped.is_empty());
     assert_eq!(
         flags.link_options,
@@ -219,7 +226,10 @@ fn driver_flags_require_a_real_standalone_link() {
     assert_eq!(linked.targets[0].driver_link_options.len(), 2);
     assert!(linked.flags.skipped.is_empty());
     assert_eq!(parse("").flags.skipped, ["-m32"]);
-    let both=fixture("USER_CFLAGS := -m32\nUSER_LDFLAGS := -m32 -Wl,-T,$(SRCDIR)/link.ld\n%build_prog mmake=test progname=test files=a\n",true);
+    let both = fixture(
+        "USER_CFLAGS := -m32\nUSER_LDFLAGS := -m32 -Wl,-T,$(SRCDIR)/link.ld\n%build_prog mmake=test progname=test files=a\n",
+        true,
+    );
     assert_eq!(both.flags.skipped, ["-m32"]);
 }
 
@@ -279,7 +289,12 @@ USER_CXXFLAGS := $(MODE) $(CXXFLAGS_LIFETIME_DSE1)
         "-include /tmp/host.h",
         "-include -DB",
     ] {
-        let p=fixture(&format!("USER_CPPFLAGS := {header}\n%build_module mmake=one modname=one modtype=resource files=a\n"),true);
+        let p = fixture(
+            &format!(
+                "USER_CPPFLAGS := {header}\n%build_module mmake=one modname=one modtype=resource files=a\n"
+            ),
+            true,
+        );
         assert!(p.flags.skipped.iter().any(|s| s == "-include"));
         assert!(p.targets[0].compile_options.is_empty());
     }
@@ -305,7 +320,10 @@ fn required_gnu_literals_do_not_cross_toolchains() {
     let mut profile = target_context("riscv", "esp32p4", "ilp32f");
     for compiler in ["llvm", "gnu"] {
         profile.toolchain = Some(compiler.to_owned());
-        let scope=crate::make_vars::collect_vars_with_context("AROS_TOOLCHAIN := gnu\nUSER_CFLAGS := -ffloat-store -fno-tree-loop-distribute-patterns\n",&profile);
+        let scope = crate::make_vars::collect_vars_with_context(
+            "AROS_TOOLCHAIN := gnu\nUSER_CFLAGS := -ffloat-store -fno-tree-loop-distribute-patterns\n",
+            &profile,
+        );
         let flags = super::collect_flags_at(&scope, usize::MAX);
         if compiler == "gnu" {
             assert_eq!(
@@ -358,10 +376,12 @@ USER_CPPFLAGS = -DLEFT $(LOCAL_ARCH_DEFS) $(MISSING) $(HOST_X11_CFLAGS) -DRIGHT
             "{unknown}"
         );
     }
-    assert!(collect(source, "arm", &crate::dirs::DirVars::default())
-        .skipped
-        .iter()
-        .any(|t| t == "$(LOCAL_ARCH_DEFS)"));
+    assert!(
+        collect(source, "arm", &crate::dirs::DirVars::default())
+            .skipped
+            .iter()
+            .any(|t| t == "$(LOCAL_ARCH_DEFS)")
+    );
 }
 
 #[test]
@@ -439,11 +459,13 @@ fn native_version_guards_keep_compiler_and_fetch_decisions_consistent() {
                 }
             }
             if dir == "jpegxl" {
-                assert!(!parsed
-                    .flags
-                    .skipped
-                    .iter()
-                    .any(|s| s == "$(HWY_TARGET_CPPFLAGS)"));
+                assert!(
+                    !parsed
+                        .flags
+                        .skipped
+                        .iter()
+                        .any(|s| s == "$(HWY_TARGET_CPPFLAGS)")
+                );
                 assert_eq!(
                     parsed
                         .targets
@@ -478,11 +500,13 @@ fn configured_module_omits_default_archives_but_keeps_explicit_libraries() {
     assert_eq!(module.spec_switches, ["static", "nostdlib"]);
     assert_eq!(module.use_libs, ["amiga", "stdc.static"]);
     assert!(!module.link_options.iter().any(|o| o == "-nostdlib"));
-    assert!(!parsed
-        .flags
-        .skipped
-        .iter()
-        .any(|o| o == "$(NOSTDLIB_LDFLAGS)"));
+    assert!(
+        !parsed
+            .flags
+            .skipped
+            .iter()
+            .any(|o| o == "$(NOSTDLIB_LDFLAGS)")
+    );
 }
 
 #[test]
@@ -501,11 +525,13 @@ fn runtime_exclusion_requires_the_correct_declaration_and_verified_inputs() {
             true,
         );
         assert!(parsed.targets[0].spec_switches.is_empty());
-        assert!(parsed
-            .flags
-            .skipped
-            .iter()
-            .any(|t| t == "$(NOSTDLIB_LDFLAGS)"));
+        assert!(
+            parsed
+                .flags
+                .skipped
+                .iter()
+                .any(|t| t == "$(NOSTDLIB_LDFLAGS)")
+        );
     }
     let parsed = fixture(
         r#"USER_LDFLAGS := -nostdlib -lfoo
@@ -584,11 +610,13 @@ fn imported_groups_require_the_selected_language_and_assignment_boundary() {
     ] {
         assert!(selected(both, &imported).is_none(), "{imported}");
     }
-    assert!(selected(
-        &format!("{both}USER_LDFLAGS = $(GROUP)\n"),
-        &format!("{header}{both}")
-    )
-    .is_none());
+    assert!(
+        selected(
+            &format!("{both}USER_LDFLAGS = $(GROUP)\n"),
+            &format!("{header}{both}")
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -615,10 +643,12 @@ fn static_runtime_is_bound_per_link_not_per_directory() {
             rejected.flags.skipped.iter().any(|t| t == literal),
             "{input}"
         );
-        assert!(!rejected.targets[0]
-            .spec_switches
-            .iter()
-            .any(|s| s == "static-cxx"));
+        assert!(
+            !rejected.targets[0]
+                .spec_switches
+                .iter()
+                .any(|s| s == "static-cxx")
+        );
     }
 }
 
@@ -628,11 +658,12 @@ fn configured_cxx_requires_a_verified_standalone_variable() {
     let source = "include $(SRCDIR)/config/aros.cfg\nUSER_LDFLAGS := $(TARGET_CXX_LDFLAGS)\n%build_prog mmake=cpp progname=cpp files=a cxxfiles=b\n";
     let ok = fixture(source, true);
     assert_eq!(ok.targets[0].spec_switches, ["static-cxx"]);
-    assert!(!ok
-        .flags
-        .skipped
-        .iter()
-        .any(|v| v == "$(TARGET_CXX_LDFLAGS)"));
+    assert!(
+        !ok.flags
+            .skipped
+            .iter()
+            .any(|v| v == "$(TARGET_CXX_LDFLAGS)")
+    );
     for input in [
         source.replace("include $(SRCDIR)/config/aros.cfg", ""),
         source.replace("USER_LDFLAGS", "include unknown.cfg\nUSER_LDFLAGS"),
@@ -640,10 +671,11 @@ fn configured_cxx_requires_a_verified_standalone_variable() {
     ] {
         let bad = fixture(&input, true);
         assert!(bad.targets[0].spec_switches.is_empty());
-        assert!(bad
-            .flags
-            .skipped
-            .iter()
-            .any(|v| v == "$(TARGET_CXX_LDFLAGS)"));
+        assert!(
+            bad.flags
+                .skipped
+                .iter()
+                .any(|v| v == "$(TARGET_CXX_LDFLAGS)")
+        );
     }
 }

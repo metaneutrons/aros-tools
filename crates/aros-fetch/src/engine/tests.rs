@@ -16,24 +16,30 @@ fn archive_paths_cannot_escape_the_staging_root() {
 
 #[test]
 fn archive_links_cannot_escape_the_staging_root() {
-    assert!(validate_link_target(
-        Path::new("source/include/current"),
-        Path::new("../public"),
-        "fixture.tar.gz"
-    )
-    .is_ok());
-    assert!(validate_link_target(
-        Path::new("source/link"),
-        Path::new("../../outside"),
-        "fixture.tar.gz"
-    )
-    .is_err());
-    assert!(validate_link_target(
-        Path::new("source/link"),
-        Path::new("/outside"),
-        "fixture.tar.gz"
-    )
-    .is_err());
+    assert!(
+        validate_link_target(
+            Path::new("source/include/current"),
+            Path::new("../public"),
+            "fixture.tar.gz"
+        )
+        .is_ok()
+    );
+    assert!(
+        validate_link_target(
+            Path::new("source/link"),
+            Path::new("../../outside"),
+            "fixture.tar.gz"
+        )
+        .is_err()
+    );
+    assert!(
+        validate_link_target(
+            Path::new("source/link"),
+            Path::new("/outside"),
+            "fixture.tar.gz"
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -52,21 +58,25 @@ fn tar_and_zip_budget_rejects_entry_count_single_entry_and_total_bombs() {
     assert!(count.account(0, "bomb.tar.gz", Path::new("extra")).is_err());
 
     let mut single = ExtractionBudget::default();
-    assert!(single
-        .account(
-            MAX_ARCHIVE_ENTRY_BYTES + 1,
-            "bomb.zip",
-            Path::new("oversized")
-        )
-        .is_err());
+    assert!(
+        single
+            .account(
+                MAX_ARCHIVE_ENTRY_BYTES + 1,
+                "bomb.zip",
+                Path::new("oversized")
+            )
+            .is_err()
+    );
 
     let mut total = ExtractionBudget {
         entries: 1,
         expanded_bytes: MAX_ARCHIVE_EXPANDED_BYTES,
     };
-    assert!(total
-        .account(1, "bomb.zip", Path::new("aggregate"))
-        .is_err());
+    assert!(
+        total
+            .account(1, "bomb.zip", Path::new("aggregate"))
+            .is_err()
+    );
 }
 
 #[cfg(unix)]

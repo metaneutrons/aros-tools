@@ -38,7 +38,7 @@ use crate::collector_notices::collector_notices;
 use crate::package::rfc3339;
 use crate::source_lock::{SourceComponent, SourceLock, SourcePurpose};
 use crate::source_overlay::SourceOverlay;
-use crate::{inspection, ContractError, Recipe};
+use crate::{ContractError, Recipe, inspection};
 
 /// License directory below the candidate prefix.
 const LICENSES: &str = "share/licenses";

@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 
 mod contract;
 pub use contract::{ArtifactRole, TargetContract};
@@ -252,18 +252,22 @@ mod tests {
             // The bytes determine the machine independently of valid attributes.
             let mut foreign = bytes.clone();
             foreign[0x12..0x14].copy_from_slice(&62_u16.to_le_bytes());
-            assert!(read(&foreign)
-                .unwrap_err()
-                .to_string()
-                .contains("not a RISC-V"));
+            assert!(
+                read(&foreign)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("not a RISC-V")
+            );
             let mut wrong_type = bytes.clone();
             let attribute_header = if class == 1 { 52 + 2 * 40 } else { 64 + 2 * 64 };
             wrong_type[attribute_header + 4..attribute_header + 8]
                 .copy_from_slice(&1_u32.to_le_bytes());
-            assert!(read(&wrong_type)
-                .unwrap_err()
-                .to_string()
-                .contains("section type"));
+            assert!(
+                read(&wrong_type)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("section type")
+            );
             for size in 0..bytes.len() {
                 assert!(
                     read(&bytes[..size]).is_err(),

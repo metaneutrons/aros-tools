@@ -18,9 +18,11 @@ fn public_assignment_semantics() {
     ] {
         assert_eq!(collect_flags(input).defines, [expected], "{input}");
     }
-    assert!(collect_flags("USER_CPPFLAGS :=\nUSER_CPPFLAGS ?= -DNO")
-        .defines
-        .is_empty());
+    assert!(
+        collect_flags("USER_CPPFLAGS :=\nUSER_CPPFLAGS ?= -DNO")
+            .defines
+            .is_empty()
+    );
 }
 
 #[test]

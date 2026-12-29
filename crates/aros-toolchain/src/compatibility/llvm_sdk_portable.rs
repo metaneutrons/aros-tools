@@ -10,22 +10,21 @@ use std::path::{Component, Path, PathBuf};
 
 use aros_common::sdk_manifest::SdkIdentity;
 use aros_common::{
-    measure_regular_file_digest_bounded, measure_tree_content_cas_bounded, sha256_bytes,
-    toolchain_inventory_sha256, toolchain_tree_inventory_excluding, ArosCompilerIdentity,
-    ArosToolchainManifestEntry, CancellationToken, Sha256Digest, TreeTraversalLimits,
+    ArosCompilerIdentity, ArosToolchainManifestEntry, CancellationToken, Sha256Digest,
+    TreeTraversalLimits, measure_regular_file_digest_bounded, measure_tree_content_cas_bounded,
+    sha256_bytes, toolchain_inventory_sha256, toolchain_tree_inventory_excluding,
 };
 use serde::{Deserialize, Serialize};
 
 use super::native_sdk_portable::{
-    resolve_inventory_path, validate_inventory, validate_inventory_with_limit, BoundedInventory,
+    BoundedInventory, resolve_inventory_path, validate_inventory, validate_inventory_with_limit,
 };
 use super::{
-    command_identity, environment, llvm_sdk_application, llvm_sdk_generated_root,
-    llvm_sdk_link_paths, llvm_sdk_links, native_sdk_relocation, CompatibilityHelperReport,
-    CompatibilityPhase, CompatibilityProbeReport, LlvmSdkDriverBinding,
-    LlvmSdkGeneratedRootRequest,
+    CompatibilityHelperReport, CompatibilityPhase, CompatibilityProbeReport, LlvmSdkDriverBinding,
+    LlvmSdkGeneratedRootRequest, command_identity, environment, llvm_sdk_application,
+    llvm_sdk_generated_root, llvm_sdk_link_paths, llvm_sdk_links, native_sdk_relocation,
 };
-use crate::{canonical, ContractError};
+use crate::{ContractError, canonical};
 
 const SELECTION_SCHEMA: &str = "aros-llvm-sdk-link-selection-v1";
 const BINDING_FILE: &str = "aros-native-consumer-binding.json";

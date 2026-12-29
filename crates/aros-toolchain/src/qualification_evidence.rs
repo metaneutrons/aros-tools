@@ -9,12 +9,12 @@
 
 use std::collections::BTreeSet;
 
-use aros_common::{parse_credential_free_https_url, sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, parse_credential_free_https_url, sha256_bytes};
 use serde::{Deserialize, Serialize};
 
 use crate::recipe::GitObjectId;
-use crate::release_index::{NativeReleaseIndex, ACTIVE_V1_HOSTS, V1_HOSTS, V1_PROFILES};
-use crate::{canonical, ContractError};
+use crate::release_index::{ACTIVE_V1_HOSTS, NativeReleaseIndex, V1_HOSTS, V1_PROFILES};
+use crate::{ContractError, canonical};
 
 /// Closed schema name for M5 qualification-evidence records.
 pub const QUALIFICATION_EVIDENCE_SCHEMA: &str = "aros-toolchain-qualification-evidence-v1";
@@ -442,12 +442,12 @@ mod tests {
     use aros_common::{DiagnosticCode, Sha256Digest};
 
     use super::{
-        AttestationClaim, EvidenceCoverage, EvidencePolicy, QualificationEvidence,
-        QualificationLane, ReleaseEvidence, SourceRunIdentity, QUALIFICATION_EVIDENCE_SCHEMA,
+        AttestationClaim, EvidenceCoverage, EvidencePolicy, QUALIFICATION_EVIDENCE_SCHEMA,
+        QualificationEvidence, QualificationLane, ReleaseEvidence, SourceRunIdentity,
     };
     use crate::recipe::GitObjectId;
     use crate::release_index::{
-        NativeReleaseArtifact, NativeReleaseIndex, ACTIVE_V1_HOSTS, V1_HOSTS, V1_PROFILES,
+        ACTIVE_V1_HOSTS, NativeReleaseArtifact, NativeReleaseIndex, V1_HOSTS, V1_PROFILES,
     };
 
     fn digest(value: u64) -> Sha256Digest {

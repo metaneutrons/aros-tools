@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use aros_toolchain::source_overlay_builder::{self, OverlayBuildRequest, OverlayMode};
 use clap::Args;
 
-use super::{native_error, print_json, ResultFormat};
+use super::{ResultFormat, native_error, print_json};
 
 /// Inputs for one source overlay generation.
 #[derive(Args)]

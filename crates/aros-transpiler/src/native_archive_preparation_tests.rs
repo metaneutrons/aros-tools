@@ -242,10 +242,12 @@ fn ordered_source_wrapper_binds_preparation_to_the_exact_archive_compiler() {
     assert_eq!(bindings[0].producer, fixture.producer);
     assert_eq!(bindings[0].prerequisite, "includes");
     assert!(fixture.graph.meta_targets[&fixture.producer].contains("includes"));
-    assert!(fixture
-        .graph
-        .explicit_meta_edges
-        .contains(&(fixture.producer.clone(), "includes".into())));
+    assert!(
+        fixture
+            .graph
+            .explicit_meta_edges
+            .contains(&(fixture.producer.clone(), "includes".into()))
+    );
     assert_eq!(
         parser_origins[&fixture.producer],
         BTreeSet::from([fixture.recipe])
@@ -370,10 +372,12 @@ fn missing_preparation_prerequisite_remains_a_strict_missing_endpoint() {
         &TargetContext::default(),
         &[],
     );
-    assert!(report
-        .missing_endpoints
-        .iter()
-        .any(|endpoint| endpoint.name == missing));
+    assert!(
+        report
+            .missing_endpoints
+            .iter()
+            .any(|endpoint| endpoint.name == missing)
+    );
 }
 
 #[test]
@@ -422,10 +426,12 @@ fn an_omission_for_a_different_recipe_target_or_dependency_does_not_hide_a_missi
             &TargetContext::default(),
             &[],
         );
-        assert!(report
-            .missing_endpoints
-            .iter()
-            .any(|endpoint| endpoint.name == missing));
+        assert!(
+            report
+                .missing_endpoints
+                .iter()
+                .any(|endpoint| endpoint.name == missing)
+        );
     }
 }
 
@@ -450,9 +456,11 @@ fn missing_or_nonmatching_literal_producer_fails_before_mutation() {
             &TargetContext::default(),
         );
 
-        assert!(result
-            .unwrap_err()
-            .contains("ordered archive preparation has no exact object producer"));
+        assert!(
+            result
+                .unwrap_err()
+                .contains("ordered archive preparation has no exact object producer")
+        );
         assert_eq!(fixture.graph.meta_targets, before_targets);
         assert_eq!(fixture.graph.explicit_meta_edges, before_explicit);
         assert!(parser_origins.is_empty());
@@ -478,9 +486,11 @@ fn duplicate_literal_producer_fails_before_mutation() {
         &TargetContext::default(),
     );
 
-    assert!(result
-        .unwrap_err()
-        .contains("ordered archive preparation has no exact object producer"));
+    assert!(
+        result
+            .unwrap_err()
+            .contains("ordered archive preparation has no exact object producer")
+    );
     assert_eq!(fixture.graph.meta_targets, before_targets);
     assert_eq!(fixture.graph.explicit_meta_edges, before_explicit);
     assert!(parser_origins.is_empty());
@@ -502,9 +512,11 @@ fn wrong_literal_producer_line_fails_before_mutation() {
         &TargetContext::default(),
     );
 
-    assert!(result
-        .unwrap_err()
-        .contains("ordered archive preparation has no exact object producer"));
+    assert!(
+        result
+            .unwrap_err()
+            .contains("ordered archive preparation has no exact object producer")
+    );
     assert_eq!(fixture.graph.meta_targets, before_targets);
     assert_eq!(fixture.graph.explicit_meta_edges, before_explicit);
     assert!(parser_origins.is_empty());
@@ -608,9 +620,11 @@ fn shared_cycle_walks_obey_the_global_work_budget_before_mutation() {
         &TargetContext::default(),
     );
 
-    assert!(result
-        .unwrap_err()
-        .contains("ordered archive preparation work limit exceeded"));
+    assert!(
+        result
+            .unwrap_err()
+            .contains("ordered archive preparation work limit exceeded")
+    );
     assert_eq!(fixture.graph.meta_targets, before_targets);
     assert_eq!(fixture.graph.explicit_meta_edges, before_explicit);
     assert!(parser_origins.is_empty());

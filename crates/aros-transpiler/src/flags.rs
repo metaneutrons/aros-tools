@@ -479,7 +479,7 @@ fn collect_conditional(
     scope: &VarScope,
     line: usize,
 ) -> (Vec<(String, String)>, Vec<String>) {
-    use crate::make_vars::{assignment_tokens, AssignmentKind};
+    use crate::make_vars::{AssignmentKind, assignment_tokens};
     let mut out: Vec<(&str, String, String)> = Vec::new();
     let mut skipped = Vec::new();
     let mut stack = Vec::new();
@@ -1288,7 +1288,7 @@ fn push_unique(v: &mut Vec<String>, s: String) {
 mod tests {
     use super::*;
     use crate::make_vars::collect_vars_with_context;
-    use crate::parser::{join_continuations, TargetContext};
+    use crate::parser::{TargetContext, join_continuations};
 
     fn collect_target_flags(content: &str) -> FlagSet {
         let joined = join_continuations(content);
@@ -1402,7 +1402,9 @@ USER_LDFLAGS = -L$(GENDIR)/$(CURDIR)/lib";
 
     #[test]
     fn sdk_search_paths_require_mapped_roots_and_literal_segments() {
-        let flags = collect_flags("USER_LDFLAGS := -L $(GENDIR)/lib -L$(AROS_LIB) -L$(AROS_CONTRIB_LIB) -L$(AROS_TESTS)/Library/$(AROS_DIR_DEVELOPER)/lib -lfoo");
+        let flags = collect_flags(
+            "USER_LDFLAGS := -L $(GENDIR)/lib -L$(AROS_LIB) -L$(AROS_CONTRIB_LIB) -L$(AROS_TESTS)/Library/$(AROS_DIR_DEVELOPER)/lib -lfoo",
+        );
         assert_eq!(
             flags.link_options,
             [

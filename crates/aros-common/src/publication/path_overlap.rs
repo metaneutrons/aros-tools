@@ -121,11 +121,10 @@ mod tests {
             }
             assert!(filesystem_paths_overlap(&alias.join("new-output"), &original).unwrap());
             assert!(filesystem_paths_overlap(&original, &alias.join("new-output")).unwrap());
-            assert!(!filesystem_paths_overlap(
-                &alias.join("new-output"),
-                &parent.join("separate-root")
-            )
-            .unwrap());
+            assert!(
+                !filesystem_paths_overlap(&alias.join("new-output"), &parent.join("separate-root"))
+                    .unwrap()
+            );
         }
     }
 

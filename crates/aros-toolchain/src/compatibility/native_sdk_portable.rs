@@ -12,13 +12,13 @@ use std::path::{Component, Path, PathBuf};
 
 use aros_common::native_build_contract::NativeBuildAbi;
 use aros_common::native_consumer_contract::{
-    load_bound_native_consumer_contract, NativeSdkLinkProbe,
+    NativeSdkLinkProbe, load_bound_native_consumer_contract,
 };
 use aros_common::toolchain_layout::ToolchainToolLayout;
 use aros_common::{
+    ArosCompilerIdentity, ArosToolchainManifestEntry, Sha256Digest, TreeTraversalLimits,
     measure_regular_file_digest_bounded, measure_tree_content_cas_bounded, sha256_bytes,
-    toolchain_inventory_sha256, ArosCompilerIdentity, ArosToolchainManifestEntry, Sha256Digest,
-    TreeTraversalLimits,
+    toolchain_inventory_sha256,
 };
 use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
@@ -1142,7 +1142,7 @@ pub(super) fn validate_inventory_with_limit(
             _ => {
                 return Err(error(
                     "portable SDK inventory contains an unknown entry type",
-                ))
+                ));
             }
         }
     }

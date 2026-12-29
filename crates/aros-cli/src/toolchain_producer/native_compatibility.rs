@@ -10,7 +10,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use aros_common::{sdk_manifest::SDK_MAX_SOURCE_DATE_EPOCH, CancellationToken};
+use aros_common::{CancellationToken, sdk_manifest::SDK_MAX_SOURCE_DATE_EPOCH};
 use aros_toolchain::compatibility::{
     self, CompatibilityHostTool, CompatibilityPreparationRequest, HostToolClosureRequest,
     NativeCompatibilityRequest, StandaloneFixtures, TwoRootRelocationRequest,
@@ -24,8 +24,8 @@ use clap::Args;
 
 use super::compatibility_export::{self, PublishedCompatibilityExport};
 use super::{
-    native_error, package_context, print_json, read_regular_input, PackageContext,
-    PackageContextArgs, PackageFormatArg, ResultFormat,
+    PackageContext, PackageContextArgs, PackageFormatArg, ResultFormat, native_error,
+    package_context, print_json, read_regular_input,
 };
 
 #[cfg(unix)]
@@ -219,12 +219,17 @@ pub(super) async fn compatibility(args: CompatibilityArgs) -> miette::Result<()>
         ResultFormat::Human => {
             aros_common::outputln!(
                 "Native compatibility: {} phases, {} standalone target(s)\nReceipt: {}\nSHA-256: {}",
-                phases.len(), standalone_targets.len(), report.receipt.path.display(), report.receipt.sha256,
+                phases.len(),
+                standalone_targets.len(),
+                report.receipt.path.display(),
+                report.receipt.sha256,
             );
             if let Some(sdk) = &report.native_sdk {
                 aros_common::outputln!(
                     "Native SDK: four application links, {} inventory entries\nSDK receipt: {}\nSDK receipt SHA-256: {}",
-                    sdk.sdk_entries, sdk.receipt.display(), sdk.receipt_sha256,
+                    sdk.sdk_entries,
+                    sdk.receipt.display(),
+                    sdk.receipt_sha256,
                 );
             }
             if let Some(export) = &result.export {
@@ -476,7 +481,7 @@ fn execute_sdk_build(
         _ => {
             return Err(miette::miette!(
                 "SDK execution export selection is inconsistent"
-            ))
+            ));
         }
     };
     completed
@@ -784,7 +789,9 @@ fn execute_compatibility(
         )
         .map_err(|error| native_error(&error))?;
         if cancellation.is_cancelled() {
-            return Err(miette::miette!("compatibility cancelled before evidence publication; retained execution outputs are not exported"));
+            return Err(miette::miette!(
+                "compatibility cancelled before evidence publication; retained execution outputs are not exported"
+            ));
         }
         let export = compatibility_export::publish(&destination, &execution)?;
         Ok(CompatibilityResult {
@@ -1000,10 +1007,12 @@ mod tests {
             );
         }
         for value in ["-1", "8589934592", "18446744073709551616", "garbage"] {
-            assert!(parser
-                .clone()
-                .try_get_matches_from(["epoch-test", "--consumer-source-date-epoch", value])
-                .is_err());
+            assert!(
+                parser
+                    .clone()
+                    .try_get_matches_from(["epoch-test", "--consumer-source-date-epoch", value])
+                    .is_err()
+            );
         }
     }
 
@@ -1040,9 +1049,11 @@ mod tests {
         assert!(super::validate_export_format(false, CompilerFamilyV2).is_ok());
         assert!(super::validate_export_format(true, CompilerFamilyV2).is_ok());
         let error = super::validate_export_format(true, LegacyLlvmV1).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("requires --package-format family-v2"));
+        assert!(
+            error
+                .to_string()
+                .contains("requires --package-format family-v2")
+        );
     }
 
     #[test]

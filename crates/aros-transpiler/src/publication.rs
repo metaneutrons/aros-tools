@@ -1,6 +1,6 @@
 //! Transactional publication of a generated transpiler output set.
 
-use aros_common::{publication_journal_path, DiagnosticSeverity, DurableFileSet};
+use aros_common::{DiagnosticSeverity, DurableFileSet, publication_journal_path};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::io;

@@ -12,7 +12,7 @@ impl NativeOwnerProjection {
     /// Rejects changed source inputs and malformed physical recipe paths.
     pub fn native_header_context(&self, root: &Path) -> Result<crate::TargetContext, String> {
         use crate::arch_endpoint_effects::{
-            collect_source_arch_endpoint_effects, ArchEndpointEffectData,
+            ArchEndpointEffectData, collect_source_arch_endpoint_effects,
         };
         self.verify(root)?;
         let mut context = self.architecture_context.clone();
@@ -158,7 +158,7 @@ impl NativeOwnerProjection {
             Err(error) => {
                 return Err(format!(
                     "cannot inspect assembly header directory configuration: {error}"
-                ))
+                ));
             }
         };
         if configuration_exists {

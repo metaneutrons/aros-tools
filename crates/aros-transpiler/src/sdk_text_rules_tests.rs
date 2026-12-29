@@ -145,12 +145,16 @@ fn scans_ordered_literal_sdk_template_operations() {
     let declaration = &decls[0];
     assert_eq!(declaration.owner, "example-pkgc");
     assert_eq!(declaration.fetch_owner, "example-fetch");
-    assert!(transform(declaration)
-        .0
-        .ends_with("/pkg/archive/example.pc.in"));
-    assert!(declaration
-        .output
-        .ends_with("/SYS/Developer/lib/pkgconfig/example.pc"));
+    assert!(
+        transform(declaration)
+            .0
+            .ends_with("/pkg/archive/example.pc.in")
+    );
+    assert!(
+        declaration
+            .output
+            .ends_with("/SYS/Developer/lib/pkgconfig/example.pc")
+    );
     assert_eq!(
         transform(declaration).1,
         vec![
@@ -171,12 +175,14 @@ fn scans_ordered_literal_sdk_template_operations() {
             },
         ]
     );
-    assert!(transform(declaration)
-        .1
-        .last()
-        .unwrap()
-        .cmake_argument()
-        .contains("${prefix}"));
+    assert!(
+        transform(declaration)
+            .1
+            .last()
+            .unwrap()
+            .cmake_argument()
+            .contains("${prefix}")
+    );
 }
 
 #[test]
@@ -222,9 +228,11 @@ fn disabled_owner_attribution_refuses_ambiguous_or_unknown_claims() {
     states[owner_line] = ConditionalTruth::Unknown;
     let (decls, rejected) = scan_with_states(&unknown, Some(&states));
     assert!(decls.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.owner == "<unknown-owner>" && !item.disabled_owner_only));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.owner == "<unknown-owner>" && !item.disabled_owner_only)
+    );
 }
 
 #[test]
@@ -544,9 +552,11 @@ fn infers_unique_most_specific_fetch_without_requiring_an_mm_edge() {
     assert_eq!(decls[0].owner, "lib-tools+config");
     assert_eq!(decls[0].fetch_owner, "fetch-bundle.v2");
     assert_eq!(decls[0].file_sha256, "");
-    assert!(transform(&decls[0])
-        .0
-        .ends_with("/bundle/archive/template.pc.in"));
+    assert!(
+        transform(&decls[0])
+            .0
+            .ends_with("/bundle/archive/template.pc.in")
+    );
     assert!(decls[0].output.ends_with("/lib.tools+config.pc"));
 }
 
@@ -561,9 +571,11 @@ fn implicit_fetch_inference_rejects_missing_tied_and_unknown_providers() {
     );
     let (decls, rejected) = scan(&missing);
     assert!(decls.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("no matching `%fetch`")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("no matching `%fetch`"))
+    );
 
     let tied = base.replace(
         "%fetch mmake=fetch-bundle.v2 archive=$(ARCHBASE) destination=$(PORTSDIR)/bundle\n",
@@ -571,9 +583,11 @@ fn implicit_fetch_inference_rejects_missing_tied_and_unknown_providers() {
     );
     let (decls, rejected) = scan(&tied);
     assert!(decls.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("ambiguous most-specific `%fetch`")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("ambiguous most-specific `%fetch`"))
+    );
 
     let mut states = vec![ConditionalTruth::True; base.lines().count()];
     let fetch_line = base
@@ -583,9 +597,11 @@ fn implicit_fetch_inference_rejects_missing_tied_and_unknown_providers() {
     states[fetch_line] = ConditionalTruth::Unknown;
     let (decls, rejected) = scan_with_states(&base, Some(&states));
     assert!(decls.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("undecided Make conditional")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("undecided Make conditional"))
+    );
 }
 
 #[test]
@@ -600,9 +616,11 @@ fn explicit_fetch_edge_is_not_replaced_by_path_inference() {
     );
     let (decls, rejected) = scan(&wrong_source);
     assert!(decls.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("not below `%fetch`")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("not below `%fetch`"))
+    );
 
     let wrong_source = source(actual_shape_recipe()).replace(
         "$(ARCHSRCDIR)/example.pc.in",
@@ -610,9 +628,11 @@ fn explicit_fetch_edge_is_not_replaced_by_path_inference() {
     );
     let (decls, rejected) = scan(&wrong_source);
     assert!(decls.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("not below `%fetch`")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("not below `%fetch`"))
+    );
 }
 
 #[test]
@@ -632,9 +652,11 @@ fn virtual_and_tabbed_meta_edges_are_binding_and_conflicts_reject() {
     );
     let (decls, rejected) = scan(&conflict);
     assert!(decls.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("duplicate `#MM` prerequisite edges")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("duplicate `#MM` prerequisite edges"))
+    );
 
     let mut states = vec![ConditionalTruth::True; virtual_edge.lines().count()];
     let edge_line = virtual_edge
@@ -644,9 +666,11 @@ fn virtual_and_tabbed_meta_edges_are_binding_and_conflicts_reject() {
     states[edge_line] = ConditionalTruth::Unknown;
     let (decls, rejected) = scan_with_states(&virtual_edge, Some(&states));
     assert!(decls.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("undecided Make conditional")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("undecided Make conditional"))
+    );
 }
 
 #[test]
@@ -884,8 +908,12 @@ fn unknown_recipe_line_rejects_selected_owner() {
 
 #[test]
 fn literal_pc_requires_closed_echo_and_explicit_fetch() {
-    let recipe = source(actual_shape_recipe()).split_once("\t@$(SED)").unwrap().0.replace("$(ARCHSRCDIR)/example.pc.in","") +
-        "\t@$(ECHO) \"prefix=/Developer\" > $@\n\t@$(ECHO) \"\" >> $@\n\t@$(ECHO) \"Libs: -L\\$${prefix}/lib\" >> $@\n";
+    let recipe = source(actual_shape_recipe())
+        .split_once("\t@$(SED)")
+        .unwrap()
+        .0
+        .replace("$(ARCHSRCDIR)/example.pc.in", "")
+        + "\t@$(ECHO) \"prefix=/Developer\" > $@\n\t@$(ECHO) \"\" >> $@\n\t@$(ECHO) \"Libs: -L\\$${prefix}/lib\" >> $@\n";
     let good = format!("ECHO := echo\n{recipe}");
     let (rules, errors) = scan(&good);
     assert!(errors.is_empty(), "{errors:?}");

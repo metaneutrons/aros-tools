@@ -9,8 +9,8 @@
 //! The value exists only once the port is unpacked. The declaration therefore
 //! keeps where it stands, and the build reads it there.
 
-use super::{safe_cmake_path, PORTS_PATH_ROOTS};
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
+use super::{PORTS_PATH_ROOTS, safe_cmake_path};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
 
 /// One value taken from the only matching line of a fetched file.
 #[derive(Debug, Clone, PartialEq, Eq)]

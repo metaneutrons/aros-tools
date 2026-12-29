@@ -1,8 +1,8 @@
 #![cfg(unix)]
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use tempfile::TempDir;
@@ -269,7 +269,13 @@ fn manifest_digest_cache_does_not_hide_manifest_mutation_in_one_cmake_process() 
     let changed_manifest = serde_json::to_string(&json!({ "files": entries })).unwrap();
     let action = format!(
         "file(WRITE {} {})\n_aros_literal_resolve_compiler(_resolved_after _sha_after \"${{_driver}}\")",
-        cmake_bracket(&fixture.toolchain.join("toolchain-manifest.json").display().to_string()),
+        cmake_bracket(
+            &fixture
+                .toolchain
+                .join("toolchain-manifest.json")
+                .display()
+                .to_string()
+        ),
         cmake_bracket(&changed_manifest),
     );
     assert_failed(

@@ -2,7 +2,7 @@
 //! This checks text equality, not configured discovery or native graph closure.
 
 use aros_common::{local_source::LocalSourceIdentity, measure_regular_file_bounded, sha256_bytes};
-use aros_transpiler::genmf_projection::{expand_files, Limits};
+use aros_transpiler::genmf_projection::{Limits, expand_files};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -136,5 +136,8 @@ fn explicit_classic_genmf_corpus_matches_current_crate_expansion() {
     assert!(count > 0, "empty corpus is not evidence");
     assert_eq!(sha256_bytes(&output_identity).as_str(), expected_outputs);
     before.verify(&source, "esp32p4-jc1060p470c-v2").unwrap();
-    eprintln!("reference text equality: {count} inputs, {total_bytes} UTF-8 bytes, {} stable imports; not graph admission", imports.len());
+    eprintln!(
+        "reference text equality: {count} inputs, {total_bytes} UTF-8 bytes, {} stable imports; not graph admission",
+        imports.len()
+    );
 }

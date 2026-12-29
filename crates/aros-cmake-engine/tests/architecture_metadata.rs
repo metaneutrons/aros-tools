@@ -277,7 +277,9 @@ fn architecture_metadata_rejects_unsafe_definition_tokens() {
         "NAME=hello world",
         "NAME=1;injected",
     ] {
-        let body = format!("aros_set_archincludes_endpoint(NAME flags MODNAME kernel MAINDIR rom/kernel PRIORITY 2 TAG generic DEFINITIONS [==[{definition}]==])");
+        let body = format!(
+            "aros_set_archincludes_endpoint(NAME flags MODNAME kernel MAINDIR rom/kernel PRIORITY 2 TAG generic DEFINITIONS [==[{definition}]==])"
+        );
         assert_configure_rejected(&body, "invalid preprocessor definition");
     }
 }

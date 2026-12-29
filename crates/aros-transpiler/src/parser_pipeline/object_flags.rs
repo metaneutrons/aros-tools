@@ -6,7 +6,7 @@
 //! whole target; only an assignment which covers every object is equivalent.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, reference_end, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, reference_end};
 use crate::make_vars::{ConditionalTruth, VarScope};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -141,7 +141,7 @@ fn target_assignment<'a>(line: &'a str, name: &str) -> Option<(&'a str, &'a str)
 
 #[cfg(test)]
 mod tests {
-    use crate::testing::{target_context, TempTree};
+    use crate::testing::{TempTree, target_context};
     use crate::{dirs::DirVars, parser::parse_mmakefile_with_dirs_and_context};
 
     fn options(assignment: &str) -> (Vec<String>, Vec<String>) {

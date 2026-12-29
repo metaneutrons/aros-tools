@@ -5,12 +5,12 @@ use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-use aros_common::{sha256_bytes, sha256_file, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes, sha256_file};
 use aros_fetch::contract::{Cli, FetchRequest};
 use aros_fetch::engine::source_receipt::verify_prepared_source;
 use clap::Parser;
-use flate2::write::GzEncoder;
 use flate2::Compression;
+use flate2::write::GzEncoder;
 
 const PATCH_BYTES: &[u8] = b"--- a/hello.txt\n+++ b/hello.txt\n@@ -1 +1 @@\n-old\n+new\n";
 
@@ -182,10 +182,12 @@ fn revalidation_binds_the_complete_receipt_namespace() {
     let fixture = Fixture::with_namespace_payload(true);
     let refused = fixture.run();
     assert!(!refused.status.success());
-    assert!(!fixture
-        .destination()
-        .join(".aros-fetch/unbound.txt")
-        .exists());
+    assert!(
+        !fixture
+            .destination()
+            .join(".aros-fetch/unbound.txt")
+            .exists()
+    );
 
     let fixture = Fixture::new();
     let verified = fixture.fetch_and_verify();

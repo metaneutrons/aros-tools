@@ -78,9 +78,13 @@ pub fn run(args: PlanArgs) -> miette::Result<()> {
         ResultFormat::Human => {
             let mut result = format!(
                 "Experimental toolchain inspection: {}\nHost/profile: {} / {}\nRecipe: {}\nSource: {}\nProducer: {}\nTools/collector: {}\nNo build, download, cache scan or directory reservation was performed.\n",
-                plan.readiness, plan.identity.host, plan.identity.target_profile,
-                plan.identity.recipe_sha256, plan.paths.source.display(),
-                plan.paths.producer.display(), plan.paths.tools.display()
+                plan.readiness,
+                plan.identity.host,
+                plan.identity.target_profile,
+                plan.identity.recipe_sha256,
+                plan.paths.source.display(),
+                plan.paths.producer.display(),
+                plan.paths.tools.display()
             );
             for finding in &plan.findings {
                 let _ = writeln!(result, "\n{}: {}", finding.code, finding.message);

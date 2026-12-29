@@ -5,13 +5,13 @@
 //! requested libraries. Only those exact source-backed claims may disappear.
 
 use super::{
-    charge, native_edge_spellings_proven, verify_reviewed_template_macro,
-    NativeMetaSemanticsSelection, NativeOwnerProjection, BUILD_MODULE_ABI_SHA256,
-    BUILD_MODULE_CORE_SHA256, BUILD_MODULE_LIBRARY_SHA256, BUILD_MODULE_SHA256,
+    BUILD_MODULE_ABI_SHA256, BUILD_MODULE_CORE_SHA256, BUILD_MODULE_LIBRARY_SHA256,
+    BUILD_MODULE_SHA256, NativeMetaSemanticsSelection, NativeOwnerProjection, charge,
+    native_edge_spellings_proven, verify_reviewed_template_macro,
 };
+use crate::DependencyGraph;
 use crate::graph::native_endpoint;
 use crate::metamake_owner_graph::TargetDeclarationProvenance;
-use crate::DependencyGraph;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -208,9 +208,14 @@ impl NativeOwnerProjection {
             return Ok(None);
         };
         let expected_target = match raw {
-            "#M%(build_abi)- %(mmake) : %(mmake)-includes core-linklibs linklibs-%(uselibs)" => main.clone(),
+            "#M%(build_abi)- %(mmake) : %(mmake)-includes core-linklibs linklibs-%(uselibs)" => {
+                main.clone()
+            }
             "#%(build_library)M %(mmake)-kobj : core-linklibs linklibs-%(uselibs)"
-            | "#%(build_library)%(build_abi) %(mmake)-kobj : %(mmake)-includes core-linklibs linklibs-%(uselibs)" => format!("{main}-kobj"),
+            | "#%(build_library)%(build_abi) %(mmake)-kobj : %(mmake)-includes core-linklibs linklibs-%(uselibs)" =>
+            {
+                format!("{main}-kobj")
+            }
             _ => return Ok(None),
         };
         if declaration.raw_target != expected_target || declaration.target != expected_target {

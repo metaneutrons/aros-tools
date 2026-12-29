@@ -52,9 +52,11 @@ fn compiler_options_name_no_build_path_and_no_host_library() {
     }
     assert!(!options.contains("/output/stage"));
     // Upstream's option set must survive.
-    assert!(!arguments
-        .iter()
-        .any(|argument| argument.starts_with("LLVM_CMAKEOPTIONS=")));
+    assert!(
+        !arguments
+            .iter()
+            .any(|argument| argument.starts_with("LLVM_CMAKEOPTIONS="))
+    );
 }
 
 #[test]
@@ -116,9 +118,10 @@ fn finalize_leaves_one_builtins_library_and_a_relocatable_cmake_package() {
     layout(root).finalize().unwrap();
 
     assert!(!root.join("lib/clang/23").exists());
-    assert!(root
-        .join("lib/clang/23.1.0/lib/aros/libclang_rt.builtins-x86_64.a")
-        .is_file());
+    assert!(
+        root.join("lib/clang/23.1.0/lib/aros/libclang_rt.builtins-x86_64.a")
+            .is_file()
+    );
     assert_eq!(
         fs::read_to_string(root.join(CMAKE_CONFIG)).unwrap(),
         "set(LLVM_TOOLS_BINARY_DIR \"${LLVM_INSTALL_PREFIX}/bin\")\n\

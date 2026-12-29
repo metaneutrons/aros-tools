@@ -2,11 +2,10 @@
 
 use aros_common::sha256_bytes;
 use aros_toolchain::{
-    canonical,
+    Recipe, canonical,
     source_lock::{CompilerFamily, SourceLock},
-    Recipe,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn lock() -> Value {
     json!({
@@ -326,9 +325,11 @@ fn v3_binds_source_owned_dependency_patches_without_a_compiler_namespace() {
             .unwrap();
         let mut missing = patches;
         missing.pop();
-        assert!(parsed
-            .verify_recipe_patches(&recipe(&json!(missing)))
-            .is_err());
+        assert!(
+            parsed
+                .verify_recipe_patches(&recipe(&json!(missing)))
+                .is_err()
+        );
 
         let index = document["sources"].as_array().unwrap().len() - 1;
         for invalid in [

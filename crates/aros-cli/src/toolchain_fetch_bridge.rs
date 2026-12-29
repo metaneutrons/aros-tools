@@ -12,8 +12,8 @@ use std::io::{self, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use aros_common::{open_regular_file_nofollow, sha256_file, sha256_reader, Sha256Digest};
-use aros_fetch::contract::{normalize_legacy_arguments, Cli, FetchRequest};
+use aros_common::{Sha256Digest, open_regular_file_nofollow, sha256_file, sha256_reader};
+use aros_fetch::contract::{Cli, FetchRequest, normalize_legacy_arguments};
 use aros_fetch::engine;
 use aros_fetch::observability::{LogFormat, LogLevel, Logger};
 use aros_toolchain::metamake_fetch::{

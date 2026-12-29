@@ -14,11 +14,11 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
-use rustix::fs::{fstat, openat, statat, AtFlags, Dir, FileType, Mode, OFlags, Stat};
-use serde_json::{json, Map, Value};
+use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, Stat, fstat, openat, statat};
+use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{fail, input, integrity, require, require_integrity, Result};
+use super::{Result, fail, input, integrity, require, require_integrity};
 
 /// Host to Rust target (Python `HOST_TARGETS`).
 pub const HOST_TARGETS: [(&str, &str); 3] = [

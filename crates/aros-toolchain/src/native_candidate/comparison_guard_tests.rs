@@ -5,9 +5,9 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 
-use aros_common::{measure_tree_content_cas, DiagnosticCode};
+use aros_common::{DiagnosticCode, measure_tree_content_cas};
 
-use super::tests::{package_request, Fixture};
+use super::tests::{Fixture, package_request};
 use super::{compare_finished_candidate_packages, package_finished_candidate};
 
 #[test]

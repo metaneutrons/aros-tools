@@ -1,7 +1,7 @@
 //! Consumer behavior for the embedded board catalog and local format-2 files.
 
-use aros_board::config::{create_template, prepare_template, resolve_board_contract, Transport};
-use aros_common::board_registry::{built_in_board_registry, BoardId};
+use aros_board::config::{Transport, create_template, prepare_template, resolve_board_contract};
+use aros_common::board_registry::{BoardId, built_in_board_registry};
 
 fn board_id(value: &str) -> BoardId {
     BoardId::try_from(value.to_owned()).expect("syntactically valid model ID")

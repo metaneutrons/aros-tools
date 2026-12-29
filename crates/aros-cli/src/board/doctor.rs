@@ -276,7 +276,7 @@ fn check_serial_terminal(report: &mut DoctorReport) {
 
 #[cfg(test)]
 mod tests {
-    use super::{inspect, CheckStatus};
+    use super::{CheckStatus, inspect};
     use crate::board::config::{
         Board, BoardBackend, BoardConfig, BoardId, RaspberryPiConfig, Transport,
     };
@@ -314,10 +314,11 @@ mod tests {
 
         let report = inspect(&board, temp.path());
         assert!(report.has_failures());
-        assert!(report
-            .checks
-            .iter()
-            .any(|check| { check.label == "tftp root" && check.status == CheckStatus::Failure }));
+        assert!(
+            report.checks.iter().any(|check| {
+                check.label == "tftp root" && check.status == CheckStatus::Failure
+            })
+        );
         assert!(!missing_root.exists());
     }
 }

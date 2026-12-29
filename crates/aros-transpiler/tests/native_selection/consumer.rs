@@ -90,10 +90,12 @@ fn consumer_prepares_inventory_and_scopes_only_source_proven_uninvoked_errors() 
         String::from_utf8_lossy(&result.stderr)
     );
     assert!(!fixture.output().exists());
-    assert!(fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
     let report: Value = serde_json::from_slice(
         &fs::read(fixture.output().with_extension("native-invocation.json")).unwrap(),
     )
@@ -122,10 +124,12 @@ fn consumer_does_not_waive_required_missing_source_endpoints() {
     for arguments in [vec![], vec!["--source-inventory-only"]] {
         let result = invoke_consumer(&fixture, &arguments);
         assert_failure(&result, &fixture.output(), "required-missing-sdk");
-        assert!(!fixture
-            .output()
-            .with_extension("source-inventory.cmake")
-            .exists());
+        assert!(
+            !fixture
+                .output()
+                .with_extension("source-inventory.cmake")
+                .exists()
+        );
     }
 }
 
@@ -184,11 +188,13 @@ fn consumer_validation_only_is_closed_json_without_published_outputs() {
     );
     assert_eq!(document["profile"], "fixture-native");
     assert_eq!(document["sdk_include_relative"], "SYS/Developer/include");
-    assert!(document["input_paths"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|path| path == "config/make.cfg.in"));
+    assert!(
+        document["input_paths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|path| path == "config/make.cfg.in")
+    );
     assert_eq!(
         document["contract_sha256"],
         aros_common::sha256_bytes(&fs::read(fixture.root.path().join("native.json")).unwrap())
@@ -658,9 +664,11 @@ set(AROS_NATIVE_CONSUMER_CONTRACT "{path}/native.json")
     let args = fs::read_to_string(fixture.root.path().join("consumer-args.txt")).unwrap();
     assert!(args.contains(&format!("--native-producer;{path}")));
     fs::write(producer.join("aros-targets.toml"), b"").unwrap();
-    assert!(!consumer_cmake_with_export(&fixture, &prepare, "", "")
-        .status
-        .success());
+    assert!(
+        !consumer_cmake_with_export(&fixture, &prepare, "", "")
+            .status
+            .success()
+    );
 }
 
 #[test]
@@ -713,25 +721,70 @@ fn cmake_rejects_consumer_digest_and_selector_errors_before_compiler_boundary() 
 #[test]
 fn cmake_rejects_consumer_compiler_option_and_binding_drift() {
     for (after, expected) in [
-        ("list(APPEND AROS_GNU_TARGET_COMPILE_OPTIONS -mabi=ilp32f)", "exactly one GNU -mabi"),
-        ("list(FILTER AROS_GNU_TARGET_COMPILE_OPTIONS EXCLUDE REGEX ^-mabi)\nlist(APPEND AROS_GNU_TARGET_COMPILE_OPTIONS -mabi=ilp32)", "GNU -mabi differs"),
-        ("list(FILTER AROS_GNU_TARGET_COMPILE_OPTIONS EXCLUDE REGEX ^-march)\nlist(APPEND AROS_GNU_TARGET_COMPILE_OPTIONS -march=rv64gc)", "GNU -march differs"),
-        ("list(FILTER AROS_GNU_TARGET_COMPILE_OPTIONS EXCLUDE REGEX ^-mcmodel)", "exactly one GNU -mcmodel"),
-        ("set(AROS_NATIVE_CONSUMER_CONTRACT_SHA256 invalid)", "configuration changed after validation"),
-        ("set(AROS_TARGET_PROFILE another-profile)", "configuration changed after validation"),
-        ("file(APPEND \"${AROS_NATIVE_CONSUMER_CONTRACT}\" \" \")", "contract changed after validation"),
-        ("set_property(GLOBAL PROPERTY AROS_NATIVE_CONSUMER_VALIDATION_CURRENT FALSE)", "requires fresh validation"),
-        ("set(AROS_ABI_FLAVOUR emulation)", "AROS_ABI_FLAVOUR changed after validation"),
-        ("set(AROS_ABI_PLATFORM_SMP ON)", "ABI or consumer selectors changed after validation"),
-        ("set(AROS_ENABLE_MMU ON)", "ABI or consumer selectors changed after validation"),
-        ("set(AROS_TARGET_TRIPLE riscv64-aros)", "AROS_TARGET_TRIPLE changed after validation"),
-        ("set(AROS_TARGET_FAMILY unix)", "AROS_TARGET_FAMILY changed after validation"),
-        ("set(AROS_NATIVE_CONSUMER_EXEC_SMP ON)", "ABI or consumer selectors changed after validation"),
+        (
+            "list(APPEND AROS_GNU_TARGET_COMPILE_OPTIONS -mabi=ilp32f)",
+            "exactly one GNU -mabi",
+        ),
+        (
+            "list(FILTER AROS_GNU_TARGET_COMPILE_OPTIONS EXCLUDE REGEX ^-mabi)\nlist(APPEND AROS_GNU_TARGET_COMPILE_OPTIONS -mabi=ilp32)",
+            "GNU -mabi differs",
+        ),
+        (
+            "list(FILTER AROS_GNU_TARGET_COMPILE_OPTIONS EXCLUDE REGEX ^-march)\nlist(APPEND AROS_GNU_TARGET_COMPILE_OPTIONS -march=rv64gc)",
+            "GNU -march differs",
+        ),
+        (
+            "list(FILTER AROS_GNU_TARGET_COMPILE_OPTIONS EXCLUDE REGEX ^-mcmodel)",
+            "exactly one GNU -mcmodel",
+        ),
+        (
+            "set(AROS_NATIVE_CONSUMER_CONTRACT_SHA256 invalid)",
+            "configuration changed after validation",
+        ),
+        (
+            "set(AROS_TARGET_PROFILE another-profile)",
+            "configuration changed after validation",
+        ),
+        (
+            "file(APPEND \"${AROS_NATIVE_CONSUMER_CONTRACT}\" \" \")",
+            "contract changed after validation",
+        ),
+        (
+            "set_property(GLOBAL PROPERTY AROS_NATIVE_CONSUMER_VALIDATION_CURRENT FALSE)",
+            "requires fresh validation",
+        ),
+        (
+            "set(AROS_ABI_FLAVOUR emulation)",
+            "AROS_ABI_FLAVOUR changed after validation",
+        ),
+        (
+            "set(AROS_ABI_PLATFORM_SMP ON)",
+            "ABI or consumer selectors changed after validation",
+        ),
+        (
+            "set(AROS_ENABLE_MMU ON)",
+            "ABI or consumer selectors changed after validation",
+        ),
+        (
+            "set(AROS_TARGET_TRIPLE riscv64-aros)",
+            "AROS_TARGET_TRIPLE changed after validation",
+        ),
+        (
+            "set(AROS_TARGET_FAMILY unix)",
+            "AROS_TARGET_FAMILY changed after validation",
+        ),
+        (
+            "set(AROS_NATIVE_CONSUMER_EXEC_SMP ON)",
+            "ABI or consumer selectors changed after validation",
+        ),
     ] {
         let fixture = consumer_fixture(false);
         let output = consumer_cmake(&fixture, "", after);
         assert!(!output.status.success(), "accepted {after}");
-        let message = String::from_utf8_lossy(&output.stderr).split_whitespace().collect::<Vec<_>>().join(" ");
+        let message = String::from_utf8_lossy(&output.stderr)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
         assert!(message.contains(expected), "expected {expected}: {message}");
         assert!(fixture.root.path().join("preproject-passed").exists());
         assert_no_consumer_outputs(&fixture);
@@ -808,8 +861,8 @@ file(WRITE "${SOURCE}/source-selection-validated" "consumer")
 #[test]
 fn generated_sdk_object_groups_bind_program_inputs_for_consumer_selection() {
     use aros_transpiler::{
-        sdk_objects::{SdkObjectDecl, SdkObjectGroupDecl},
         DependencyGraph,
+        sdk_objects::{SdkObjectDecl, SdkObjectGroupDecl},
     };
 
     let mut graph = DependencyGraph::default();

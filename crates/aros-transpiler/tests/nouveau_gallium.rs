@@ -1,8 +1,8 @@
 mod common;
 
 use aros_transpiler::{
-    collect_mmakefile_fetches_with_context, parse_mmakefile_with_dirs_and_context_and_fetches,
-    TargetContext,
+    TargetContext, collect_mmakefile_fetches_with_context,
+    parse_mmakefile_with_dirs_and_context_and_fetches,
 };
 use std::path::PathBuf;
 
@@ -62,23 +62,29 @@ fn mesa2630_nouveau_uses_the_versioned_private_archive_contract() {
         .unwrap_or_else(|| panic!("Mesa 26.3.0 Nouveau Gallium target: {parsed:#?}"));
     assert_eq!(target.source_files.len(), 83);
     assert_eq!(target.cxx_source_files.len(), 26);
-    assert!(target.source_files.iter().all(|source| source
-        .starts_with("${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/nouveau/")));
-    assert!(target.cxx_source_files.iter().all(|source| source
-        .starts_with("${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/nouveau/")));
+    assert!(target.source_files.iter().all(|source| {
+        source.starts_with("${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/nouveau/")
+    }));
+    assert!(target.cxx_source_files.iter().all(|source| {
+        source.starts_with("${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/nouveau/")
+    }));
     assert_eq!(
         target.linklib_output_dir.as_deref(),
         Some("${AROS_BUILD_DIR}/gen/lib/mesa26.3.0")
     );
     assert!(!target.canonical_linklib_output);
     assert!(!target.canonical_linklib_eligible);
-    assert!(target
-        .defines
-        .contains(&"PACKAGE_VERSION=\"26.3.0\"".to_owned()));
+    assert!(
+        target
+            .defines
+            .contains(&"PACKAGE_VERSION=\"26.3.0\"".to_owned())
+    );
     assert!(target.defines.contains(&"NOUVEAU_USE_UTIL_LIST".to_owned()));
     assert_eq!(target.defines.iter().filter(|d| *d == "NDEBUG").count(), 1);
     assert!(!target.undefines.iter().any(|d| d == "NDEBUG"));
-    assert!(target
-        .compile_options
-        .contains(&"$<$<COMPILE_LANGUAGE:CXX>:-std=c++17>".to_owned()));
+    assert!(
+        target
+            .compile_options
+            .contains(&"$<$<COMPILE_LANGUAGE:CXX>:-std=c++17>".to_owned())
+    );
 }

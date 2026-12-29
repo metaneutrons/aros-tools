@@ -5,8 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use aros_common::{
-    publication_failure_class, CommitState, Diagnostic, DiagnosticCode, DiagnosticContext,
-    DiagnosticStage, DurableFileSet, PublicationFailureClass, PublicationReceipt,
+    CommitState, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage, DurableFileSet,
+    PublicationFailureClass, PublicationReceipt, publication_failure_class,
 };
 
 use crate::archive::BINARIES;
@@ -87,7 +87,7 @@ fn validated_source_directory(path: &Path) -> ReleaseResult<PathBuf> {
 
 #[cfg(unix)]
 fn snapshot_suite(source: &Path) -> ReleaseResult<Vec<(String, Vec<u8>)>> {
-    use rustix::fs::{openat, Mode, OFlags};
+    use rustix::fs::{Mode, OFlags, openat};
     use std::io::Read as _;
     use std::os::unix::fs::MetadataExt as _;
 

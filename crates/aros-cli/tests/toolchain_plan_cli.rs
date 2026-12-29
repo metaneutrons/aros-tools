@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use aros_common::sha256_bytes;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 struct Fixture {
     _temporary: tempfile::TempDir,
@@ -448,7 +448,10 @@ fn first_inventory_difference(
                         if before_bytes != after_bytes {
                             return format!(
                                 "{} content changed (before: {} bytes, sha256={}; after: {} bytes, sha256={})",
-                                before_path.strip_prefix(root).unwrap_or(before_path).display(),
+                                before_path
+                                    .strip_prefix(root)
+                                    .unwrap_or(before_path)
+                                    .display(),
                                 before_bytes.len(),
                                 sha256_bytes(before_bytes),
                                 after_bytes.len(),
@@ -638,10 +641,12 @@ fn v2_native_plan_rejects_changed_unselected_committed_group() {
     let output = fixture.command().output().unwrap();
     failure(&output, "AX0102");
     let diagnostic: Value = serde_json::from_slice(&output.stderr).unwrap();
-    assert!(diagnostic["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .contains("declared digests"));
+    assert!(
+        diagnostic["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("declared digests")
+    );
     let after = inventory(&fixture.root);
     assert!(
         after == before,
@@ -817,7 +822,7 @@ fn staged_change_fails_even_when_worktree_bytes_match_head() {
 #[cfg(unix)]
 #[test]
 fn raw_links_are_measured_without_following_them_and_modes_are_checked() {
-    use std::os::unix::{fs::symlink, fs::PermissionsExt};
+    use std::os::unix::{fs::PermissionsExt, fs::symlink};
     let mut fixture = Fixture::new();
     let source = fixture.root.join("source");
     symlink("../nonexistent-target", source.join("committed-link")).unwrap();
@@ -844,11 +849,13 @@ fn tracked_fifo_and_symlink_directory_fail_without_following_or_blocking() {
     let fixture = Fixture::new();
     let file = fixture.root.join("source/configure");
     fs::remove_file(&file).unwrap();
-    assert!(Command::new("mkfifo")
-        .arg(&file)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("mkfifo")
+            .arg(&file)
+            .status()
+            .unwrap()
+            .success()
+    );
     failure(&fixture.command().output().unwrap(), "AX0102");
 
     let mut fixture = Fixture::new();
@@ -1049,11 +1056,13 @@ fn input_links_and_fifos_are_refused_without_following_them() {
     .unwrap();
     failure(&fixture.command().output().unwrap(), "AX0102");
     fs::remove_file(fixture.root.join("recipe.json")).unwrap();
-    assert!(Command::new("mkfifo")
-        .arg(fixture.root.join("recipe.json"))
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("mkfifo")
+            .arg(fixture.root.join("recipe.json"))
+            .status()
+            .unwrap()
+            .success()
+    );
     failure(&fixture.command().output().unwrap(), "AX0202");
 }
 
@@ -1088,9 +1097,11 @@ fn public_toolchain_commands_do_not_expose_a_legacy_backend_switch() {
             .output()
             .unwrap();
         assert!(output.status.success());
-        assert!(!String::from_utf8(output.stdout)
-            .unwrap()
-            .contains("--backend"));
+        assert!(
+            !String::from_utf8(output.stdout)
+                .unwrap()
+                .contains("--backend")
+        );
     }
 }
 
@@ -1246,9 +1257,11 @@ fn git_failure_and_deadline_preserve_one_safe_diagnostic() {
         diagnostic["diagnostics"][0]["context"]["mode"],
         "toolchain.plan"
     );
-    assert!(diagnostic["diagnostics"][0]["hint"]
-        .as_str()
-        .is_some_and(|hint| !hint.is_empty()));
+    assert!(
+        diagnostic["diagnostics"][0]["hint"]
+            .as_str()
+            .is_some_and(|hint| !hint.is_empty())
+    );
     assert_eq!(diagnostic["diagnostics"][0]["context"]["exit_code"], 7);
     assert_eq!(diagnostic["diagnostics"][0]["context"]["timed_out"], false);
     assert_eq!(
@@ -1282,8 +1295,10 @@ fn explicit_logging_keeps_machine_result_and_diagnostics_separate() {
     let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(plan["readiness"], "incomplete");
     let events = fs::read_to_string(fixture.root.join("inspection.jsonl")).unwrap();
-    assert!(events
-        .lines()
-        .all(|line| serde_json::from_str::<Value>(line).is_ok()));
+    assert!(
+        events
+            .lines()
+            .all(|line| serde_json::from_str::<Value>(line).is_ok())
+    );
     assert!(events.contains("invocation.complete"));
 }

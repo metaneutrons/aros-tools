@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget};
-use aros_common::sdk_release_lock::{SdkArtifactDigest, SdkReleaseLock, SDK_RELEASE_LOCK_SCHEMA};
-use aros_common::{sha256_bytes, toolchain_tree_inventory_excluding, CommitState, Sha256Digest};
+use aros_common::sdk_release_lock::{SDK_RELEASE_LOCK_SCHEMA, SdkArtifactDigest, SdkReleaseLock};
+use aros_common::{CommitState, Sha256Digest, sha256_bytes, toolchain_tree_inventory_excluding};
 use aros_toolchain::sdk_package::{self, SdkPackageRequest};
 use aros_toolchain::sdk_project::{self, SdkProjectRequest};
 use aros_toolchain::sdk_store::{self, SdkStoreRequest};

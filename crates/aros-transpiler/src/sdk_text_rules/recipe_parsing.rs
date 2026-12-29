@@ -1,9 +1,9 @@
 //! Recipe parsing for SDK text rules.
 
-use super::captured_values::{split_captured_value, SdkTextValue};
-use super::{safe_cmake_path, LogicalLine, Rule, SdkTextOperation, SDK_TEXT_OUTPUT_PATH_ROOTS};
+use super::captured_values::{SdkTextValue, split_captured_value};
+use super::{LogicalLine, Rule, SDK_TEXT_OUTPUT_PATH_ROOTS, SdkTextOperation, safe_cmake_path};
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
 use crate::make_vars::{ConditionalTruth, VarScope};
 use std::path::Path;
 

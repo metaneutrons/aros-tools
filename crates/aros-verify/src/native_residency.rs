@@ -983,7 +983,9 @@ mod tests {
             binding: Binding::Global,
         };
         let rejected = |setup: &str, operation: &str, symbols: &[Symbol]| {
-            let input = format!("fixture:     file format elf32-littleriscv\n\nDisassembly of section .sramtext:\n4ff00000: {setup}\n4ff00004: {operation} # 4000000a <_binary_payload_size+0x40000000>\n");
+            let input = format!(
+                "fixture:     file format elf32-littleriscv\n\nDisassembly of section .sramtext:\n4ff00000: {setup}\n4ff00004: {operation} # 4000000a <_binary_payload_size+0x40000000>\n"
+            );
             !check_sram_residency(&input, symbols, FLASH, SRAM)
                 .unwrap()
                 .is_empty()
@@ -1201,8 +1203,7 @@ mod tests {
 
     #[test]
     fn accepts_complete_gnu_objdump_banner_section_and_realistic_records() {
-        let disassembly =
-            "/opt/esp/riscv32-esp-elf/bin/objdump:     file format elf32-littleriscv\n\
+        let disassembly = "/opt/esp/riscv32-esp-elf/bin/objdump:     file format elf32-littleriscv\n\
 \n\
 Disassembly of section .sramtext:\n\
 \n\
@@ -1211,9 +1212,11 @@ Disassembly of section .sramtext:\n\
 4ff00004:\tffc78793\taddi\ta5,a5,-4\n\
 4ff00008:\t8b3e\tmv\ts6,a5\n\
 4ff0000a:\t038b2703\tlw\ta4,56(s6) # 40000038 <aros_app_desc+0x18>\n";
-        assert!(check_sram_residency(disassembly, &[], FLASH, SRAM)
-            .unwrap()
-            .is_empty());
+        assert!(
+            check_sram_residency(disassembly, &[], FLASH, SRAM)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

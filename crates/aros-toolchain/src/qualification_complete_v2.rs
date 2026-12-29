@@ -1,14 +1,14 @@
 //! Acquire complete compiler and optional SDK selections; no authentication.
 
+use crate::ContractError;
 use crate::native_candidate::{
-    readback_release_compatibility_v2, ReleaseCompatibilityReadbackRequestV2,
-    ReleaseCompatibilityReadbackV2,
+    ReleaseCompatibilityReadbackRequestV2, ReleaseCompatibilityReadbackV2,
+    readback_release_compatibility_v2,
 };
 use crate::sdk_generation_matrix::{
-    readback_sdk_generation_matrix, IndexedSdkGenerationReadback,
-    SdkGenerationMatrixReadbackRequest,
+    IndexedSdkGenerationReadback, SdkGenerationMatrixReadbackRequest,
+    readback_sdk_generation_matrix,
 };
-use crate::ContractError;
 
 /// Acquire SDK-bearing evidence through the complete matrix factory itself.
 /// The nested matrix must use this exact compiler selection, not a second set

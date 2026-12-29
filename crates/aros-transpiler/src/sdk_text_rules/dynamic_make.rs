@@ -1,11 +1,11 @@
 //! Detection of dynamic Make constructs that may consume an SDK text output.
 
 use super::{
-    is_conditional_directive, is_make_define_close, is_make_define_open, logical_lines,
-    mask_define_bodies, LogicalLine, MetaEdge, SourceLocation,
+    LogicalLine, MetaEdge, SourceLocation, is_conditional_directive, is_make_define_close,
+    is_make_define_open, logical_lines, mask_define_bodies,
 };
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
 use crate::make_vars::{ConditionalTruth, VarScope};
 use std::collections::BTreeSet;
 

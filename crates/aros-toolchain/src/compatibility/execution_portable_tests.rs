@@ -4,23 +4,23 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::{symlink, MetadataExt as _};
+use std::os::unix::fs::{MetadataExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use aros_common::{sha256_bytes, ArosCompilerIdentity, ArosToolchainManifest, Sha256Digest};
-use serde_json::{json, Value};
+use aros_common::{ArosCompilerIdentity, ArosToolchainManifest, Sha256Digest, sha256_bytes};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::retained::ExpectedRetainedEvidence;
 use super::{
-    export_retained_native_compatibility, readback_portable_native_compatibility,
-    NativeCompatibilityReceiptExpectations, PortableNativeCompatibilityRequest,
-    PORTABLE_NATIVE_COMPATIBILITY_MANIFEST,
+    NativeCompatibilityReceiptExpectations, PORTABLE_NATIVE_COMPATIBILITY_MANIFEST,
+    PortableNativeCompatibilityRequest, export_retained_native_compatibility,
+    readback_portable_native_compatibility,
 };
 use crate::compatibility::{
-    execute_native_compatibility_with_readback, CompatibilityHelperReport,
-    CompatibilityHostToolReport, NativeCompatibilityExpectedPortSource,
+    CompatibilityHelperReport, CompatibilityHostToolReport, NativeCompatibilityExpectedPortSource,
+    execute_native_compatibility_with_readback,
 };
 use crate::profiles::{Profile, Profiles};
 use crate::recipe::GitObjectId;
@@ -354,27 +354,39 @@ fn portable_export_roundtrips_rootless_gnu_and_llvm_elf_inventories() {
     ];
     for fixture in fixtures {
         assert!(!fixture.original_root.exists());
-        assert!(fixture
-            .files
-            .contains_key(PORTABLE_NATIVE_COMPATIBILITY_MANIFEST));
-        assert!(fixture
-            .files
-            .contains_key("native-compatibility.receipt.json"));
-        assert!(fixture
-            .files
-            .keys()
-            .any(|name| name.ends_with(".report.json")));
-        assert!(fixture
-            .files
-            .keys()
-            .any(|name| name.ends_with(".stdout.log")));
-        assert!(fixture
-            .files
-            .keys()
-            .any(|name| name.ends_with(".stderr.log")));
-        assert!(fixture.files.keys().any(|name| Path::new(name)
-            .extension()
-            .is_some_and(|extension| extension == "o")));
+        assert!(
+            fixture
+                .files
+                .contains_key(PORTABLE_NATIVE_COMPATIBILITY_MANIFEST)
+        );
+        assert!(
+            fixture
+                .files
+                .contains_key("native-compatibility.receipt.json")
+        );
+        assert!(
+            fixture
+                .files
+                .keys()
+                .any(|name| name.ends_with(".report.json"))
+        );
+        assert!(
+            fixture
+                .files
+                .keys()
+                .any(|name| name.ends_with(".stdout.log"))
+        );
+        assert!(
+            fixture
+                .files
+                .keys()
+                .any(|name| name.ends_with(".stderr.log"))
+        );
+        assert!(fixture.files.keys().any(|name| {
+            Path::new(name)
+                .extension()
+                .is_some_and(|extension| extension == "o")
+        }));
         if fixture.expected.cmake_build_required {
             assert!(fixture.files.contains_key("cmake-consumer.1.stdout.log"));
             assert!(fixture.files.contains_key("cmake-consumer.2.stdout.log"));
@@ -641,7 +653,9 @@ fn rejects_independent_package_profile_engine_source_environment_and_ports_chang
         fixture,
         "wrong independent SDK source tree",
         "native compatibility receipt package, profile, preset, or SDK source binding differs from expected inputs",
-        |_, expected, _| expected.sdk_consumer_source_tree_sha256 = sha256_bytes(b"other SDK source"),
+        |_, expected, _| {
+            expected.sdk_consumer_source_tree_sha256 = sha256_bytes(b"other SDK source")
+        },
     );
     assert_rejected_without_mutation(
         fixture,
@@ -661,7 +675,10 @@ fn rejects_independent_package_profile_engine_source_environment_and_ports_chang
         fixture,
         "wrong host-tool identity",
         "native compatibility SDK phase host-tool or environment identity differs from independent expectation",
-        |_, expected, _| expected.host_tools.values_mut().next().unwrap().sha256 = sha256_bytes(b"other host tool"),
+        |_, expected, _| {
+            expected.host_tools.values_mut().next().unwrap().sha256 =
+                sha256_bytes(b"other host tool")
+        },
     );
     assert_rejected_without_mutation(
         fixture,

@@ -23,7 +23,7 @@ mod companion;
 mod flag_inputs;
 mod source_conditions;
 
-use source_conditions::{source_branch_certainty, BranchCertainty, SourceCondition};
+use source_conditions::{BranchCertainty, SourceCondition, source_branch_certainty};
 
 /// How deep a `$(VAR)` chain may nest before it is treated as unresolvable.
 ///
@@ -1650,7 +1650,7 @@ pub(crate) use locations::{
 
 #[cfg(test)]
 mod tests {
-    use super::{split_assignment, DirVars};
+    use super::{DirVars, split_assignment};
 
     fn from_text(text: &str) -> DirVars {
         let resolved = super::SEEDS
@@ -1813,12 +1813,14 @@ mod tests {
     fn source_dependency_closure_honors_small_explicit_resource_budgets() {
         let d = from_text("LEAF := include\nROOT := $(LEAF)\n");
         assert!(d.source_dependency_closure(&["ROOT"]).is_some());
-        assert!(d
-            .source_dependency_closure_with_limits(&["ROOT"], 8, 128, 0)
-            .is_none());
-        assert!(d
-            .source_dependency_closure_with_limits(&["ROOT"], 8, 1, 128)
-            .is_none());
+        assert!(
+            d.source_dependency_closure_with_limits(&["ROOT"], 8, 128, 0)
+                .is_none()
+        );
+        assert!(
+            d.source_dependency_closure_with_limits(&["ROOT"], 8, 1, 128)
+                .is_none()
+        );
     }
 
     #[test]

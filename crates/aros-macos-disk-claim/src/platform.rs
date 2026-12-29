@@ -6,17 +6,17 @@
 //! reference. Therefore an exceptional late callback can at worst retain that
 //! allocation; it cannot dereference worker-owned memory after it was freed.
 
-use std::ffi::{c_void, CStr, CString};
+use std::ffi::{CStr, CString, c_void};
 use std::ptr::{self, NonNull};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use objc2_core_foundation::{kCFRunLoopDefaultMode, CFRetained, CFRunLoop, CFRunLoopMode};
+use objc2_core_foundation::{CFRetained, CFRunLoop, CFRunLoopMode, kCFRunLoopDefaultMode};
 use objc2_disk_arbitration::{
-    kDADiskClaimOptionDefault, kDADiskDescriptionVolumePathKey, kDAReturnBusy, DADisk, DADissenter,
-    DASession,
+    DADisk, DADissenter, DASession, kDADiskClaimOptionDefault, kDADiskDescriptionVolumePathKey,
+    kDAReturnBusy,
 };
 
 use crate::{BsdDiskName, ClaimError};

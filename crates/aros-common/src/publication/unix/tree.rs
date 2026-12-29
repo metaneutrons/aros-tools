@@ -58,7 +58,7 @@ pub(in crate::publication) fn publish_prepared_tree_noclobber(
                     "refusing to replace existing prepared-tree destination '{}'",
                     destination.display()
                 ),
-            ))
+            ));
         }
         Err(rustix::io::Errno::NOENT) => {}
         Err(error) => return Err(error.into()),

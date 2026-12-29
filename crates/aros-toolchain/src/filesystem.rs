@@ -29,7 +29,7 @@ pub fn open_directory(path: &Path) -> io::Result<File> {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "directory contains noncanonical components",
-                ))
+                ));
             }
         }
     }

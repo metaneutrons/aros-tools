@@ -11,15 +11,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 use serde_json::json;
 
 use crate::inspection::{self, Checkout};
 use crate::profiles::Profiles;
-use crate::recipe::{safe_relative_path, GitObjectId, Recipe};
+use crate::recipe::{GitObjectId, Recipe, safe_relative_path};
 use crate::source_audit::{self, Budget};
 use crate::source_lock::SourceLock;
-use crate::{canonical, ContractError};
+use crate::{ContractError, canonical};
 
 /// Recipe construction audits the complete source, producer and tools
 /// checkouts. A full upstream AROS checkout with its submodules needs more
@@ -306,7 +306,7 @@ mod tests {
 
     use aros_common::{run_status, sha256_bytes};
 
-    use super::{build, producer_relative, RecipeBuildRequest};
+    use super::{RecipeBuildRequest, build, producer_relative};
     use crate::recipe::Recipe;
 
     #[test]

@@ -84,9 +84,11 @@ fn prepared_tree_enforces_entry_byte_and_depth_limits() {
     let error =
         measure_tree_content_cas_bounded(&byte_root, TreeTraversalLimits::new(8, 4).unwrap())
             .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("4-byte regular-file traversal limit"));
+    assert!(
+        error
+            .to_string()
+            .contains("4-byte regular-file traversal limit")
+    );
 
     let depth_temporary = tempfile::tempdir().unwrap();
     let depth_root = create_source_root(&depth_temporary);
@@ -295,12 +297,14 @@ fn source_tree_rejects_unsafe_or_unresolved_links() {
     let root = create_source_root(&temporary);
     symlink("cycle-b", root.join("cycle-a")).unwrap();
     symlink("cycle-a", root.join("cycle-b")).unwrap();
-    assert!(measure_source_tree_content_cas_bounded(
-        &root,
-        None,
-        TreeTraversalLimits::new(32, 1024).unwrap(),
-    )
-    .is_err());
+    assert!(
+        measure_source_tree_content_cas_bounded(
+            &root,
+            None,
+            TreeTraversalLimits::new(32, 1024).unwrap(),
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -311,23 +315,27 @@ fn source_tree_rejects_directory_aliases_that_expose_excluded_paths() {
     std::fs::create_dir_all(root.join("build/preset")).unwrap();
     std::fs::write(root.join("build/preset/generated.bin"), b"generated").unwrap();
     symlink("../build", root.join("src/build-alias")).unwrap();
-    assert!(measure_source_tree_content_cas_bounded(
-        &root,
-        Some("build/preset"),
-        TreeTraversalLimits::new(64, 4096).unwrap(),
-    )
-    .is_err());
+    assert!(
+        measure_source_tree_content_cas_bounded(
+            &root,
+            Some("build/preset"),
+            TreeTraversalLimits::new(64, 4096).unwrap(),
+        )
+        .is_err()
+    );
 
     let temporary = tempfile::tempdir().unwrap();
     let root = create_source_root(&temporary);
     std::fs::create_dir_all(root.join("build/preset")).unwrap();
     symlink("build", root.join("build-alias")).unwrap();
-    assert!(measure_source_tree_content_cas_bounded(
-        &root,
-        Some("build-alias/preset"),
-        TreeTraversalLimits::new(64, 4096).unwrap(),
-    )
-    .is_err());
+    assert!(
+        measure_source_tree_content_cas_bounded(
+            &root,
+            Some("build-alias/preset"),
+            TreeTraversalLimits::new(64, 4096).unwrap(),
+        )
+        .is_err()
+    );
 
     let temporary = tempfile::tempdir().unwrap();
     let root = create_source_root(&temporary);
@@ -335,12 +343,14 @@ fn source_tree_rejects_directory_aliases_that_expose_excluded_paths() {
     std::fs::create_dir_all(root.join("build/preset")).unwrap();
     std::fs::write(root.join("build/preset/generated.bin"), b"generated").unwrap();
     symlink("..", root.join("src/root-alias")).unwrap();
-    assert!(measure_source_tree_content_cas_bounded(
-        &root,
-        Some("build/preset"),
-        TreeTraversalLimits::new(64, 4096).unwrap(),
-    )
-    .is_err());
+    assert!(
+        measure_source_tree_content_cas_bounded(
+            &root,
+            Some("build/preset"),
+            TreeTraversalLimits::new(64, 4096).unwrap(),
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -349,12 +359,14 @@ fn source_tree_rejects_directory_link_cycles_without_exclusions() {
     let root = create_source_root(&temporary);
     std::fs::create_dir_all(root.join("src")).unwrap();
     symlink("..", root.join("src/root-alias")).unwrap();
-    assert!(measure_source_tree_content_cas_bounded(
-        &root,
-        None,
-        TreeTraversalLimits::new(64, 4096).unwrap(),
-    )
-    .is_err());
+    assert!(
+        measure_source_tree_content_cas_bounded(
+            &root,
+            None,
+            TreeTraversalLimits::new(64, 4096).unwrap(),
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -362,12 +374,14 @@ fn source_tree_rejects_special_files_in_measured_closure() {
     let temporary = tempfile::tempdir().unwrap();
     let root = create_source_root(&temporary);
     create_fifo(&root.join("source.fifo"));
-    assert!(measure_source_tree_content_cas_bounded(
-        &root,
-        None,
-        TreeTraversalLimits::new(32, 1024).unwrap(),
-    )
-    .is_err());
+    assert!(
+        measure_source_tree_content_cas_bounded(
+            &root,
+            None,
+            TreeTraversalLimits::new(32, 1024).unwrap(),
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -376,22 +390,26 @@ fn source_tree_enforces_entry_byte_and_depth_ceilings() {
     let root = create_source_root(&temporary);
     std::fs::write(root.join("a"), b"a").unwrap();
     std::fs::write(root.join("b"), b"b").unwrap();
-    assert!(measure_source_tree_content_cas_bounded(
-        &root,
-        None,
-        TreeTraversalLimits::new(1, 1024).unwrap(),
-    )
-    .is_err());
+    assert!(
+        measure_source_tree_content_cas_bounded(
+            &root,
+            None,
+            TreeTraversalLimits::new(1, 1024).unwrap(),
+        )
+        .is_err()
+    );
 
     let byte_temporary = tempfile::tempdir().unwrap();
     let byte_root = create_source_root(&byte_temporary);
     std::fs::write(byte_root.join("oversized.bin"), b"12345").unwrap();
-    assert!(measure_source_tree_content_cas_bounded(
-        &byte_root,
-        None,
-        TreeTraversalLimits::new(8, 4).unwrap(),
-    )
-    .is_err());
+    assert!(
+        measure_source_tree_content_cas_bounded(
+            &byte_root,
+            None,
+            TreeTraversalLimits::new(8, 4).unwrap(),
+        )
+        .is_err()
+    );
 
     let depth_temporary = tempfile::tempdir().unwrap();
     let depth_root = create_source_root(&depth_temporary);
@@ -401,12 +419,14 @@ fn source_tree_enforces_entry_byte_and_depth_ceilings() {
         std::fs::create_dir(&nested).unwrap();
     }
     std::fs::write(nested.join("leaf"), b"leaf").unwrap();
-    assert!(measure_source_tree_content_cas_bounded(
-        &depth_root,
-        None,
-        TreeTraversalLimits::new(512, 1024).unwrap(),
-    )
-    .is_err());
+    assert!(
+        measure_source_tree_content_cas_bounded(
+            &depth_root,
+            None,
+            TreeTraversalLimits::new(512, 1024).unwrap(),
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -420,12 +440,14 @@ fn source_tree_requires_generated_exclusion_to_be_a_normal_relative_path() {
         "build/./preset",
         "build\\preset",
     ] {
-        assert!(measure_source_tree_content_cas_bounded(
-            &root,
-            Some(invalid),
-            TreeTraversalLimits::new(32, 1024).unwrap(),
-        )
-        .is_err());
+        assert!(
+            measure_source_tree_content_cas_bounded(
+                &root,
+                Some(invalid),
+                TreeTraversalLimits::new(32, 1024).unwrap(),
+            )
+            .is_err()
+        );
     }
 }
 

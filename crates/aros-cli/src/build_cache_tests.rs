@@ -1,7 +1,7 @@
 //! Parser contracts for the compiler-cache build option.
 
 use super::Cli;
-use clap::{error::ErrorKind, Parser};
+use clap::{Parser, error::ErrorKind};
 
 fn parse_error(arguments: &[&str]) -> ErrorKind {
     match Cli::try_parse_from(arguments) {

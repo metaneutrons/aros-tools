@@ -6,7 +6,7 @@
 //! resolved. An [`IconSet`] is one concrete output rule attached to it.
 
 use crate::dirs::DirVars;
-use crate::make_vars::{collect_vars, VarScope};
+use crate::make_vars::{VarScope, collect_vars};
 use std::path::Path;
 
 const MAX_EXPANSION_DEPTH: usize = 32;
@@ -1009,15 +1009,21 @@ endif
             .filter(|set| set.mmake.contains("devs-monitors"))
             .collect();
         assert_eq!(conditional.len(), 3);
-        assert!(conditional
-            .iter()
-            .any(|set| set.icons == ["ATI", "IntelGMA", "NVidia", "VMWare"]));
-        assert!(conditional
-            .iter()
-            .any(|set| { set.icons == ["ATI", "IntelGMA", "NVidia", "SAGA", "Z3660", "ZZ9000"] }));
-        assert!(conditional
-            .iter()
-            .any(|set| set.icons == ["ATI", "IntelGMA", "NVidia"]));
+        assert!(
+            conditional
+                .iter()
+                .any(|set| set.icons == ["ATI", "IntelGMA", "NVidia", "VMWare"])
+        );
+        assert!(
+            conditional.iter().any(|set| {
+                set.icons == ["ATI", "IntelGMA", "NVidia", "SAGA", "Z3660", "ZZ9000"]
+            })
+        );
+        assert!(
+            conditional
+                .iter()
+                .any(|set| set.icons == ["ATI", "IntelGMA", "NVidia"])
+        );
         assert!(conditional.iter().all(|set| set.condition.is_some()));
         let unconditional = scan
             .sets

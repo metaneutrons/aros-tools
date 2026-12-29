@@ -10,12 +10,12 @@ use std::path::{Path, PathBuf};
 
 use aros_common::Sha256Digest;
 
-use crate::package::{package, PackageOutput, PackageRequest};
-use crate::package_extract::{checked_absent_root, verify_and_extract, PackageExtractionRequest};
-use crate::package_verify::{verify, PackageVerificationRequest, VerifiedPackage};
-use crate::recovery::{evaluate_recovery, RecoveryDecision, RecoveryRequest, ReleaseAssetKind};
-use crate::release_index::{compare_package_sets, NativeReleaseArtifact, NativeReleaseIndex};
 use crate::ContractError;
+use crate::package::{PackageOutput, PackageRequest, package};
+use crate::package_extract::{PackageExtractionRequest, checked_absent_root, verify_and_extract};
+use crate::package_verify::{PackageVerificationRequest, VerifiedPackage, verify};
+use crate::recovery::{RecoveryDecision, RecoveryRequest, ReleaseAssetKind, evaluate_recovery};
+use crate::release_index::{NativeReleaseArtifact, NativeReleaseIndex, compare_package_sets};
 
 /// Inputs to one two-output, packaging-only recovery execution.
 ///

@@ -12,14 +12,14 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use aros_common::{run_output_with_timeout, Sha256Digest};
+use aros_common::{Sha256Digest, run_output_with_timeout};
 use aros_fetch::engine::cache::snapshot_verified_cache_payload;
 use flate2::read::GzDecoder;
 use serde::Serialize;
 use tar::{Archive, EntryType};
 
-use crate::source_lock::{HostPythonPackage, SourceLock};
 use crate::ContractError;
+use crate::source_lock::{HostPythonPackage, SourceLock};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const CAPTURE_LIMIT: usize = 16 * 1024;

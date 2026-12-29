@@ -641,11 +641,13 @@ fn rollback_secondary_failure_is_distinct_and_other_cleanup_continues() {
         "--output-gen",
         output_gen.to_str().unwrap(),
     ];
-    assert!(Command::new(env!("CARGO_BIN_EXE_aros-genmodule"))
-        .args(arguments)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_aros-genmodule"))
+            .args(arguments)
+            .status()
+            .unwrap()
+            .success()
+    );
     fs::write(
         module.join("test.conf"),
         "##begin config\nversion 3.0\n##end config\n",
@@ -833,12 +835,16 @@ fn noincludes_resource_no_longer_collides_with_a_case_variant_service() {
     assert_eq!(names_in(&include.join("proto")), ["filesystem.h"]);
     assert_eq!(names_in(&include.join("clib")), ["filesystem_protos.h"]);
     assert!(!include.join("conf-name-collisions.txt").exists());
-    assert!(build
-        .join("gen/rom/filesystem/FileSystem_libdefs.h")
-        .is_file());
-    assert!(build
-        .join("gen/net/efsservice/filesystem_libdefs.h")
-        .is_file());
+    assert!(
+        build
+            .join("gen/rom/filesystem/FileSystem_libdefs.h")
+            .is_file()
+    );
+    assert!(
+        build
+            .join("gen/net/efsservice/filesystem_libdefs.h")
+            .is_file()
+    );
 }
 
 #[test]
@@ -874,9 +880,11 @@ fn same_spelling_collision_stays_withheld_and_reported() {
     );
     let include = build.join("SDK/include");
     assert_eq!(names_in(&include.join("proto")), ["other.h"]);
-    assert!(fs::read_to_string(include.join("conf-name-collisions.txt"))
-        .unwrap()
-        .contains("dup"));
+    assert!(
+        fs::read_to_string(include.join("conf-name-collisions.txt"))
+            .unwrap()
+            .contains("dup")
+    );
 }
 
 #[test]

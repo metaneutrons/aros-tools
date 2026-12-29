@@ -4,13 +4,13 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use aros_common::{sha256_reader, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_reader};
 use tempfile::{Builder, TempDir};
 
-use super::{cache_failure, FailureHint, FetchResult, MAX_DOWNLOAD_BYTES};
+use super::{FailureHint, FetchResult, MAX_DOWNLOAD_BYTES, cache_failure};
 
 #[cfg(unix)]
-use rustix::fs::{self as rfs, Mode, OFlags, RenameFlags, CWD};
+use rustix::fs::{self as rfs, CWD, Mode, OFlags, RenameFlags};
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt as _;
 

@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget};
-use aros_common::sdk_release_lock::{SdkArtifactDigest, SdkReleaseLock, SDK_RELEASE_LOCK_SCHEMA};
+use aros_common::sdk_release_lock::{SDK_RELEASE_LOCK_SCHEMA, SdkArtifactDigest, SdkReleaseLock};
 use aros_common::{sha256_bytes, toolchain_tree_inventory_excluding};
 use aros_toolchain::sdk_package::{self, SdkPackageRequest};
 use aros_toolchain::sdk_store::{self, SdkStoreRequest};
@@ -309,10 +309,12 @@ fn extra_envelope_member_is_rejected_and_inventory_reports_malformed_metadata() 
         !inventory.findings.is_empty(),
         "inventory must report the malformed envelope"
     );
-    assert!(inventory
-        .findings
-        .iter()
-        .all(|finding| !finding.path.as_os_str().is_empty() && !finding.reason.is_empty()));
+    assert!(
+        inventory
+            .findings
+            .iter()
+            .all(|finding| !finding.path.as_os_str().is_empty() && !finding.reason.is_empty())
+    );
 }
 
 #[test]

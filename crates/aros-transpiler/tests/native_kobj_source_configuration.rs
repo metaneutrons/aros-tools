@@ -2,8 +2,8 @@
 
 use aros_transpiler::source_header_pipeline::SourceHeaderPipelineStep;
 use aros_transpiler::{
-    ast::ParsedMmakefile, dirs::DirVars, kobj_scoped_inputs::ScopedMakeWords,
-    parse_mmakefile_with_dirs_and_context, DependencyGraph, ModuleType, TargetContext,
+    DependencyGraph, ModuleType, TargetContext, ast::ParsedMmakefile, dirs::DirVars,
+    kobj_scoped_inputs::ScopedMakeWords, parse_mmakefile_with_dirs_and_context,
 };
 use std::path::{Path, PathBuf};
 
@@ -160,10 +160,12 @@ fn selected_p4_execbase_header_has_a_complete_smp_source_pipeline() {
     graph.copy_includes = parsed.copy_includes;
     let diagnostics = graph.bind_source_headers();
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-    assert!(graph
-        .source_layered_headers
-        .iter()
-        .any(|declaration| declaration.owner == "compiler-includes"));
+    assert!(
+        graph
+            .source_layered_headers
+            .iter()
+            .any(|declaration| declaration.owner == "compiler-includes")
+    );
     assert!(graph.header_transforms.iter().any(|transform| {
         transform.name == "includes-execbase_h"
             && transform.output == "${AROS_SDK_INCLUDE_DIR}/exec/execbase.h"
@@ -353,10 +355,12 @@ fn selected_p4_core_members_have_source_bound_native_configuration() {
             "{relative}: {:?}",
             inputs.funcinstr_libs
         );
-        assert!(inputs
-            .included_configuration_files
-            .iter()
-            .any(|file| &file.path == loaded_config));
+        assert!(
+            inputs
+                .included_configuration_files
+                .iter()
+                .any(|file| &file.path == loaded_config)
+        );
     }
 }
 
@@ -426,8 +430,10 @@ fn selected_p4_embedded_link() {
     let mut graph = DependencyGraph::new();
     graph.embedded_links.push(link);
     let output = aros_transpiler::generate_cmake(&graph);
-    assert!(output
-        .contains("set(AROS_CORE_BINARY_OBJECT \"${AROS_BUILD_DIR}/gen/rom/boot/ota-bsp.o\")"));
+    assert!(
+        output
+            .contains("set(AROS_CORE_BINARY_OBJECT \"${AROS_BUILD_DIR}/gen/rom/boot/ota-bsp.o\")")
+    );
 }
 
 #[test]

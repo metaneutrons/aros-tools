@@ -1,7 +1,7 @@
 use super::{
-    capture_kobj_scoped_inputs, capture_kobj_scoped_inputs_for_module,
-    capture_kobj_scoped_inputs_with_known_source_includes, collect_bounded_include_matches,
-    KobjModuleArgs, KobjScopedInputs, ScopedMakeWords,
+    KobjModuleArgs, KobjScopedInputs, ScopedMakeWords, capture_kobj_scoped_inputs,
+    capture_kobj_scoped_inputs_for_module, capture_kobj_scoped_inputs_with_known_source_includes,
+    collect_bounded_include_matches,
 };
 use crate::dirs::DirVars;
 use crate::parser::TargetContext;

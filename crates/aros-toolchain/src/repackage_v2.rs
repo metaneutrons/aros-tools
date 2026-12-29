@@ -11,16 +11,16 @@ use aros_common::publication::{
     filesystem_paths_overlap, validate_existing_directory_prefix_nofollow,
 };
 
-use crate::package::{package_with_format, PackageFormat, PackageRequest};
-use crate::package_extract::{
-    checked_absent_root, verify_and_extract_with_format, PackageExtractionRequest,
-};
-use crate::package_verify::{verify_with_format, PackageVerificationRequest};
-use crate::recovery::RecoveryDecision;
-use crate::recovery_v2::{readback_recovery_bytes_v2, RecoveryByteReadbackRequestV2};
-use crate::release_index::{compare_package_sets, PackageSetComparison};
-use crate::repackage::{RepackageOutput, VerifiedPackageRepackageOutput};
 use crate::ContractError;
+use crate::package::{PackageFormat, PackageRequest, package_with_format};
+use crate::package_extract::{
+    PackageExtractionRequest, checked_absent_root, verify_and_extract_with_format,
+};
+use crate::package_verify::{PackageVerificationRequest, verify_with_format};
+use crate::recovery::RecoveryDecision;
+use crate::recovery_v2::{RecoveryByteReadbackRequestV2, readback_recovery_bytes_v2};
+use crate::release_index::{PackageSetComparison, compare_package_sets};
+use crate::repackage::{RepackageOutput, VerifiedPackageRepackageOutput};
 
 /// Explicit selected lane and four fresh, nonoverlapping local destinations.
 ///

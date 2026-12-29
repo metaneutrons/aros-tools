@@ -7,9 +7,9 @@
 use crate::dirs::DirVars;
 use crate::literal_objects::LiteralObjectDecl;
 use crate::make_expr::{
-    evaluate_make_expr, evaluate_make_list, MakeExprContext, MakeVariableLookup,
+    MakeExprContext, MakeVariableLookup, evaluate_make_expr, evaluate_make_list,
 };
-use crate::make_vars::{strip_make_comment, variable_assignment, ConditionalTruth, VarScope};
+use crate::make_vars::{ConditionalTruth, VarScope, strip_make_comment, variable_assignment};
 use crate::parser::macro_invocations;
 use crate::source_archive_rules::{ArchiveMembers, SourceArchiveDecl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1367,8 +1367,8 @@ fn source_alias_tail(source: &str) -> Result<&str, String> {
 mod tests {
     use super::*;
     use crate::make_vars::collect_vars_impl;
-    use crate::parser::join_continuations;
     use crate::parser::TargetContext;
+    use crate::parser::join_continuations;
     use crate::source_archive_rules::collect_from_snapshot as collect_archives;
     use tempfile::TempDir;
 
@@ -1705,9 +1705,11 @@ $(OBJDIR)/%.o : %.c\n\
         );
         assert!(groups.is_empty());
         assert_eq!(rejected[0].owner, "hidd-serial-stubs");
-        assert!(rejected[0]
-            .reason
-            .contains("locally redefines `%compile_q`"));
+        assert!(
+            rejected[0]
+                .reason
+                .contains("locally redefines `%compile_q`")
+        );
     }
 
     #[test]
@@ -1810,9 +1812,11 @@ $(OBJDIR)/%.o : %.c\n\
             &[archive(&extra_recipe_fixture, &["autoinit-aros"])],
         );
         assert!(groups.is_empty());
-        assert!(rejected[0]
-            .reason
-            .contains("one unconditional `%compile_q`"));
+        assert!(
+            rejected[0]
+                .reason
+                .contains("one unconditional `%compile_q`")
+        );
     }
 
     #[test]

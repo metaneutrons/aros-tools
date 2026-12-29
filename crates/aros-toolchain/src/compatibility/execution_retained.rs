@@ -5,26 +5,25 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use aros_common::{
-    publication_journal_lock_path, publication_journal_path, ArosCompilerIdentity,
-    CancellationToken,
+    ArosCompilerIdentity, CancellationToken, publication_journal_lock_path,
+    publication_journal_path,
 };
 
 use super::{
-    execute_native_compatibility, package_binding_required, receipt_ports_sources,
-    revalidate_bound_roots, standalone_triples, validate_inputs, CompatibilityPhase,
-    NativeCompatibilityCommandLogs, NativeCompatibilityExpectedPackage,
+    CompatibilityPhase, NativeCompatibilityCommandLogs, NativeCompatibilityExpectedPackage,
     NativeCompatibilityExpectedPortSource, NativeCompatibilityReceiptReadback,
     NativeCompatibilityReport, NativeCompatibilityRequest, StandaloneOutputRequest,
-    StandaloneTargetArtifacts,
+    StandaloneTargetArtifacts, execute_native_compatibility, package_binding_required,
+    receipt_ports_sources, revalidate_bound_roots, standalone_triples, validate_inputs,
 };
+use crate::ContractError;
 use crate::compatibility::{
+    CompatibilityHelperReport, NativeCompatibilityEnvironmentIdentity,
     derive_native_compatibility_environment_identity_with_epoch,
-    verify_standalone_outputs_with_compilers, CompatibilityHelperReport,
-    NativeCompatibilityEnvironmentIdentity,
+    verify_standalone_outputs_with_compilers,
 };
 use crate::profiles::Profiles;
 use crate::recipe::GitObjectId;
-use crate::ContractError;
 
 /// Execute compatibility and read back its retained evidence independently.
 ///

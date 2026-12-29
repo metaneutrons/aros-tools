@@ -1,21 +1,21 @@
 //! Locked AROS cross-toolchain installation, resolution, and verification.
 
 use crate::artifact::{
-    aros_home, command_exists, commit_staging, extract_to_staging, obtain_archive,
-    require_absolute_state_path, INSTALL_COMPLETE_FILE,
+    INSTALL_COMPLETE_FILE, aros_home, command_exists, commit_staging, extract_to_staging,
+    obtain_archive, require_absolute_state_path,
 };
 use crate::host_compiler::host_platform_key;
 use crate::toolchain_management::ResultFormat;
-use aros_common::local_toolchain::{LocalToolchainDescriptor, LOCAL_TOOLCHAIN_DESCRIPTOR_FILE};
+use aros_common::local_toolchain::{LOCAL_TOOLCHAIN_DESCRIPTOR_FILE, LocalToolchainDescriptor};
 use aros_common::target::TargetProfile;
-use aros_common::toolchain_layout::{ToolchainToolLayout, TOOLCHAIN_TOOLS_FILE};
+use aros_common::toolchain_layout::{TOOLCHAIN_TOOLS_FILE, ToolchainToolLayout};
 use aros_common::toolchain_manifest::{
-    ArosCompilerIdentity, ArosToolchainArtifact, ArosToolchainLock, ArosToolchainManifest,
-    AROS_TOOLCHAIN_MANIFEST_FILE,
+    AROS_TOOLCHAIN_MANIFEST_FILE, ArosCompilerIdentity, ArosToolchainArtifact, ArosToolchainLock,
+    ArosToolchainManifest,
 };
 use aros_common::toolchain_tree_inventory;
-use console::{style, Emoji};
-use miette::{bail, IntoDiagnostic, Result, WrapErr};
+use console::{Emoji, style};
+use miette::{IntoDiagnostic, Result, WrapErr, bail};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1112,7 +1112,7 @@ fn smoke_toolchain_tools_with_timeout(
 mod tests {
     use super::*;
     use aros_common::toolchain_manifest::{
-        ArosToolchainManifestEntry, AROS_TOOLCHAIN_MANIFEST_SCHEMA,
+        AROS_TOOLCHAIN_MANIFEST_SCHEMA, ArosToolchainManifestEntry,
     };
     use serde_json::json;
 
@@ -1315,11 +1315,13 @@ mod tests {
         assert_eq!(resolved.source, ToolchainSource::LocalCompilerOnly);
         assert_eq!(resolved.target_triple, "riscv-aros");
         assert_eq!(resolved.release_id, None);
-        assert!(resolved
-            .paths
-            .executable_roles
-            .iter()
-            .any(|(role, _)| *role == "objdump"));
+        assert!(
+            resolved
+                .paths
+                .executable_roles
+                .iter()
+                .any(|(role, _)| *role == "objdump")
+        );
     }
 
     #[cfg(unix)]
@@ -1430,9 +1432,11 @@ mod tests {
         let error = resolve_for_build(checkout.path(), "pc-x86_64", None, true)
             .await
             .unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("failed to load AROS toolchain lock"));
+        assert!(
+            error
+                .to_string()
+                .contains("failed to load AROS toolchain lock")
+        );
     }
 
     #[test]
@@ -1526,11 +1530,10 @@ mod tests {
                 .unwrap()
                 .collect_aros32
         );
-        assert!(validate_manifest_collector_contract(
-            &collector_manifest("pc-x86_64", false),
-            None
-        )
-        .is_err());
+        assert!(
+            validate_manifest_collector_contract(&collector_manifest("pc-x86_64", false), None)
+                .is_err()
+        );
         assert!(
             validate_manifest_collector_contract(&collector_manifest("arm-raspi", true), None)
                 .is_err()

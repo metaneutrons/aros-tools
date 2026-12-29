@@ -3,15 +3,15 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::ContractError;
 use crate::native_candidate::{
-    readback_release_compatibility_v2, ReleaseCompatibilityReadbackRequestV2,
-    ReleaseCompatibilityReadbackV2,
+    ReleaseCompatibilityReadbackRequestV2, ReleaseCompatibilityReadbackV2,
+    readback_release_compatibility_v2,
 };
 use crate::sdk_generation::{
-    readback_generation, SdkGenerationReadback, SdkGenerationReadbackRequest,
+    SdkGenerationReadback, SdkGenerationReadbackRequest, readback_generation,
 };
 use crate::sdk_generation_lanes::ExpectedSdkGenerationLane;
-use crate::ContractError;
 
 /// Complete compiler/release selections and every independently selected SDK
 /// generation. These declarations do not authenticate their owning jobs.
@@ -323,9 +323,9 @@ mod root_tests {
 
     #[test]
     fn canonical_sdk_join_rejects_valid_same_identity_with_different_payload_bytes() {
-        use crate::sdk_package::{package, verify, SdkPackageRequest, SdkVerificationRequest};
+        use crate::sdk_package::{SdkPackageRequest, SdkVerificationRequest, package, verify};
         use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget};
-        use aros_common::{sha256_bytes, toolchain_tree_inventory_excluding, Sha256Digest};
+        use aros_common::{Sha256Digest, sha256_bytes, toolchain_tree_inventory_excluding};
         use std::collections::BTreeMap;
 
         let temporary = tempfile::tempdir().unwrap();

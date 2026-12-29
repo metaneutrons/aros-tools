@@ -1,7 +1,7 @@
 //! Strict local board-profile schema, validation, and template generation.
 
 pub use aros_common::board_registry::BoardId;
-use aros_common::board_registry::{built_in_board_registry, BoardContract, BoardRegistry};
+use aros_common::board_registry::{BoardContract, BoardRegistry, built_in_board_registry};
 use miette::Result;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -899,17 +899,28 @@ power_control = "manual"
     let legacy_arch = defaults.legacy_core_architecture().unwrap_or("REPLACE_ME");
     match contract.backend() {
         "raspberry-pi" => {
-            let dtb = contract.device_tree().ok_or_else(|| miette::miette!(
-                "Model '{}' has no Raspberry Pi DTB contract.", contract.id()
-            ))?;
-            append_template(&mut text, format_args!(
-                "\n[boards.{board_name}.raspberry_pi]\ndtb_path = \"/REPLACE_ME/{dtb}\"\ncore_kobj_dir = \"/REPLACE_ME/legacy-build/bin/{legacy_arch}/gen/kobjs\"\n"
-            ))?;
+            let dtb = contract.device_tree().ok_or_else(|| {
+                miette::miette!(
+                    "Model '{}' has no Raspberry Pi DTB contract.",
+                    contract.id()
+                )
+            })?;
+            append_template(
+                &mut text,
+                format_args!(
+                    "\n[boards.{board_name}.raspberry_pi]\ndtb_path = \"/REPLACE_ME/{dtb}\"\ncore_kobj_dir = \"/REPLACE_ME/legacy-build/bin/{legacy_arch}/gen/kobjs\"\n"
+                ),
+            )?;
         }
-        "opensbi-uefi" => append_template(&mut text, format_args!(
-            "\n# UEFI ESP only: create a verified image with `aros board sd image`.\n[boards.{board_name}.opensbi_uefi]\ncore_kobj_dir = \"/REPLACE_ME/legacy-build/bin/{legacy_arch}/gen/kobjs\"\n"
-        ))?,
-        _ => { miette::bail!("Unsupported board backend capability."); },
+        "opensbi-uefi" => append_template(
+            &mut text,
+            format_args!(
+                "\n# UEFI ESP only: create a verified image with `aros board sd image`.\n[boards.{board_name}.opensbi_uefi]\ncore_kobj_dir = \"/REPLACE_ME/legacy-build/bin/{legacy_arch}/gen/kobjs\"\n"
+            ),
+        )?,
+        _ => {
+            miette::bail!("Unsupported board backend capability.");
+        }
     }
     match transport {
         Transport::NativeTftp => append_template(
@@ -1147,7 +1158,7 @@ fn validate_raspberry_pi_dtb(model: &BoardId, path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        create_template, default_config_path_from, load_board, prepare_template, BoardId, Transport,
+        BoardId, Transport, create_template, default_config_path_from, load_board, prepare_template,
     };
     use std::ffi::OsString;
 
@@ -1295,9 +1306,11 @@ mod tests {
         )
         .expect_err("Pi 5 USB-ECM has no reviewed contract");
 
-        assert!(error
-            .to_string()
-            .contains("Model 'rpi5' has no reviewed 'uboot-usb-ecm' template"));
+        assert!(
+            error
+                .to_string()
+                .contains("Model 'rpi5' has no reviewed 'uboot-usb-ecm' template")
+        );
     }
 
     #[test]
@@ -1380,10 +1393,12 @@ mod tests {
         .expect("configuration");
 
         let board = load_board(Some(&config), "titan").expect("board");
-        assert!(board
-            .raspberry_pi_dtb_path(root, None)
-            .expect("no Pi DTB")
-            .is_none());
+        assert!(
+            board
+                .raspberry_pi_dtb_path(root, None)
+                .expect("no Pi DTB")
+                .is_none()
+        );
         assert_eq!(
             board
                 .opensbi_core_kobj_dir(root, None)
@@ -1404,9 +1419,11 @@ mod tests {
         .expect("configuration");
 
         let error = load_board(Some(&config), "invalid").expect_err("must reject mismatch");
-        assert!(error
-            .to_string()
-            .contains("requires backend 'opensbi-uefi'"));
+        assert!(
+            error
+                .to_string()
+                .contains("requires backend 'opensbi-uefi'")
+        );
     }
 
     #[test]

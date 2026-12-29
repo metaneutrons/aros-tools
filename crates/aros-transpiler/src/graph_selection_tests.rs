@@ -87,9 +87,11 @@ fn writefiles_stamp_rejects_selected_python_and_flexcat_owner_collisions() {
         }))
         .unwrap(),
     );
-    assert!(graph
-        .selected_dependency_closure(&["unrelated-root".into()], &TargetContext::default(), &[])
-        .is_ok());
+    assert!(
+        graph
+            .selected_dependency_closure(&["unrelated-root".into()], &TargetContext::default(), &[])
+            .is_ok()
+    );
     let error = graph
         .selected_dependency_closure(&["shared-generator".into()], &TargetContext::default(), &[])
         .unwrap_err();
@@ -191,9 +193,11 @@ fn assembly_header_selection_keeps_its_source_prerequisites_and_emits_real_produ
         "provider-riscv".into(),
         target("provider-riscv", ModuleType::Program),
     );
-    assert!(graph
-        .selected_dependency_closure(&["provider-riscv".into()], &context, &[])
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(&["provider-riscv".into()], &context, &[])
+            .is_err()
+    );
 }
 
 #[test]
@@ -241,9 +245,11 @@ fn assembly_headers_share_aggregates_without_sibling_dependency_cycles() {
         assert!(!declaration.contains("DEPENDS \"second\""));
     }
     graph.assembly_headers[1].header_output = graph.assembly_headers[0].header_output.clone();
-    assert!(graph
-        .selected_dependency_closure(&["headers".into()], &context, &[])
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(&["headers".into()], &context, &[])
+            .is_err()
+    );
 }
 
 #[test]
@@ -286,11 +292,13 @@ fn selected_architecture_objects_retain_their_module_declaration_without_a_back_
     graph.retain_native_selection(&selected, &context).unwrap();
     assert!(graph.arch_sources.contains_key("kernel-example"));
     assert!(!graph.arch_sources.contains_key("unrelated"));
-    assert!(graph
-        .native_selected_runtime_modules
-        .as_ref()
-        .unwrap()
-        .contains("kernel-example"));
+    assert!(
+        graph
+            .native_selected_runtime_modules
+            .as_ref()
+            .unwrap()
+            .contains("kernel-example")
+    );
     assert_eq!(graph.arch_endpoint_effects.len(), 1);
 }
 
@@ -357,11 +365,13 @@ fn selected_architecture_client_linklib_retains_its_bound_module_without_a_back_
     assert!(graph.targets.contains_key("libstdc"));
     assert_eq!(graph.arch_sources.len(), 1);
     assert_eq!(graph.arch_sources["libstdc"][0].linklib_files, ["mathinit"]);
-    assert!(!graph
-        .native_selected_runtime_modules
-        .as_ref()
-        .unwrap()
-        .contains("libstdc"));
+    assert!(
+        !graph
+            .native_selected_runtime_modules
+            .as_ref()
+            .unwrap()
+            .contains("libstdc")
+    );
     assert_eq!(
         graph.native_selected_client_archives.as_ref().unwrap(),
         &BTreeSet::from(["libstdc-linklib".to_owned()])
@@ -563,16 +573,20 @@ fn datatype_client_archive_selection_retains_client_sources_without_runtime_owne
     graph
         .retain_native_selection(&selected, &TargetContext::default())
         .unwrap();
-    assert!(graph
-        .native_selected_runtime_modules
-        .as_ref()
-        .unwrap()
-        .is_empty());
-    assert!(graph
-        .native_selected_client_archives
-        .as_ref()
-        .unwrap()
-        .contains(&format!("{owner}-linklib")));
+    assert!(
+        graph
+            .native_selected_runtime_modules
+            .as_ref()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        graph
+            .native_selected_client_archives
+            .as_ref()
+            .unwrap()
+            .contains(&format!("{owner}-linklib"))
+    );
     assert!(graph.resolve_use_libs().is_empty());
     assert_eq!(graph.targets[owner].module_type, ModuleType::Datatype);
     assert_eq!(
@@ -626,22 +640,28 @@ fn literal_object_groups_refuse_conflicting_kinds_and_outputs() {
             owner: "shared".into(),
             directories: vec!["${AROS_BUILD_DIR}/gen/compiler/example".into()],
         });
-    assert!(graph
-        .selected_dependency_closure(&["shared".into()], &context, &[])
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(&["shared".into()], &context, &[])
+            .is_err()
+    );
     graph.directory_setups.clear();
     graph.literal_object_groups.push(literal_group("other"));
     graph.literal_object_groups[1].objects[0]
         .arguments
         .push("-g".into());
-    assert!(graph
-        .selected_dependency_closure(&["shared".into(), "other".into()], &context, &[])
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(&["shared".into(), "other".into()], &context, &[])
+            .is_err()
+    );
     graph.literal_object_groups.pop();
     graph.sdk_object_groups.push(sdk_group("sdk"));
-    assert!(graph
-        .selected_dependency_closure(&["shared".into(), "sdk".into()], &context, &[])
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(&["shared".into(), "sdk".into()], &context, &[])
+            .is_err()
+    );
 }
 
 #[test]
@@ -655,16 +675,20 @@ fn literal_source_dependencies_have_unique_selected_file_ownership() {
     });
     graph.literal_object_groups.push(group);
     let context = TargetContext::default();
-    assert!(graph
-        .selected_dependency_closure(&["unit".into()], &context, &[])
-        .is_ok());
+    assert!(
+        graph
+            .selected_dependency_closure(&["unit".into()], &context, &[])
+            .is_ok()
+    );
     let mut sdk = sdk_group("sdk");
     sdk.objects[0].intermediate = "${AROS_BUILD_DIR}/gen/compiler/example/entry.d".into();
     graph.sdk_object_groups.push(sdk);
     // Unselected writers cannot poison the selected closure.
-    assert!(graph
-        .selected_dependency_closure(&["unit".into()], &context, &[])
-        .is_ok());
+    assert!(
+        graph
+            .selected_dependency_closure(&["unit".into()], &context, &[])
+            .is_ok()
+    );
     let error = graph
         .selected_dependency_closure(&["unit".into(), "sdk".into()], &context, &[])
         .unwrap_err();
@@ -707,17 +731,21 @@ fn shared_sdk_objects_require_identical_declarations_and_unique_provider_kinds()
     graph.sdk_object_groups = vec![sdk_group("sdk-a"), sdk_group("sdk-b")];
     let roots = ["sdk-a".into(), "sdk-b".into()];
     let context = TargetContext::default();
-    assert!(graph
-        .selected_dependency_closure(&roots, &context, &[])
-        .is_ok());
+    assert!(
+        graph
+            .selected_dependency_closure(&roots, &context, &[])
+            .is_ok()
+    );
     graph.sdk_object_groups[1].objects[0]
         .defines
         .push("ALTERED=1".into());
-    assert!(graph
-        .selected_dependency_closure(&roots, &context, &[])
-        .unwrap_err()
-        .to_string()
-        .contains("conflicting ownership"));
+    assert!(
+        graph
+            .selected_dependency_closure(&roots, &context, &[])
+            .unwrap_err()
+            .to_string()
+            .contains("conflicting ownership")
+    );
     graph.sdk_object_groups[1].objects[0].defines.clear();
     graph
         .directory_setups
@@ -725,11 +753,13 @@ fn shared_sdk_objects_require_identical_declarations_and_unique_provider_kinds()
             owner: "sdk-a".into(),
             directories: vec!["${AROS_BUILD_DIR}/gen/compiler/example".into()],
         });
-    assert!(graph
-        .selected_dependency_closure(&roots, &context, &[])
-        .unwrap_err()
-        .to_string()
-        .contains("conflicting concrete producers"));
+    assert!(
+        graph
+            .selected_dependency_closure(&roots, &context, &[])
+            .unwrap_err()
+            .to_string()
+            .contains("conflicting concrete producers")
+    );
 }
 
 #[test]
@@ -1014,8 +1044,10 @@ fn generated_headers_of_a_foreign_module_are_public_when_includes_reaches_them()
         graph.foreign_public_modules.iter().collect::<Vec<_>>(),
         ["reached-owner"]
     );
-    assert!(crate::generator::generate_cmake(&graph)
-        .contains("aros_publish_module_headers(\"reached-owner\")"));
+    assert!(
+        crate::generator::generate_cmake(&graph)
+            .contains("aros_publish_module_headers(\"reached-owner\")")
+    );
 }
 
 #[test]
@@ -1118,9 +1150,11 @@ fn native_contract_archive_root_rejects_source_and_target_collision() {
         )
         .unwrap_err();
 
-    assert!(error
-        .to_string()
-        .contains("native archive foo requires one applicable producer"));
+    assert!(
+        error
+            .to_string()
+            .contains("native archive foo requires one applicable producer")
+    );
     assert!(error.to_string().contains("native-foo"));
     assert!(error.to_string().contains("linklibs-foo-source-archive"));
 }
@@ -1155,9 +1189,11 @@ fn native_contract_archive_root_keeps_architecture_and_32bit_filters() {
             &native_context(),
         )
         .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("native archive foo requires one applicable producer"));
+    assert!(
+        error
+            .to_string()
+            .contains("native archive foo requires one applicable producer")
+    );
     assert!(error.to_string().contains("found []"));
 }
 
@@ -1234,9 +1270,11 @@ fn optional_graph() -> (DependencyGraph, TargetContext) {
 #[test]
 fn optional_selector_cannot_erase_an_active_virtual_dependency() {
     let (mut graph, context) = optional_graph();
-    assert!(graph
-        .selected_dependency_closure(&["includes".into()], &context, &[])
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(&["includes".into()], &context, &[])
+            .is_err()
+    );
     let error = graph
         .omit_absent_optional_meta_dependencies(&[optional_variant()], &context, &[])
         .unwrap_err()
@@ -1250,9 +1288,11 @@ fn optional_selector_cannot_erase_an_active_virtual_dependency() {
         .get_mut("includes")
         .unwrap()
         .insert("literal-typo".into());
-    assert!(graph
-        .selected_dependency_closure(&["includes".into()], &context, &[])
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(&["includes".into()], &context, &[])
+            .is_err()
+    );
 }
 
 #[test]
@@ -1269,17 +1309,25 @@ fn optional_selector_preserves_present_and_rejected_providers() {
         } else {
             vec![]
         };
-        assert!(graph
-            .omit_absent_optional_meta_dependencies(&[optional_variant()], &context, &diagnostics)
-            .unwrap()
-            .is_empty());
+        assert!(
+            graph
+                .omit_absent_optional_meta_dependencies(
+                    &[optional_variant()],
+                    &context,
+                    &diagnostics
+                )
+                .unwrap()
+                .is_empty()
+        );
         let selected =
             graph.selected_dependency_closure(&["includes".into()], &context, &diagnostics);
         if rejected {
-            assert!(selected
-                .unwrap_err()
-                .to_string()
-                .contains("fixture capability"));
+            assert!(
+                selected
+                    .unwrap_err()
+                    .to_string()
+                    .contains("fixture capability")
+            );
         } else {
             assert!(selected.unwrap().contains("includes-fixture-"));
         }
@@ -1323,9 +1371,11 @@ fn disabled_owner_dependency_is_an_upstream_error_not_an_optional_omission() {
             assert!(error.contains("disabled-pkgconfig"));
         }
         assert!(graph.meta_targets["includes"].contains("disabled-pkgconfig"));
-        assert!(graph
-            .selected_dependency_closure(&["includes".into()], &context, &diagnostics)
-            .is_err());
+        assert!(
+            graph
+                .selected_dependency_closure(&["includes".into()], &context, &diagnostics)
+                .is_err()
+        );
     }
 }
 
@@ -1351,13 +1401,17 @@ fn disabled_owner_attribution_never_hides_a_declared_provider() {
         Some(crate::sdk_text_rules::DISABLED_OWNER_DIAGNOSTIC_MODE.into());
     let diagnostics = [attributed];
     let context = TargetContext::default();
-    assert!(graph
-        .omit_absent_optional_meta_dependencies(&[declaration], &context, &diagnostics)
-        .unwrap()
-        .is_empty());
-    assert!(graph
-        .selected_dependency_closure(&["includes".into()], &context, &diagnostics)
-        .is_err());
+    assert!(
+        graph
+            .omit_absent_optional_meta_dependencies(&[declaration], &context, &diagnostics)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        graph
+            .selected_dependency_closure(&["includes".into()], &context, &diagnostics)
+            .is_err()
+    );
 }
 
 #[test]
@@ -1370,35 +1424,43 @@ fn disabled_owner_attribution_without_optional_contract_remains_fatal() {
     let mut attributed = diagnostic(Some("disabled-pkgconfig"));
     attributed.context.as_mut().unwrap().mode =
         Some(crate::sdk_text_rules::DISABLED_OWNER_DIAGNOSTIC_MODE.into());
-    assert!(graph
-        .selected_dependency_closure(
-            &["includes".into()],
-            &TargetContext::default(),
-            &[attributed],
-        )
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(
+                &["includes".into()],
+                &TargetContext::default(),
+                &[attributed],
+            )
+            .is_err()
+    );
 }
 
 #[test]
 fn optional_selectors_reject_unknown_literal_and_unproven_edges() {
     let (graph, mut context) = optional_graph();
     context.variant = None;
-    assert!(graph
-        .omit_absent_optional_meta_dependencies(&[optional_variant()], &context, &[])
-        .is_err());
+    assert!(
+        graph
+            .omit_absent_optional_meta_dependencies(&[optional_variant()], &context, &[])
+            .is_err()
+    );
     // Validation is transactional: the failed probe leaves the graph intact.
     assert!(graph.meta_targets["includes"].contains(&optional_variant().dependency));
     context.variant = Some(String::new());
     let mut wrong = optional_variant();
     wrong.dependency = "literal-typo".into();
-    assert!(graph
-        .omit_absent_optional_meta_dependencies(&[wrong], &context, &[])
-        .is_err());
+    assert!(
+        graph
+            .omit_absent_optional_meta_dependencies(&[wrong], &context, &[])
+            .is_err()
+    );
     wrong = optional_variant();
     wrong.target = "unproven".into();
-    assert!(graph
-        .omit_absent_optional_meta_dependencies(&[wrong], &context, &[])
-        .is_err());
+    assert!(
+        graph
+            .omit_absent_optional_meta_dependencies(&[wrong], &context, &[])
+            .is_err()
+    );
 }
 
 #[test]
@@ -1414,9 +1476,15 @@ fn optional_architecture_edge_does_not_prove_concrete_owner_capability() {
         } else {
             vec![diagnostic(Some("includes"))]
         };
-        assert!(graph
-            .omit_absent_optional_meta_dependencies(&[optional_variant()], &context, &diagnostics)
-            .is_err());
+        assert!(
+            graph
+                .omit_absent_optional_meta_dependencies(
+                    &[optional_variant()],
+                    &context,
+                    &diagnostics
+                )
+                .is_err()
+        );
         let selected =
             graph.selected_dependency_closure(&["includes".into()], &context, &diagnostics);
         assert!(selected.is_err());
@@ -1462,19 +1530,29 @@ fn unselected_dynamic_aggregate_does_not_relax_selected_endpoints() {
         name: "icons-${UNKNOWN}".into(),
         dependencies: vec!["also-${UNKNOWN}".into()],
     });
-    assert!(graph
-        .selected_dependency_closure(&["core".into()], &TargetContext::default(), &[])
-        .is_ok());
-    assert!(graph
-        .selected_dependency_closure(&["icons-${UNKNOWN}".into()], &TargetContext::default(), &[])
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(&["core".into()], &TargetContext::default(), &[])
+            .is_ok()
+    );
+    assert!(
+        graph
+            .selected_dependency_closure(
+                &["icons-${UNKNOWN}".into()],
+                &TargetContext::default(),
+                &[]
+            )
+            .is_err()
+    );
     graph.add_meta_rule(MetaTargetRule {
         name: "core".into(),
         dependencies: vec!["icons-${UNKNOWN}".into()],
     });
-    assert!(graph
-        .selected_dependency_closure(&["core".into()], &TargetContext::default(), &[])
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(&["core".into()], &TargetContext::default(), &[])
+            .is_err()
+    );
 }
 
 #[test]
@@ -1484,29 +1562,39 @@ fn selected_unowned_missing_and_dynamic_dependencies_fail_closed() {
         name: "core".into(),
         dependencies: vec!["rejected".into()],
     });
-    assert!(graph
-        .selected_dependency_closure(
-            &["core".into()],
-            &TargetContext::default(),
-            &[diagnostic(Some("rejected"))]
-        )
-        .is_err());
-    assert!(graph
-        .selected_dependency_closure(
-            &["core".into()],
-            &TargetContext::default(),
-            &[diagnostic(None)]
-        )
-        .is_err());
-    assert!(graph
-        .selected_dependency_closure(&["missing".into()], &TargetContext::default(), &[])
-        .is_err());
-    assert!(graph
-        .selected_dependency_closure(&["core".into()], &TargetContext::default(), &[])
-        .is_err());
-    assert!(graph
-        .selected_dependency_closure(&[], &TargetContext::default(), &[])
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(
+                &["core".into()],
+                &TargetContext::default(),
+                &[diagnostic(Some("rejected"))]
+            )
+            .is_err()
+    );
+    assert!(
+        graph
+            .selected_dependency_closure(
+                &["core".into()],
+                &TargetContext::default(),
+                &[diagnostic(None)]
+            )
+            .is_err()
+    );
+    assert!(
+        graph
+            .selected_dependency_closure(&["missing".into()], &TargetContext::default(), &[])
+            .is_err()
+    );
+    assert!(
+        graph
+            .selected_dependency_closure(&["core".into()], &TargetContext::default(), &[])
+            .is_err()
+    );
+    assert!(
+        graph
+            .selected_dependency_closure(&[], &TargetContext::default(), &[])
+            .is_err()
+    );
     assert!(endpoint("core-${AROS_TARGET_CPU}", &TargetContext::default()).is_err());
     assert!(endpoint("core-${UNKNOWN}", &TargetContext::default()).is_err());
 }
@@ -1710,11 +1798,13 @@ fn selected_kobj_retains_runtime_mode_for_its_module() {
         .unwrap();
 
     assert!(graph.targets.contains_key("kobj-library"));
-    assert!(graph
-        .native_selected_runtime_modules
-        .as_ref()
-        .unwrap()
-        .contains("kobj-library"));
+    assert!(
+        graph
+            .native_selected_runtime_modules
+            .as_ref()
+            .unwrap()
+            .contains("kobj-library")
+    );
     assert!(!crate::generate_cmake(&graph).contains("    CLIENTS_ONLY"));
 }
 
@@ -1935,20 +2025,24 @@ fn fetched_copy_includes_reject_selected_ties_but_ignore_unselected_ties() {
         dependencies: Vec::new(),
     });
 
-    assert!(graph
-        .selected_dependency_closure(
-            &["unrelated-root".to_owned()],
-            &TargetContext::default(),
-            &[],
-        )
-        .is_ok());
-    assert!(graph
-        .selected_dependency_closure(
-            &["fixture-headers".to_owned()],
-            &TargetContext::default(),
-            &[],
-        )
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(
+                &["unrelated-root".to_owned()],
+                &TargetContext::default(),
+                &[],
+            )
+            .is_ok()
+    );
+    assert!(
+        graph
+            .selected_dependency_closure(
+                &["fixture-headers".to_owned()],
+                &TargetContext::default(),
+                &[],
+            )
+            .is_err()
+    );
 }
 
 #[test]
@@ -2061,12 +2155,16 @@ fn profile_excludes_only_unreferenced_foreign_operations() {
         });
     }
     let mut failures = vec![foreign.clone()];
-    assert!(graph
-        .partition_profile_failures(&ctx, &mut failures)
-        .is_empty());
-    assert!(failures[0]
-        .message
-        .contains("root -> middle -> foreign-tool"));
+    assert!(
+        graph
+            .partition_profile_failures(&ctx, &mut failures)
+            .is_empty()
+    );
+    assert!(
+        failures[0]
+            .message
+            .contains("root -> middle -> foreign-tool")
+    );
     let error = graph
         .selected_dependency_closure(&["root".into()], &ctx, &[foreign])
         .unwrap_err()
@@ -2213,14 +2311,18 @@ $(GENDIR)/misc/start.elf: $(DATA) $(SRCDIR)/kernel/linker.lds $(SRCDIR)/kernel/c
     other.arch = "x86_64-pc".into();
     other.file = "arch/x86_64-pc/boot/mmakefile.src".into();
     graph.packages.push(other);
-    assert!(graph
-        .native_contract_roots(&policy, &native_context())
-        .is_err());
+    assert!(
+        graph
+            .native_contract_roots(&policy, &native_context())
+            .is_err()
+    );
     graph.packages.pop();
     graph.packages[0].output.push_str(".other");
-    assert!(graph
-        .native_contract_roots(&policy, &native_context())
-        .is_err());
+    assert!(
+        graph
+            .native_contract_roots(&policy, &native_context())
+            .is_err()
+    );
     for (from, to) in [
         ("-I binary", "-I elf"),
         ("elf32-littleriscv", "elf64-littleriscv"),

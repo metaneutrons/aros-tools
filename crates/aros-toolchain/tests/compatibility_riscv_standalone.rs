@@ -3,17 +3,18 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::{symlink, MetadataExt};
+use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use aros_common::{
-    elf::{self, riscv::TargetContract, AROS_ABI_VERSION, OS_ABI_AROS},
-    sha256_bytes, ArosCompilerIdentity, DiagnosticCode,
+    ArosCompilerIdentity, DiagnosticCode,
+    elf::{self, AROS_ABI_VERSION, OS_ABI_AROS, riscv::TargetContract},
+    sha256_bytes,
 };
 use aros_toolchain::compatibility::{
-    verify_standalone_outputs, verify_standalone_outputs_with_compilers, StandaloneOutputRequest,
-    StandaloneTargetArtifacts,
+    StandaloneOutputRequest, StandaloneTargetArtifacts, verify_standalone_outputs,
+    verify_standalone_outputs_with_compilers,
 };
 
 const RV32_TRIPLE: &str = "riscv-unknown-aros";
@@ -399,9 +400,11 @@ fn one_target_request(
 fn assert_ax0703(error: &aros_toolchain::ContractError, untrusted_path: Option<&str>) {
     let diagnostics = &error.diagnostics().diagnostics;
     assert!(!diagnostics.is_empty());
-    assert!(diagnostics
-        .iter()
-        .all(|diagnostic| diagnostic.code == DiagnosticCode::ProducerCompatibility));
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code == DiagnosticCode::ProducerCompatibility)
+    );
     if let Some(marker) = untrusted_path {
         let rendered = format!("{error}\n{:?}", error.diagnostics());
         assert!(
@@ -931,10 +934,11 @@ fn rejects_missing_or_reserved_collector_sections_and_accepts_absolute_symbols()
     let request = one_target_request(&output_root, RV32_TRIPLE, artifacts.clone());
     let compilers = BTreeMap::from([(RV32_TRIPLE.into(), rv32_compiler())]);
     let object = elf::read(&fs::read(&artifacts.c).unwrap()).unwrap();
-    assert!(object
-        .symbols
-        .iter()
-        .any(|symbol| { symbol.name == C_COLLECTOR_SYMBOL && symbol.home == elf::Home::Absolute }));
+    assert!(
+        object.symbols.iter().any(|symbol| {
+            symbol.name == C_COLLECTOR_SYMBOL && symbol.home == elf::Home::Absolute
+        })
+    );
     let before = snapshot_directory(&output_root);
     let report = verify_standalone_outputs_with_compilers(&request, &compilers).unwrap();
     assert_identity(

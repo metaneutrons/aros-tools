@@ -6,13 +6,13 @@
 //! MD5 is only the legacy format checksum, never authentication. The complete
 //! artifact is independently measured with SHA-256.
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 use md5::{Digest, Md5};
 use serde::Serialize;
 use std::collections::HashSet;
 
 pub use aros_common::esp_partition::{
-    parse_esp_partition_source, EspPartition, EspPartitionSource,
+    EspPartition, EspPartitionSource, parse_esp_partition_source,
 };
 
 const TABLE_BYTES: usize = 0xc00;
@@ -257,13 +257,10 @@ mod tests {
             bad[index] ^= 1;
             assert!(verify_esp_partition_table(&bad, 0x8000, 0x0010_0000, &entries).is_err());
         }
-        assert!(verify_esp_partition_table(
-            &bytes[..bytes.len() - 1],
-            0x8000,
-            0x0010_0000,
-            &entries
-        )
-        .is_err());
+        assert!(
+            verify_esp_partition_table(&bytes[..bytes.len() - 1], 0x8000, 0x0010_0000, &entries)
+                .is_err()
+        );
         let mut wrong = entries;
         wrong[1].subtype = 3;
         assert!(
@@ -312,14 +309,11 @@ mod tests {
         );
         let mut entry = entry("first", 0x9000, 0x1000);
         entry.flags = 4;
-        assert!(verify_esp_partition_table(
-            &fixture(&[entry.clone()]),
-            0x8000,
-            0x0010_0000,
-            &[entry]
-        )
-        .unwrap_err()
-        .contains("flags"));
+        assert!(
+            verify_esp_partition_table(&fixture(&[entry.clone()]), 0x8000, 0x0010_0000, &[entry])
+                .unwrap_err()
+                .contains("flags")
+        );
     }
 
     #[test]

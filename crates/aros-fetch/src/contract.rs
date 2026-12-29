@@ -700,15 +700,17 @@ mod tests {
                 normalized_size: Some(42),
             }
         );
-        assert!(command_with_payload_options()
-            .try_get_matches_from([
-                "aros-fetch",
-                "--archive",
-                "pkg.tar.gz",
-                "--normalization",
-                "future-policy",
-            ])
-            .is_err());
+        assert!(
+            command_with_payload_options()
+                .try_get_matches_from([
+                    "aros-fetch",
+                    "--archive",
+                    "pkg.tar.gz",
+                    "--normalization",
+                    "future-policy",
+                ])
+                .is_err()
+        );
     }
 
     #[test]
@@ -724,24 +726,30 @@ mod tests {
             &format!("pkg.tar.gz=sha256:{}", digest()),
         );
         assert!(request.validate_archive_payload_options(options).is_ok());
-        assert!(request
-            .validate_archive_payload_options(ArchivePayloadOptions {
-                normalized_size: None,
-                ..options
-            })
-            .is_err());
-        assert!(request
-            .validate_archive_payload_options(ArchivePayloadOptions {
-                normalized_size: Some(0),
-                ..options
-            })
-            .is_err());
-        assert!(request
-            .validate_archive_payload_options(ArchivePayloadOptions {
-                normalization: CachePayloadNormalization::ExactBytesV1,
-                normalized_size: Some(42),
-            })
-            .is_err());
+        assert!(
+            request
+                .validate_archive_payload_options(ArchivePayloadOptions {
+                    normalized_size: None,
+                    ..options
+                })
+                .is_err()
+        );
+        assert!(
+            request
+                .validate_archive_payload_options(ArchivePayloadOptions {
+                    normalized_size: Some(0),
+                    ..options
+                })
+                .is_err()
+        );
+        assert!(
+            request
+                .validate_archive_payload_options(ArchivePayloadOptions {
+                    normalization: CachePayloadNormalization::ExactBytesV1,
+                    normalized_size: Some(42),
+                })
+                .is_err()
+        );
 
         let multiple = canonical_request(
             "pkg",
@@ -756,9 +764,11 @@ mod tests {
             "https://example.test/releases",
             &format!("pkg.zip=sha256:{}", digest()),
         );
-        assert!(wrong_extension
-            .validate_archive_payload_options(options)
-            .is_err());
+        assert!(
+            wrong_extension
+                .validate_archive_payload_options(options)
+                .is_err()
+        );
         let unpinned = canonical_request("pkg.tar.gz", "", "https://example.test", "");
         assert!(unpinned.validate_archive_payload_options(options).is_err());
     }

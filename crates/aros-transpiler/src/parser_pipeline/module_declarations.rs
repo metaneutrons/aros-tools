@@ -2,14 +2,14 @@
 
 use super::declaration_context::{DeclarationInputs, DeclarationOutputs};
 use super::{
-    capability_diagnostic_with_owner, declaration_global_link_options, evaluate_linklib_list,
-    evaluate_make_expr, evaluate_name, exact_mmake_target, expand_file_list,
+    EvaluatedSources, GenmoduleConfigFacts, GenmoduleLinklibs, MakeExprContext, ModuleType, Path,
+    TargetDefinition, capability_diagnostic_with_owner, declaration_global_link_options,
+    evaluate_linklib_list, evaluate_make_expr, evaluate_name, exact_mmake_target, expand_file_list,
     implicit_module_meta_rules, is_explicit_genmodule_only, macro_arg, map_linklib_object_sources,
     read_genmodule_linklib_config, read_genmodule_linklib_config_files,
     record_partial_source_lists, render_meta_token, resolve_module_suffix,
     resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
-    safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources, EvaluatedSources,
-    GenmoduleConfigFacts, GenmoduleLinklibs, MakeExprContext, ModuleType, Path, TargetDefinition,
+    safe_build_tree_output_directory, sanitize_ident, wildcard_c_sources,
 };
 use crate::ast::{ModuleMacroForm, PrivateSdk};
 use crate::graph::{explicit_client_builder, supports_genmodule_client_archives};

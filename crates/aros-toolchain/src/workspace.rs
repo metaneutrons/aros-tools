@@ -13,8 +13,8 @@ use std::path::Path;
 
 use aros_common::{CancellationToken, Sha256Digest};
 
-use crate::plan::{self, Paths, PlanRequest};
 use crate::ContractError;
+use crate::plan::{self, Paths, PlanRequest};
 
 #[cfg(unix)]
 mod directory_lock;

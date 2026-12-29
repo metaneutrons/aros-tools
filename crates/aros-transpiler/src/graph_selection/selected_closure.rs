@@ -1,8 +1,8 @@
 //! Selected dependency closure and retained native selection.
 
 use super::{
-    endpoint, failure, supports_genmodule_client_archives, ArosError, BTreeMap, BTreeSet,
-    DependencyGraph, Diagnostic, DiagnosticSet, ModuleType, Result, SelectionEdges, TargetContext,
+    ArosError, BTreeMap, BTreeSet, DependencyGraph, Diagnostic, DiagnosticSet, ModuleType, Result,
+    SelectionEdges, TargetContext, endpoint, failure, supports_genmodule_client_archives,
 };
 
 pub(super) fn dependency_path(parents: &BTreeMap<String, String>, name: &str) -> String {

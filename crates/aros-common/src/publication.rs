@@ -6,7 +6,7 @@
 //! directory durability promised by this module. Read-only name and source
 //! containment validation remains portable.
 
-use crate::digest::{sha256_bytes, sha256_reader, Sha256Digest};
+use crate::digest::{Sha256Digest, sha256_bytes, sha256_reader};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
@@ -187,8 +187,8 @@ impl FileIdentity {
 
 mod limits;
 pub use limits::{
-    probe_advisory_file_lock, AdvisoryFileLock, AdvisoryLockMode, AdvisoryLockObservation,
-    AdvisoryLockState, TreeTraversalLimits,
+    AdvisoryFileLock, AdvisoryLockMode, AdvisoryLockObservation, AdvisoryLockState,
+    TreeTraversalLimits, probe_advisory_file_lock,
 };
 
 mod tree_cas;
@@ -741,7 +741,7 @@ pub fn exchange_prepared_source_tree_if_unchanged(
 
 mod error;
 use error::io_failure;
-pub use error::{is_rollback_incomplete, PublicationError};
+pub use error::{PublicationError, is_rollback_incomplete};
 
 mod transaction;
 pub use transaction::DurableFileSet;

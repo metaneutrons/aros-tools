@@ -7,8 +7,8 @@
 
 use crate::copy_includes::HeaderTransformDecl;
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
-use crate::make_vars::{strip_make_comment, variable_assignment, ConditionalTruth, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
+use crate::make_vars::{ConditionalTruth, VarScope, strip_make_comment, variable_assignment};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Component, Path};

@@ -119,10 +119,12 @@ fn generic_sdk_cli_selects_and_exports_three_llvm_graphs_without_boot_authority(
             String::from_utf8_lossy(&inventory.stderr)
         );
         assert!(!fixture.output().exists());
-        assert!(fixture
-            .output()
-            .with_extension("source-inventory.cmake")
-            .is_file());
+        assert!(
+            fixture
+                .output()
+                .with_extension("source-inventory.cmake")
+                .is_file()
+        );
         let graph = invoke(&fixture, cpu, &[]);
         assert!(
             graph.status.success(),
@@ -155,10 +157,12 @@ fn generic_sdk_cli_does_not_turn_valid_descriptor_into_missing_graph_proof() {
         assert!(!result.status.success());
         assert!(String::from_utf8_lossy(&result.stderr).contains("missing-sdk-endpoint"));
         assert!(!fixture.output().exists());
-        assert!(!fixture
-            .output()
-            .with_extension("source-inventory.cmake")
-            .exists());
+        assert!(
+            !fixture
+                .output()
+                .with_extension("source-inventory.cmake")
+                .exists()
+        );
     }
 }
 
@@ -177,8 +181,10 @@ fn generic_sdk_cli_rejects_changed_sealed_inputs_and_root_overrides() {
     override_root.write_contract();
     let output = invoke(&override_root, "arm", &["--validate-native-consumer-only"]);
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr)
-        .contains("must not override source SDK root dependency variable AROS_DEVELOPER"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("must not override source SDK root dependency variable AROS_DEVELOPER")
+    );
     assert!(!override_root.output().exists());
 }
 

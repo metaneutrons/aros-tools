@@ -1,6 +1,6 @@
 use super::*;
-use crate::ast::MetaTargetRule;
 use crate::DependencyGraph;
+use crate::ast::MetaTargetRule;
 use std::fs;
 
 const RULE: &str = ".PHONY: unit-genfiles\n#MM\nunit-genfiles : $(GENDIR)/$(CURDIR)/generated.c\n";
@@ -91,16 +91,18 @@ fn opaque_incomplete_or_duplicate_physical_rules_are_not_providers() {
             "admitted: {content}"
         );
     }
-    assert!(collect(
-        RULE,
-        Path::new("compiler/unit/mmakefile.src"),
-        tree.path(),
-        &dirs,
-        None,
-        &["unit-genfiles".into()],
-        &[generator.clone(), generator]
-    )
-    .is_empty());
+    assert!(
+        collect(
+            RULE,
+            Path::new("compiler/unit/mmakefile.src"),
+            tree.path(),
+            &dirs,
+            None,
+            &["unit-genfiles".into()],
+            &[generator.clone(), generator]
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -124,16 +126,18 @@ fn included_recipe_syntax_is_checked_even_inside_a_bound_configuration() {
         aros_common::sha256_bytes(b"").to_string(),
     );
     let content = format!("include $(SRCDIR)/config/aros.cfg\n{RULE}:opaque-command\n");
-    assert!(collect(
-        &content,
-        Path::new("compiler/unit/mmakefile.src"),
-        tree.path(),
-        &dirs,
-        Some(&selection),
-        &["unit-genfiles".into()],
-        std::slice::from_ref(&generator),
-    )
-    .is_empty());
+    assert!(
+        collect(
+            &content,
+            Path::new("compiler/unit/mmakefile.src"),
+            tree.path(),
+            &dirs,
+            Some(&selection),
+            &["unit-genfiles".into()],
+            std::slice::from_ref(&generator),
+        )
+        .is_empty()
+    );
     let safe = "SAFE_VALUE := 1\n";
     fs::write(tree.path().join(path), safe).unwrap();
     selection.native_configuration_inputs.insert(
@@ -166,16 +170,18 @@ fn included_recipe_syntax_is_checked_even_inside_a_bound_configuration() {
         "OWNER := unit-genfiles\ninclude $(SRCDIR)/config/aros.cfg\n{}",
         RULE.replace(".PHONY: unit-genfiles", ".PHONY: $(OWNER)")
     );
-    assert!(collect(
-        &content,
-        Path::new("compiler/unit/mmakefile.src"),
-        tree.path(),
-        &dirs,
-        Some(&selection),
-        &["unit-genfiles".into()],
-        std::slice::from_ref(&generator),
-    )
-    .is_empty());
+    assert!(
+        collect(
+            &content,
+            Path::new("compiler/unit/mmakefile.src"),
+            tree.path(),
+            &dirs,
+            Some(&selection),
+            &["unit-genfiles".into()],
+            std::slice::from_ref(&generator),
+        )
+        .is_empty()
+    );
     let correct_owner = "OWNER := unit-genfiles\n";
     fs::write(tree.path().join(path), correct_owner).unwrap();
     selection.native_configuration_inputs.insert(
@@ -218,16 +224,18 @@ fn included_recipe_syntax_is_checked_even_inside_a_bound_configuration() {
         path.into(),
         aros_common::sha256_bytes(different_output.as_bytes()).to_string(),
     );
-    assert!(collect(
-        &prerequisites_content,
-        Path::new("compiler/unit/mmakefile.src"),
-        tree.path(),
-        &dirs,
-        Some(&selection),
-        &["unit-genfiles".into()],
-        std::slice::from_ref(&generator),
-    )
-    .is_empty());
+    assert!(
+        collect(
+            &prerequisites_content,
+            Path::new("compiler/unit/mmakefile.src"),
+            tree.path(),
+            &dirs,
+            Some(&selection),
+            &["unit-genfiles".into()],
+            std::slice::from_ref(&generator),
+        )
+        .is_empty()
+    );
     fs::write(tree.path().join(path), correct_owner).unwrap();
     selection.native_configuration_inputs.insert(
         path.into(),
@@ -241,27 +249,31 @@ fn included_recipe_syntax_is_checked_even_inside_a_bound_configuration() {
         Some(&selection),
     );
     let joined = crate::parser::join_continuations(&scan.expanded);
-    assert!(crate::parser::architecture_scope_positions(
-        tree.path(),
-        Path::new("compiler/unit/mmakefile.src"),
-        &content,
-        &scan,
-        &joined,
-    )
-    .is_some());
+    assert!(
+        crate::parser::architecture_scope_positions(
+            tree.path(),
+            Path::new("compiler/unit/mmakefile.src"),
+            &content,
+            &scan,
+            &joined,
+        )
+        .is_some()
+    );
     fs::write(
         tree.path().join(path),
         vec![b'x'; crate::LocalMakeIncludeLimits::default().bytes + 1],
     )
     .unwrap();
-    assert!(crate::parser::architecture_scope_positions(
-        tree.path(),
-        Path::new("compiler/unit/mmakefile.src"),
-        &content,
-        &scan,
-        &joined,
-    )
-    .is_none());
+    assert!(
+        crate::parser::architecture_scope_positions(
+            tree.path(),
+            Path::new("compiler/unit/mmakefile.src"),
+            &content,
+            &scan,
+            &joined,
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -343,9 +355,11 @@ fn aggregate_only_generator_has_real_selection_and_late_cmake_binding() {
     );
     assert!(graph.meta_targets["unit-genfiles"].contains(&owner));
     assert!(!graph.meta_targets["unit-genfiles"].contains(&raw_output));
-    assert!(graph
-        .explicit_meta_edges
-        .contains(&("unit-genfiles".into(), raw_output)));
+    assert!(
+        graph
+            .explicit_meta_edges
+            .contains(&("unit-genfiles".into(), raw_output))
+    );
     let cmake = crate::generate_cmake(&graph);
     let declaration = cmake.find("add_custom_target(\"unit-genfiles\")").unwrap();
     let binding = cmake.find("add_dependencies(\"unit-genfiles\"").unwrap();
@@ -407,9 +421,11 @@ fn unresolved_aggregate_never_becomes_a_concrete_empty_target() {
     });
     graph.resolve_script_outputs();
     assert!(graph.script_output_aggregates[0].generators.is_empty());
-    assert!(graph
-        .selected_dependency_closure(&["unit-genfiles".into()], &TargetContext::default(), &[])
-        .is_err());
+    assert!(
+        graph
+            .selected_dependency_closure(&["unit-genfiles".into()], &TargetContext::default(), &[])
+            .is_err()
+    );
     assert!(crate::generate_cmake(&graph).contains("script aggregate has no concrete generator"));
 }
 
@@ -463,10 +479,12 @@ fn parsed_named_generator_executes_through_the_actual_cmake_engine() {
         "{:?}",
         parsed.native_graph_errors
     );
-    assert!(!parsed
-        .native_graph_errors
-        .iter()
-        .any(|error| error.message.contains("nonvirtual Make provider")));
+    assert!(
+        !parsed
+            .native_graph_errors
+            .iter()
+            .any(|error| error.message.contains("nonvirtual Make provider"))
+    );
     let mut graph = DependencyGraph::default();
     for rule in parsed.meta_rules {
         graph.add_meta_rule(rule);

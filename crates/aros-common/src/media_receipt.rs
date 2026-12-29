@@ -7,10 +7,10 @@
 //! not proof that legacy bytes came from a specific build. Neither version
 //! proves that a medium boots or authenticates its producing repository.
 
-use crate::media_profile::{valid_target_preset, MediaProfile};
+use crate::media_profile::{MediaProfile, valid_target_preset};
 use crate::{
-    casefold_path_key, open_regular_file_nofollow, sha256_reader, toolchain_tree_inventory,
-    ArosToolchainManifest, Sha256Digest, AROS_TOOLCHAIN_MANIFEST_FILE,
+    AROS_TOOLCHAIN_MANIFEST_FILE, ArosToolchainManifest, Sha256Digest, casefold_path_key,
+    open_regular_file_nofollow, sha256_reader, toolchain_tree_inventory,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -546,11 +546,11 @@ fn invalid(message: &str) -> MediaReceiptError {
 #[cfg(test)]
 mod tests {
     use super::{
+        KIND, MediaBuildFile, MediaBuildIdentity, MediaBuildReceipt, MediaReceiptOrigin,
         parse_media_build_receipt, verify_media_build_identity, verify_media_build_receipt,
-        MediaBuildFile, MediaBuildIdentity, MediaBuildReceipt, MediaReceiptOrigin, KIND,
     };
     use crate::media_profile::{built_in_media_profiles, parse_media_profile};
-    use crate::{sha256_bytes, toolchain_tree_inventory, ArosToolchainManifest, Sha256Digest};
+    use crate::{ArosToolchainManifest, Sha256Digest, sha256_bytes, toolchain_tree_inventory};
     use std::fs;
     use std::process::Command;
 
@@ -679,38 +679,46 @@ mod tests {
     fn parser_rejects_unknown_fields_unsafe_paths_and_duplicate_roles() {
         let (_, bytes) = fixture();
         let text = String::from_utf8(bytes).expect("fixture UTF-8");
-        assert!(parse_media_build_receipt(
-            text.replace("\"files\":", "\"command\":\"sh\",\"files\":")
-                .as_bytes()
-        )
-        .is_err());
-        assert!(parse_media_build_receipt(
-            text.replace("\"origin\":\"cmake\"", "\"origin\":\"unknown\"")
-                .as_bytes()
-        )
-        .is_err());
+        assert!(
+            parse_media_build_receipt(
+                text.replace("\"files\":", "\"command\":\"sh\",\"files\":")
+                    .as_bytes()
+            )
+            .is_err()
+        );
+        assert!(
+            parse_media_build_receipt(
+                text.replace("\"origin\":\"cmake\"", "\"origin\":\"unknown\"")
+                    .as_bytes()
+            )
+            .is_err()
+        );
         assert!(
             parse_media_build_receipt(text.replace("opensbi-riscv64", "pc-x86_64").as_bytes())
                 .is_ok()
         );
-        assert!(parse_media_build_receipt(
-            text.replace("opensbi-riscv64", "-pc-x86_64").as_bytes()
-        )
-        .is_err());
+        assert!(
+            parse_media_build_receipt(text.replace("opensbi-riscv64", "-pc-x86_64").as_bytes())
+                .is_err()
+        );
         assert!(
             parse_media_build_receipt(text.replace("loader.efi", "../loader.efi").as_bytes())
                 .is_err()
         );
-        assert!(parse_media_build_receipt(
-            text.replace("\"role\":\"uefi-loader\"", "\"role\":\"bad/role\"")
-                .as_bytes()
-        )
-        .is_err());
-        assert!(parse_media_build_receipt(
-            text.replace("\"role\":\"uefi-loader\"", "\"role\":\"-bad\"")
-                .as_bytes()
-        )
-        .is_err());
+        assert!(
+            parse_media_build_receipt(
+                text.replace("\"role\":\"uefi-loader\"", "\"role\":\"bad/role\"")
+                    .as_bytes()
+            )
+            .is_err()
+        );
+        assert!(
+            parse_media_build_receipt(
+                text.replace("\"role\":\"uefi-loader\"", "\"role\":\"-bad\"")
+                    .as_bytes()
+            )
+            .is_err()
+        );
         let mut duplicate: serde_json::Value = serde_json::from_str(&text).expect("fixture JSON");
         let first = duplicate["files"][0].clone();
         duplicate["files"]
@@ -723,19 +731,21 @@ mod tests {
         duplicate["files"][1]["path"] = serde_json::json!("LOADER.EFI");
         assert!(parse_media_build_receipt(&serde_json::to_vec(&duplicate).expect("JSON")).is_err());
         assert!(parse_media_build_receipt(&vec![b'a'; 1024 * 1024 + 1]).is_err());
-        assert!(MediaBuildReceipt::new(
-            MediaReceiptOrigin::Cmake,
-            "opensbi-riscv64".to_string(),
-            "milk-v-titan".to_string(),
-            "uefi-esp".to_string(),
-            vec![MediaBuildFile {
-                role: "uefi-loader".to_string(),
-                path: "a".repeat(1024 * 1024),
-                sha256: sha256_bytes(b"loader bytes").to_string(),
-                size_bytes: 12,
-            }],
-        )
-        .is_err());
+        assert!(
+            MediaBuildReceipt::new(
+                MediaReceiptOrigin::Cmake,
+                "opensbi-riscv64".to_string(),
+                "milk-v-titan".to_string(),
+                "uefi-esp".to_string(),
+                vec![MediaBuildFile {
+                    role: "uefi-loader".to_string(),
+                    path: "a".repeat(1024 * 1024),
+                    sha256: sha256_bytes(b"loader bytes").to_string(),
+                    size_bytes: 12,
+                }],
+            )
+            .is_err()
+        );
     }
 
     #[test]

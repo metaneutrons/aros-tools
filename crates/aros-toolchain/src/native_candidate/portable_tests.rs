@@ -7,17 +7,17 @@ use std::fs::{self, OpenOptions};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use aros_common::{sha256_bytes, Sha256Digest};
-use serde_json::{json, Value};
+use aros_common::{Sha256Digest, sha256_bytes};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::tests::{package_request, package_request_for_release, Fixture};
+use super::tests::{Fixture, package_request, package_request_for_release};
 use super::{
-    export_finished_package_measurement, package_finished_candidate,
-    readback_finished_build_result, readback_finished_package_measurement,
     FinishedBuildResultRequest, FinishedCandidatePackage, FinishedCandidateReadback,
-    FinishedPackageMeasurement, PortableFinishedPackageReadback, PortableFinishedPackageRequest,
-    PHASES,
+    FinishedPackageMeasurement, PHASES, PortableFinishedPackageReadback,
+    PortableFinishedPackageRequest, export_finished_package_measurement,
+    package_finished_candidate, readback_finished_build_result,
+    readback_finished_package_measurement,
 };
 use crate::package::PackageRequest;
 use crate::package_verify::PackageVerificationRequest;

@@ -6,7 +6,7 @@
 
 use crate::dirs::DirVars;
 use crate::make_expr::{
-    evaluate_make_expr, evaluate_make_list, MakeExprContext, MakeVariableGuard, MakeVariableLookup,
+    MakeExprContext, MakeVariableGuard, MakeVariableLookup, evaluate_make_expr, evaluate_make_list,
 };
 use crate::make_vars::{ConditionalTruth, VarScope};
 use crate::parser::Invocation;
@@ -16,7 +16,7 @@ use std::path::{Component, Path};
 
 #[path = "sdk_objects_native_scope.rs"]
 mod native_scope;
-pub(crate) use native_scope::{collect_with_native_configuration, SdkObjectSnapshot};
+pub(crate) use native_scope::{SdkObjectSnapshot, collect_with_native_configuration};
 #[path = "sdk_object_companion.rs"]
 mod companion;
 use companion::companion_compile_role;
@@ -1111,7 +1111,9 @@ fn parse_object_path(
             basename: basename.to_owned(),
         });
     }
-    Err(format!("object prerequisite `{path}` is outside the local generated or configured Developer library roots"))
+    Err(format!(
+        "object prerequisite `{path}` is outside the local generated or configured Developer library roots"
+    ))
 }
 
 fn parse_selected_object_path(

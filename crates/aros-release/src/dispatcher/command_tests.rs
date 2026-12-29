@@ -11,16 +11,16 @@
     reason = "scripted fixtures favour one flat, readable probe table per command"
 )]
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::binding::{binding_bytes, Selection, BINDING_NAME};
-use super::claim::{sha256_hex, Dispatcher, CLAIM_NAME};
-use super::select::{select_start_transport, source_context_from_event, ARTIFACT_PREFIX};
-use super::testing::{zip_of, World, API_PATH, COMMIT, REPO};
-use super::verify_binding::{verify_binding_signature, Request as BindingRequest};
-use super::verify_claim::{verify_claimed_start, Request as ClaimRequest};
+use super::binding::{BINDING_NAME, Selection, binding_bytes};
+use super::claim::{CLAIM_NAME, Dispatcher, sha256_hex};
+use super::select::{ARTIFACT_PREFIX, select_start_transport, source_context_from_event};
+use super::testing::{API_PATH, COMMIT, REPO, World, zip_of};
+use super::verify_binding::{Request as BindingRequest, verify_binding_signature};
+use super::verify_claim::{Request as ClaimRequest, verify_claimed_start};
 use super::zip_reader::{BUNDLE_BASENAME, RECORD_BASENAME};
-use super::{dispatch, Kind};
+use super::{Kind, dispatch};
 
 fn runs(id: u64) -> String {
     format!("{API_PATH}/actions/runs/{id}")
@@ -525,32 +525,42 @@ fn select_zip_counterprobes() {
     extra.push(("extra.txt", b"x".to_vec(), false));
     assert!(attempt(extra).is_err());
     assert!(attempt(vec![(RECORD_BASENAME, record.clone(), true)]).is_err());
-    assert!(attempt(vec![
-        ("other.json", record.clone(), true),
-        (BUNDLE_BASENAME, bundle.clone(), false)
-    ])
-    .is_err());
-    assert!(attempt(vec![
-        ("sub/".to_owned().leak(), vec![], false),
-        (BUNDLE_BASENAME, bundle.clone(), false)
-    ])
-    .is_err());
+    assert!(
+        attempt(vec![
+            ("other.json", record.clone(), true),
+            (BUNDLE_BASENAME, bundle.clone(), false)
+        ])
+        .is_err()
+    );
+    assert!(
+        attempt(vec![
+            ("sub/".to_owned().leak(), vec![], false),
+            (BUNDLE_BASENAME, bundle.clone(), false)
+        ])
+        .is_err()
+    );
     // Empty and oversize members.
-    assert!(attempt(vec![
-        (RECORD_BASENAME, vec![], false),
-        (BUNDLE_BASENAME, bundle.clone(), false)
-    ])
-    .is_err());
-    assert!(attempt(vec![
-        (RECORD_BASENAME, vec![b'a'; 128 * 1024 + 1], true),
-        (BUNDLE_BASENAME, bundle.clone(), false)
-    ])
-    .is_err());
-    assert!(attempt(vec![
-        (RECORD_BASENAME, record.clone(), true),
-        (BUNDLE_BASENAME, vec![b'a'; 8 * 1024 * 1024 + 1], true)
-    ])
-    .is_err());
+    assert!(
+        attempt(vec![
+            (RECORD_BASENAME, vec![], false),
+            (BUNDLE_BASENAME, bundle.clone(), false)
+        ])
+        .is_err()
+    );
+    assert!(
+        attempt(vec![
+            (RECORD_BASENAME, vec![b'a'; 128 * 1024 + 1], true),
+            (BUNDLE_BASENAME, bundle.clone(), false)
+        ])
+        .is_err()
+    );
+    assert!(
+        attempt(vec![
+            (RECORD_BASENAME, record.clone(), true),
+            (BUNDLE_BASENAME, vec![b'a'; 8 * 1024 * 1024 + 1], true)
+        ])
+        .is_err()
+    );
 }
 
 // ---------------------------------------------------------- verify-claim ---
@@ -594,9 +604,11 @@ fn verify_claim_authenticates_the_claimed_start() {
         "one numeric readback per candidate phase, never a retry"
     );
     let report = super::verify_claim::report(&record, &request);
-    assert!(String::from_utf8(report)
-        .unwrap()
-        .contains("not-native-or-dispatch-authority"));
+    assert!(
+        String::from_utf8(report)
+            .unwrap()
+            .contains("not-native-or-dispatch-authority")
+    );
 }
 
 #[test]
@@ -897,15 +909,15 @@ fn verify_claim_provider_and_signature_counterprobes() {
         (
             "subject digest",
             Box::new(|w| {
-                w.fake.attestation.borrow_mut().as_mut().unwrap()[0]["verificationResult"]
-                    ["statement"]["subject"][0]["digest"]["sha256"] = "0".repeat(64).into();
+                w.fake.attestation.borrow_mut().as_mut().unwrap()[0]["verificationResult"]["statement"]
+                    ["subject"][0]["digest"]["sha256"] = "0".repeat(64).into();
             }),
         ),
         (
             "subject name",
             Box::new(|w| {
-                w.fake.attestation.borrow_mut().as_mut().unwrap()[0]["verificationResult"]
-                    ["statement"]["subject"][0]["name"] = "other.json".into();
+                w.fake.attestation.borrow_mut().as_mut().unwrap()[0]["verificationResult"]["statement"]
+                    ["subject"][0]["name"] = "other.json".into();
             }),
         ),
         (

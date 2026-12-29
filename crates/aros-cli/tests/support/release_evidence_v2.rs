@@ -8,20 +8,20 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use aros_common::{
-    measure_tree_content_cas, sha256_bytes, ArosCompilerIdentity, Sha256Digest,
-    AROS_TOOLCHAIN_MANIFEST_FILE,
+    AROS_TOOLCHAIN_MANIFEST_FILE, ArosCompilerIdentity, Sha256Digest, measure_tree_content_cas,
+    sha256_bytes,
 };
 use aros_toolchain::compatibility::{
-    native_compatibility_host_tools, verify_standalone_outputs_with_compilers, CompatibilityPhase,
-    StandaloneOutputRequest, StandaloneTargetArtifacts,
+    CompatibilityPhase, StandaloneOutputRequest, StandaloneTargetArtifacts,
+    native_compatibility_host_tools, verify_standalone_outputs_with_compilers,
 };
 use aros_toolchain::native_candidate::{
-    export_finished_package_measurement, package_finished_candidate,
-    readback_finished_build_result, FinishedBuildResultRequest,
+    FinishedBuildResultRequest, export_finished_package_measurement, package_finished_candidate,
+    readback_finished_build_result,
 };
 use aros_toolchain::package::{PackageOutput, PackageRequest};
 use aros_toolchain::plan::{Executor, Identity};
@@ -33,12 +33,12 @@ use aros_toolchain::release_index::{compare_package_sets, write_package_comparis
 use aros_toolchain::release_index_v2::PROVENANCE_NAME;
 use aros_toolchain::release_index_v2_builder::MeasuredReleaseIndexRequestV2;
 use aros_toolchain::release_index_v2_readback::{
-    readback_indexed_packages, IndexedPackageReadbackRequestV2,
+    IndexedPackageReadbackRequestV2, readback_indexed_packages,
 };
 use aros_toolchain::release_index_v2_writer::write_measured_index_v2;
-use aros_toolchain::release_inputs::{ReleaseInputs, ACTIVE_HOSTS};
+use aros_toolchain::release_inputs::{ACTIVE_HOSTS, ReleaseInputs};
 use aros_toolchain::sdk_package::{self, SdkPackageRequest, SdkVerificationRequest};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
 // SDK release locks require a canonical v-prefixed SemVer and a matching URL.
@@ -798,21 +798,25 @@ fn write_compatibility_lane(
     let engine = sha256_bytes(b"synthetic embedded compatibility engine");
     let sdk_environment = sha256_bytes(b"synthetic selected sdk environment");
     let standalone_environment = sha256_bytes(b"synthetic selected standalone environment");
-    let helpers = json!(aros_toolchain::compatibility::REQUIRED_HELPERS
-        .iter()
-        .map(|name| (
-            (*name).to_owned(),
-            json!({"sha256":sha256_bytes(format!("helper-{name}").as_bytes()),"size":16})
-        ))
-        .collect::<BTreeMap<_, _>>());
-    let host_tools = json!(native_compatibility_host_tools(host)
-        .unwrap()
-        .into_iter()
-        .map(|name| (
-            name.to_owned(),
-            json!({"sha256":sha256_bytes(format!("host-tool-{name}").as_bytes()),"size":20})
-        ))
-        .collect::<BTreeMap<_, _>>());
+    let helpers = json!(
+        aros_toolchain::compatibility::REQUIRED_HELPERS
+            .iter()
+            .map(|name| (
+                (*name).to_owned(),
+                json!({"sha256":sha256_bytes(format!("helper-{name}").as_bytes()),"size":16})
+            ))
+            .collect::<BTreeMap<_, _>>()
+    );
+    let host_tools = json!(
+        native_compatibility_host_tools(host)
+            .unwrap()
+            .into_iter()
+            .map(|name| (
+                name.to_owned(),
+                json!({"sha256":sha256_bytes(format!("host-tool-{name}").as_bytes()),"size":20})
+            ))
+            .collect::<BTreeMap<_, _>>()
+    );
     let port = json!({
         "id":"bzip2",
         "cache_filename":"bzip2-1.0.8.tar.gz",

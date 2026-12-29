@@ -1,11 +1,11 @@
-use super::{arch_compatible, define_header_compile_targets, target_runtime_name, DependencyGraph};
+use super::{DependencyGraph, arch_compatible, define_header_compile_targets, target_runtime_name};
 use crate::ast::{CopyDirectoryDecl, DefineHeaderDecl, MetaTargetRule, ModuleType};
 use crate::copy_includes::CopyIncludesDecl;
 use crate::dirs::DirVars;
 use crate::fetch::FetchDecl;
 use crate::packages::{PackageDecl, ResolvedPackageMember};
 use crate::testing::TempTree;
-use crate::{parse_mmakefile_with_dirs, parse_mmakefile_with_dirs_and_context, TargetContext};
+use crate::{TargetContext, parse_mmakefile_with_dirs, parse_mmakefile_with_dirs_and_context};
 use std::collections::HashSet;
 use std::fs;
 use walkdir::WalkDir;
@@ -55,18 +55,20 @@ fn port_directory_copy_binds_its_unique_fetch_owner() {
         patches: String::new(),
         dir: "compiler/boost".to_owned(),
     }]);
-    assert!(graph
-        .add_copy_directories(vec![CopyDirectoryDecl {
-            name: "compiler-boost-geninc-copy".to_owned(),
-            source: "${AROS_PORTS_DIR}/boost/boost_1_89_0/boost".to_owned(),
-            destination: "${AROS_GENINC_DIR}/boost".to_owned(),
-            file: "compiler/boost/mmakefile.src".to_owned(),
-            line: 27,
-            dependencies: Vec::new(),
-            files: Vec::new(),
-            exclude_files: Vec::new(),
-        }])
-        .is_empty());
+    assert!(
+        graph
+            .add_copy_directories(vec![CopyDirectoryDecl {
+                name: "compiler-boost-geninc-copy".to_owned(),
+                source: "${AROS_PORTS_DIR}/boost/boost_1_89_0/boost".to_owned(),
+                destination: "${AROS_GENINC_DIR}/boost".to_owned(),
+                file: "compiler/boost/mmakefile.src".to_owned(),
+                line: 27,
+                dependencies: Vec::new(),
+                files: Vec::new(),
+                exclude_files: Vec::new(),
+            }])
+            .is_empty()
+    );
 
     assert!(graph.resolve_copy_directories().is_empty());
     assert_eq!(graph.copy_directories.len(), 1);
@@ -288,10 +290,12 @@ fn host_link_flags_order_only_the_native_archive_provider() {
     );
     let unresolved = target_only_graph.resolve_use_libs();
     assert!(unresolved.is_empty(), "{unresolved:?}");
-    assert!(!target_only_graph
-        .meta_targets
-        .get("host-fixture")
-        .is_some_and(|dependencies| dependencies.contains("target-linklibs-fixture")));
+    assert!(
+        !target_only_graph
+            .meta_targets
+            .get("host-fixture")
+            .is_some_and(|dependencies| dependencies.contains("target-linklibs-fixture"))
+    );
     assert_eq!(
         target_only_graph.targets["host-fixture"].host_link_options,
         ["-lfixture"]
@@ -343,9 +347,11 @@ fn runtime_cannot_consume_its_own_client_archive() {
     let failures = graph
         .resolve_inventory_link_edges(&TargetContext::default())
         .unwrap();
-    assert!(failures
-        .iter()
-        .any(|failure| failure.message.contains("found 0")));
+    assert!(
+        failures
+            .iter()
+            .any(|failure| failure.message.contains("found 0"))
+    );
     assert!(!graph.resolve_use_libs().is_empty());
 }
 
@@ -358,13 +364,17 @@ fn excluding_a_self_client_does_not_resolve_two_real_archive_providers() {
     let failures = graph
         .resolve_inventory_link_edges(&TargetContext::default())
         .unwrap();
-    assert!(failures
-        .iter()
-        .any(|failure| failure.message.contains("found 2")));
-    assert!(graph
-        .resolve_use_libs()
-        .iter()
-        .any(|failure| failure.contains("ambiguous")));
+    assert!(
+        failures
+            .iter()
+            .any(|failure| failure.message.contains("found 2"))
+    );
+    assert!(
+        graph
+            .resolve_use_libs()
+            .iter()
+            .any(|failure| failure.contains("ambiguous"))
+    );
 }
 
 #[test]
@@ -409,11 +419,13 @@ fn selected_client_archive_retains_source_selector_spelling() {
     .into_iter()
     .collect();
     graph.retain_native_selection(&selected, &context).unwrap();
-    assert!(graph
-        .native_selected_client_archives
-        .as_ref()
-        .unwrap()
-        .contains("runtime-${AROS_TARGET_CPU}-linklib"));
+    assert!(
+        graph
+            .native_selected_client_archives
+            .as_ref()
+            .unwrap()
+            .contains("runtime-${AROS_TARGET_CPU}-linklib")
+    );
     assert!(!crate::generate_cmake(&graph).contains("NO_CLIENT_ARCHIVES"));
 }
 
@@ -575,9 +587,11 @@ fn native_host_program_selects_only_a_host_abi_library_provider() {
         }),
         "{unresolved:?}"
     );
-    assert!(target_only_graph.targets["host-consumer"]
-        .link_libs
-        .is_empty());
+    assert!(
+        target_only_graph.targets["host-consumer"]
+            .link_libs
+            .is_empty()
+    );
 }
 
 #[test]
@@ -669,9 +683,11 @@ fn punctuated_uselib_unrelated_selector_does_not_block_generated_archive_binding
     assert!(!graph.meta_targets["consumer-id"].contains("linklibs-widget.static"));
     assert!(graph.meta_targets["consumer-id"].contains("linklibs-widget-static"));
     assert!(graph.meta_targets["consumer-id"].contains("linklibs-${AROS_TARGET_CPU}"));
-    assert!(graph
-        .explicit_meta_edges
-        .contains(&("consumer-id".into(), "linklibs-riscv".into())));
+    assert!(
+        graph
+            .explicit_meta_edges
+            .contains(&("consumer-id".into(), "linklibs-riscv".into()))
+    );
 }
 
 #[test]
@@ -886,13 +902,17 @@ fn a_library_provides_its_module_and_explicit_linklib_names() {
         ["workbench-libs-z-linklib"]
     );
     assert!(graph.targets["raw-external-consumer"].link_libs.is_empty());
-    assert!(graph.targets["raw-external-consumer"]
-        .link_options
-        .is_empty());
-    assert!(graph
-        .meta_targets
-        .get("raw-external-consumer")
-        .is_none_or(HashSet::is_empty));
+    assert!(
+        graph.targets["raw-external-consumer"]
+            .link_options
+            .is_empty()
+    );
+    assert!(
+        graph
+            .meta_targets
+            .get("raw-external-consumer")
+            .is_none_or(HashSet::is_empty)
+    );
     assert_eq!(
         graph.targets["workbench-libs-z"].link_libs,
         ["compiler-posixc-linklib-rel", "compiler-stdc-linklib-rel"]
@@ -1075,10 +1095,12 @@ fn private_linklib_requires_the_exact_consumer_search_directory() {
     assert!(
         !graph.meta_targets["matching-private-consumer"].contains("other-private-gallium-provider")
     );
-    assert!(graph
-        .meta_targets
-        .get("mismatched-private-consumer")
-        .is_none_or(HashSet::is_empty));
+    assert!(
+        graph
+            .meta_targets
+            .get("mismatched-private-consumer")
+            .is_none_or(HashSet::is_empty)
+    );
     assert!(!graph.targets["private-gallium-provider"].canonical_linklib_output);
     assert!(!graph.targets["other-private-gallium-provider"].canonical_linklib_output);
 }
@@ -1285,7 +1307,9 @@ fn define_header_program_group_consumers_expand_to_compile_members() {
     );
     assert!(!graph.meta_targets.contains_key("tools-dtdesc"));
     for member in ["tools-dtdesc-createdtdesc", "tools-dtdesc-examinedtdesc"] {
-        assert!(graph.meta_targets[member].contains("workbench-devs-networks-atheros5000-hal-opts"));
+        assert!(
+            graph.meta_targets[member].contains("workbench-devs-networks-atheros5000-hal-opts")
+        );
     }
 }
 
@@ -1371,9 +1395,11 @@ fn non_library_module_with_same_name_does_not_publish_a_client_archive() {
 
     let unresolved = graph.resolve_use_libs();
     assert!(unresolved.is_empty(), "{unresolved:#?}");
-    assert!(graph.targets["workbench-datatypes-png"]
-        .genmodule_linklibs
-        .is_none());
+    assert!(
+        graph.targets["workbench-datatypes-png"]
+            .genmodule_linklibs
+            .is_none()
+    );
     assert_eq!(
         graph.targets["test-png"].link_libs,
         ["workbench-libs-png-linklib"]
@@ -1609,18 +1635,20 @@ fn cyclic_directory_copy_graph() -> DependencyGraph {
         name: "public-copy".into(),
         dependencies: vec!["includes".into(), "source-fetch".into()],
     });
-    assert!(graph
-        .add_copy_directories(vec![CopyDirectoryDecl {
-            name: "public-copy".into(),
-            source: "${AROS_SOURCE_DIR}/public/include".into(),
-            destination: "${AROS_SDK_INCLUDE_DIR}".into(),
-            file: "public/mmakefile.src".into(),
-            line: 9,
-            dependencies: vec!["source-fetch".into()],
-            files: Vec::new(),
-            exclude_files: Vec::new(),
-        }])
-        .is_empty());
+    assert!(
+        graph
+            .add_copy_directories(vec![CopyDirectoryDecl {
+                name: "public-copy".into(),
+                source: "${AROS_SOURCE_DIR}/public/include".into(),
+                destination: "${AROS_SDK_INCLUDE_DIR}".into(),
+                file: "public/mmakefile.src".into(),
+                line: 9,
+                dependencies: vec!["source-fetch".into()],
+                files: Vec::new(),
+                exclude_files: Vec::new(),
+            }])
+            .is_empty()
+    );
     graph
 }
 
@@ -1647,9 +1675,11 @@ fn a_cyclic_directory_copy_keeps_its_body_and_all_public_entrypoints() {
         graph.meta_targets[&action],
         HashSet::from(["source-fetch".into()])
     );
-    assert!(reports
-        .iter()
-        .any(|line| line.contains("preserved recursive copy action public-copy")));
+    assert!(
+        reports
+            .iter()
+            .any(|line| line.contains("preserved recursive copy action public-copy"))
+    );
     assert!(graph.flatten_meta_cycles().unwrap().is_empty());
     assert_eq!(graph.copy_directories[0].name, action);
 }
@@ -1764,9 +1794,11 @@ fn normalized_copy_without_its_body_is_still_an_unproven_provider() {
     let error = graph
         .selected_dependency_closure(&["public-copy".into()], &TargetContext::default(), &[])
         .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("nonvirtual Make provider public-copy"));
+    assert!(
+        error
+            .to_string()
+            .contains("nonvirtual Make provider public-copy")
+    );
     assert!(!graph.writefiles_has_other_producer("public-copy"));
 }
 
@@ -1774,17 +1806,21 @@ fn normalized_copy_without_its_body_is_still_an_unproven_provider() {
 fn normalized_copy_without_its_action_edge_is_still_an_unproven_provider() {
     let mut graph = normalized_nonvirtual_copy_graph();
     let action = super::private_meta_copy_action("public-copy");
-    assert!(graph
-        .meta_targets
-        .get_mut("public-copy")
-        .unwrap()
-        .remove(&action));
+    assert!(
+        graph
+            .meta_targets
+            .get_mut("public-copy")
+            .unwrap()
+            .remove(&action)
+    );
     let error = graph
         .selected_dependency_closure(&["public-copy".into()], &TargetContext::default(), &[])
         .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("nonvirtual Make provider public-copy"));
+    assert!(
+        error
+            .to_string()
+            .contains("nonvirtual Make provider public-copy")
+    );
 }
 
 #[test]
@@ -1801,9 +1837,11 @@ fn private_looking_copy_name_cannot_prove_an_arbitrary_make_alias() {
     let error = graph
         .selected_dependency_closure(&["public-copy".into()], &TargetContext::default(), &[])
         .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("nonvirtual Make provider public-copy"));
+    assert!(
+        error
+            .to_string()
+            .contains("nonvirtual Make provider public-copy")
+    );
     assert!(!graph.writefiles_has_other_producer("public-copy"));
 }
 
@@ -2091,12 +2129,14 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
     let unresolved = graph.resolve_packages();
     assert_eq!(
         unresolved,
-        vec![concat!(
-            "arch/ppc-chrp/efika/boot/mmakefile.src: ",
-            "kernel-package-chrp-ppc-usb class=USB/storage ",
-            "(storage.class) has no target"
-        )
-        .to_owned()]
+        vec![
+            concat!(
+                "arch/ppc-chrp/efika/boot/mmakefile.src: ",
+                "kernel-package-chrp-ppc-usb class=USB/storage ",
+                "(storage.class) has no target"
+            )
+            .to_owned()
+        ]
     );
 
     let packages: Vec<_> = graph
@@ -2117,12 +2157,18 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
         2 + usize::from(p4),
         "{skipped_packages:#?}"
     );
-    assert!(skipped_packages
-        .iter()
-        .any(|reason| reason.contains("kernel-package-efika-arm") && reason.contains("PKD_HIDDS")));
-    assert!(skipped_packages
-        .iter()
-        .any(|reason| reason.contains("kernel-legacy-pc-i386") && reason.contains("LEGACY_RSRCS")));
+    assert!(
+        skipped_packages
+            .iter()
+            .any(|reason| reason.contains("kernel-package-efika-arm")
+                && reason.contains("PKD_HIDDS"))
+    );
+    assert!(
+        skipped_packages
+            .iter()
+            .any(|reason| reason.contains("kernel-legacy-pc-i386")
+                && reason.contains("LEGACY_RSRCS"))
+    );
     assert_eq!(
         p4,
         skipped_packages
@@ -2155,16 +2201,7 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
             .map(|package| package.resolved.len())
             .sum::<usize>(),
         // The upstream SBI tree and the port-series tree have different BSPs.
-        usize::from(resident_bfs)
-            + if sbi {
-                if p4 {
-                    381
-                } else {
-                    376
-                }
-            } else {
-                407
-            }
+        usize::from(resident_bfs) + if sbi { if p4 { 381 } else { 376 } } else { 407 }
     );
     if root.join("rom/hidds/dwspi/mmakefile.src").is_file() {
         let pkg = packages
@@ -2262,10 +2299,12 @@ fn selected_meta_cycles_keep_external_and_unknown_prerequisites() {
         cpu: Some("x86_64".into()),
         ..Default::default()
     };
-    assert!(graph
-        .flatten_meta_cycles_for(Some(&target))
-        .unwrap()
-        .is_empty());
+    assert!(
+        graph
+            .flatten_meta_cycles_for(Some(&target))
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(graph.meta_targets, before);
     target.platform = Some("pc".into());
     assert_eq!(
@@ -2279,11 +2318,15 @@ fn selected_meta_cycles_keep_external_and_unknown_prerequisites() {
         );
     }
     assert!(graph.meta_targets["other"].contains(dynamic));
-    assert!(graph
-        .explicit_meta_edges
-        .contains(&("includes".into(), dynamic.into())));
-    assert!(graph
-        .flatten_meta_cycles_for(Some(&target))
-        .unwrap()
-        .is_empty());
+    assert!(
+        graph
+            .explicit_meta_edges
+            .contains(&("includes".into(), dynamic.into()))
+    );
+    assert!(
+        graph
+            .flatten_meta_cycles_for(Some(&target))
+            .unwrap()
+            .is_empty()
+    );
 }

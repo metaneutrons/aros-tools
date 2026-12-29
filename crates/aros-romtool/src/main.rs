@@ -10,13 +10,13 @@ mod publication;
 
 use anyhow::Context;
 use aros_common::{
-    effective_log_level, render_diagnostics, requested_diagnostic_format, write_stdout, Diagnostic,
-    DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet, DiagnosticStage, LogFormat,
-    LogLevel, Logger, ObservabilityPolicy, PublicationFailureClass, RecoveryOutcome, Sha256Digest,
-    SourceLocation,
+    Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet,
+    DiagnosticStage, LogFormat, LogLevel, Logger, ObservabilityPolicy, PublicationFailureClass,
+    RecoveryOutcome, Sha256Digest, SourceLocation, effective_log_level, render_diagnostics,
+    requested_diagnostic_format, write_stdout,
 };
 use clap::{
-    error::ErrorKind, parser::ValueSource, CommandFactory, FromArgMatches, Parser, Subcommand,
+    CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind, parser::ValueSource,
 };
 use std::ffi::OsString;
 use std::fmt::Write as _;

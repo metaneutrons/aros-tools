@@ -1,6 +1,6 @@
 //! Optional, independent comparisons of recorded actions and installed files.
 //! No command from either compilation database is ever executed.
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use aros_common::{measure_regular_file_bounded, measure_regular_file_digest_bounded};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -418,9 +418,11 @@ mod tests {
         for dir in [&a, &b] {
             fs::write(dir.path().join("api.h"), "v1").unwrap();
         }
-        assert!(pair(a.path(), b.path(), |root| products(root, None))
-            .unwrap()
-            .is_empty());
+        assert!(
+            pair(a.path(), b.path(), |root| products(root, None))
+                .unwrap()
+                .is_empty()
+        );
         fs::write(b.path().join("api.h"), "v2").unwrap();
         fs::write(a.path().join("only.h"), "v1").unwrap();
         assert_eq!(

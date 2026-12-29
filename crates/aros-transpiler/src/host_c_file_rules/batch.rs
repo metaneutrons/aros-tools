@@ -1,5 +1,5 @@
 //! Finite wildcard batches with copied cache prerequisites and literal side products.
-use super::{safe_relative_directory, safe_target_name, safe_token, HostCompilerRule, InputRoute};
+use super::{HostCompilerRule, InputRoute, safe_relative_directory, safe_target_name, safe_token};
 use crate::dirs::DirVars;
 use std::{collections::BTreeMap, fmt::Write, path::Path};
 

@@ -1,6 +1,6 @@
 use aros_transpiler::ast::{PythonGeneratorJob, PythonOutputsDecl, TargetDefinition};
 use aros_transpiler::dirs::DirVars;
-use aros_transpiler::{generate_cmake, parse_mmakefile_with_dirs, DependencyGraph, ModuleType};
+use aros_transpiler::{DependencyGraph, ModuleType, generate_cmake, parse_mmakefile_with_dirs};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;

@@ -786,10 +786,12 @@ mod tests {
             DiagnosticStage::Internal,
             "fixture failure",
         );
-        assert!(diagnostic
-            .hint
-            .as_deref()
-            .is_some_and(|hint| hint.contains("retry") && hint.contains("stable code")));
+        assert!(
+            diagnostic
+                .hint
+                .as_deref()
+                .is_some_and(|hint| hint.contains("retry") && hint.contains("stable code"))
+        );
     }
 
     #[test]

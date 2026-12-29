@@ -5,15 +5,15 @@
 //! source cache, and operate on already-built candidates; none can tag or
 //! publish a toolchain release.
 
-use aros_common::{open_regular_file_nofollow, sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, open_regular_file_nofollow, sha256_bytes};
 use aros_toolchain::compatibility::native_compatibility_host_tools;
 use aros_toolchain::compatibility_source::{
-    materialize_engine_free_source, CommittedSourceIdentity, EngineFreeSourceRequest,
+    CommittedSourceIdentity, EngineFreeSourceRequest, materialize_engine_free_source,
 };
 use aros_toolchain::profiles::Profiles;
 use aros_toolchain::qualification_evidence::{
-    AttestationClaim, EvidenceCoverage, EvidencePolicy, QualificationEvidence, QualificationLane,
-    ReleaseEvidence, SourceRunIdentity, QUALIFICATION_EVIDENCE_SCHEMA,
+    AttestationClaim, EvidenceCoverage, EvidencePolicy, QUALIFICATION_EVIDENCE_SCHEMA,
+    QualificationEvidence, QualificationLane, ReleaseEvidence, SourceRunIdentity,
 };
 use aros_toolchain::recipe::GitObjectId;
 use aros_toolchain::recipe_builder::{self, RecipeBuildRequest};
@@ -24,7 +24,7 @@ use aros_toolchain::recovery::{
 use aros_toolchain::release_index::{self, IndexRequest, IndexStage, NativeReleaseIndex};
 use aros_toolchain::repackage::{self, VerifiedPackageRepackageRequest};
 use aros_toolchain::source_lock::SourceLock;
-use aros_toolchain::{package, package_verify, Recipe};
+use aros_toolchain::{Recipe, package, package_verify};
 use clap::{ArgGroup, Args, Subcommand, ValueEnum};
 use std::collections::BTreeSet;
 use std::fs;
@@ -49,7 +49,7 @@ mod release_index_family;
 mod release_plan;
 mod repackage_family;
 mod source_overlay;
-use source_overlay::{overlay, OverlayArgs};
+use source_overlay::{OverlayArgs, overlay};
 
 /// Closed native producer stages exposed by `aros toolchain producer`.
 #[derive(Args)]
@@ -847,7 +847,7 @@ fn profile(args: &ProfileArgs) -> miette::Result<()> {
         _ => {
             return Err(miette::miette!(
                 "select both --source-dir and --source-preset"
-            ))
+            ));
         }
     };
     if let Some(policy) = &source_policy {

@@ -7,8 +7,8 @@ use crate::artifact::{
 use aros_common::target::HostCompilerConfig;
 use aros_common::toolchain_manifest::ArosToolchainManifestEntry;
 use aros_common::toolchain_tree_inventory_excluding;
-use console::{style, Emoji};
-use miette::{bail, IntoDiagnostic, Result, WrapErr};
+use console::{Emoji, style};
+use miette::{IntoDiagnostic, Result, WrapErr, bail};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -307,8 +307,8 @@ fn write_install_receipt(root: &Path, expected_sha256: &str, expected_version: &
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Ok(_) => {
             bail!(
-            "downloaded host compiler contains reserved metadata namespace '{INSTALL_METADATA_DIR}'"
-        );
+                "downloaded host compiler contains reserved metadata namespace '{INSTALL_METADATA_DIR}'"
+            );
         }
         Err(error) => return Err(error).into_diagnostic(),
     }

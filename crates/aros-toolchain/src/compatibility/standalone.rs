@@ -6,8 +6,9 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use aros_common::{
+    ArosCompilerIdentity, Sha256Digest,
     elf::{self, AROS_ABI_VERSION, OS_ABI_AROS},
-    open_regular_file_nofollow, sha256_bytes, ArosCompilerIdentity, Sha256Digest,
+    open_regular_file_nofollow, sha256_bytes,
 };
 
 use super::checked_directory;

@@ -8,10 +8,10 @@
 //! unresolved for a later, typed binding pass.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext, MakeExprError};
+use crate::make_expr::{MakeExprContext, MakeExprError, evaluate_make_expr, evaluate_make_list};
 use crate::make_vars::{
-    collect_vars_impl, strip_make_comment, variable_assignment, AssignmentKind, ConditionalTruth,
-    VarScope,
+    AssignmentKind, ConditionalTruth, VarScope, collect_vars_impl, strip_make_comment,
+    variable_assignment,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

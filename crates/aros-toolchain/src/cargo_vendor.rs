@@ -15,8 +15,8 @@ use aros_common::sha256_file;
 use rustix::fs::{self as rfs, AtFlags, FileType, Mode, OFlags, Stat};
 use serde::Deserialize;
 
-use crate::filesystem::{open_directory, DIRECTORY};
 use crate::ContractError;
+use crate::filesystem::{DIRECTORY, open_directory};
 
 pub(crate) const VENDOR_DIRECTORY: &str = "cargo-vendor";
 pub(crate) const VENDOR_TEMPLATE: &str = "cargo-vendor-config.toml";
@@ -39,12 +39,12 @@ const MAX_LOCK_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_LOCK_PACKAGES: usize = 100_000;
 const MAX_MANIFEST_BYTES: u64 = 8 * 1024 * 1024;
 pub use crate::cargo_vendor_generation::{
-    cargo_vendor_status, fetch_vendor_generation, list_vendor_generation,
-    open_verified_vendor_generation, retain_vendor_generation, select_vendor_generation,
-    select_vendor_lifecycle_object, verify_vendor_generation, CargoVendorGeneration,
+    CARGO_VENDOR_FETCH_SCHEMA, CARGO_VENDOR_LIST_SCHEMA, CARGO_VENDOR_RECEIPT_SCHEMA,
+    CARGO_VENDOR_STATUS_SCHEMA, CARGO_VENDOR_VERIFY_SCHEMA, CargoVendorGeneration,
     CargoVendorGenerationLease, CargoVendorIdentity, CargoVendorRequest, CargoVendorSelection,
-    CargoVendorStatus, CARGO_VENDOR_FETCH_SCHEMA, CARGO_VENDOR_LIST_SCHEMA,
-    CARGO_VENDOR_RECEIPT_SCHEMA, CARGO_VENDOR_STATUS_SCHEMA, CARGO_VENDOR_VERIFY_SCHEMA,
+    CargoVendorStatus, cargo_vendor_status, fetch_vendor_generation, list_vendor_generation,
+    open_verified_vendor_generation, retain_vendor_generation, select_vendor_generation,
+    select_vendor_lifecycle_object, verify_vendor_generation,
 };
 
 /// A private Cargo vendor environment ready for a later offline collector.
@@ -351,13 +351,13 @@ fn create_private_directory(destination: &Path) -> Result<PathBuf, ContractError
         Ok(_) => {
             return Err(ContractError::environment(
                 "private Cargo vendor destination already exists and will not be reused",
-            ))
+            ));
         }
         Err(rustix::io::Errno::NOENT) => {}
         Err(_) => {
             return Err(ContractError::environment(
                 "cannot inspect private Cargo vendor destination",
-            ))
+            ));
         }
     }
     rfs::mkdirat(

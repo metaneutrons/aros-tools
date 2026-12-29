@@ -4,7 +4,7 @@ use std::process::Command;
 
 use aros_common::CancellationToken;
 
-use super::{build, OverlayBuildRequest, OverlayMode, SOURCES_PATH};
+use super::{OverlayBuildRequest, OverlayMode, SOURCES_PATH, build};
 use crate::recipe::GitObjectId;
 use crate::source_overlay::SourceOverlay;
 

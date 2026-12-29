@@ -5,8 +5,8 @@ use super::unix;
 #[cfg(not(unix))]
 use super::unsupported_durability;
 use super::{
-    absolute_path, casefold_path_key, sha256_bytes, FileIdentity, PublicationReceipt,
-    RecoveryOutcome, Sha256Digest,
+    FileIdentity, PublicationReceipt, RecoveryOutcome, Sha256Digest, absolute_path,
+    casefold_path_key, sha256_bytes,
 };
 use std::collections::BTreeMap;
 use std::io::ErrorKind;

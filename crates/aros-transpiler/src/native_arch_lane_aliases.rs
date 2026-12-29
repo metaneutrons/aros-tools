@@ -643,10 +643,10 @@ fn validate_recipe(recipe: &str) -> Result<&str, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{role_first_namespace, NativeOwnerProjection, VerifiedArchLaneAlias};
+    use super::{NativeOwnerProjection, VerifiedArchLaneAlias, role_first_namespace};
     use crate::arch_endpoint_effects::{ArchEndpointEffect, ArchEndpointEffectData};
     use crate::arch_sources::collect_arch_sources;
-    use crate::genmf_projection::{expand_bytes, Limits as GenmfLimits};
+    use crate::genmf_projection::{Limits as GenmfLimits, expand_bytes};
     use crate::graph::DependencyGraph;
     use crate::metamake_owner_graph::{Limits as MetaMakeLimits, MetaMakeOwnerGraph};
     use crate::parser::TargetContext;
@@ -823,9 +823,11 @@ mod tests {
             for origin in expanded.provenance {
                 let fragment = &expanded.text[origin.output_start_byte..origin.output_end_byte];
                 if fragment.starts_with("#MM") {
-                    assert!(expansion_origins
-                        .insert((owner.to_owned(), origin.output_line), origin)
-                        .is_none());
+                    assert!(
+                        expansion_origins
+                            .insert((owner.to_owned(), origin.output_line), origin)
+                            .is_none()
+                    );
                 }
             }
             expanded_files.insert(owner.to_owned(), expanded.text);
@@ -996,14 +998,15 @@ mod tests {
             );
         }
         let f = fixture(&format!("{edge} extra"), false);
-        assert!(f
-            .projection
-            .verified_include_route(
-                f.root.path(),
-                "kernel-debug",
-                "kernel-debug-other-set-archincludes"
-            )
-            .is_err());
+        assert!(
+            f.projection
+                .verified_include_route(
+                    f.root.path(),
+                    "kernel-debug",
+                    "kernel-debug-other-set-archincludes"
+                )
+                .is_err()
+        );
     }
 
     #[test]
@@ -1087,9 +1090,11 @@ mod tests {
                     ArchEndpointEffectData::ArchModuleObjects { .. }
                 ))
         });
-        assert!(no_selected_effect
-            .apply_arch_lane_aliases(&aliases)
-            .is_err());
+        assert!(
+            no_selected_effect
+                .apply_arch_lane_aliases(&aliases)
+                .is_err()
+        );
 
         let mut no_selected_pair = physical_graph(&fixture);
         let selected_effect = no_selected_pair
@@ -1147,9 +1152,11 @@ mod tests {
         duplicate_selected_effect
             .arch_endpoint_effects
             .push(selected_effect);
-        assert!(duplicate_selected_effect
-            .apply_arch_lane_aliases(&aliases)
-            .is_err());
+        assert!(
+            duplicate_selected_effect
+                .apply_arch_lane_aliases(&aliases)
+                .is_err()
+        );
 
         let mut mismatched_group = physical_graph(&fixture);
         mismatched_group
@@ -1176,9 +1183,11 @@ mod tests {
             .contains("physical owner lacks one exact selected-tag object effect"));
 
         let multiple_owners = fixture_with_duplicate_owner(SELECTOR_EDGE, false);
-        assert!(aliases(&multiple_owners)
-            .unwrap_err()
-            .contains("multiple physical owners"));
+        assert!(
+            aliases(&multiple_owners)
+                .unwrap_err()
+                .contains("multiple physical owners")
+        );
 
         let selected = fixture
             .effects
@@ -1194,11 +1203,13 @@ mod tests {
             .clone();
         let mut duplicate = fixture.effects.clone();
         duplicate.push(selected);
-        assert!(fixture
-            .projection
-            .verified_arch_lane_aliases(fixture.root.path(), &duplicate, &fixture.context,)
-            .unwrap_err()
-            .contains("physical owner lacks one exact selected-tag object effect"));
+        assert!(
+            fixture
+                .projection
+                .verified_arch_lane_aliases(fixture.root.path(), &duplicate, &fixture.context,)
+                .unwrap_err()
+                .contains("physical owner lacks one exact selected-tag object effect")
+        );
 
         let mut stale = fixture.effects.clone();
         for effect in &mut stale {
@@ -1210,10 +1221,12 @@ mod tests {
                 }
             }
         }
-        assert!(fixture
-            .projection
-            .verified_arch_lane_aliases(fixture.root.path(), &stale, &fixture.context)
-            .is_err());
+        assert!(
+            fixture
+                .projection
+                .verified_arch_lane_aliases(fixture.root.path(), &stale, &fixture.context)
+                .is_err()
+        );
     }
 
     #[test]
@@ -1222,33 +1235,43 @@ mod tests {
         assert!(aliases(&changed).unwrap().is_empty());
         let missing = fixture("", false);
         assert!(aliases(&missing).unwrap().is_empty());
-        assert!(missing
-            .projection
-            .verified_arch_lane_aliases(missing.root.path(), &[], &missing.context,)
-            .unwrap()
-            .is_empty());
+        assert!(
+            missing
+                .projection
+                .verified_arch_lane_aliases(missing.root.path(), &[], &missing.context,)
+                .unwrap()
+                .is_empty()
+        );
         let absent_effect = fixture(SELECTOR_EDGE, false);
-        assert!(absent_effect
-            .projection
-            .verified_arch_lane_aliases(absent_effect.root.path(), &[], &absent_effect.context,)
-            .unwrap()
-            .is_empty());
+        assert!(
+            absent_effect
+                .projection
+                .verified_arch_lane_aliases(absent_effect.root.path(), &[], &absent_effect.context,)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
     fn generated_or_physical_selector_edges_are_rejected() {
         let generated = fixture(SELECTOR_EDGE, true);
-        assert!(aliases(&generated)
-            .unwrap_err()
-            .contains("handwritten source edge"));
+        assert!(
+            aliases(&generated)
+                .unwrap_err()
+                .contains("handwritten source edge")
+        );
         let generated_with_physical_owner = fixture_with_physical_owner(SELECTOR_EDGE, true, true);
-        assert!(aliases(&generated_with_physical_owner)
-            .unwrap_err()
-            .contains("handwritten source edge"));
+        assert!(
+            aliases(&generated_with_physical_owner)
+                .unwrap_err()
+                .contains("handwritten source edge")
+        );
         let physical = fixture("#MM kernel-debug-x86_64 : kernel-debug-i386\n", false);
-        assert!(aliases(&physical)
-            .unwrap_err()
-            .contains("one exact virtual source edge"));
+        assert!(
+            aliases(&physical)
+                .unwrap_err()
+                .contains("one exact virtual source edge")
+        );
     }
 
     #[test]
@@ -1256,11 +1279,13 @@ mod tests {
         let fixture = fixture(SELECTOR_EDGE, false);
         let mut other_primary = context("arm", Some("i386"));
         other_primary.platform = Some("native".into());
-        assert!(fixture
-            .projection
-            .verified_arch_lane_aliases(fixture.root.path(), &fixture.effects, &other_primary,)
-            .unwrap_err()
-            .contains("sealed source context"));
+        assert!(
+            fixture
+                .projection
+                .verified_arch_lane_aliases(fixture.root.path(), &fixture.effects, &other_primary,)
+                .unwrap_err()
+                .contains("sealed source context")
+        );
     }
 
     #[test]
@@ -1331,9 +1356,11 @@ mod tests {
         unverified_provider
             .make_meta_providers
             .insert("kernel-debug-x86_64".into());
-        assert!(unverified_provider
-            .apply_arch_lane_aliases(&aliases)
-            .is_err());
+        assert!(
+            unverified_provider
+                .apply_arch_lane_aliases(&aliases)
+                .is_err()
+        );
         let mut collision = fixture.source_group;
         collision.tag = "x86_64".into();
         graph

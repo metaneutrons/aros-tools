@@ -1,6 +1,6 @@
 //! Synthetic SDK source contracts test binding only, not native execution.
 use super::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fmt::Write as _;
 use std::fs;
 
@@ -264,12 +264,14 @@ fn sdk_target_rejects_profile_scalar_and_triple_disagreement() {
 
     let mut no_transpiler = fixture.profile.clone();
     no_transpiler.transpiler = None;
-    assert!(load_bound_sdk_consumer_contract(
-        fixture.directory.path(),
-        Path::new("sdk-consumer.json"),
-        &no_transpiler,
-    )
-    .is_err());
+    assert!(
+        load_bound_sdk_consumer_contract(
+            fixture.directory.path(),
+            Path::new("sdk-consumer.json"),
+            &no_transpiler,
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -301,12 +303,14 @@ fn sdk_contract_requires_closed_identity_target_and_link_probes() {
     }
     let mut undeclared = fixture.profile.clone();
     undeclared.sdk_consumer_contract = None;
-    assert!(load_bound_sdk_consumer_contract(
-        fixture.directory.path(),
-        Path::new("sdk-consumer.json"),
-        &undeclared,
-    )
-    .is_err());
+    assert!(
+        load_bound_sdk_consumer_contract(
+            fixture.directory.path(),
+            Path::new("sdk-consumer.json"),
+            &undeclared,
+        )
+        .is_err()
+    );
 
     for key in ["host", "board", "compiler"] {
         let mut forbidden = fixture.document.clone();
@@ -465,10 +469,12 @@ fn sdk_consumer_make_variables_merge_only_the_selected_host_without_collisions()
             ("SDK_HOST_FIXTURE".into(), "host".into()),
         ])
     );
-    assert!(loaded
-        .contract
-        .make_variables_for_host("undeclared-host")
-        .is_err());
+    assert!(
+        loaded
+            .contract
+            .make_variables_for_host("undeclared-host")
+            .is_err()
+    );
 
     let mut conflicting = loaded.contract;
     conflicting

@@ -11,23 +11,23 @@
 use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
-use std::os::unix::fs::{symlink, MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use aros_common::{
-    measure_tree_content_cas, measure_tree_content_cas_bounded, open_regular_file_nofollow,
-    publish_prepared_source_tree_noclobber, sha256_bytes, CancellationToken, Sha256Digest,
-    TreeContentCas, TreeTraversalLimits,
+    CancellationToken, Sha256Digest, TreeContentCas, TreeTraversalLimits, measure_tree_content_cas,
+    measure_tree_content_cas_bounded, open_regular_file_nofollow,
+    publish_prepared_source_tree_noclobber, sha256_bytes,
 };
-use rustix::fs::{chmodat, statat, AtFlags, FileType, Mode};
+use rustix::fs::{AtFlags, FileType, Mode, chmodat, statat};
 
+use crate::ContractError;
 use crate::filesystem::open_directory;
 use crate::inspection::{self, Checkout};
 use crate::package::validate_link_target;
 use crate::recipe::GitObjectId;
 use crate::source_audit::{self, Budget};
-use crate::ContractError;
 
 const MATERIALIZATION_TIMEOUT: Duration = Duration::from_mins(5);
 
@@ -171,7 +171,7 @@ pub fn verify_engine_free_source(
             _ => {
                 return Err(ContractError::identity(
                     "source projection has an unsupported Git mode",
-                ))
+                ));
             }
         };
         if !matches {
@@ -367,12 +367,12 @@ fn prepare_output(source_root: &Path, path: &Path) -> Result<PreparedOutput, Con
         Ok(_) => {
             return Err(ContractError::compatibility(
                 "engine-free compatibility source output already exists and cannot be adopted",
-            ))
+            ));
         }
         Err(_) => {
             return Err(ContractError::compatibility(
                 "cannot inspect engine-free compatibility source output",
-            ))
+            ));
         }
     }
     for attempt in 1..=1024 {
@@ -398,7 +398,7 @@ fn prepare_output(source_root: &Path, path: &Path) -> Result<PreparedOutput, Con
             Err(_) => {
                 return Err(ContractError::compatibility(
                     "cannot create engine-free compatibility source staging",
-                ))
+                ));
             }
         }
     }
@@ -456,7 +456,7 @@ impl<'a> SourceCopy<'a> {
             _ => {
                 return Err(ContractError::compatibility(
                     "committed compatibility source entry has an unsupported Git mode",
-                ))
+                ));
             }
         }
         Ok(())
@@ -575,7 +575,7 @@ mod tests {
     use aros_common::{run_output, run_status, sha256_bytes};
     use serde_json::json;
 
-    use super::{materialize_engine_free_source, CommittedSourceIdentity, EngineFreeSourceRequest};
+    use super::{CommittedSourceIdentity, EngineFreeSourceRequest, materialize_engine_free_source};
     use crate::recipe::{GitObjectId, Recipe};
 
     fn git(root: &Path, arguments: &[&str]) {
@@ -674,22 +674,26 @@ mod tests {
         fs::write(source.join("untracked/ignored"), "must not be copied").unwrap();
 
         let rejected_output = temporary.path().join("rejected-engine-free");
-        assert!(materialize_engine_free_source(&EngineFreeSourceRequest {
-            source_root: source.clone(),
-            expected_source: identity_for_recipe(&recipe),
-            output_root: rejected_output.clone(),
-        })
-        .is_err());
+        assert!(
+            materialize_engine_free_source(&EngineFreeSourceRequest {
+                source_root: source.clone(),
+                expected_source: identity_for_recipe(&recipe),
+                output_root: rejected_output.clone(),
+            })
+            .is_err()
+        );
         assert!(!rejected_output.exists());
         fs::remove_dir_all(source.join("untracked")).unwrap();
 
         let overlap = source.join("engine-free-inside-source");
-        assert!(materialize_engine_free_source(&EngineFreeSourceRequest {
-            source_root: source.clone(),
-            expected_source: identity_for_recipe(&recipe),
-            output_root: overlap.clone(),
-        })
-        .is_err());
+        assert!(
+            materialize_engine_free_source(&EngineFreeSourceRequest {
+                source_root: source.clone(),
+                expected_source: identity_for_recipe(&recipe),
+                output_root: overlap.clone(),
+            })
+            .is_err()
+        );
         assert!(!overlap.exists());
 
         let output = temporary.path().join("engine-free");
@@ -713,18 +717,22 @@ mod tests {
                 & 0o111,
             0o111
         );
-        assert!(materialize_engine_free_source(&EngineFreeSourceRequest {
-            source_root: result.root,
-            expected_source: identity_for_recipe(&recipe),
-            output_root: temporary.path().join("second"),
-        })
-        .is_err());
-        assert!(materialize_engine_free_source(&EngineFreeSourceRequest {
-            source_root: source,
-            expected_source: identity_for_recipe(&recipe),
-            output_root: output,
-        })
-        .is_err());
+        assert!(
+            materialize_engine_free_source(&EngineFreeSourceRequest {
+                source_root: result.root,
+                expected_source: identity_for_recipe(&recipe),
+                output_root: temporary.path().join("second"),
+            })
+            .is_err()
+        );
+        assert!(
+            materialize_engine_free_source(&EngineFreeSourceRequest {
+                source_root: source,
+                expected_source: identity_for_recipe(&recipe),
+                output_root: output,
+            })
+            .is_err()
+        );
     }
 
     #[test]

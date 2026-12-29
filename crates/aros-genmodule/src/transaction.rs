@@ -1,6 +1,6 @@
 //! Generator-specific facade over the shared durable publication transaction.
 
-use aros_common::{publication_journal_path, DurableFileSet, PublicationReceipt, RecoveryOutcome};
+use aros_common::{DurableFileSet, PublicationReceipt, RecoveryOutcome, publication_journal_path};
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug)]
@@ -207,9 +207,11 @@ mod tests {
             drop(transaction);
         });
 
-        assert!(acquired_rx
-            .recv_timeout(std::time::Duration::from_millis(150))
-            .is_err());
+        assert!(
+            acquired_rx
+                .recv_timeout(std::time::Duration::from_millis(150))
+                .is_err()
+        );
         drop(first);
         acquired_rx
             .recv_timeout(std::time::Duration::from_secs(2))
@@ -299,21 +301,22 @@ mod tests {
         let root_link = directory.path().join("root-link");
         symlink(&real_root, &root_link).unwrap();
         let output_below_root_link = root_link.join("include");
-        assert!(FileTransaction::for_output_paths_with_root(
-            &root_link,
-            &[&output_below_root_link]
-        )
-        .is_err());
+        assert!(
+            FileTransaction::for_output_paths_with_root(&root_link, &[&output_below_root_link])
+                .is_err()
+        );
 
         let parent_link = directory.path().join("parent-link");
         symlink(directory.path(), &parent_link).unwrap();
         let root_below_parent_link = parent_link.join("build");
         let output_below_parent_link = root_below_parent_link.join("include");
-        assert!(FileTransaction::for_output_paths_with_root(
-            &root_below_parent_link,
-            &[&output_below_parent_link]
-        )
-        .is_err());
+        assert!(
+            FileTransaction::for_output_paths_with_root(
+                &root_below_parent_link,
+                &[&output_below_parent_link]
+            )
+            .is_err()
+        );
         assert!(!directory.path().join("build").exists());
     }
 
@@ -336,9 +339,11 @@ mod tests {
             drop(transaction);
         });
 
-        assert!(acquired_rx
-            .recv_timeout(std::time::Duration::from_millis(150))
-            .is_err());
+        assert!(
+            acquired_rx
+                .recv_timeout(std::time::Duration::from_millis(150))
+                .is_err()
+        );
         drop(first);
         acquired_rx
             .recv_timeout(std::time::Duration::from_secs(2))

@@ -11,16 +11,15 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use aros_common::{
-    sha256_bytes, toolchain_tree_inventory, ArosCompilerIdentity, ArosToolchainManifest,
-    CancellationToken,
+    ArosCompilerIdentity, ArosToolchainManifest, CancellationToken, sha256_bytes,
+    toolchain_tree_inventory,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::{
-    execute_native_compatibility, execute_native_compatibility_with_readback,
-    readback_retained_native_compatibility,
+    NativeCompatibilityRequest, execute_native_compatibility,
+    execute_native_compatibility_with_readback, readback_retained_native_compatibility,
     tests::{fixture_profiles, request},
-    NativeCompatibilityRequest,
 };
 use crate::package_extract::ExtractedPackage;
 use crate::package_verify::VerifiedPackage;
@@ -52,10 +51,12 @@ fn executes_all_llvm_v2_phases_for_x64_and_i386_and_binds_receipt() {
 
     assert_eq!(report.probes.reports.len(), 6);
     assert_eq!(report.standalone.targets.len(), 2);
-    assert!(report
-        .standalone
-        .targets
-        .contains_key("x86_64-unknown-aros"));
+    assert!(
+        report
+            .standalone
+            .targets
+            .contains_key("x86_64-unknown-aros")
+    );
     assert!(report.standalone.targets.contains_key("i386-unknown-aros"));
     assert!(fixture.cmake_log.is_file());
     assert!(fixture.make_log.is_file());
@@ -161,9 +162,11 @@ fn public_retained_readback_rejects_legacy_package_without_creating_or_mutating_
         aros_common::DiagnosticCode::ProducerCompatibility,
         "legacy package readback must fail with AX0703"
     );
-    assert!(error
-        .to_string()
-        .contains("retained native compatibility read-back requires a compiler-family-v2 package"));
+    assert!(
+        error.to_string().contains(
+            "retained native compatibility read-back requires a compiler-family-v2 package"
+        )
+    );
     for root in [
         &request.cmake_build_root,
         &request.upstream_build_root,
@@ -297,20 +300,26 @@ fn detects_package_payload_tampering_by_a_probe_before_writing_receipt() {
     let error =
         execute_native_compatibility(&fixture.request, &CancellationToken::default()).unwrap_err();
 
-    assert!(error
-        .to_string()
-        .contains("family-v2 compatibility extracted package differs from its verified inventory"));
+    assert!(
+        error.to_string().contains(
+            "family-v2 compatibility extracted package differs from its verified inventory"
+        )
+    );
     assert!(fixture.cmake_log.is_file());
-    assert!(fixture
-        .request
-        .reports_root
-        .join("standalone-cxx.report.json")
-        .is_file());
-    assert!(!fixture
-        .request
-        .reports_root
-        .join("native-compatibility.receipt.json")
-        .exists());
+    assert!(
+        fixture
+            .request
+            .reports_root
+            .join("standalone-cxx.report.json")
+            .is_file()
+    );
+    assert!(
+        !fixture
+            .request
+            .reports_root
+            .join("native-compatibility.receipt.json")
+            .exists()
+    );
 }
 
 pub(super) fn llvm_v2_fixture(root: &Path) -> Fixture {
@@ -499,16 +508,20 @@ fn assert_rejected_after_probes(fixture: &Fixture, message: &str) {
         "unexpected error: {error}"
     );
     assert!(fixture.cmake_log.is_file());
-    assert!(fixture
-        .request
-        .reports_root
-        .join("standalone-cxx.report.json")
-        .is_file());
-    assert!(!fixture
-        .request
-        .reports_root
-        .join("native-compatibility.receipt.json")
-        .exists());
+    assert!(
+        fixture
+            .request
+            .reports_root
+            .join("standalone-cxx.report.json")
+            .is_file()
+    );
+    assert!(
+        !fixture
+            .request
+            .reports_root
+            .join("native-compatibility.receipt.json")
+            .exists()
+    );
 }
 
 fn canonical_manifest_sha256(manifest: &ArosToolchainManifest) -> String {

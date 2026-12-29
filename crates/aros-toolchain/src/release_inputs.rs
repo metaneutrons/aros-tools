@@ -12,14 +12,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use aros_common::sdk_manifest::SdkIdentity;
-use aros_common::{measure_regular_file_bounded, sha256_bytes, FileIdentity, Sha256Digest};
+use aros_common::{FileIdentity, Sha256Digest, measure_regular_file_bounded, sha256_bytes};
 use serde::{Deserialize, Deserializer};
 
 use crate::package::PackageFormat;
 use crate::profiles::Profiles;
 use crate::recipe::GitObjectId;
 use crate::source_lock::SourceLock;
-use crate::{canonical, package_identity, ContractError, Recipe};
+use crate::{ContractError, Recipe, canonical, package_identity};
 
 /// The complete host set currently admitted by release-inputs-v2.
 pub const ACTIVE_HOSTS: &[&str] = &["linux-aarch64", "linux-x86_64", "macos-aarch64"];
@@ -982,7 +982,7 @@ mod tests {
     use std::path::PathBuf;
 
     use aros_common::diagnostic::DiagnosticCode;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     use super::*;
 
@@ -1255,10 +1255,12 @@ mod tests {
         assert_eq!(inputs.groups()[0].id(), "gnu-rv32");
         assert_eq!(inputs.expected_lanes().len(), ACTIVE_HOSTS.len());
         assert!(inputs.expected_sdk_generation_lanes().is_empty());
-        assert!(inputs
-            .expected_lanes()
-            .iter()
-            .all(|lane| lane.profile() == "rv32-aros"));
+        assert!(
+            inputs
+                .expected_lanes()
+                .iter()
+                .all(|lane| lane.profile() == "rv32-aros")
+        );
     }
 
     #[test]
@@ -1281,14 +1283,18 @@ mod tests {
             crate::source_lock::CompilerFamily::Llvm
         );
         assert_eq!(inputs.expected_lanes().len(), 2 * ACTIVE_HOSTS.len());
-        assert!(inputs
-            .expected_lanes()
-            .iter()
-            .any(|lane| lane.profile() == "rv32-aros"));
-        assert!(inputs
-            .expected_lanes()
-            .iter()
-            .any(|lane| lane.profile() == "pc-x86_64"));
+        assert!(
+            inputs
+                .expected_lanes()
+                .iter()
+                .any(|lane| lane.profile() == "rv32-aros")
+        );
+        assert!(
+            inputs
+                .expected_lanes()
+                .iter()
+                .any(|lane| lane.profile() == "pc-x86_64")
+        );
     }
 
     #[test]

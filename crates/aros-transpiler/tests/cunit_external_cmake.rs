@@ -2,7 +2,7 @@ mod common;
 
 use aros_transpiler::dirs::DirVars;
 use aros_transpiler::{
-    generate_cmake, parse_mmakefile_with_dirs_and_context, DependencyGraph, TargetContext,
+    DependencyGraph, TargetContext, generate_cmake, parse_mmakefile_with_dirs_and_context,
 };
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -280,9 +280,11 @@ fn external_and_ordinary_providers_with_the_same_name_are_ambiguous() {
             .contains("uselibs=cunit is ambiguous (linklibs-yes-cunit, ordinary-cunit-provider)")),
         "{unresolved:#?}"
     );
-    assert!(graph.targets["test-locale-formatstring-yes-cunit"]
-        .link_libs
-        .is_empty());
+    assert!(
+        graph.targets["test-locale-formatstring-yes-cunit"]
+            .link_libs
+            .is_empty()
+    );
 }
 
 #[test]

@@ -370,38 +370,46 @@ fn accepts_optional_future_tags_and_skips_a_framed_private_vendor() {
 #[test]
 fn binds_to_one_elf32_arm_attribute_section() {
     let section = aeabi_section(&cortex_a7_attributes());
-    assert!(read(&object_with_sections(
-        &[&section],
-        2,
-        MACHINE,
-        SHT_ATTRIBUTES
-    ))
-    .unwrap_err()
-    .to_string()
-    .contains("ELF32"));
+    assert!(
+        read(&object_with_sections(
+            &[&section],
+            2,
+            MACHINE,
+            SHT_ATTRIBUTES
+        ))
+        .unwrap_err()
+        .to_string()
+        .contains("ELF32")
+    );
     assert!(
         read(&object_with_sections(&[&section], 1, 62, SHT_ATTRIBUTES))
             .unwrap_err()
             .to_string()
             .contains("ARM ELF")
     );
-    assert!(read(&object_with_sections(&[], 1, MACHINE, SHT_ATTRIBUTES))
+    assert!(
+        read(&object_with_sections(&[], 1, MACHINE, SHT_ATTRIBUTES))
+            .unwrap_err()
+            .to_string()
+            .contains("missing")
+    );
+    assert!(
+        read(&object_with_sections(
+            &[&section, &section],
+            1,
+            MACHINE,
+            SHT_ATTRIBUTES
+        ))
         .unwrap_err()
         .to_string()
-        .contains("missing"));
-    assert!(read(&object_with_sections(
-        &[&section, &section],
-        1,
-        MACHINE,
-        SHT_ATTRIBUTES
-    ))
-    .unwrap_err()
-    .to_string()
-    .contains("duplicate"));
-    assert!(read(&object_with_sections(&[&section], 1, MACHINE, 1))
-        .unwrap_err()
-        .to_string()
-        .contains("section type"));
+        .contains("duplicate")
+    );
+    assert!(
+        read(&object_with_sections(&[&section], 1, MACHINE, 1))
+            .unwrap_err()
+            .to_string()
+            .contains("section type")
+    );
 }
 
 #[test]
@@ -429,10 +437,12 @@ fn rejects_unknown_formats_vendors_and_malformed_vendor_framing() {
     assert!(decode(b"A").unwrap_err().to_string().contains("missing"));
 
     let private_only = section_with_vendors(&[vendor_block(b"private", b"opaque")]);
-    assert!(decode(&private_only)
-        .unwrap_err()
-        .to_string()
-        .contains("missing aeabi"));
+    assert!(
+        decode(&private_only)
+            .unwrap_err()
+            .to_string()
+            .contains("missing aeabi")
+    );
 
     for size in [0_u32, 3, u32::MAX] {
         let mut malformed = aeabi_section(&[]);
@@ -448,10 +458,12 @@ fn rejects_unknown_formats_vendors_and_malformed_vendor_framing() {
     assert!(decode(&unterminated_name).is_err());
 
     let oversized_name = section_with_vendors(&[vendor_block(&vec![b'x'; 4097], b"")]);
-    assert!(decode(&oversized_name)
-        .unwrap_err()
-        .to_string()
-        .contains("4096"));
+    assert!(
+        decode(&oversized_name)
+            .unwrap_err()
+            .to_string()
+            .contains("4096")
+    );
 }
 
 #[test]
@@ -520,10 +532,12 @@ fn rejects_bad_integer_and_string_encodings_and_value_counts() {
     assert!(decode(&aeabi_section(&unterminated)).is_err());
 
     let oversized_string = [encode_uleb(4), vec![b'x'; 4097], vec![0]].concat();
-    assert!(decode(&aeabi_section(&oversized_string))
-        .unwrap_err()
-        .to_string()
-        .contains("4096"));
+    assert!(
+        decode(&aeabi_section(&oversized_string))
+            .unwrap_err()
+            .to_string()
+            .contains("4096")
+    );
 
     let mut too_many = Vec::new();
     let mut added = 0;
@@ -542,8 +556,10 @@ fn rejects_bad_integer_and_string_encodings_and_value_counts() {
         }
     }
     assert_eq!(added, 257);
-    assert!(decode(&aeabi_section(&too_many))
-        .unwrap_err()
-        .to_string()
-        .contains("too many"));
+    assert!(
+        decode(&aeabi_section(&too_many))
+            .unwrap_err()
+            .to_string()
+            .contains("too many")
+    );
 }

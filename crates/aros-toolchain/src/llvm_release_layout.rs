@@ -33,8 +33,8 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::release_layout::{make_safe_path, neutral_prefix_maps};
 use crate::ContractError;
+use crate::release_layout::{make_safe_path, neutral_prefix_maps};
 
 /// First LLVM version whose target libraries upstream builds through
 /// LLVM's `runtimes` directory, with the options given here.
@@ -206,7 +206,7 @@ fn neutralize_cmake_config(path: &Path) -> Result<(), ContractError> {
         _ => {
             return Err(ContractError::collector(
                 "LLVMConfig.cmake is not a regular file of the expected size",
-            ))
+            ));
         }
     }
     let content = fs::read_to_string(path)

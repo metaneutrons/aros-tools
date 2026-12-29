@@ -9,12 +9,12 @@
 use std::path::Path;
 use std::process::Command;
 
+use crate::ContractError;
 use crate::gnu_release_layout::GnuReleaseLayout;
 use crate::llvm_release_layout::LlvmReleaseLayout;
 use crate::package_licenses::PackageNotices;
 use crate::producer_environment::ProducerEnvironment;
 use crate::source_lock::{CompilerFamily, SourceLock};
-use crate::ContractError;
 
 /// Neutral name of the installed compiler in recorded paths.
 pub const NEUTRAL_PREFIX: &str = "/aros-toolchain";

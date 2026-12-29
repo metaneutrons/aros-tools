@@ -7,11 +7,11 @@
 //! empty list.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_list};
 use crate::make_opts::MakeOptsFile;
 use crate::make_vars::{
-    collect_vars_with_context, strip_make_comment, undefine_directive, variable_assignment,
-    AssignmentKind, ConditionalTruth, VarScope,
+    AssignmentKind, ConditionalTruth, VarScope, collect_vars_with_context, strip_make_comment,
+    undefine_directive, variable_assignment,
 };
 use crate::parser::TargetContext;
 use serde::{Deserialize, Serialize};

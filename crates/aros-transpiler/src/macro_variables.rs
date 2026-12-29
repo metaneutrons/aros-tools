@@ -6,10 +6,10 @@
 //! branches unknown. They are an error only for a caller that needs them.
 
 use crate::make_vars::{
-    directive_tail, variable_assignment, AssignmentKind, ConditionalFrame,
-    ConditionalTruth as Truth,
+    AssignmentKind, ConditionalFrame, ConditionalTruth as Truth, directive_tail,
+    variable_assignment,
 };
-use crate::{evaluate_make_expr, MakeExprContext, MakeExprError};
+use crate::{MakeExprContext, MakeExprError, evaluate_make_expr};
 use std::collections::BTreeMap;
 
 enum Value {

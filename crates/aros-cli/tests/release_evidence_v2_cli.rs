@@ -13,12 +13,12 @@ use std::process::{Command, Output};
 use aros_common::sha256_bytes;
 use aros_toolchain::canonical;
 use aros_toolchain::package::PackageFormat;
-use aros_toolchain::package_verify::{verify_with_format, PackageVerificationRequest};
+use aros_toolchain::package_verify::{PackageVerificationRequest, verify_with_format};
 use aros_toolchain::release_index::PackageComparisonReport;
-use aros_toolchain::release_index_v2::{NativeReleaseIndexV2, INDEX_NAME};
+use aros_toolchain::release_index_v2::{INDEX_NAME, NativeReleaseIndexV2};
 use aros_toolchain::release_inputs::ReleaseInputs;
-use serde_json::{json, Value};
-use support::{Fixture, BASE_URL, RELEASE_ID};
+use serde_json::{Value, json};
+use support::{BASE_URL, Fixture, RELEASE_ID};
 
 const RECOVERED_RELEASE_ID: &str = "release-evidence-v2-recovered";
 
@@ -1381,7 +1381,9 @@ fn process_revalidates_v2_recovery_requests_against_fresh_complete_bytes() {
     let request_position = argument_position(&protected_arguments, "--recovery-request");
     protected_arguments[request_position + 1] = protected_path.into_os_string();
     assert_recovery_failure_is_read_only(
-        &fixture, "protected-request", command_from_arguments(protected_arguments),
+        &fixture,
+        "protected-request",
+        command_from_arguments(protected_arguments),
         "independent evidence inputs must remain outside all selected release, package and compatibility roots",
         None,
     );
@@ -2653,8 +2655,10 @@ fn process_records_and_verifies_a_split_qualification_with_its_compiler_run() {
     .output()
     .unwrap();
     assert!(!same_workflow.status.success());
-    assert!(String::from_utf8_lossy(&same_workflow.stderr)
-        .contains("compiler run is not bound to the assembling run"));
+    assert!(
+        String::from_utf8_lossy(&same_workflow.stderr)
+            .contains("compiler run is not bound to the assembling run")
+    );
     assert!(!rejected_path.exists());
 
     // Counterprobe: the compiler run options are all or none.
@@ -2733,8 +2737,10 @@ fn process_records_and_verifies_a_split_qualification_with_its_compiler_run() {
     );
     // Counterprobes: another manifest digest, and no verified digest at all.
     let other_digest = "8".repeat(64);
-    assert!(!verify(Some(other_digest.as_str()), "split-other-manifest")
-        .status
-        .success());
+    assert!(
+        !verify(Some(other_digest.as_str()), "split-other-manifest")
+            .status
+            .success()
+    );
     assert!(!verify(None, "split-no-manifest").status.success());
 }

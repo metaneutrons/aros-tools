@@ -12,16 +12,16 @@
 
 use std::path::Path;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::claim::{claim_bytes, sha256_hex, validate_claim, Dispatcher, CLAIM_NAME};
+use super::claim::{CLAIM_NAME, Dispatcher, claim_bytes, sha256_hex, validate_claim};
 use super::context;
 use super::files;
 use super::json::{digest, parse};
 use super::observe::{observe_tag, require_active_repository};
 use super::provider::Provider;
-use super::verify_claim::{selected_asset, validate_asset, verify_start, Request as StartRequest};
-use super::{require, require_integrity, Result, MAX_BUNDLE, MAX_RECORD, REPOSITORY};
+use super::verify_claim::{Request as StartRequest, selected_asset, validate_asset, verify_start};
+use super::{MAX_BUNDLE, MAX_RECORD, REPOSITORY, Result, require, require_integrity};
 
 /// Everything the trusted caller selects independently.
 #[derive(Debug)]

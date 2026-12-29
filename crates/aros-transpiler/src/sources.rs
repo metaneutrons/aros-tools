@@ -12,7 +12,7 @@
 //! silently builds a different set than Make would.
 
 use crate::make_expr::{
-    evaluate_source_list, simple_make_variable_reference, MakeExprContext, MakeExprError,
+    MakeExprContext, MakeExprError, evaluate_source_list, simple_make_variable_reference,
 };
 use crate::parser::macro_arg;
 // `resolve_name` and `macro_sources` are `#[cfg(test)]`: they were the earlier

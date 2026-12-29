@@ -9,20 +9,20 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-use aros_common::{measure_tree_content_cas, sha256_bytes, DiagnosticCode, TreeContentCas};
-use serde_json::{json, Value};
+use aros_common::{DiagnosticCode, TreeContentCas, measure_tree_content_cas, sha256_bytes};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::tests::{
-    fixture_profiles, fixture_recipe, fixture_source_lock, package_request, Fixture,
+    Fixture, fixture_profiles, fixture_recipe, fixture_source_lock, package_request,
 };
 use super::{
-    compare_finished_candidate_packages, package_finished_candidate, FinishedCandidatePackage,
-    FinishedCandidateReadback,
+    FinishedCandidatePackage, FinishedCandidateReadback, compare_finished_candidate_packages,
+    package_finished_candidate,
 };
-use crate::release_checksums_v2::{verify_final_checksums_v2, FinalChecksumsReadbackV2};
-use crate::release_index_v2::{expected_artifacts, NativeReleaseArtifactV2, NativeReleaseIndexV2};
-use crate::release_inputs::{ReleaseInputs, ACTIVE_HOSTS};
+use crate::release_checksums_v2::{FinalChecksumsReadbackV2, verify_final_checksums_v2};
+use crate::release_index_v2::{NativeReleaseArtifactV2, NativeReleaseIndexV2, expected_artifacts};
+use crate::release_inputs::{ACTIVE_HOSTS, ReleaseInputs};
 
 fn package_side(
     fixture: &mut Fixture,

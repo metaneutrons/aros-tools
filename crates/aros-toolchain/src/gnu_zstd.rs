@@ -18,10 +18,10 @@ use aros_fetch::engine::cache::snapshot_verified_cache_payload;
 use flate2::read::GzDecoder;
 use tar::{Archive, EntryType};
 
+use crate::ContractError;
 use crate::metamake_fetch::SourceUseLedger;
 use crate::producer_environment::ProducerEnvironment;
 use crate::source_lock::SourceLock;
-use crate::ContractError;
 
 /// Source-lock component name of the private zstd archive.
 pub const ZSTD_COMPONENT: &str = "zstd";

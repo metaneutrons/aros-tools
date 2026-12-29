@@ -1,8 +1,8 @@
 use aros_common::{
-    native_consumer_contract::{
-        load_producer_native_consumer_contract, LoadedNativeConsumerContract,
-    },
     TargetProfile,
+    native_consumer_contract::{
+        LoadedNativeConsumerContract, load_producer_native_consumer_contract,
+    },
 };
 use std::path::{Path, PathBuf};
 

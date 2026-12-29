@@ -22,15 +22,15 @@
 //! packer: an absolute path is a property of the build machine, not of the
 //! package. Relative paths are recorded verbatim.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::error::Error as StdError;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use aros_common::{
-    measure_regular_file, publish_atomic_file, sha256_bytes, AtomicFilePolicy,
-    PublicationFailureClass, PublicationReceipt, Sha256Digest,
+    AtomicFilePolicy, PublicationFailureClass, PublicationReceipt, Sha256Digest,
+    measure_regular_file, publish_atomic_file, sha256_bytes,
 };
 
 /// Existing-output policy for package creation.

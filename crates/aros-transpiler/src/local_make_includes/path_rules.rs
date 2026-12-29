@@ -1,8 +1,8 @@
 //! Source-confined path validation shared by native include expansion.
 
 use super::{
-    issue, ExpansionState, LocalMakeFragmentPolicy, LocalMakeIncludeIssue,
-    LocalMakeIncludeIssueKind,
+    ExpansionState, LocalMakeFragmentPolicy, LocalMakeIncludeIssue, LocalMakeIncludeIssueKind,
+    issue,
 };
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -157,8 +157,13 @@ pub(super) fn assert_bound_regular(
                 }
         });
         if !cursor.starts_with(root) || !valid || !cursor.pop() {
-            return Err(vec![issue(source, line, LocalMakeIncludeIssueKind::OutsideSourceTree,
-                subject, "native configuration endpoints must be regular source files without symlink ancestors")]);
+            return Err(vec![issue(
+                source,
+                line,
+                LocalMakeIncludeIssueKind::OutsideSourceTree,
+                subject,
+                "native configuration endpoints must be regular source files without symlink ancestors",
+            )]);
         }
     }
     Ok(())

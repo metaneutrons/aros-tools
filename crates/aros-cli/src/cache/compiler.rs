@@ -419,7 +419,7 @@ fn stop_private_sccache_server(mutation: &mut CompilerCacheMutation) -> Result<(
             return Err(miette::miette!(
                 "cannot inspect managed sccache server socket '{}': {error}",
                 socket.display()
-            ))
+            ));
         }
     };
     if metadata.file_type().is_symlink() || !metadata.file_type().is_socket() {
@@ -486,7 +486,8 @@ fn print_prepare_human(report: &CompilerCachePreparation) {
     aros_common::outputln!("  data root: {}", report.data_root.display());
     aros_common::outputln!(
         "  next: pass --compiler-cache {} --compiler-cache-dir {} to aros build or aros board build",
-        report.backend.program(), report.cache_root.display()
+        report.backend.program(),
+        report.cache_root.display()
     );
 }
 

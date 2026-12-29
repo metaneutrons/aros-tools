@@ -1,6 +1,6 @@
 use super::{NativeMetaSemanticsEvidence, NativeMetaSemanticsSelection, NativeOwnerProjection};
 use crate::ast::MetaTargetRule;
-use crate::genmf_projection::{expand_bytes, Limits as GenmfLimits};
+use crate::genmf_projection::{Limits as GenmfLimits, expand_bytes};
 use crate::metamake_owner_graph::{Limits as MetaMakeLimits, MetaMakeOwnerGraph};
 use crate::{DependencyGraph, TargetContext};
 use std::collections::{BTreeMap, BTreeSet};
@@ -64,9 +64,11 @@ fn two_recipe_fixture(extra_dependency: &str) -> Fixture {
         for origin in expanded.provenance {
             let fragment = &expanded.text[origin.output_start_byte..origin.output_end_byte];
             if fragment.starts_with("#MM") {
-                assert!(expansion_origins
-                    .insert((owner.to_owned(), origin.output_line), origin)
-                    .is_none());
+                assert!(
+                    expansion_origins
+                        .insert((owner.to_owned(), origin.output_line), origin)
+                        .is_none()
+                );
             }
         }
         expanded_files.insert(owner.to_owned(), expanded.text);
@@ -160,18 +162,22 @@ fn imported_empty_library_edge_uses_only_the_recipe_that_claims_it() {
 
     let evidence = bind(&fixture, &mut graph, &roots);
 
-    assert!(evidence
-        .empty_library_list_omissions
-        .iter()
-        .any(|proof| proof.target == "kernel-example" && proof.dependency == "linklibs-"));
+    assert!(
+        evidence
+            .empty_library_list_omissions
+            .iter()
+            .any(|proof| proof.target == "kernel-example" && proof.dependency == "linklibs-")
+    );
     let dependencies = &graph.meta_targets["kernel-example"];
     assert!(!dependencies.contains("linklibs-"));
     assert!(dependencies.contains("other-required"));
-    assert!(graph
-        .audit_native_dependency_graph(&roots, &fixture.context, &[])
-        .missing_endpoints
-        .iter()
-        .any(|endpoint| endpoint.name == "other-required"));
+    assert!(
+        graph
+            .audit_native_dependency_graph(&roots, &fixture.context, &[])
+            .missing_endpoints
+            .iter()
+            .any(|endpoint| endpoint.name == "other-required")
+    );
 }
 
 #[test]
@@ -181,14 +187,18 @@ fn handwritten_empty_library_claim_still_vetoes_normalization() {
 
     let evidence = bind(&fixture, &mut graph, &roots);
 
-    assert!(!evidence
-        .empty_library_list_omissions
-        .iter()
-        .any(|proof| proof.target == "kernel-example"));
+    assert!(
+        !evidence
+            .empty_library_list_omissions
+            .iter()
+            .any(|proof| proof.target == "kernel-example")
+    );
     assert!(graph.meta_targets["kernel-example"].contains("linklibs-"));
-    assert!(graph
-        .audit_native_dependency_graph(&roots, &fixture.context, &[])
-        .missing_endpoints
-        .iter()
-        .any(|endpoint| endpoint.name == "linklibs-"));
+    assert!(
+        graph
+            .audit_native_dependency_graph(&roots, &fixture.context, &[])
+            .missing_endpoints
+            .iter()
+            .any(|endpoint| endpoint.name == "linklibs-")
+    );
 }

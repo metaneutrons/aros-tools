@@ -3,17 +3,17 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs::{self, Metadata};
-use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget};
 use aros_common::sdk_release_lock::SdkReleaseLock;
-use aros_common::{sha256_bytes, toolchain_tree_inventory_excluding, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes, toolchain_tree_inventory_excluding};
 use aros_toolchain::sdk_package::{
     self, SdkLockedArchiveRequest, SdkPackageRequest, SdkVerificationRequest,
 };
 use aros_toolchain::sdk_release_selection::{
-    build_measured_sdk_release_lock, MeasuredSdkReleaseLockRequest,
+    MeasuredSdkReleaseLockRequest, build_measured_sdk_release_lock,
 };
 
 struct Fixture {

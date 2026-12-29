@@ -1,6 +1,6 @@
 use aros_toolchain::profiles::Profiles;
 use aros_toolchain::source_lock::CompilerFamily;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn target(abi: &str, architecture: &str, isa: &str) -> Value {
     json!({

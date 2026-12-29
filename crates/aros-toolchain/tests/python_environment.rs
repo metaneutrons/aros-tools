@@ -10,8 +10,8 @@ use aros_common::sha256_file;
 #[cfg(unix)]
 use aros_toolchain::python_environment::PythonInterpreter;
 use aros_toolchain::{python_environment::PythonEnvironment, source_lock::SourceLock};
-use flate2::{write::GzEncoder, Compression};
-use serde_json::{json, Value};
+use flate2::{Compression, write::GzEncoder};
+use serde_json::{Value, json};
 use tar::{Builder, Header};
 
 fn archive(path: &std::path::Path, entries: &[(&str, &[u8])]) {
@@ -187,10 +187,12 @@ fn prepares_and_probes_the_exact_private_mako_environment() {
             .collect::<Vec<_>>(),
         ["mako", "markupsafe"]
     );
-    assert!(environment
-        .packages()
-        .iter()
-        .all(|package| package.size > 0));
+    assert!(
+        environment
+            .packages()
+            .iter()
+            .all(|package| package.size > 0)
+    );
     let compatibility = environment.compatibility_environment().unwrap();
     assert_eq!(
         compatibility.keys().map(String::as_str).collect::<Vec<_>>(),

@@ -3,12 +3,12 @@
 use super::config::{Board, Transport};
 use crate::canonical_existing_directory;
 use aros_common::{
+    AtomicFilePolicy, CommitState, PublicationFailureClass, TreeContentCas, TreeTraversalLimits,
     copy_tree_from_snapshot_nofollow, create_unique_directory_nofollow,
     exchange_prepared_tree_if_unchanged, is_rollback_incomplete, measure_tree_content_cas_bounded,
     open_regular_file_nofollow, publication_failure_class, publish_atomic_file,
     publish_prepared_tree_noclobber, remove_tree_from_snapshot_nofollow,
-    validate_existing_directory_prefix_nofollow, AtomicFilePolicy, CommitState,
-    PublicationFailureClass, TreeContentCas, TreeTraversalLimits,
+    validate_existing_directory_prefix_nofollow,
 };
 use miette::{Result, WrapErr};
 use std::io::{ErrorKind, Read as _};
@@ -425,7 +425,7 @@ fn remove_staging_tree(stage: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{publication_state, publish, DeploymentPlan};
+    use super::{DeploymentPlan, publication_state, publish};
     use crate::config::{Board, BoardBackend, BoardConfig, BoardId, RaspberryPiConfig, Transport};
     use aros_common::CommitState;
     use std::path::Path;

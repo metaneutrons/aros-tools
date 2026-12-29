@@ -123,9 +123,11 @@ fn rejects_an_oversized_physical_mmakefile_even_with_small_snapshot() {
     );
 
     assert!(decls.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("read limit")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("read limit"))
+    );
 }
 
 #[test]
@@ -197,9 +199,11 @@ fn rejects_unknown_token_condition() {
         Path::new("header"),
     );
     assert!(decls.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| { item.reason.contains("GREPTOKEN") || item.reason.contains("conditional") }));
+    assert!(
+        rejections.iter().any(|item| {
+            item.reason.contains("GREPTOKEN") || item.reason.contains("conditional")
+        })
+    );
 }
 
 #[test]
@@ -222,9 +226,11 @@ fn rejects_include_escape_and_changed_pipeline_recipe() {
         Path::new("header"),
     );
     assert!(decls.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| { item.reason.contains("pipeline") || item.reason.contains("include path") }));
+    assert!(
+        rejections.iter().any(|item| {
+            item.reason.contains("pipeline") || item.reason.contains("include path")
+        })
+    );
 }
 
 #[test]
@@ -242,7 +248,9 @@ fn rejects_duplicate_header_rules() {
         Path::new("header"),
     );
     assert!(decls.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("multiple Make rules")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("multiple Make rules"))
+    );
 }

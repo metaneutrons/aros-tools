@@ -4,7 +4,7 @@
 use std::fs::OpenOptions;
 use std::path::Path;
 
-use aros_common::{sha256_file, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_file};
 
 use crate::ContractError;
 

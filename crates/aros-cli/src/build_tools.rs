@@ -358,7 +358,7 @@ fn format_missing(paths: &[PathBuf]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        cargo_build_args, check_directory, validate_tool_version_with_timeout, REQUIRED_BUILD_TOOLS,
+        REQUIRED_BUILD_TOOLS, cargo_build_args, check_directory, validate_tool_version_with_timeout,
     };
     use std::fs;
     use std::path::Path;
@@ -508,9 +508,11 @@ mod tests {
         assert!(variables.iter().all(|(_, path)| {
             !Path::new(path).starts_with(&old_cache) && Path::new(path).starts_with(&selected)
         }));
-        assert!(!variables
-            .iter()
-            .any(|(variable, _)| variable == "AROS_RUST_TOOLS_DIR"));
+        assert!(
+            !variables
+                .iter()
+                .any(|(variable, _)| variable == "AROS_RUST_TOOLS_DIR")
+        );
     }
 
     #[cfg(unix)]

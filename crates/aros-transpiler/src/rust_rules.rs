@@ -1,8 +1,8 @@
 //! Translate explicit rustc file rules. Only named tools and declared
 //! output paths are admitted. Make command text is never run by a shell.
 use crate::{
-    ast::TargetDefinition, collector::port_inventory::Inventory, evaluate_make_expr,
-    evaluate_make_list, make_vars::ConditionalTruth, MakeExprContext,
+    MakeExprContext, ast::TargetDefinition, collector::port_inventory::Inventory,
+    evaluate_make_expr, evaluate_make_list, make_vars::ConditionalTruth,
 };
 mod crates;
 mod validate;
@@ -299,10 +299,10 @@ pub(crate) fn collect(
             "@BINDGEN@" | "@SCRIPT@"
                 if !plan.versions.contains_key("RUST_BINDGEN_VERSION") || clang_flags.is_none() =>
             {
-                return Err("missing bindgen contract".into())
+                return Err("missing bindgen contract".into());
             }
             "@CROSS@/bin/cbindgen" if !plan.versions.contains_key("RUST_CBINDGEN_VERSION") => {
-                return Err("missing cbindgen contract".into())
+                return Err("missing cbindgen contract".into());
             }
             _ => {}
         }
@@ -320,7 +320,7 @@ mod tests {
     use super::*;
     use std::path::Path;
 
-    const SAMPLE:&str="RUST_TARGET_TRIPLE := sample-unknown-aros\n\
+    const SAMPLE: &str = "RUST_TARGET_TRIPLE := sample-unknown-aros\n\
         RUST_VERSION := 1.2.3\n\
         DRIVER := $(CROSSTOOLSDIR)/bin/rustc\n\
         $(GENDIR)/private/libsample.a : $(SRCDIR)/sample.rs\n\

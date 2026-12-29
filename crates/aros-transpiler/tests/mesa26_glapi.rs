@@ -1,8 +1,8 @@
 mod common;
 
 use aros_transpiler::{
-    collect_mmakefile_fetches_with_context, dirs::DirVars, generate_cmake,
-    parse_mmakefile_with_dirs_and_context_and_fetches, DependencyGraph, TargetContext,
+    DependencyGraph, TargetContext, collect_mmakefile_fetches_with_context, dirs::DirVars,
+    generate_cmake, parse_mmakefile_with_dirs_and_context_and_fetches,
 };
 
 fn mesa26_source_root() -> std::path::PathBuf {
@@ -53,13 +53,17 @@ fn mesa26_egl_target_retains_the_full_upstream_core_and_local_backend() {
             .find(|candidate| candidate.mmake_name == "workbench-libs-egl")
             .expect("Mesa 26 EGL library");
         assert_eq!(target.source_files.len(), 16, "{cpu}");
-        assert!(target
-            .source_files
-            .iter()
-            .any(|source| source.ends_with("/src/egl/main/eglsurface")));
-        assert!(target
-            .include_dirs
-            .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/egl/main".to_owned()));
+        assert!(
+            target
+                .source_files
+                .iter()
+                .any(|source| source.ends_with("/src/egl/main/eglsurface"))
+        );
+        assert!(
+            target
+                .include_dirs
+                .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/egl/main".to_owned())
+        );
     }
 }
 
@@ -93,9 +97,11 @@ fn mesa26_gallivm_and_llvmpipe_expose_active_llvm_order_edges_on_release_profile
             .iter()
             .find(|rule| rule.name == "mesa3d-linklib-galliumvm")
             .unwrap_or_else(|| panic!("{cpu}: missing Gallivm order edge: {gallivm:#?}"));
-        assert!(gallivm_order
-            .dependencies
-            .contains(&"workbench-libs-llvm".to_owned()));
+        assert!(
+            gallivm_order
+                .dependencies
+                .contains(&"workbench-libs-llvm".to_owned())
+        );
 
         let llvmpipe = parse_mmakefile_with_dirs_and_context_and_fetches(
             &root.join("workbench/libs/mesa/libllvmpipe/mmakefile.src"),
@@ -114,12 +120,16 @@ fn mesa26_gallivm_and_llvmpipe_expose_active_llvm_order_edges_on_release_profile
             .iter()
             .find(|rule| rule.name == "mesa3d-linklib-llvmpipe")
             .unwrap_or_else(|| panic!("{cpu}: missing llvmpipe order edge: {llvmpipe:#?}"));
-        assert!(llvmpipe_order
-            .dependencies
-            .contains(&"workbench-libs-llvm".to_owned()));
-        assert!(llvmpipe_order
-            .dependencies
-            .contains(&"mesa3d-linklib-galliumvm".to_owned()));
+        assert!(
+            llvmpipe_order
+                .dependencies
+                .contains(&"workbench-libs-llvm".to_owned())
+        );
+        assert!(
+            llvmpipe_order
+                .dependencies
+                .contains(&"mesa3d-linklib-galliumvm".to_owned())
+        );
     }
 }
 
@@ -159,30 +169,38 @@ fn mesa26_vc4_has_closed_driver_on_raspberry_pi_profiles() {
         graph.add_target(consumer);
         assert!(generate_cmake(&graph).contains("aros_build_mesa26_gallium_core_api()"));
         assert_eq!(driver.source_files.len(), 43, "{cpu}: {driver:#?}");
-        assert!(driver
-            .source_files
-            .iter()
-            .any(|source| source.ends_with("/vc4_tiling_lt_neon")));
-        assert!(driver
-            .source_files
-            .iter()
-            .any(|source| source.ends_with("/vc4_tiling_lt")));
+        assert!(
+            driver
+                .source_files
+                .iter()
+                .any(|source| source.ends_with("/vc4_tiling_lt_neon"))
+        );
+        assert!(
+            driver
+                .source_files
+                .iter()
+                .any(|source| source.ends_with("/vc4_tiling_lt"))
+        );
         assert!(driver.defines.contains(&"AROS_MESA_MAJOR=26".to_owned()));
-        assert!(driver
-            .include_dirs
-            .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/vc4".to_owned()));
+        assert!(
+            driver
+                .include_dirs
+                .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/drivers/vc4".to_owned())
+        );
         let hidd = parsed
             .targets
             .iter()
             .find(|candidate| candidate.mmake_name == "hidd-vc4gallium")
             .expect("VC4 HIDD");
-        assert!(hidd
-            .source_files
-            .iter()
-            .all(|source| !source.contains("/src/gallium/drivers/vc4/")));
-        assert!(hidd
-            .include_dirs
-            .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include".to_owned()));
+        assert!(
+            hidd.source_files
+                .iter()
+                .all(|source| !source.contains("/src/gallium/drivers/vc4/"))
+        );
+        assert!(
+            hidd.include_dirs
+                .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include".to_owned())
+        );
         assert!(hidd.include_dirs.contains(
             &"${CMAKE_BINARY_DIR}/gen/workbench/libs/mesa/26.3.0/galliumglue".to_owned()
         ));
@@ -214,7 +232,8 @@ fn mesa26_gallium_hidd_resolves_current_pipe_headers() {
         .iter()
         .find(|candidate| candidate.mmake_name == "hidd-gallium")
         .expect("Gallium HIDD");
-    assert!(hidd
-        .include_dirs
-        .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include".to_owned()));
+    assert!(
+        hidd.include_dirs
+            .contains(&"${AROS_PORTS_DIR}/mesa/mesa-26.3.0/src/gallium/include".to_owned())
+    );
 }

@@ -8,8 +8,8 @@ use std::path::Path;
 #[cfg(unix)]
 use rustix::fs::{self as rfs, FileType, Mode, OFlags};
 
-use crate::source_lock::SourceLock;
 use crate::ContractError;
+use crate::source_lock::SourceLock;
 
 const MAX_USAGE_BYTES: u64 = 1024 * 1024;
 

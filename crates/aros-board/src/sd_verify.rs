@@ -5,14 +5,14 @@
 //! and an external attestation separately.
 
 use super::{
-    image_geometry, portable_path, validate_fat_label, validate_relative_path, validate_role,
-    verify_raw_image, ImageFileExpectation, PartitionLayout, ARTIFACT_CHECKSUMS,
-    MEDIA_ARTIFACT_MANIFEST, MEDIA_RAW_IMAGE_FILENAME, MIB, SECTOR_BYTES,
-};
-use aros_common::media_receipt::{
-    validate_media_build_identity, MediaBuildIdentity, MediaReceiptOrigin,
+    ARTIFACT_CHECKSUMS, ImageFileExpectation, MEDIA_ARTIFACT_MANIFEST, MEDIA_RAW_IMAGE_FILENAME,
+    MIB, PartitionLayout, SECTOR_BYTES, image_geometry, portable_path, validate_fat_label,
+    validate_relative_path, validate_role, verify_raw_image,
 };
 use aros_common::Sha256Digest;
+use aros_common::media_receipt::{
+    MediaBuildIdentity, MediaReceiptOrigin, validate_media_build_identity,
+};
 use aros_common::{casefold_path_key, open_regular_file_nofollow, sha256_bytes, sha256_reader};
 use miette::Result;
 use serde::Deserialize;

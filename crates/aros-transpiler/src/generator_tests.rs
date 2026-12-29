@@ -623,10 +623,12 @@ fn invalid_module_config_override_cannot_emit_a_module() {
     .unwrap();
     let parsed = parse_mmakefile_with_dirs(&file, &tree.0, &DirVars::load(&tree.0)).unwrap();
     assert!(parsed.targets.is_empty());
-    assert!(parsed
-        .skipped_programs
-        .iter()
-        .any(|reason| reason.contains("confoverride") && reason.contains("not one path")));
+    assert!(
+        parsed
+            .skipped_programs
+            .iter()
+            .any(|reason| reason.contains("confoverride") && reason.contains("not one path"))
+    );
 }
 
 fn root() -> std::path::PathBuf {
@@ -725,11 +727,13 @@ fn foreign_headers_are_public_when_the_includes_target_reaches_their_owner() {
             .unwrap()
     };
     let public = line("arch/ppc-all/include/asm");
-    assert!(cmake
-        .lines()
-        .nth(public)
-        .unwrap()
-        .contains("ALLOW_FOREIGN_ARCH"));
+    assert!(
+        cmake
+            .lines()
+            .nth(public)
+            .unwrap()
+            .contains("ALLOW_FOREIGN_ARCH")
+    );
     assert_eq!(cmake.matches("ALLOW_FOREIGN_ARCH").count(), 1);
     // A header of the target's own architecture is staged first and wins.
     assert!(line("arch/x86_64-all/include/asm") < public);
@@ -891,9 +895,11 @@ fn fetch_targets_survive_meta_dependency_filtering() {
         name: "consumer".to_owned(),
         dependencies: vec!["example-fetch".to_owned()],
     });
-    assert!(graph
-        .resolve_source_inventory_fetches(&["${AROS_PORTS_DIR}/example-1.0/src/*.c".to_owned()])
-        .is_empty());
+    assert!(
+        graph
+            .resolve_source_inventory_fetches(&["${AROS_PORTS_DIR}/example-1.0/src/*.c".to_owned()])
+            .is_empty()
+    );
 
     let cmake = generate_cmake(&graph);
     assert!(cmake.contains("aros_fetch_archive(NAME \"example-fetch\""));
@@ -924,18 +930,20 @@ fn recursive_directory_copy_emits_concrete_target_and_fetch_dependency() {
         patches: String::new(),
         dir: "compiler/boost".to_owned(),
     }]);
-    assert!(graph
-        .add_copy_directories(vec![CopyDirectoryDecl {
-            name: "compiler-boost-geninc-copy".to_owned(),
-            source: "${AROS_PORTS_DIR}/boost/boost_1_89_0/boost".to_owned(),
-            destination: "${AROS_GENINC_DIR}/boost".to_owned(),
-            file: "compiler/boost/mmakefile.src".to_owned(),
-            line: 27,
-            dependencies: Vec::new(),
-            files: Vec::new(),
-            exclude_files: Vec::new(),
-        }])
-        .is_empty());
+    assert!(
+        graph
+            .add_copy_directories(vec![CopyDirectoryDecl {
+                name: "compiler-boost-geninc-copy".to_owned(),
+                source: "${AROS_PORTS_DIR}/boost/boost_1_89_0/boost".to_owned(),
+                destination: "${AROS_GENINC_DIR}/boost".to_owned(),
+                file: "compiler/boost/mmakefile.src".to_owned(),
+                line: 27,
+                dependencies: Vec::new(),
+                files: Vec::new(),
+                exclude_files: Vec::new(),
+            }])
+            .is_empty()
+    );
     assert!(graph.resolve_copy_directories().is_empty());
     graph.add_meta_rule(MetaTargetRule {
         name: "ports-includes".to_owned(),
@@ -1319,8 +1327,10 @@ fn atheros_define_header_is_a_real_owner_after_both_compile_consumers() {
     assert_eq!(cmake.matches("aros_finalize_link_libraries()").count(), 1);
     assert_eq!(cmake.matches("aros_generate_defines_header(").count(), 1);
     let device_end = cmake[device_at..].find("\n)\n").unwrap() + device_at;
-    assert!(cmake[device_at..device_end]
-        .contains("    LIBS \"workbench-devs-networks-atheros5000-hal\""));
+    assert!(
+        cmake[device_at..device_end]
+            .contains("    LIBS \"workbench-devs-networks-atheros5000-hal\"")
+    );
     let header_end = cmake[header_at..].find("\n)\n").unwrap() + header_at;
     let header = &cmake[header_at..header_end];
     assert!(header.contains("    OWNER \"workbench-devs-networks-atheros5000-hal-opts\""));

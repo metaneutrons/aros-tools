@@ -434,7 +434,7 @@ fn invariant_include_tokens(
     line: usize,
     depth: usize,
 ) -> Option<Vec<String>> {
-    use crate::make_vars::{scoped_variable_references, variable_assignment, AssignmentKind};
+    use crate::make_vars::{AssignmentKind, scoped_variable_references, variable_assignment};
     if depth == 0 {
         return None;
     }
@@ -868,12 +868,14 @@ USER_INCLUDES += $(PRIV_EXEC_INCLUDES) -I$(SRCDIR)/rom/debug
 ";
         let set = collect_includes(src, &dir("rom/exec"));
         assert!(set.dirs.contains(&"${AROS_SOURCE_DIR}/rom/exec".to_owned()));
-        assert!(set
-            .dirs
-            .contains(&"${AROS_SOURCE_DIR}/rom/kernel".to_owned()));
-        assert!(set
-            .dirs
-            .contains(&"${AROS_SOURCE_DIR}/rom/debug".to_owned()));
+        assert!(
+            set.dirs
+                .contains(&"${AROS_SOURCE_DIR}/rom/kernel".to_owned())
+        );
+        assert!(
+            set.dirs
+                .contains(&"${AROS_SOURCE_DIR}/rom/debug".to_owned())
+        );
         assert!(set.arch_modules.contains(&"exec".to_owned()));
         assert!(set.arch_modules.contains(&"kernel".to_owned()));
         assert!(
@@ -903,13 +905,15 @@ USER_INCLUDES += $(PRIV_EXEC_INCLUDES) -I$(SRCDIR)/rom/debug
     fn handles_curdir_and_relative_forms() {
         let src = "USER_INCLUDES := -I$(SRCDIR)/$(CURDIR)/include -I. -I$(GENINCDIR)\n";
         let set = collect_includes(src, &dir("rom/dos"));
-        assert!(set
-            .dirs
-            .contains(&"${AROS_SOURCE_DIR}/rom/dos/include".to_owned()));
+        assert!(
+            set.dirs
+                .contains(&"${AROS_SOURCE_DIR}/rom/dos/include".to_owned())
+        );
         assert!(set.dirs.contains(&"${AROS_SOURCE_DIR}/rom/dos".to_owned()));
-        assert!(set
-            .dirs
-            .contains(&"${CMAKE_BINARY_DIR}/GENINCDIR".to_owned()));
+        assert!(
+            set.dirs
+                .contains(&"${CMAKE_BINARY_DIR}/GENINCDIR".to_owned())
+        );
     }
 
     #[test]
@@ -968,7 +972,7 @@ USER_CFLAGS := -I$(SRCDIR)/later\n";
 
     #[test]
     fn only_standalone_conditional_defines_preserve_frozen_include_paths() {
-        let src="BASE := -I$(SRCDIR)/before\nifeq ($(UNKNOWN),yes)\nBASE += -DOPTION=1\nendif\nFLAGS := $(BASE) -DOTHER\nUSER_CPPFLAGS := $(FLAGS)\nBASE := -I$(SRCDIR)/after\n";
+        let src = "BASE := -I$(SRCDIR)/before\nifeq ($(UNKNOWN),yes)\nBASE += -DOPTION=1\nendif\nFLAGS := $(BASE) -DOTHER\nUSER_CPPFLAGS := $(FLAGS)\nBASE := -I$(SRCDIR)/after\n";
         let collect = |text: &str| {
             let scope =
                 crate::make_vars::collect_vars_with_context(text, &crate::TargetContext::default());
@@ -1153,16 +1157,22 @@ endif
         let (decls, unresolved) = collect_arch_flag_decls(text, &scope);
         assert_eq!(decls.len(), 1);
         assert_eq!(decls[0].defines, ["KEPT"]);
-        assert!(unresolved
-            .iter()
-            .any(|item| item.ends_with("$(UNKNOWN_FLAGS)")));
+        assert!(
+            unresolved
+                .iter()
+                .any(|item| item.ends_with("$(UNKNOWN_FLAGS)"))
+        );
         assert!(unresolved.iter().any(|item| item.ends_with("-UGONE")));
-        assert!(unresolved
-            .iter()
-            .any(|item| item.ends_with("-Wl,--gc-sections")));
-        assert!(unresolved
-            .iter()
-            .all(|item| item.contains("modname=kernel")));
+        assert!(
+            unresolved
+                .iter()
+                .any(|item| item.ends_with("-Wl,--gc-sections"))
+        );
+        assert!(
+            unresolved
+                .iter()
+                .all(|item| item.contains("modname=kernel"))
+        );
     }
 }
 

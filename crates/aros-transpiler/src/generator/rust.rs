@@ -1,6 +1,6 @@
 //! File-level build edges for validated Rust rules. The static library is
 //! produced by rustc, never by archiving an empty C target.
-use super::{cmake_arg, DependencyGraph};
+use super::{DependencyGraph, cmake_arg};
 use crate::rust_rules::{Plan, Rule};
 use std::fmt::Write;
 
@@ -249,19 +249,21 @@ mod tests {
             outputs: vec!["gen/api.rs".into(), "gen/api.c".into()],
             byproducts: vec![],
             inputs: vec!["api.h".into()],
-            commands: vec![[
-                "@BINDGEN@",
-                "api.h",
-                "-o",
-                "gen/api.rs",
-                "--wrap-static-fns",
-                "--wrap-static-fns-path",
-                "gen/api",
-                "--",
-                "@CLANG@",
-            ]
-            .map(String::from)
-            .to_vec()],
+            commands: vec![
+                [
+                    "@BINDGEN@",
+                    "api.h",
+                    "-o",
+                    "gen/api.rs",
+                    "--wrap-static-fns",
+                    "--wrap-static-fns-path",
+                    "gen/api",
+                    "--",
+                    "@CLANG@",
+                ]
+                .map(String::from)
+                .to_vec(),
+            ],
         };
         let mut out = String::new();
         emit_rule(&mut out, &rule, &plan);

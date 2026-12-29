@@ -1,9 +1,9 @@
 //! Physical, dependency-only Make providers backed by local script outputs.
 
+use crate::TargetContext;
 use crate::copy_includes::ScriptOutputDecl;
 use crate::dirs::DirVars;
 use crate::make_vars::ConditionalTruth;
-use crate::TargetContext;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 

@@ -85,10 +85,12 @@ fn bounded_regular_digest_rejects_in_place_writes_and_path_replacement() {
             },
             || measure_regular_file_digest_bounded(&document, 16),
         );
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("changed while hashing"));
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("changed while hashing")
+        );
     }
 }
 
@@ -507,14 +509,16 @@ fn snapshot_bound_regular_removal_refuses_changed_or_multiply_linked_file() {
     let (identity, bytes) = measure_regular_file(&target).unwrap().unwrap();
     std::fs::write(&target, b"changed").unwrap();
 
-    assert!(remove_regular_file_from_snapshot_nofollow(
-        &target,
-        identity,
-        &sha256_bytes(&bytes),
-        bytes.len().try_into().unwrap(),
-        1024,
-    )
-    .is_err());
+    assert!(
+        remove_regular_file_from_snapshot_nofollow(
+            &target,
+            identity,
+            &sha256_bytes(&bytes),
+            bytes.len().try_into().unwrap(),
+            1024,
+        )
+        .is_err()
+    );
     assert_eq!(std::fs::read(&target).unwrap(), b"changed");
 
     let (identity, bytes) = measure_regular_file(&target).unwrap().unwrap();
@@ -581,14 +585,16 @@ fn snapshot_bound_regular_removal_refuses_a_symlink_without_touching_its_target(
     std::fs::remove_file(&target).unwrap();
     symlink(&external, &target).unwrap();
 
-    assert!(remove_regular_file_from_snapshot_nofollow(
-        &target,
-        identity,
-        &sha256_bytes(&bytes),
-        bytes.len().try_into().unwrap(),
-        1024,
-    )
-    .is_err());
+    assert!(
+        remove_regular_file_from_snapshot_nofollow(
+            &target,
+            identity,
+            &sha256_bytes(&bytes),
+            bytes.len().try_into().unwrap(),
+            1024,
+        )
+        .is_err()
+    );
     assert!(target.is_symlink());
     assert_eq!(std::fs::read(&external).unwrap(), b"must-survive");
 }
@@ -865,9 +871,11 @@ fn durable_file_set_enforces_only_exact_portable_output_modes() {
     let target = root.path().join("tool");
 
     let mut first = DurableFileSet::new(&journal).unwrap();
-    assert!(first
-        .stage_write_mode(&target, b"executable", 0o755)
-        .unwrap());
+    assert!(
+        first
+            .stage_write_mode(&target, b"executable", 0o755)
+            .unwrap()
+    );
     first.commit().unwrap();
     assert_eq!(
         std::fs::metadata(&target).unwrap().permissions().mode() & 0o7777,
@@ -875,16 +883,20 @@ fn durable_file_set_enforces_only_exact_portable_output_modes() {
     );
 
     let mut unchanged = DurableFileSet::new(&journal).unwrap();
-    assert!(!unchanged
-        .stage_write_mode(&target, b"executable", 0o755)
-        .unwrap());
+    assert!(
+        !unchanged
+            .stage_write_mode(&target, b"executable", 0o755)
+            .unwrap()
+    );
     unchanged.commit().unwrap();
 
     std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644)).unwrap();
     let mut mode_only = DurableFileSet::new(&journal).unwrap();
-    assert!(mode_only
-        .stage_write_mode(&target, b"executable", 0o755)
-        .unwrap());
+    assert!(
+        mode_only
+            .stage_write_mode(&target, b"executable", 0o755)
+            .unwrap()
+    );
     mode_only.commit().unwrap();
     assert_eq!(
         std::fs::metadata(&target).unwrap().permissions().mode() & 0o7777,
@@ -892,9 +904,11 @@ fn durable_file_set_enforces_only_exact_portable_output_modes() {
     );
 
     let mut invalid = DurableFileSet::new(&journal).unwrap();
-    assert!(invalid
-        .stage_write_mode(&target, b"changed", 0o777)
-        .is_err());
+    assert!(
+        invalid
+            .stage_write_mode(&target, b"changed", 0o777)
+            .is_err()
+    );
     assert_eq!(std::fs::read(&target).unwrap(), b"executable");
     assert_eq!(
         std::fs::metadata(&target).unwrap().permissions().mode() & 0o7777,
@@ -946,9 +960,11 @@ fn durable_file_set_accepts_exactly_one_commit_marker() {
     transaction
         .stage_commit_marker(&marker, b"new marker")
         .unwrap();
-    assert!(transaction
-        .stage_commit_marker(&root.path().join("other-marker"), b"other")
-        .is_err());
+    assert!(
+        transaction
+            .stage_commit_marker(&root.path().join("other-marker"), b"other")
+            .is_err()
+    );
     transaction.commit().unwrap();
 
     assert_eq!(std::fs::read(sidecar).unwrap(), b"sidecar");
@@ -1001,9 +1017,11 @@ fn casefold_collisions_fail_before_commit() {
     transaction
         .stage_write(&root.path().join("Foo.h"), b"one")
         .unwrap();
-    assert!(transaction
-        .stage_write(&root.path().join("foo.h"), b"two")
-        .is_err());
+    assert!(
+        transaction
+            .stage_write(&root.path().join("foo.h"), b"two")
+            .is_err()
+    );
     assert!(!root.path().join("Foo.h").exists());
 }
 
@@ -1055,9 +1073,11 @@ fn symlink_parent_is_rejected() {
     let outside = tempfile::tempdir().unwrap();
     symlink(outside.path(), root.path().join("escape")).unwrap();
     let mut transaction = DurableFileSet::new(root.path().join("journal")).unwrap();
-    assert!(transaction
-        .stage_write(&root.path().join("escape/file"), b"blocked")
-        .is_err());
+    assert!(
+        transaction
+            .stage_write(&root.path().join("escape/file"), b"blocked")
+            .is_err()
+    );
     assert!(!outside.path().join("file").exists());
 }
 
@@ -1112,14 +1132,16 @@ fn flat_tree_is_complete_and_casefold_safe() {
     );
 
     let collision = root.path().join("collision");
-    assert!(publish_flat_tree_noclobber(
-        &collision,
-        &[
-            (PortableOutputName::new("Foo").unwrap(), b"one"),
-            (PortableOutputName::new("foo").unwrap(), b"two"),
-        ],
-    )
-    .is_err());
+    assert!(
+        publish_flat_tree_noclobber(
+            &collision,
+            &[
+                (PortableOutputName::new("Foo").unwrap(), b"one"),
+                (PortableOutputName::new("foo").unwrap(), b"two"),
+            ],
+        )
+        .is_err()
+    );
     assert!(!collision.exists());
 }
 
@@ -1678,9 +1700,11 @@ fn committed_journal_cleanup_failure_is_recovered_observably() {
         0o755
     );
     assert!(journal.exists());
-    assert!(std::fs::read_to_string(&journal)
-        .unwrap()
-        .contains("\"desired_mode\":493"));
+    assert!(
+        std::fs::read_to_string(&journal)
+            .unwrap()
+            .contains("\"desired_mode\":493")
+    );
 
     let recovered = DurableFileSet::new(&journal).unwrap();
     assert_eq!(
@@ -1819,9 +1843,11 @@ fn unverified_stage_readback_race_has_the_distinct_io_failure_contract() {
         publication_failure_class(&error),
         PublicationFailureClass::Io
     );
-    assert!(error
-        .to_string()
-        .contains("failed identity/digest/mode readback"));
+    assert!(
+        error
+            .to_string()
+            .contains("failed identity/digest/mode readback")
+    );
     assert!(!target.exists());
     assert!(!journal.exists());
     assert!(std::fs::read_dir(root.path()).unwrap().all(|entry| {
@@ -1961,9 +1987,11 @@ fn uncertain_incomplete_rollback_has_typed_class_flag_and_recovery_guidance() {
         PublicationFailureClass::CommitStateUncertain
     );
     assert!(is_rollback_incomplete(&error));
-    assert!(error
-        .to_string()
-        .contains("inspect the retained paths before retrying"));
+    assert!(
+        error
+            .to_string()
+            .contains("inspect the retained paths before retrying")
+    );
 }
 
 #[cfg(unix)]
@@ -2100,7 +2128,7 @@ fn tree_content_cas_double_pass_rejects_early_entry_race() {
 #[cfg(unix)]
 #[test]
 fn bounded_snapshot_copy_preserves_a_stable_tree_without_following_links() {
-    use std::os::unix::fs::{symlink, PermissionsExt as _};
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
 
     let temporary = tempfile::tempdir().unwrap();
     let source = temporary.path().join("source");
@@ -2152,7 +2180,7 @@ fn bounded_snapshot_refuses_a_tree_that_exceeds_its_entry_budget() {
 #[cfg(unix)]
 #[test]
 fn owned_metadata_exception_binds_every_other_name_kind_mode_and_byte() {
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::{PermissionsExt, symlink};
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("tree");
     std::fs::create_dir(&root).unwrap();

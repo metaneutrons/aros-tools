@@ -6,8 +6,8 @@
 //! and bounded `$(ECHO)` writes. Make is never executed.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
-use crate::make_vars::{variable_assignment, ConditionalTruth, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
+use crate::make_vars::{ConditionalTruth, VarScope, variable_assignment};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
 

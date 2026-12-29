@@ -5,9 +5,9 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use super::{encode_esp_partition_source, EspPartitionArtifact};
-use crate::native_build_contract::{load_bound_native_build_contract, NativeBuildInput};
-use crate::{open_regular_file_nofollow, sha256_bytes, Sha256Digest, TargetProfile};
+use super::{EspPartitionArtifact, encode_esp_partition_source};
+use crate::native_build_contract::{NativeBuildInput, load_bound_native_build_contract};
+use crate::{Sha256Digest, TargetProfile, open_regular_file_nofollow, sha256_bytes};
 
 /// Local source consistency observations for one generated partition table.
 /// This is not Git/release provenance, a native build-set or flash permission.

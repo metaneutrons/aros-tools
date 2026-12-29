@@ -1,7 +1,7 @@
 use super::*;
 use aros_common::sdk_manifest::{SdkAbiValue, SdkTarget};
 use std::collections::BTreeMap;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use tempfile::TempDir;
 
 const COMPILER_VERSION: &str = "18.1.8";

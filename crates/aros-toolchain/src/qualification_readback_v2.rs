@@ -6,6 +6,7 @@
 //! nor a success-shaped JSON summary. Execution, owning-job/artifact origin,
 //! signature verification and observed Git tag identity remain external gates.
 
+use crate::ContractError;
 use crate::native_candidate::{
     ReleaseCompatibilityReadbackRequestV2, ReleaseCompatibilityReadbackV2,
 };
@@ -15,7 +16,6 @@ use crate::release_index_v2::NativeReleaseIndexV2;
 use crate::sdk_generation_matrix::{
     IndexedSdkGenerationReadback, SdkGenerationMatrixReadbackRequest,
 };
-use crate::ContractError;
 
 /// Independently selected claim/index bytes and complete evidence selections.
 ///

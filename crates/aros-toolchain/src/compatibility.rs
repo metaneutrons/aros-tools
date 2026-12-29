@@ -18,14 +18,14 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use aros_common::{
-    exit_signal, measure_tree_content_cas, open_regular_file_nofollow, publish_atomic_file,
-    run_output_with_input_and_control, sha256_bytes, sha256_reader, AtomicFilePolicy,
-    CancellationToken, DiagnosticContext, Sha256Digest,
+    AtomicFilePolicy, CancellationToken, DiagnosticContext, Sha256Digest, exit_signal,
+    measure_tree_content_cas, open_regular_file_nofollow, publish_atomic_file,
+    run_output_with_input_and_control, sha256_bytes, sha256_reader,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::filesystem::open_directory;
 use crate::ContractError;
+use crate::filesystem::open_directory;
 
 #[cfg(test)]
 mod deadline_tests;
@@ -54,9 +54,8 @@ mod sdk_qualification_tests;
 mod standalone;
 pub use environment::{CompatibilityEnvironment, CompatibilityHostToolReport};
 pub use environment_plan::{
-    derive_native_compatibility_environment_identity,
+    NativeCompatibilityEnvironmentIdentity, derive_native_compatibility_environment_identity,
     derive_native_compatibility_environment_identity_with_epoch,
-    NativeCompatibilityEnvironmentIdentity,
 };
 #[cfg(test)]
 pub(crate) use execution::fixture_riscv_elf;
@@ -64,54 +63,53 @@ pub(crate) use execution::readback_generated_sdk_root;
 #[cfg(test)]
 pub(crate) use execution::receipt_readback_tests;
 pub use execution::{
-    execute_native_compatibility, execute_native_compatibility_with_export,
-    execute_native_compatibility_with_readback, export_retained_native_compatibility,
-    readback_native_compatibility_receipt, readback_portable_native_compatibility,
-    readback_retained_native_compatibility, LlvmSdkCompatibilityReport,
-    NativeCompatibilityCommandLogs, NativeCompatibilityExecutionExport,
+    LlvmSdkCompatibilityReport, NativeCompatibilityCommandLogs, NativeCompatibilityExecutionExport,
     NativeCompatibilityExpectedPackage, NativeCompatibilityExpectedPortSource,
     NativeCompatibilityInputClaims, NativeCompatibilityReceiptExpectations,
     NativeCompatibilityReceiptReadback, NativeCompatibilityReceiptReadbackRequest,
-    NativeCompatibilityReport, NativeCompatibilityRequest, PortableNativeCompatibilityExport,
-    PortableNativeCompatibilityReadback, PortableNativeCompatibilityRequest, StandaloneFixtures,
-    PORTABLE_NATIVE_COMPATIBILITY_MANIFEST,
+    NativeCompatibilityReport, NativeCompatibilityRequest, PORTABLE_NATIVE_COMPATIBILITY_MANIFEST,
+    PortableNativeCompatibilityExport, PortableNativeCompatibilityReadback,
+    PortableNativeCompatibilityRequest, StandaloneFixtures, execute_native_compatibility,
+    execute_native_compatibility_with_export, execute_native_compatibility_with_readback,
+    export_retained_native_compatibility, readback_native_compatibility_receipt,
+    readback_portable_native_compatibility, readback_retained_native_compatibility,
 };
 #[cfg(test)]
 pub(crate) use execution::{fixture_elf32, fixture_elf64};
 pub use host_tools::{
-    native_compatibility_host_tools, prepare_host_tool_closure, CompatibilityHostTool,
-    HostToolClosure, HostToolClosureRequest, HostToolIdentity,
-    REQUIRED_NATIVE_COMPATIBILITY_HOST_TOOLS,
+    CompatibilityHostTool, HostToolClosure, HostToolClosureRequest, HostToolIdentity,
+    REQUIRED_NATIVE_COMPATIBILITY_HOST_TOOLS, native_compatibility_host_tools,
+    prepare_host_tool_closure,
 };
 pub use llvm_sdk_application_plan::{
-    plan_llvm_sdk_application_links, LlvmSdkApplicationPlan, LlvmSdkApplicationPlanRequest,
+    LlvmSdkApplicationPlan, LlvmSdkApplicationPlanRequest, plan_llvm_sdk_application_links,
 };
 pub use llvm_sdk_driver::{
-    inspect_llvm_sdk_drivers, LlvmSdkDriverBinding, LlvmSdkDriverQueryIdentity,
-    LlvmSdkDriverRequest, LlvmSdkDriverRole, LlvmSdkDriverRoleIdentity,
+    LlvmSdkDriverBinding, LlvmSdkDriverQueryIdentity, LlvmSdkDriverRequest, LlvmSdkDriverRole,
+    LlvmSdkDriverRoleIdentity, inspect_llvm_sdk_drivers,
 };
 pub use llvm_sdk_generated_root::{
-    bind_llvm_sdk_generated_root, execute_llvm_sdk_build_links, readback_llvm_sdk_build_links,
     CompletedLlvmSdkBuildLinks, LlvmSdkGeneratedRoot, LlvmSdkGeneratedRootRequest,
+    bind_llvm_sdk_generated_root, execute_llvm_sdk_build_links, readback_llvm_sdk_build_links,
 };
 pub use llvm_sdk_links::{
-    execute_llvm_sdk_links, readback_llvm_sdk_links, CompletedLlvmSdkLinks, LlvmSdkLinkRequest,
+    CompletedLlvmSdkLinks, LlvmSdkLinkRequest, execute_llvm_sdk_links, readback_llvm_sdk_links,
 };
 pub use llvm_sdk_portable::{LlvmSdkLinkSelection, LlvmSdkPortableProof};
 pub use native_sdk_links::{
-    execute_native_sdk_links, readback_native_sdk_links, NativeSdkLinkReport, NativeSdkLinkRequest,
+    NativeSdkLinkReport, NativeSdkLinkRequest, execute_native_sdk_links, readback_native_sdk_links,
 };
 pub use native_sdk_portable::{NativeSdkLinkSelection, NativeSdkPortableProof};
 pub use relocation::{
-    extract_two_roots, extract_two_roots_with_format, TwoRootRelocation, TwoRootRelocationRequest,
-};
-pub use standalone::{
-    verify_standalone_outputs, verify_standalone_outputs_with_compilers,
-    StandaloneArtifactIdentity, StandaloneOutputReport, StandaloneOutputRequest,
-    StandaloneTargetArtifacts, StandaloneTargetReport,
+    TwoRootRelocation, TwoRootRelocationRequest, extract_two_roots, extract_two_roots_with_format,
 };
 #[cfg(test)]
-use standalone::{CXX_COLLECTOR_SYMBOL, C_COLLECTOR_SYMBOL};
+use standalone::{C_COLLECTOR_SYMBOL, CXX_COLLECTOR_SYMBOL};
+pub use standalone::{
+    StandaloneArtifactIdentity, StandaloneOutputReport, StandaloneOutputRequest,
+    StandaloneTargetArtifacts, StandaloneTargetReport, verify_standalone_outputs,
+    verify_standalone_outputs_with_compilers,
+};
 
 /// Helpers a compatibility probe must resolve from one exact fresh target root.
 pub const REQUIRED_HELPERS: &[&str] = &[
@@ -932,12 +930,12 @@ impl ProbeReportPaths {
                 Ok(_) => {
                     return Err(ContractError::compatibility(
                         "compatibility report output already exists and cannot be adopted",
-                    ))
+                    ));
                 }
                 Err(_) => {
                     return Err(ContractError::compatibility(
                         "cannot safely inspect a compatibility report output path",
-                    ))
+                    ));
                 }
             }
         }

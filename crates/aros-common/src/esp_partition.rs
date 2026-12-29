@@ -9,16 +9,16 @@ use std::collections::HashSet;
 use md5::{Digest, Md5};
 use serde::Serialize;
 
-use crate::{sha256_bytes, Sha256Digest};
+use crate::{Sha256Digest, sha256_bytes};
 
 mod native;
 pub(crate) use native::encode_revalidated_partition_table;
 mod source;
 pub use native::{
-    encode_bound_native_partition_table, encode_producer_native_partition_table,
-    NativePartitionArtifact, NativePartitionBinding,
+    NativePartitionArtifact, NativePartitionBinding, encode_bound_native_partition_table,
+    encode_producer_native_partition_table,
 };
-pub use source::{parse_esp_partition_source, EspPartitionSource};
+pub use source::{EspPartitionSource, parse_esp_partition_source};
 
 const TABLE_BYTES: usize = 0xc00;
 const SECTOR_BYTES: u64 = 0x1000;
@@ -196,13 +196,15 @@ mod tests {
         assert_eq!(&artifact.bytes[94 * 32..94 * 32 + 2], &[0xeb, 0xeb]);
         assert_eq!(&artifact.bytes[95 * 32..], &[0xff; 32]);
         csv.push_str("extra,0x40,0,0x67000,4K,\n");
-        assert!(encode_esp_partition_source(
-            csv.as_bytes(),
-            &sha256_bytes(csv.as_bytes()),
-            0x8000,
-            1 << 20
-        )
-        .unwrap_err()
-        .contains("record budget"));
+        assert!(
+            encode_esp_partition_source(
+                csv.as_bytes(),
+                &sha256_bytes(csv.as_bytes()),
+                0x8000,
+                1 << 20
+            )
+            .unwrap_err()
+            .contains("record budget")
+        );
     }
 }

@@ -15,9 +15,10 @@ use aros_fetch::engine::cache::{snapshot_measured_cache_payload, snapshot_verifi
 
 #[cfg(unix)]
 use aros_cache::{
+    CacheCapability, CacheFamily, CacheLifecycleError, CacheObjectKind, CacheObjectLeases,
+    CacheObjectRequest, CacheRetentionRecord, CacheSideEffects, RootObservation,
     acquire_read_leases, acquire_write_leases, keep_many_validated, observe_root,
-    resolve_explicit_root, CacheCapability, CacheFamily, CacheLifecycleError, CacheObjectKind,
-    CacheObjectLeases, CacheObjectRequest, CacheRetentionRecord, CacheSideEffects, RootObservation,
+    resolve_explicit_root,
 };
 #[cfg(unix)]
 use serde::Serialize;
@@ -759,11 +760,11 @@ mod m2_tests {
     use aros_fetch::engine::cache::CachePayloadNormalization;
 
     use super::{
-        fetch_request, list, open_verified_request, retain_request, select_lifecycle_object,
-        status, verify_request, SourceCacheEntryState, SourceCacheFetch, SourceCacheIntegrity,
+        SOURCE_CACHE_FETCH_SCHEMA, SOURCE_CACHE_LIST_SCHEMA, SOURCE_CACHE_STATUS_SCHEMA,
+        SOURCE_CACHE_VERIFY_SCHEMA, SourceCacheEntryState, SourceCacheFetch, SourceCacheIntegrity,
         SourceCacheList, SourceCacheObjectIntegrity, SourceCacheRequest, SourceCacheRequestKind,
-        SourceCacheStatus, SourceCacheVerification, SOURCE_CACHE_FETCH_SCHEMA,
-        SOURCE_CACHE_LIST_SCHEMA, SOURCE_CACHE_STATUS_SCHEMA, SOURCE_CACHE_VERIFY_SCHEMA,
+        SourceCacheStatus, SourceCacheVerification, fetch_request, list, open_verified_request,
+        retain_request, select_lifecycle_object, status, verify_request,
     };
     use crate::source_cache_request::{
         SourceCacheCandidate, SourceCacheEntry, SourceCacheRepresentation,

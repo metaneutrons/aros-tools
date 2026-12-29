@@ -1,10 +1,10 @@
 //! Closed source-generator admission and final target adjustments.
 
 use super::{
-    capability_diagnostics_for_targets, render_meta_token, Diagnostic, MetaTargetRule, Path,
-    TargetContext, TargetDefinition,
+    Diagnostic, MetaTargetRule, Path, TargetContext, TargetDefinition,
+    capability_diagnostics_for_targets, render_meta_token,
 };
-use crate::parser::{join_mm_continuations, META_RULE_RE};
+use crate::parser::{META_RULE_RE, join_mm_continuations};
 
 /// Adds the generator groups read from the recipes. A group whose files all
 /// have an ordinary script rule stays with those rules. Otherwise the group
@@ -337,7 +337,12 @@ mod tests {
             let mut rules = Vec::new();
             let errors = collect_meta_rules(
                 "#MM- root : api-$(OPT_MESAGL) driver-$(EXAMPLE_TOOLCHAINSUPPORT)$(CPU) optional-$(TARGET_RUST)\n",
-                Path::new("fixture"), Some(ctx), &[], &mut rules, &mut Vec::new(), &mut Vec::new(),
+                Path::new("fixture"),
+                Some(ctx),
+                &[],
+                &mut rules,
+                &mut Vec::new(),
+                &mut Vec::new(),
             );
             if errors.is_empty() {
                 assert_eq!(rules.len(), 1);
