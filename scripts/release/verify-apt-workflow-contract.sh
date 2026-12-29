@@ -43,7 +43,7 @@ for workflow, name, mode in (
         'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e',
         'client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}',
         'private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}',
-        'owner: metaneutrons', 'repositories: apt-archive',
+        'owner: metaneutrons', 'repositories: release-hub',
         'permission-actions: write', 'permission-contents: read',
         f'scripts/release/request-central-apt.sh {mode}',
     ):
