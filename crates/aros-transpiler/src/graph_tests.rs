@@ -438,6 +438,7 @@ fn external_fixture() -> crate::ast::ExternalCMakeDecl {
         install_components: Vec::new(),
         library_group: false,
         host_tools: Vec::new(),
+        host_tool_options: Vec::new(),
         compile_defines: Vec::new(),
         dir_path: "compiler/external-proof".into(),
     }

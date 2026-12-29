@@ -99,31 +99,15 @@ if(EXTERNAL_CMAKE_CASE MATCHES "^component-")
         set(_component_arguments
             LIBRARY_GROUP
             BUILD_TARGETS left right)
-    elseif(EXTERNAL_CMAKE_CASE STREQUAL "component-host-tool-missing")
-        set(AROS_CROSS_TOOLCHAIN_ROOT "${CMAKE_BINARY_DIR}/missing-toolchain")
-        set(_host_tools HOST_TOOLS FIXTURE_TOOL=missing-tool@11.0.0)
-    elseif(EXTERNAL_CMAKE_CASE STREQUAL "component-host-tool-wrong-version")
-        set(AROS_CROSS_TOOLCHAIN_ROOT "${CMAKE_BINARY_DIR}/wrong-version-toolchain")
-        file(MAKE_DIRECTORY "${AROS_CROSS_TOOLCHAIN_ROOT}/bin")
-        file(CREATE_LINK
-            "${CMAKE_CURRENT_LIST_DIR}/host-tools/llvm-ar-version-12.0.0.sh"
-            "${AROS_CROSS_TOOLCHAIN_ROOT}/bin/llvm-ar" SYMBOLIC)
-        set(_host_tools HOST_TOOLS FIXTURE_TOOL=llvm-ar@11.0.0)
-    elseif(EXTERNAL_CMAKE_CASE STREQUAL "component-host-tool-version-prefix")
-        set(AROS_CROSS_TOOLCHAIN_ROOT "${CMAKE_BINARY_DIR}/prefix-version-toolchain")
-        file(MAKE_DIRECTORY "${AROS_CROSS_TOOLCHAIN_ROOT}/bin")
-        file(CREATE_LINK
-            "${CMAKE_CURRENT_LIST_DIR}/host-tools/llvm-ar-version-11.0.01.sh"
-            "${AROS_CROSS_TOOLCHAIN_ROOT}/bin/llvm-ar" SYMBOLIC)
-        set(_host_tools HOST_TOOLS FIXTURE_TOOL=llvm-ar@11.0.0)
+    elseif(EXTERNAL_CMAKE_CASE STREQUAL "component-host-tool")
+        set(_host_tools HOST_TOOLS FIXTURE_TOOL=make-right
+            HOST_TOOL_OPTIONS -DFIXTURE_HOST_VALUE=7)
+    elseif(EXTERNAL_CMAKE_CASE STREQUAL "component-host-tool-invalid")
+        set(_host_tools HOST_TOOLS FIXTURE_TOOL=../make-right)
     elseif(EXTERNAL_CMAKE_CASE STREQUAL "component-host-tool-duplicate-key")
-        set(AROS_CROSS_TOOLCHAIN_ROOT "${CMAKE_BINARY_DIR}/duplicate-key-toolchain")
-        file(MAKE_DIRECTORY "${AROS_CROSS_TOOLCHAIN_ROOT}/bin")
-        file(CREATE_LINK
-            "${CMAKE_CURRENT_LIST_DIR}/host-tools/llvm-ar-version-11.0.0.sh"
-            "${AROS_CROSS_TOOLCHAIN_ROOT}/bin/llvm-ar" SYMBOLIC)
-        set(_host_tools HOST_TOOLS
-            FIXTURE_TOOL=llvm-ar@11.0.0 FIXTURE_TOOL=missing-tool@11.0.0)
+        set(_host_tools HOST_TOOLS FIXTURE_TOOL=make-right FIXTURE_TOOL=other)
+    elseif(EXTERNAL_CMAKE_CASE STREQUAL "component-host-tool-options-only")
+        set(_host_tools HOST_TOOL_OPTIONS -DFIXTURE_HOST_VALUE=7)
     endif()
 
     if(EXTERNAL_CMAKE_CASE MATCHES "^component-(success|driver|collector)$")

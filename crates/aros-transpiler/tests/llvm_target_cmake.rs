@@ -47,7 +47,7 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
         .iter()
         .any(|path| path.ends_with("/Config/config.h")));
     assert_eq!(declaration.install_components, ["llvm-headers"]);
-    assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen@23.1.0"]);
+    assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen"]);
     assert!(declaration.library_group);
     assert!(declaration
         .options
@@ -83,6 +83,7 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
         "BUILD_TARGETS",
         "INSTALL_COMPONENTS",
         "HOST_TOOLS",
+        "HOST_TOOL_OPTIONS",
         "libLLVMExecutionEngine.a",
         "libLLVMRuntimeDyld.a",
         "libLLVMPasses.a",
@@ -251,7 +252,7 @@ fn raspi_target_llvm_owns_architecture_specific_complete_products() {
                 .any(|path| path.ends_with(header)));
         }
         assert_eq!(declaration.install_components, ["llvm-headers"]);
-        assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen@23.1.0"]);
+        assert_eq!(declaration.host_tools, ["LLVM_TABLEGEN=llvm-tblgen"]);
         assert!(declaration.library_group);
     }
 }

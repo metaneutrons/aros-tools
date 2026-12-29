@@ -579,9 +579,12 @@ pub struct ExternalCMakeDecl {
     /// Static components form a single linker rescan group, not one archive.
     #[serde(default)]
     pub library_group: bool,
-    /// Host executables supplied by the verified cross-toolchain, never target ELF.
+    /// Programs of the same source that run during the build, as `KEY=target`.
     #[serde(default)]
     pub host_tools: Vec<String>,
+    /// `CMake` options for building those tools for the build machine.
+    #[serde(default)]
+    pub host_tool_options: Vec<String>,
     /// Validated declaration-specific target compile definitions.
     #[serde(default)]
     pub compile_defines: Vec<String>,

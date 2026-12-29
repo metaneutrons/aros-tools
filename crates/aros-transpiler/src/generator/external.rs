@@ -165,6 +165,7 @@ pub(super) fn emit_external_cmake(out: &mut String, graph: &DependencyGraph) {
                 ("BUILD_TARGETS", &declaration.build_targets),
                 ("INSTALL_COMPONENTS", &declaration.install_components),
                 ("HOST_TOOLS", &declaration.host_tools),
+                ("HOST_TOOL_OPTIONS", &declaration.host_tool_options),
                 ("COMPILE_DEFINES", &declaration.compile_defines),
             ] {
                 if !values.is_empty() {

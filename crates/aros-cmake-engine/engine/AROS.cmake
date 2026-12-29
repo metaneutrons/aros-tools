@@ -3240,7 +3240,8 @@ endfunction()
 #     [AUXILIARY_PRODUCTS <installed-metadata...>]
 #     [BUILD_TARGETS <closed-upstream-targets...>]
 #     [INSTALL_COMPONENTS <closed-header-components...>]
-#     [HOST_TOOLS <cmake-key=tool@LLVM-version...>]
+#     [HOST_TOOLS <cmake-key=build-target...>]
+#     [HOST_TOOL_OPTIONS <cmake-options...>]
 #     [COMPILE_DEFINES <target-definitions...>]
 #     [LIBRARY_GROUP]
 #     PUBLIC_INCLUDE_DIRS <installed-include-dirs...>)
@@ -3251,13 +3252,14 @@ endfunction()
 # path and produces one output-tracked configure/build/install rule. It is not
 # an escape hatch for arbitrary configure commands.
 # Component builds stage only declared archives from the private lib directory.
-# Host tools must run from the verified toolchain; they never come from a target
-# output tree. External consumers share the generated public SDK header barrier.
+# Host tools are built for this machine from the same source, as the recipes do;
+# they never come from a target output tree. External consumers share the generated public SDK header barrier.
 function(aros_build_external_cmake)
     set(oneValueArgs MMAKE_ID SOURCE_DIR BINARY_DIR INSTALL_PREFIX
         FETCH_TARGET PROVIDED_LIBRARY INSTALL_SUBDIR)
     set(multiValueArgs OPTIONS LIBRARY_PRODUCTS HEADER_PRODUCTS
-        AUXILIARY_PRODUCTS PUBLIC_INCLUDE_DIRS BUILD_TARGETS INSTALL_COMPONENTS HOST_TOOLS COMPILE_DEFINES)
+        AUXILIARY_PRODUCTS PUBLIC_INCLUDE_DIRS BUILD_TARGETS INSTALL_COMPONENTS HOST_TOOLS
+        HOST_TOOL_OPTIONS COMPILE_DEFINES)
     cmake_parse_arguments(PARSE_ARGV 0 EC "LIBRARY_GROUP;HOST_BUILD" "${oneValueArgs}" "${multiValueArgs}")
 
     if(EC_UNPARSED_ARGUMENTS OR EC_KEYWORDS_MISSING_VALUES)
@@ -3465,7 +3467,7 @@ function(aros_build_external_cmake)
     endforeach()
     list(REMOVE_DUPLICATES _public_include_dirs)
 
-    foreach(_option IN LISTS EC_OPTIONS)
+    foreach(_option IN LISTS EC_OPTIONS EC_HOST_TOOL_OPTIONS)
         string(FIND "${_option}" ";" _semicolon)
         string(FIND "${_option}" "\n" _newline)
         if(NOT _semicolon EQUAL -1 OR NOT _newline EQUAL -1 OR
@@ -3631,36 +3633,31 @@ function(aros_build_external_cmake)
     endif()
     set(_host_inputs "")
     set(_host_keys "")
+    set(_host_tools "")
+    set(_host_binary "${_build_root}/hosttools/external-cmake/${EC_MMAKE_ID}")
     foreach(_binding IN LISTS EC_HOST_TOOLS)
-        if(NOT _binding MATCHES "^([A-Z][A-Z0-9_]+)=([A-Za-z0-9_.+-]+)@([0-9]+\\.[0-9]+\\.[0-9]+)$")
+        if(NOT _binding MATCHES "^([A-Z][A-Z0-9_]+)=([A-Za-z0-9_.+-]+)$")
             message(FATAL_ERROR "${EC_MMAKE_ID}: invalid host-tool binding '${_binding}'")
         endif()
         set(_key "${CMAKE_MATCH_1}")
         set(_tool "${CMAKE_MATCH_2}")
-        set(_version "${CMAKE_MATCH_3}")
         if(_key IN_LIST _host_keys)
             message(FATAL_ERROR "${EC_MMAKE_ID}: duplicate host-tool binding ${_key}")
         endif()
         list(APPEND _host_keys "${_key}")
-        set(_executable "${AROS_CROSS_TOOLCHAIN_ROOT}/bin/${_tool}")
-        if(NOT AROS_CROSS_TOOLCHAIN_ROOT OR NOT EXISTS "${_executable}" OR IS_DIRECTORY "${_executable}")
-            message(FATAL_ERROR "${EC_MMAKE_ID}: missing verified cross-toolchain host tool ${_tool}")
-        endif()
-        execute_process(COMMAND "${_executable}" --version
-            TIMEOUT 10 RESULT_VARIABLE _result OUTPUT_VARIABLE _stdout ERROR_VARIABLE _stderr)
-        string(REPLACE "." "\\." _version_pattern "${_version}")
-        if(NOT _result EQUAL 0 OR
-           NOT "${_stdout}\n${_stderr}" MATCHES "LLVM version ${_version_pattern}([ \t\r\n]|$)")
-            message(FATAL_ERROR "${EC_MMAKE_ID}: ${_tool} is not runnable host LLVM ${_version}: ${_stdout}${_stderr}")
-        endif()
+        list(APPEND _host_tools "${_tool}")
+        set(_executable "${_host_binary}/bin/${_tool}")
         foreach(_option IN LISTS EC_OPTIONS)
             if(_option MATCHES "^-D${_key}(:|=)")
-                message(FATAL_ERROR "${EC_MMAKE_ID}: option overrides verified host-tool binding ${_key}")
+                message(FATAL_ERROR "${EC_MMAKE_ID}: option overrides host-tool binding ${_key}")
             endif()
         endforeach()
         list(APPEND _forced_options "-D${_key}=${_executable}")
         list(APPEND _host_inputs "${_executable}")
     endforeach()
+    if(EC_HOST_TOOL_OPTIONS AND NOT _host_tools)
+        message(FATAL_ERROR "${EC_MMAKE_ID}: host-tool options require host tools")
+    endif()
     # Pass the frontend policy, not CMake's derived launcher variables. CMake
     # implements compiler launchers for C/C++ only; each nested build must
     # apply the same explicit policy through CompilerCache.cmake.
@@ -3704,6 +3701,46 @@ function(aros_build_external_cmake)
             AROS_EXTERNAL_SDK_CHECK TRUE)
     endif()
     set(_stamp "${_binary}/.aros-${EC_MMAKE_ID}-installed")
+    if(_host_tools)
+        # These programs run during the target build. Build them for this
+        # machine from the same source, apart from the target build tree.
+        set(_host_compilers "")
+        foreach(_lang IN ITEMS C CXX)
+            if(_lang STREQUAL "C")
+                set(_compiler "${AROS_HOST_CC}")
+                set(_fallback cc)
+            else()
+                set(_compiler "${AROS_HOST_CXX}")
+                set(_fallback c++)
+            endif()
+            if(NOT _compiler)
+                set(_compiler "${_fallback}")
+            endif()
+            list(APPEND _host_compilers "-DCMAKE_${_lang}_COMPILER=${_compiler}")
+        endforeach()
+        set(_host_cache_options ${_forced_options})
+        list(FILTER _host_cache_options INCLUDE REGEX "^-DAROS_COMPILER_CACHE_")
+        set(_host_executables "")
+        foreach(_tool IN LISTS _host_tools)
+            list(APPEND _host_executables "${_host_binary}/bin/${_tool}")
+        endforeach()
+        add_custom_command(
+            OUTPUT ${_host_executables}
+            COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_host_binary}"
+            COMMAND "${CMAKE_COMMAND}" -S "${_source}" -B "${_host_binary}"
+                -G "${CMAKE_GENERATOR}"
+                ${EC_HOST_TOOL_OPTIONS}
+                "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=${_host_binary}/bin"
+                ${_host_compilers}
+                ${_host_cache_options}
+                -C "${_defaults}"
+            COMMAND "${CMAKE_COMMAND}" --build "${_host_binary}" --target ${_host_tools}
+            DEPENDS "${_fetch_stamp}" "${_defaults}"
+                "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CompilerCache.cmake"
+            COMMENT "Building host tools of ${EC_MMAKE_ID}"
+            VERBATIM
+            COMMAND_EXPAND_LISTS)
+    endif()
     # Apple ranlib refreshes the archive index timestamp on install. Keep
     # configure, build and install under the same deterministic environment.
     set(_external_cmake "${CMAKE_COMMAND}" -E env ZERO_AR_DATE=1 "${CMAKE_COMMAND}")

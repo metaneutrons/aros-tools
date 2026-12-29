@@ -89,6 +89,7 @@ pub fn builds(
             install_components: Vec::new(),
             library_group: false,
             host_tools: Vec::new(),
+            host_tool_options: Vec::new(),
             compile_defines: Vec::new(),
             dir_path: DIR.into(),
         }
