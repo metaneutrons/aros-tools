@@ -15,8 +15,6 @@ const REQUIRED_FIELDS: &[&str] = &[
     "AHI_ENGINE_ROOT",
     "AHI_BUILD_ROOT",
     "AHI_SOURCE_DIR",
-    "AHI_SOURCE_MANIFEST",
-    "AHI_SOURCE_MANIFEST_SHA256",
     "AHI_PRODUCT_MANIFEST",
     "AHI_PRODUCT_MANIFEST_SHA256",
     "AHI_BINARY_DIR",
@@ -62,7 +60,6 @@ const ABSOLUTE_PATH_FIELDS: &[&str] = &[
     "AHI_ENGINE_ROOT",
     "AHI_BUILD_ROOT",
     "AHI_SOURCE_DIR",
-    "AHI_SOURCE_MANIFEST",
     "AHI_PRODUCT_MANIFEST",
     "AHI_BINARY_DIR",
     "AHI_STAGE_SOURCE",
@@ -154,8 +151,6 @@ pub struct Contract {
     pub engine_root: PathBuf,
     pub build_root: PathBuf,
     pub source_dir: PathBuf,
-    pub source_manifest: PathBuf,
-    pub source_manifest_sha256: String,
     pub product_manifest: PathBuf,
     pub product_manifest_sha256: String,
     pub binary_dir: PathBuf,
@@ -298,8 +293,6 @@ impl Contract {
             ));
         }
 
-        let source_hash = take_scalar(&mut values, "AHI_SOURCE_MANIFEST_SHA256", source)?;
-        validate_sha256(&source_hash, "AHI_SOURCE_MANIFEST_SHA256", source)?;
         let product_hash = take_scalar(&mut values, "AHI_PRODUCT_MANIFEST_SHA256", source)?;
         validate_sha256(&product_hash, "AHI_PRODUCT_MANIFEST_SHA256", source)?;
 
@@ -365,8 +358,6 @@ impl Contract {
             engine_root: take_path(&mut values, "AHI_ENGINE_ROOT", source)?,
             build_root: take_path(&mut values, "AHI_BUILD_ROOT", source)?,
             source_dir: take_path(&mut values, "AHI_SOURCE_DIR", source)?,
-            source_manifest: take_path(&mut values, "AHI_SOURCE_MANIFEST", source)?,
-            source_manifest_sha256: source_hash.value,
             product_manifest: take_path(&mut values, "AHI_PRODUCT_MANIFEST", source)?,
             product_manifest_sha256: product_hash.value,
             binary_dir: take_path(&mut values, "AHI_BINARY_DIR", source)?,
@@ -419,7 +410,6 @@ impl Contract {
 
     fn validate_derived_identity(&self, source: &Path) -> AhiResult<()> {
         let expected_source = self.source_root.join("workbench/devs/AHI");
-        let expected_source_manifest = self.engine_root.join("manifests/ahi-build.inputs");
         let expected_product_manifest = self
             .engine_root
             .join(format!("manifests/ahi-{}.install", self.mode.as_str()));
@@ -441,11 +431,6 @@ impl Contract {
         };
         let identities = [
             (&self.source_dir, expected_source, "AHI_SOURCE_DIR"),
-            (
-                &self.source_manifest,
-                expected_source_manifest,
-                "AHI_SOURCE_MANIFEST",
-            ),
             (
                 &self.product_manifest,
                 expected_product_manifest,
@@ -822,11 +807,6 @@ mod tests {
             ("AHI_ENGINE_ROOT", "/engine".to_owned()),
             ("AHI_BUILD_ROOT", "/build".to_owned()),
             ("AHI_SOURCE_DIR", "/source/workbench/devs/AHI".to_owned()),
-            (
-                "AHI_SOURCE_MANIFEST",
-                "/engine/manifests/ahi-build.inputs".to_owned(),
-            ),
-            ("AHI_SOURCE_MANIFEST_SHA256", "0".repeat(64)),
             (
                 "AHI_PRODUCT_MANIFEST",
                 "/engine/manifests/ahi-x86_64.install".to_owned(),

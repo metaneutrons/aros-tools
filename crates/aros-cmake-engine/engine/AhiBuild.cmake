@@ -213,47 +213,41 @@ function(aros_build_ahi)
     endforeach()
 
     set(_source_dir_lexical "${_source_root_lexical}/workbench/devs/AHI")
-    set(_source_manifest_lexical "${_engine_root_lexical}/manifests/ahi-build.inputs")
     set(_product_manifest_lexical
         "${_engine_root_lexical}/manifests/ahi-${AB_MODE}.install")
     set(_expected_binary_lexical
         "${_build_root_lexical}/gen/configure/workbench/devs/AHI/${AB_MODE}")
     set(_expected_prefix_lexical "${_build_root_lexical}/SYS")
     set(_expected_sfdc_lexical "${_build_root_lexical}/hosttools/sfdc")
-    foreach(_path IN ITEMS _source_dir_lexical _source_manifest_lexical
+    foreach(_path IN ITEMS _source_dir_lexical
             _product_manifest_lexical _expected_binary_lexical
             _expected_prefix_lexical _expected_sfdc_lexical)
         cmake_path(NORMAL_PATH ${_path})
     endforeach()
-    if(NOT EXISTS "${_source_dir_lexical}" OR NOT IS_DIRECTORY "${_source_dir_lexical}" OR
-       NOT EXISTS "${_source_manifest_lexical}" OR IS_DIRECTORY "${_source_manifest_lexical}" OR
-       IS_SYMLINK "${_source_manifest_lexical}")
-        message(FATAL_ERROR "AHI: audited source or input manifest is unavailable: ${_source_dir_lexical}")
+    if(NOT EXISTS "${_source_dir_lexical}" OR NOT IS_DIRECTORY "${_source_dir_lexical}")
+        message(FATAL_ERROR "AHI: source is unavailable: ${_source_dir_lexical}")
     endif()
     if(NOT EXISTS "${_product_manifest_lexical}" OR IS_DIRECTORY "${_product_manifest_lexical}" OR
        IS_SYMLINK "${_product_manifest_lexical}")
         message(FATAL_ERROR "AHI: audited engine product manifest is unavailable: ${_product_manifest_lexical}")
     endif()
     _aros_ahi_real_path("${_source_dir_lexical}" _source_dir)
-    _aros_ahi_real_path("${_source_manifest_lexical}" _source_manifest)
     _aros_ahi_real_path("${_product_manifest_lexical}" _product_manifest)
     _aros_ahi_real_path("${_expected_binary_lexical}" _expected_binary)
     _aros_ahi_real_path("${_expected_prefix_lexical}" _expected_prefix)
     _aros_ahi_real_path("${_expected_sfdc_lexical}" _expected_sfdc)
     cmake_path(IS_PREFIX _source_root "${_source_dir}" NORMALIZE _source_owned)
-    cmake_path(IS_PREFIX _engine_root "${_source_manifest}" NORMALIZE _source_manifest_owned)
     cmake_path(IS_PREFIX _engine_root "${_product_manifest}" NORMALIZE _product_manifest_owned)
     cmake_path(IS_PREFIX _build_root "${_binary_dir}" NORMALIZE _binary_owned)
     cmake_path(IS_PREFIX _build_root "${_install_prefix}" NORMALIZE _prefix_owned)
     cmake_path(IS_PREFIX _build_root "${_host_sfdc}" NORMALIZE _sfdc_owned)
     if(NOT _source_owned OR _source_dir STREQUAL _source_root OR
-       NOT _source_manifest_owned OR NOT _product_manifest_owned OR
+       NOT _product_manifest_owned OR
        NOT _binary_owned OR _binary_dir STREQUAL _build_root OR
        NOT _prefix_owned OR _install_prefix STREQUAL _build_root OR NOT _sfdc_owned)
         message(FATAL_ERROR "AHI: audited paths escape their owning tree")
     endif()
     if(NOT _source_dir STREQUAL "${_source_root}/workbench/devs/AHI" OR
-       NOT _source_manifest STREQUAL "${_engine_root}/manifests/ahi-build.inputs" OR
        NOT _product_manifest STREQUAL
            "${_engine_root}/manifests/ahi-${AB_MODE}.install" OR
        NOT _binary_dir STREQUAL _expected_binary OR
@@ -262,7 +256,7 @@ function(aros_build_ahi)
         message(FATAL_ERROR
             "AHI: source, engine, build, install or host-SFDC identity differs from the audited capability")
     endif()
-    foreach(_other IN ITEMS _source_dir _source_manifest _install_prefix _product_manifest)
+    foreach(_other IN ITEMS _source_dir _install_prefix _product_manifest)
         cmake_path(IS_PREFIX _binary_dir "${${_other}}" NORMALIZE _inside_binary)
         set(_other_value "${${_other}}")
         cmake_path(IS_PREFIX _other_value "${_binary_dir}" NORMALIZE _contains_binary)
@@ -271,25 +265,24 @@ function(aros_build_ahi)
         endif()
     endforeach()
 
-    file(SHA256 "${_source_manifest}" _source_manifest_hash)
     file(SHA256 "${_product_manifest}" _product_manifest_hash)
 
-    file(STRINGS "${_source_manifest}" _source_lines ENCODING UTF-8)
+    # The build works on a copy of the whole source directory.
+    file(GLOB_RECURSE _source_lines CONFIGURE_DEPENDS LIST_DIRECTORIES false
+        RELATIVE "${_source_dir_lexical}" "${_source_dir_lexical}/*")
+    list(FILTER _source_lines EXCLUDE REGEX "(^|/)[.]git(/|$)")
     if(NOT _source_lines)
-        message(FATAL_ERROR "AHI: source input manifest is empty")
+        message(FATAL_ERROR "AHI: the source directory is empty")
     endif()
     set(_input_relative "")
     set(_input_hashes "")
     set(_input_dependencies "")
     foreach(_line IN LISTS _source_lines)
-        if(NOT _line MATCHES "^(.+)$")
-            message(FATAL_ERROR "AHI: malformed source input-manifest line '${_line}'")
-        endif()
-        set(_relative "${CMAKE_MATCH_1}")
+        set(_relative "${_line}")
         if(IS_ABSOLUTE "${_relative}" OR _relative MATCHES "(^|/)[.][.]?(/|$)" OR
            _relative MATCHES "[;\"$\\\\\r\n]" OR _relative MATCHES "==\\]" OR
            _relative IN_LIST _input_relative)
-            message(FATAL_ERROR "AHI: unsafe source input-manifest path '${_relative}'")
+            message(FATAL_ERROR "AHI: unsafe source path '${_relative}'")
         endif()
         set(_input_lexical "${_source_dir_lexical}/${_relative}")
         cmake_path(NORMAL_PATH _input_lexical)
@@ -308,7 +301,7 @@ function(aros_build_ahi)
         list(APPEND _input_dependencies "${_input_lexical}")
     endforeach()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-        "${_source_manifest_lexical}" ${_input_dependencies})
+        ${_input_dependencies})
 
     file(STRINGS "${_product_manifest}" _product_lines ENCODING UTF-8)
     set(_product_relative "")
@@ -666,8 +659,6 @@ function(aros_build_ahi)
     set(AHI_ENGINE_ROOT "${_engine_root}")
     set(AHI_BUILD_ROOT "${_build_root}")
     set(AHI_SOURCE_DIR "${_source_dir}")
-    set(AHI_SOURCE_MANIFEST "${_source_manifest}")
-    set(AHI_SOURCE_MANIFEST_SHA256 "${_source_manifest_hash}")
     set(AHI_PRODUCT_MANIFEST "${_product_manifest}")
     set(AHI_PRODUCT_MANIFEST_SHA256 "${_product_manifest_hash}")
     set(AHI_BINARY_DIR "${_binary_dir}")
@@ -710,7 +701,6 @@ function(aros_build_ahi)
     set(_content "")
     foreach(_var IN ITEMS
             AHI_MMAKE_ID AHI_MODE AHI_SOURCE_ROOT AHI_ENGINE_ROOT AHI_BUILD_ROOT AHI_SOURCE_DIR
-            AHI_SOURCE_MANIFEST AHI_SOURCE_MANIFEST_SHA256
             AHI_PRODUCT_MANIFEST AHI_PRODUCT_MANIFEST_SHA256 AHI_BINARY_DIR
             AHI_STAGE_SOURCE AHI_STAGE_BUILD AHI_STAGE_LINKLIBS AHI_INSTALL_PREFIX
             AHI_HOST_SFDC AHI_HOST_PERL AHI_HOST_FLEXCAT AHI_FLEXCAT AHI_MAKE
@@ -735,7 +725,7 @@ function(aros_build_ahi)
     add_custom_command(
         OUTPUT ${_install_outputs_lexical}
         COMMAND "${_ahi_runner}" --contract "${_contract}"
-        DEPENDS "${_ahi_runner}" "${_contract}" "${_source_manifest_lexical}"
+        DEPENDS "${_ahi_runner}" "${_contract}"
             "${_product_manifest_lexical}" "${_HOST_SFDC_lexical}" "${_flexcat_lexical}"
             "${_cc_wrapper}" "${_cc_wrapper_template}"
             "${_ar_wrapper}" "${_ar_wrapper_template}"

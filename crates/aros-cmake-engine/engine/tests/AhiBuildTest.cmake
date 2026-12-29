@@ -69,7 +69,8 @@ endfunction()
 
 file(SHA256 "${_repo}/workbench/devs/AHI/configure" _configure_before)
 file(TIMESTAMP "${_repo}/workbench/devs/AHI/configure" _configure_time_before UTC)
-file(SHA256 "${AROS_TEST_ENGINE_DIR}/manifests/ahi-build.inputs" _manifest_before)
+# A driver that is new in the source must reach the build without a list.
+file(WRITE "${_repo}/workbench/devs/AHI/Drivers/New/Makefile.in" "# new\n")
 foreach(_mode IN ITEMS x86_64 arm aarch64)
     _ahi_configure("${_mode}" "" TRUE "")
     set(_build "${AHI_BUILD}")
@@ -80,6 +81,10 @@ foreach(_mode IN ITEMS x86_64 arm aarch64)
     file(READ "${_contract}" _contract_content)
     if(NOT _contract_content MATCHES "set\\(AHI_COLLECT ")
         message(FATAL_ERROR "AHI ${_mode} contract omitted the collector")
+    endif()
+    string(FIND "${_contract_content}" ";Drivers/New/Makefile.in;" _new_source)
+    if(_new_source EQUAL -1)
+        message(FATAL_ERROR "AHI ${_mode} contract omitted a new source file")
     endif()
     file(READ "${_build}/gen/configure/workbench/devs/AHI/${_mode}/ahi-cc"
         _wrapper_content)
@@ -239,10 +244,8 @@ _ahi_configure("x86_64" "engine-symlink-parent-manifest" FALSE
     "source, engine, build, install or host-SFDC identity differs")
 file(SHA256 "${_repo}/workbench/devs/AHI/configure" _configure_after)
 file(TIMESTAMP "${_repo}/workbench/devs/AHI/configure" _configure_time_after UTC)
-file(SHA256 "${AROS_TEST_ENGINE_DIR}/manifests/ahi-build.inputs" _manifest_after)
 if(NOT _configure_before STREQUAL _configure_after OR
-   NOT _configure_time_before STREQUAL _configure_time_after OR
-   NOT _manifest_before STREQUAL _manifest_after)
+   NOT _configure_time_before STREQUAL _configure_time_after)
     message(FATAL_ERROR "AHI runner modified its checkout")
 endif()
 file(REMOVE_RECURSE "${_root}")

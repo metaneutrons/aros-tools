@@ -46,12 +46,6 @@ impl Contract {
         )?;
 
         require_regular(
-            &self.source_manifest,
-            "source manifest",
-            contract_source,
-            self,
-        )?;
-        require_regular(
             &self.product_manifest,
             "product manifest",
             contract_source,
@@ -82,12 +76,13 @@ impl Contract {
             contract_source,
             self,
         )?;
-        for (path, label) in [
-            (&self.source_manifest, "source manifest"),
-            (&self.product_manifest, "product manifest"),
-        ] {
-            require_child(&self.engine_root, path, label, contract_source, self)?;
-        }
+        require_child(
+            &self.engine_root,
+            &self.product_manifest,
+            "product manifest",
+            contract_source,
+            self,
+        )?;
         for (path, label) in [
             (&self.binary_dir, "binary directory"),
             (&self.install_prefix, "install prefix"),
@@ -115,57 +110,17 @@ impl Contract {
         )?;
 
         verify_digest(
-            &self.source_manifest,
-            &self.source_manifest_sha256,
-            "source manifest",
-            contract_source,
-            self,
-        )?;
-        verify_digest(
             &self.product_manifest,
             &self.product_manifest_sha256,
             "product manifest",
             contract_source,
             self,
         )?;
-        self.validate_source_manifest(contract_source)?;
         self.validate_product_manifest(contract_source)?;
         self.validate_inputs(contract_source)?;
         self.validate_feature_headers(contract_source)?;
         self.validate_dependencies(contract_source)?;
         self.validate_install_paths(contract_source)?;
-        Ok(())
-    }
-
-    fn validate_source_manifest(&self, contract_source: &Path) -> AhiResult<()> {
-        let text = read_utf8(
-            &self.source_manifest,
-            "source manifest",
-            contract_source,
-            self,
-        )?;
-        let mut paths = Vec::new();
-        let mut unique = BTreeSet::new();
-        for (offset, line) in text.lines().enumerate() {
-            validate_relative(line, "source manifest", contract_source, offset + 1, self)?;
-            if !unique.insert(line.to_owned()) {
-                return Err(input_failure(
-                    contract_source,
-                    Some(offset + 1),
-                    self,
-                    format!("source manifest repeats {line:?}"),
-                ));
-            }
-            paths.push(PathBuf::from(line));
-        }
-        if paths != self.input_relative {
-            return Err(input_failure(
-                contract_source,
-                None,
-                self,
-                "contract input identity differs from the source manifest",
-            ));
-        }
         Ok(())
     }
 
