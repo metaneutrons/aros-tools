@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aros_common::{sha256_bytes, CancellationToken};
-use serde_json::{json, Value};
+use aros_common::{CancellationToken, sha256_bytes};
+use serde_json::{Value, json};
 
 use super::SourceOverlay;
 use crate::recipe::GitObjectId;

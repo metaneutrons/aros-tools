@@ -21,10 +21,10 @@ use snapshot_rules::{
 };
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
 use crate::make_vars::{
-    collect_vars_impl, strip_make_comment, undefine_directive, variable_assignment, AssignmentKind,
-    ConditionalTruth, VarScope,
+    AssignmentKind, ConditionalTruth, VarScope, collect_vars_impl, strip_make_comment,
+    undefine_directive, variable_assignment,
 };
 use crate::parser::TargetContext;
 use std::collections::{BTreeMap, BTreeSet};
@@ -732,10 +732,10 @@ fn find_providers(
             relative_dir,
             rule.line,
         );
-        if let (Ok(owner), Ok(values)) = (target, prerequisites) {
-            if values == [header_path.to_owned()] {
-                matches.push((owner, index));
-            }
+        if let (Ok(owner), Ok(values)) = (target, prerequisites)
+            && values == [header_path.to_owned()]
+        {
+            matches.push((owner, index));
         }
     }
     if matches.len() > 1 {
@@ -1159,20 +1159,20 @@ fn role_mutation_issue(
                 _ => {}
             }
         }
-        if let Some((_, remainder)) = split_target_colon(clean) {
-            if variable_assignment(remainder).is_some_and(|(name, _, _)| {
+        if let Some((_, remainder)) = split_target_colon(clean)
+            && variable_assignment(remainder).is_some_and(|(name, _, _)| {
                 matches!(name, "TARGET_CC" | "NATIVE_TARGET_CC" | "TARGET_SYSROOT")
-            }) {
-                return Some((
-                    line,
-                    "source uses a target-specific compiler-role assignment".into(),
-                ));
-            }
+            })
+        {
+            return Some((
+                line,
+                "source uses a target-specific compiler-role assignment".into(),
+            ));
         }
-        if let Ok(Some(name)) = undefine_directive(clean) {
-            if matches!(name, "TARGET_CC" | "NATIVE_TARGET_CC" | "TARGET_SYSROOT") {
-                return Some((line, format!("source undefines compiler role `{name}`")));
-            }
+        if let Ok(Some(name)) = undefine_directive(clean)
+            && matches!(name, "TARGET_CC" | "NATIVE_TARGET_CC" | "TARGET_SYSROOT")
+        {
+            return Some((line, format!("source undefines compiler role `{name}`")));
         }
         if clean.starts_with("define TARGET_CC")
             || clean.starts_with("define NATIVE_TARGET_CC")

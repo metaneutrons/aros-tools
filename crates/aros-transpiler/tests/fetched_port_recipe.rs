@@ -1,8 +1,8 @@
 //! Sources and generators of a fetched port, read from the recipe alone.
 use aros_transpiler::ast::ParsedMmakefile;
 use aros_transpiler::{
-    collect_mmakefile_fetches_with_context, dirs::DirVars,
-    parse_mmakefile_with_dirs_and_context_and_fetches, DependencyGraph, TargetContext,
+    DependencyGraph, TargetContext, collect_mmakefile_fetches_with_context, dirs::DirVars,
+    parse_mmakefile_with_dirs_and_context_and_fetches,
 };
 use std::fs;
 use std::path::Path;

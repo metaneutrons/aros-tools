@@ -1,8 +1,8 @@
 //! MBR/FAT32 media-plan validation and deterministic artifact metadata.
 
 use super::{
-    image_geometry, validate_fat_label, validate_relative_path, validate_role, PartitionLayout,
-    RawImage, VerifiedBootFile, MEDIA_RAW_IMAGE_FILENAME, MIB, SECTOR_BYTES,
+    MEDIA_RAW_IMAGE_FILENAME, MIB, PartitionLayout, RawImage, SECTOR_BYTES, VerifiedBootFile,
+    image_geometry, validate_fat_label, validate_relative_path, validate_role,
 };
 use aros_common::media_plan::{MediaImagePlan, MediaPlanFileOrigin};
 use aros_common::media_profile::MediaLayout;

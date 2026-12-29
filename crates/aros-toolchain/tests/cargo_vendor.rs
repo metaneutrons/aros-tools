@@ -9,14 +9,14 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use aros_cache::{acquire_write_lease, CacheLifecycleError};
-use aros_common::{sha256_bytes, CancellationToken};
-use aros_toolchain::cargo_vendor::{
-    fetch_vendor_generation, open_verified_vendor_generation, retain_vendor_generation,
-    select_vendor_generation, select_vendor_lifecycle_object, verify_vendor_generation,
-    CargoVendorEnvironment, CargoVendorRequest,
-};
+use aros_cache::{CacheLifecycleError, acquire_write_lease};
+use aros_common::{CancellationToken, sha256_bytes};
 use aros_toolchain::ContractError;
+use aros_toolchain::cargo_vendor::{
+    CargoVendorEnvironment, CargoVendorRequest, fetch_vendor_generation,
+    open_verified_vendor_generation, retain_vendor_generation, select_vendor_generation,
+    select_vendor_lifecycle_object, verify_vendor_generation,
+};
 use serde_json::json;
 
 const PACKAGE_CHECKSUM: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -148,12 +148,14 @@ fn rejects_any_template_that_can_leave_the_vendor_mapping() {
         "[source.crates-io]\nregistry = \"https://example.invalid/index\"\n\n[source.vendored-sources]\ndirectory = \"__CARGO_VENDOR_DIRECTORY__\"\n",
     )
     .unwrap();
-    assert!(CargoVendorEnvironment::prepare(
-        &cache_root.canonicalize().unwrap(),
-        &cache_root.join("Cargo.lock").canonicalize().unwrap(),
-        &temporary.path().join("private-vendor"),
-    )
-    .is_err());
+    assert!(
+        CargoVendorEnvironment::prepare(
+            &cache_root.canonicalize().unwrap(),
+            &cache_root.join("Cargo.lock").canonicalize().unwrap(),
+            &temporary.path().join("private-vendor"),
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -169,12 +171,14 @@ fn rejects_a_symlink_anywhere_in_the_cache_vendor_tree() {
         cache_root.join("cargo-vendor/example-1.0.0/linked-source.rs"),
     )
     .unwrap();
-    assert!(CargoVendorEnvironment::prepare(
-        &cache_root.canonicalize().unwrap(),
-        &cache_root.join("Cargo.lock").canonicalize().unwrap(),
-        &temporary.path().join("private-vendor"),
-    )
-    .is_err());
+    assert!(
+        CargoVendorEnvironment::prepare(
+            &cache_root.canonicalize().unwrap(),
+            &cache_root.join("Cargo.lock").canonicalize().unwrap(),
+            &temporary.path().join("private-vendor"),
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -711,12 +715,14 @@ fn fetch_rejects_a_missing_git_dependency_and_unsupported_configuration() {
     );
     git_dependency.set_cargo_script("", "", false);
     let generation = git_dependency.generation();
-    assert!(fetch_vendor_generation(
-        &git_dependency.request(),
-        false,
-        &CancellationToken::default(),
-    )
-    .is_err());
+    assert!(
+        fetch_vendor_generation(
+            &git_dependency.request(),
+            false,
+            &CancellationToken::default(),
+        )
+        .is_err()
+    );
     assert!(!generation.exists());
 
     let unsupported = VendorGenerationFixture::new();

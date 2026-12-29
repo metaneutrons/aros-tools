@@ -7,9 +7,9 @@
 //! candidates, not complete Make semantics or admission evidence.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_list};
 use crate::make_vars::{
-    directive_tail, strip_make_comment, variable_assignment, ConditionalTruth, VarScope,
+    ConditionalTruth, VarScope, directive_tail, strip_make_comment, variable_assignment,
 };
 use std::collections::HashSet;
 use std::ffi::OsStr;
@@ -108,11 +108,7 @@ enum RecipeForm {
 
 impl RecipeForm {
     const fn from_inline(has_inline: bool) -> Self {
-        if has_inline {
-            Self::Inline
-        } else {
-            Self::None
-        }
+        if has_inline { Self::Inline } else { Self::None }
     }
 
     const fn with_following(self) -> Self {
@@ -794,11 +790,10 @@ impl ControlScanner {
                 if self.definitions.is_empty()
                     && kind == DefinitionEnd::Make
                     && line.state != ConditionalTruth::False
+                    && let Some(reason) = recipe_prefix_definition_reason(statement)
                 {
-                    if let Some(reason) = recipe_prefix_definition_reason(statement) {
-                        self.rejections
-                            .push(rejection(file, line.start_line + 1, reason));
-                    }
+                    self.rejections
+                        .push(rejection(file, line.start_line + 1, reason));
                 }
                 let valid_name = match kind {
                     DefinitionEnd::Make => define_name(statement).is_some(),
@@ -1270,9 +1265,9 @@ fn budget_rejection(
 
 #[cfg(test)]
 mod tests {
-    use super::{collect, SourceDependencyOverlay};
+    use super::{SourceDependencyOverlay, collect};
     use crate::dirs::DirVars;
-    use crate::make_vars::{collect_vars_impl, ConditionalTruth};
+    use crate::make_vars::{ConditionalTruth, collect_vars_impl};
     use std::fmt::Write as _;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -1451,10 +1446,12 @@ mod tests {
         assert_eq!(objects[1].normal_prerequisites, expected_generated);
         assert!(objects[0].order_only_prerequisites.is_empty());
         assert!(objects[1].order_only_prerequisites.is_empty());
-        assert!(!objects[1]
-            .normal_prerequisites
-            .iter()
-            .any(|path| path.ends_with("/aboutaros.d")));
+        assert!(
+            !objects[1]
+                .normal_prerequisites
+                .iter()
+                .any(|path| path.ends_with("/aboutaros.d"))
+        );
     }
 
     #[test]
@@ -1524,9 +1521,11 @@ mod tests {
         );
         let (objects, rejected) = scan(hidden_producer, None);
         assert!(objects.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains(".RECIPEPREFIX")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains(".RECIPEPREFIX"))
+        );
 
         for mutation in [
             "override export .RECIPEPREFIX := >\n",
@@ -1540,9 +1539,11 @@ mod tests {
                 objects.is_empty(),
                 "mutation was not fail-closed: {mutation}"
             );
-            assert!(rejected
-                .iter()
-                .any(|item| item.reason.contains(".RECIPEPREFIX")));
+            assert!(
+                rejected
+                    .iter()
+                    .any(|item| item.reason.contains(".RECIPEPREFIX"))
+            );
         }
     }
 
@@ -1556,9 +1557,11 @@ mod tests {
         );
         let (objects, rejected) = scan(unknown, None);
         assert!(objects.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains(".RECIPEPREFIX")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains(".RECIPEPREFIX"))
+        );
 
         let inactive = concat!(
             "$(GENDIR)/fixture/unit/literal.o: literal-input\n",
@@ -1620,9 +1623,11 @@ mod tests {
                 objects.is_empty(),
                 "invocation was not fail-closed: {invocation}"
             );
-            assert!(rejected
-                .iter()
-                .any(|item| item.reason.contains("standalone Make expansion")));
+            assert!(
+                rejected
+                    .iter()
+                    .any(|item| item.reason.contains("standalone Make expansion"))
+            );
         }
 
         let unknown = concat!(
@@ -1633,9 +1638,11 @@ mod tests {
         );
         let (objects, rejected) = scan(unknown, None);
         assert!(objects.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("standalone Make expansion")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("standalone Make expansion"))
+        );
     }
 
     #[test]
@@ -1652,18 +1659,24 @@ mod tests {
         let (objects, rejected) = scan(content, None);
         assert_eq!(objects.len(), 1);
         assert!(objects[0].outputs[0].ends_with("literal.o"));
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("GNU Make include remains unexpanded")));
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("%compile_q")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("GNU Make include remains unexpanded"))
+        );
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("%compile_q"))
+        );
         assert!(rejected.iter().any(|item| item.reason.contains("%define")));
         assert!(rejected.iter().any(|item| item.reason.contains("%end")));
-        assert!(!objects
-            .iter()
-            .flat_map(|object| &object.outputs)
-            .any(|output| output.ends_with("template.o")));
+        assert!(
+            !objects
+                .iter()
+                .flat_map(|object| &object.outputs)
+                .any(|output| output.ends_with("template.o"))
+        );
     }
 
     #[test]
@@ -1677,9 +1690,11 @@ mod tests {
         );
         let (objects, rejected) = scan(content, None);
         assert!(objects.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains(".SECONDEXPANSION")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains(".SECONDEXPANSION"))
+        );
     }
 
     #[test]

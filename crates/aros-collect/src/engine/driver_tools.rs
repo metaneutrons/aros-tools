@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Deserializer};
 
 use super::is_legacy_driver_name;
@@ -76,9 +76,8 @@ pub(super) fn resolve_driver_tools(
             manifest.driver_emulation,
             matches!(manifest.family, ToolFamily::Gnu).then(|| PathBuf::from("a.out")),
         ),
-        None
-            if is_legacy_driver_name(invoked_name)
-                && (is_legacy_driver_name(invocation_stem) || invocation_stem == "aros-collect") =>
+        None if is_legacy_driver_name(invoked_name)
+            && (is_legacy_driver_name(invocation_stem) || invocation_stem == "aros-collect") =>
         {
             (
                 "ld.lld".to_owned(),
@@ -180,7 +179,9 @@ pub(super) fn validate_emulation(emulation: &str) -> Result<()> {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
     {
-        bail!("tool manifest emulation must contain only ASCII letters, digits, '_' or '-' and must not be empty");
+        bail!(
+            "tool manifest emulation must contain only ASCII letters, digits, '_' or '-' and must not be empty"
+        );
     }
     Ok(())
 }
@@ -263,9 +264,11 @@ mod tests {
         let path = directory.path().join(TOOL_MANIFEST_NAME);
         let valid = r#"{"schema":"aros-collector-tools-v1","family":"gnu","invocation":"riscv-aros-collect-aros","linker":"riscv64-aros-ld","strip":"riscv64-aros-strip","emulation":"riscvelf_aros","driver_emulation":"elf32lriscv"}"#;
         fs::write(&path, valid).unwrap();
-        assert!(read_tool_manifest(&path, "riscv-aros-collect-aros")
-            .unwrap()
-            .is_some());
+        assert!(
+            read_tool_manifest(&path, "riscv-aros-collect-aros")
+                .unwrap()
+                .is_some()
+        );
 
         let invalid_documents = [
             valid.replace('}', ",\"extra\":true}"),
@@ -323,26 +326,30 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn sibling_tool_resolution_rejects_non_executables_and_escaping_symlinks() {
-        use std::os::unix::fs::{symlink, PermissionsExt};
+        use std::os::unix::fs::{PermissionsExt, symlink};
 
         let directory = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         let local_tool = directory.path().join("local-ld");
         fs::write(&local_tool, b"tool").unwrap();
         fs::set_permissions(&local_tool, fs::Permissions::from_mode(0o644)).unwrap();
-        assert!(require_sibling(directory.path(), "local-ld")
-            .unwrap_err()
-            .to_string()
-            .contains("not executable"));
+        assert!(
+            require_sibling(directory.path(), "local-ld")
+                .unwrap_err()
+                .to_string()
+                .contains("not executable")
+        );
 
         let outside_tool = outside.path().join("outside-ld");
         fs::write(&outside_tool, b"tool").unwrap();
         fs::set_permissions(&outside_tool, fs::Permissions::from_mode(0o755)).unwrap();
         symlink(&outside_tool, directory.path().join("escaping-ld")).unwrap();
-        assert!(require_sibling(directory.path(), "escaping-ld")
-            .unwrap_err()
-            .to_string()
-            .contains("outside the collector executable directory"));
+        assert!(
+            require_sibling(directory.path(), "escaping-ld")
+                .unwrap_err()
+                .to_string()
+                .contains("outside the collector executable directory")
+        );
     }
 
     #[cfg(unix)]
@@ -359,18 +366,22 @@ mod tests {
         fs::write(&source, b"#include <string.h>\nint main(int argc, char **argv) { (void)argc; const char *name = strrchr(argv[0], '/'); return strcmp(name ? name + 1 : argv[0], \"ld.lld\") ? 17 : 0; }\n").unwrap();
         let mut compiler = Command::new("cc");
         compiler.arg(&source).arg("-o").arg(&binary);
-        assert!(aros_common::run_status(&mut compiler)
-            .unwrap()
-            .status
-            .success());
+        assert!(
+            aros_common::run_status(&mut compiler)
+                .unwrap()
+                .status
+                .success()
+        );
         symlink("lld", directory.path().join("ld.lld")).unwrap();
 
         let selected = require_sibling(directory.path(), "ld.lld").unwrap();
         assert_eq!(selected, fs::canonicalize(binary).unwrap());
         let arguments = [];
-        assert!(run_tool(&selected, Some("ld.lld"), &arguments)
-            .unwrap()
-            .success());
+        assert!(
+            run_tool(&selected, Some("ld.lld"), &arguments)
+                .unwrap()
+                .success()
+        );
         assert_eq!(
             run_tool(&selected, None, &arguments).unwrap().code(),
             Some(17)

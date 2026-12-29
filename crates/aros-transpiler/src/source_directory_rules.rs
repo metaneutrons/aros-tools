@@ -7,10 +7,10 @@
 //! owner, inspect existing output directories, or execute the source recipe.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_list};
 use crate::make_vars::{
-    strip_make_comment, undefine_directive, variable_assignment, AssignmentKind, ConditionalTruth,
-    VarScope,
+    AssignmentKind, ConditionalTruth, VarScope, strip_make_comment, undefine_directive,
+    variable_assignment,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -777,14 +777,14 @@ fn parse_rules(lines: &[LogicalLine], states: &[ConditionalTruth]) -> ParseResul
         }
 
         if logical.text.starts_with('\t') {
-            if let Some(rule) = current.as_mut() {
-                if line_state != ConditionalTruth::False {
-                    rule.recipes.push(RecipeLine {
-                        text: logical.text.trim_start_matches('\t').to_owned(),
-                        source_line,
-                        state: line_state,
-                    });
-                }
+            if let Some(rule) = current.as_mut()
+                && line_state != ConditionalTruth::False
+            {
+                rule.recipes.push(RecipeLine {
+                    text: logical.text.trim_start_matches('\t').to_owned(),
+                    source_line,
+                    state: line_state,
+                });
             }
             continue;
         }
@@ -1119,16 +1119,20 @@ mod tests {
         let extra = VALID_RULES.replace("\t@$(MKDIR) $@\n", "\t@$(MKDIR) $@\n\t@touch $@\n");
         let (declarations, rejections) = collect(&extra, DIR_CONFIG);
         assert!(declarations.is_empty());
-        assert!(rejections
-            .iter()
-            .any(|item| item.reason.contains("exactly")));
+        assert!(
+            rejections
+                .iter()
+                .any(|item| item.reason.contains("exactly"))
+        );
 
         let duplicate = format!("{VALID_RULES}setup : $(INCL_DIRS)\n");
         let (declarations, rejections) = collect(&duplicate, DIR_CONFIG);
         assert!(declarations.is_empty());
-        assert!(rejections
-            .iter()
-            .any(|item| item.reason.contains("found 2")));
+        assert!(
+            rejections
+                .iter()
+                .any(|item| item.reason.contains("found 2"))
+        );
     }
 
     #[test]
@@ -1139,9 +1143,11 @@ mod tests {
         );
         let (declarations, rejections) = collect(&wildcard, DIR_CONFIG);
         assert!(declarations.is_empty());
-        assert!(rejections
-            .iter()
-            .any(|item| item.reason.contains("wildcard")));
+        assert!(
+            rejections
+                .iter()
+                .any(|item| item.reason.contains("wildcard"))
+        );
 
         let source_root_config = DIR_CONFIG.replace(
             "AROS_INCLUDES := $(AROS_DEVELOPER)/$(AROS_DIR_INCLUDE)",
@@ -1149,9 +1155,11 @@ mod tests {
         );
         let (declarations, rejections) = collect(VALID_RULES, &source_root_config);
         assert!(declarations.is_empty());
-        assert!(rejections
-            .iter()
-            .any(|item| item.reason.contains("not below")));
+        assert!(
+            rejections
+                .iter()
+                .any(|item| item.reason.contains("not below"))
+        );
     }
 
     #[test]

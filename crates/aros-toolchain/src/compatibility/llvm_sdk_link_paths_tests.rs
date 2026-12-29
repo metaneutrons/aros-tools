@@ -1,5 +1,5 @@
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt as _};
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::PathBuf;
 
 use super::validate_link_paths;
@@ -100,9 +100,11 @@ fn temporary_basename_must_match_the_sealed_fixture_stem() {
         roots.sdk.join("libclient.a").display(),
         mismatched,
     );
-    assert!(roots
-        .validate(trace.as_bytes(), MAP, &["client".to_owned()])
-        .is_err());
+    assert!(
+        roots
+            .validate(trace.as_bytes(), MAP, &["client".to_owned()])
+            .is_err()
+    );
 }
 
 #[test]
@@ -115,9 +117,11 @@ fn temporary_inputs_must_be_direct_children_and_not_symlinks() {
         roots.sdk.join("libclient.a").display(),
         nested.join(VALID_TEMPORARY).display(),
     );
-    assert!(roots
-        .validate(nested_trace.as_bytes(), MAP, &["client".to_owned()])
-        .is_err());
+    assert!(
+        roots
+            .validate(nested_trace.as_bytes(), MAP, &["client".to_owned()])
+            .is_err()
+    );
 
     let outside = roots.root.join("outside.o");
     fs::write(&outside, b"outside temporary").unwrap();
@@ -128,9 +132,11 @@ fn temporary_inputs_must_be_direct_children_and_not_symlinks() {
         roots.sdk.join("libclient.a").display(),
         linked.display(),
     );
-    assert!(roots
-        .validate(linked_trace.as_bytes(), MAP, &["client".to_owned()])
-        .is_err());
+    assert!(
+        roots
+            .validate(linked_trace.as_bytes(), MAP, &["client".to_owned()])
+            .is_err()
+    );
 }
 
 #[test]
@@ -162,9 +168,11 @@ fn non_temporary_inputs_must_resolve_inside_authenticated_roots() {
             roots.root.join("missing.a").display(),
         ),
     ] {
-        assert!(roots
-            .validate(trace.as_bytes(), MAP, &["client".to_owned()])
-            .is_err());
+        assert!(
+            roots
+                .validate(trace.as_bytes(), MAP, &["client".to_owned()])
+                .is_err()
+        );
     }
 
     let escaped_link = roots.sdk.join("liboutside.a");
@@ -174,9 +182,11 @@ fn non_temporary_inputs_must_resolve_inside_authenticated_roots() {
         roots.sdk.join("libclient.a").display(),
         escaped_link.display(),
     );
-    assert!(roots
-        .validate(symlink_trace.as_bytes(), MAP, &["client".to_owned()])
-        .is_err());
+    assert!(
+        roots
+            .validate(symlink_trace.as_bytes(), MAP, &["client".to_owned()])
+            .is_err()
+    );
 }
 
 #[test]
@@ -266,34 +276,42 @@ fn every_source_declared_library_must_resolve_from_the_sdk() {
 #[test]
 fn invalid_utf8_truncation_and_empty_maps_are_rejected() {
     let roots = Roots::new();
-    assert!(roots
-        .validate(&[0xff], MAP, &["client".to_owned()])
-        .unwrap_err()
-        .to_string()
-        .contains("trace is not UTF-8"));
-    assert!(roots
-        .validate(
-            roots.good_trace().as_bytes(),
-            &[0xff],
-            &["client".to_owned()]
-        )
-        .unwrap_err()
-        .to_string()
-        .contains("map is not UTF-8"));
-    assert!(roots
-        .validate(
-            b"/sdk/libclient.a\n[32 bytes omitted by aros]\n",
-            MAP,
-            &["client".to_owned()],
-        )
-        .unwrap_err()
-        .to_string()
-        .contains("truncated"));
-    assert!(roots
-        .validate(roots.good_trace().as_bytes(), b"", &["client".to_owned()])
-        .unwrap_err()
-        .to_string()
-        .contains("map is empty"));
+    assert!(
+        roots
+            .validate(&[0xff], MAP, &["client".to_owned()])
+            .unwrap_err()
+            .to_string()
+            .contains("trace is not UTF-8")
+    );
+    assert!(
+        roots
+            .validate(
+                roots.good_trace().as_bytes(),
+                &[0xff],
+                &["client".to_owned()]
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("map is not UTF-8")
+    );
+    assert!(
+        roots
+            .validate(
+                b"/sdk/libclient.a\n[32 bytes omitted by aros]\n",
+                MAP,
+                &["client".to_owned()],
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("truncated")
+    );
+    assert!(
+        roots
+            .validate(roots.good_trace().as_bytes(), b"", &["client".to_owned()])
+            .unwrap_err()
+            .to_string()
+            .contains("map is empty")
+    );
 }
 
 #[test]

@@ -498,10 +498,12 @@ mod tests {
         let comparison = compare(&left, &right).unwrap();
         assert_eq!(comparison.identical, 0);
         match comparison.changes.as_slice() {
-            [Change::Changed {
-                first_differing_line,
-                ..
-            }] => assert_eq!(*first_differing_line, Some(2)),
+            [
+                Change::Changed {
+                    first_differing_line,
+                    ..
+                },
+            ] => assert_eq!(*first_differing_line, Some(2)),
             other => panic!("expected one changed file, got {other:?}"),
         }
     }
@@ -515,11 +517,13 @@ mod tests {
         write(&right, "report.txt", "a\n");
         let comparison = compare(&left, &right).unwrap();
         match comparison.changes.as_slice() {
-            [Change::Changed {
-                first_differing_line,
-                baseline,
-                fresh,
-            }] => {
+            [
+                Change::Changed {
+                    first_differing_line,
+                    baseline,
+                    fresh,
+                },
+            ] => {
                 assert_eq!(*first_differing_line, None);
                 assert_eq!(baseline.lines, 2);
                 assert_eq!(fresh.lines, 1);

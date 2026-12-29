@@ -10,22 +10,21 @@ use std::path::{Component, Path, PathBuf};
 
 use aros_common::sdk_manifest::SdkIdentity;
 use aros_common::{
-    measure_regular_file_digest_bounded, measure_tree_content_cas_bounded, sha256_bytes,
-    toolchain_inventory_sha256, toolchain_tree_inventory_excluding, ArosCompilerIdentity,
-    ArosToolchainManifestEntry, CancellationToken, Sha256Digest, TreeTraversalLimits,
+    ArosCompilerIdentity, ArosToolchainManifestEntry, CancellationToken, Sha256Digest,
+    TreeTraversalLimits, measure_regular_file_digest_bounded, measure_tree_content_cas_bounded,
+    sha256_bytes, toolchain_inventory_sha256, toolchain_tree_inventory_excluding,
 };
 use serde::{Deserialize, Serialize};
 
 use super::native_sdk_portable::{
-    resolve_inventory_path, validate_inventory, validate_inventory_with_limit, BoundedInventory,
+    BoundedInventory, resolve_inventory_path, validate_inventory, validate_inventory_with_limit,
 };
 use super::{
-    command_identity, environment, llvm_sdk_application, llvm_sdk_generated_root,
-    llvm_sdk_link_paths, llvm_sdk_links, native_sdk_relocation, CompatibilityHelperReport,
-    CompatibilityPhase, CompatibilityProbeReport, LlvmSdkDriverBinding,
-    LlvmSdkGeneratedRootRequest,
+    CompatibilityHelperReport, CompatibilityPhase, CompatibilityProbeReport, LlvmSdkDriverBinding,
+    LlvmSdkGeneratedRootRequest, command_identity, environment, llvm_sdk_application,
+    llvm_sdk_generated_root, llvm_sdk_link_paths, llvm_sdk_links, native_sdk_relocation,
 };
-use crate::{canonical, ContractError};
+use crate::{ContractError, canonical};
 
 const SELECTION_SCHEMA: &str = "aros-llvm-sdk-link-selection-v1";
 const BINDING_FILE: &str = "aros-native-consumer-binding.json";
@@ -910,12 +909,11 @@ fn validate_trace_and_map(
                     if let Some(name) = Path::new(raw_path)
                         .file_name()
                         .and_then(|part| part.to_str())
+                        && selected_archives.contains(name)
                     {
-                        if selected_archives.contains(name) {
-                            return Err(error(
-                                "source-declared LLVM SDK library resolved from the compiler tree",
-                            ));
-                        }
+                        return Err(error(
+                            "source-declared LLVM SDK library resolved from the compiler tree",
+                        ));
                     }
                     linked_inputs = linked_inputs.saturating_add(1);
                     continue;
@@ -942,10 +940,9 @@ fn validate_trace_and_map(
                 if let Some(name) = Path::new(relative_sdk)
                     .file_name()
                     .and_then(|part| part.to_str())
+                    && selected_archives.contains(name)
                 {
-                    if selected_archives.contains(name) {
-                        sdk_archives.insert(name.to_owned());
-                    }
+                    sdk_archives.insert(name.to_owned());
                 }
             }
             linked_inputs = linked_inputs.saturating_add(1);

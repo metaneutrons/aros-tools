@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::{extraction_failure, FetchResult};
+use super::{FetchResult, extraction_failure};
 
 pub(super) const MAX_ARCHIVE_ENTRIES: u64 = 500_000;
 pub(super) const MAX_ARCHIVE_ENTRY_BYTES: u64 = 8 * 1024 * 1024 * 1024;

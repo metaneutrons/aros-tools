@@ -8,9 +8,9 @@
 use std::fmt::Write as _;
 
 use crate::make_expr::evaluate_make_list;
-use crate::parser::{macro_arg, macro_argument_names, Invocation};
+use crate::parser::{Invocation, macro_arg, macro_argument_names};
 use crate::recipe_generators::stem;
-use crate::system_files::{resolve, rules, Rule, Source};
+use crate::system_files::{Rule, Source, resolve, rules};
 
 /// One object and the source it is compiled from.
 struct Object<'i> {

@@ -19,8 +19,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_list, MakeExprContext};
-use crate::make_vars::{collect_vars_impl, ConditionalTruth, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_list};
+use crate::make_vars::{ConditionalTruth, VarScope, collect_vars_impl};
 
 use serde::{Deserialize, Serialize};
 

@@ -5,7 +5,7 @@
 
 use aros_common::ArosCompilerIdentity;
 
-use crate::package::{canonical_asset_name, PackageFormat};
+use crate::package::{PackageFormat, canonical_asset_name};
 use crate::profiles::Profile;
 use crate::source_lock::{CompilerFamily, SourceLock};
 use crate::{ContractError, Recipe};

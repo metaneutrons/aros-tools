@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, SystemTime};
@@ -404,9 +404,11 @@ fn assembly_header_build_uses_exact_arguments_and_cpu_aggregate_dependencies() {
         .map(str::to_owned)
         .collect();
     assert_eq!(&invocation[..arguments.len()], arguments.as_slice());
-    assert!(!invocation
-        .iter()
-        .any(|argument| argument.contains("LEAKED_CMAKE_C_FLAGS")));
+    assert!(
+        !invocation
+            .iter()
+            .any(|argument| argument.contains("LEAKED_CMAKE_C_FLAGS"))
+    );
     assert_eq!(
         invocation.len(),
         arguments.len() + 9,

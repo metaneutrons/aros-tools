@@ -5,10 +5,10 @@
 use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget};
 use aros_common::sha256_bytes;
 use aros_toolchain::compatibility_source::{
-    materialize_engine_free_source, CommittedSourceIdentity, EngineFreeSourceRequest,
+    CommittedSourceIdentity, EngineFreeSourceRequest, materialize_engine_free_source,
 };
 use aros_toolchain::recipe::GitObjectId;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};

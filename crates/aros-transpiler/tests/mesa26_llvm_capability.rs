@@ -1,8 +1,8 @@
 mod common;
 
 use aros_transpiler::{
-    collect_mmakefile_fetches_with_context, parse_mmakefile_with_dirs_and_context_and_fetches,
-    TargetContext,
+    TargetContext, collect_mmakefile_fetches_with_context,
+    parse_mmakefile_with_dirs_and_context_and_fetches,
 };
 use std::{
     path::{Path, PathBuf},
@@ -63,10 +63,12 @@ fn assert_recipe_flags(target: &aros_transpiler::TargetDefinition, context: &str
             target.defines
         );
     }
-    assert!(target
-        .compile_options
-        .iter()
-        .any(|option| option == "-fno-strict-aliasing"));
+    assert!(
+        target
+            .compile_options
+            .iter()
+            .any(|option| option == "-fno-strict-aliasing")
+    );
 }
 
 #[test]

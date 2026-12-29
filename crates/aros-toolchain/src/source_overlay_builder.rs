@@ -12,15 +12,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use aros_common::{run_output_with_control, sha256_bytes, CancellationToken, Sha256Digest};
+use aros_common::{CancellationToken, Sha256Digest, run_output_with_control, sha256_bytes};
 use serde::Deserialize;
 
-use crate::recipe::{safe_relative_path, GitObjectId};
-use crate::source_overlay::{
-    entry_id, file_digest, git_command, run_git_apply, upstream_pull, valid_origin, Document,
-    Entry, FileImage, Origin, SourceOverlay, PATCH_PREFIX, SCHEMA,
-};
 use crate::ContractError;
+use crate::recipe::{GitObjectId, safe_relative_path};
+use crate::source_overlay::{
+    Document, Entry, FileImage, Origin, PATCH_PREFIX, SCHEMA, SourceOverlay, entry_id, file_digest,
+    git_command, run_git_apply, upstream_pull, valid_origin,
+};
 
 /// Stable schema identifier of the pointer file.
 pub const SOURCES_SCHEMA: &str = "aros-source-overlay-sources-v1";

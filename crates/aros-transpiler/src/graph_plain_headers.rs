@@ -131,7 +131,7 @@ mod tests {
     use crate::ast::MetaTargetRule;
     use crate::dirs::DirVars;
     use crate::testing::TempTree;
-    use crate::{parse_mmakefile_with_dirs_and_context, TargetContext};
+    use crate::{TargetContext, parse_mmakefile_with_dirs_and_context};
     use std::fmt::Write;
     use std::fs;
 
@@ -220,10 +220,12 @@ mod tests {
         let consumer = graph.targets.remove("inventory-consumer").unwrap();
         graph.inventory_targets.push((&consumer).into());
 
-        assert!(graph
-            .resolve_inventory_link_edges(&TargetContext::default())
-            .unwrap()
-            .is_empty());
+        assert!(
+            graph
+                .resolve_inventory_link_edges(&TargetContext::default())
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(graph.inventory_targets[0].link_libs, ["plain-archive"]);
         assert_eq!(
             graph.omit_implicit_plain_linklib_headers(&BTreeSet::new()),
@@ -269,9 +271,11 @@ mod tests {
             name: "consumer-linklib".into(),
             dependencies: vec!["includes-plain".into()],
         });
-        assert!(graph
-            .omit_implicit_plain_linklib_headers(&BTreeSet::new())
-            .is_empty());
+        assert!(
+            graph
+                .omit_implicit_plain_linklib_headers(&BTreeSet::new())
+                .is_empty()
+        );
         assert!(graph.meta_targets["consumer-linklib"].contains("includes-plain"));
     }
 
@@ -340,9 +344,11 @@ mod tests {
             } else {
                 BTreeSet::new()
             };
-            assert!(graph
-                .omit_implicit_plain_linklib_headers(&endpoints)
-                .is_empty());
+            assert!(
+                graph
+                    .omit_implicit_plain_linklib_headers(&endpoints)
+                    .is_empty()
+            );
             assert!(graph.meta_targets["consumer-linklib"].contains("includes-plain"));
         }
 
@@ -356,9 +362,11 @@ mod tests {
             dependencies: vec!["includes-plain".to_owned()],
         });
 
-        assert!(graph
-            .omit_implicit_plain_linklib_headers(&BTreeSet::new())
-            .is_empty());
+        assert!(
+            graph
+                .omit_implicit_plain_linklib_headers(&BTreeSet::new())
+                .is_empty()
+        );
         assert!(graph.meta_targets["consumer-linklib"].contains("includes-plain"));
     }
 
@@ -373,9 +381,11 @@ mod tests {
             name: "source-owner".into(),
             dependencies: vec!["includes-plain".into()],
         });
-        assert!(graph
-            .omit_implicit_plain_linklib_headers(&BTreeSet::new())
-            .is_empty());
+        assert!(
+            graph
+                .omit_implicit_plain_linklib_headers(&BTreeSet::new())
+                .is_empty()
+        );
         assert!(graph.meta_targets["consumer-linklib"].contains("includes-plain"));
     }
 
@@ -384,9 +394,11 @@ mod tests {
         let source = "%build_module mmake=consumer modname=consumer modtype=library files=consumer uselibs=plain\n";
         let (_tree, mut missing) = fixture(source, &["consumer"]);
         assert_eq!(missing.resolve_use_libs().len(), 1);
-        assert!(missing
-            .omit_implicit_plain_linklib_headers(&BTreeSet::new())
-            .is_empty());
+        assert!(
+            missing
+                .omit_implicit_plain_linklib_headers(&BTreeSet::new())
+                .is_empty()
+        );
         assert!(missing.meta_targets["consumer-linklib"].contains("includes-plain"));
 
         let source = format!(
@@ -396,9 +408,11 @@ mod tests {
         );
         let (_tree, mut ambiguous) = fixture(&source, &["consumer", "one", "two"]);
         assert_eq!(ambiguous.resolve_use_libs().len(), 1);
-        assert!(ambiguous
-            .omit_implicit_plain_linklib_headers(&BTreeSet::new())
-            .is_empty());
+        assert!(
+            ambiguous
+                .omit_implicit_plain_linklib_headers(&BTreeSet::new())
+                .is_empty()
+        );
         assert!(ambiguous.meta_targets["consumer-linklib"].contains("includes-plain"));
     }
 
@@ -479,9 +493,11 @@ mod tests {
                 _ => unreachable!(),
             }
 
-            assert!(graph
-                .omit_implicit_plain_linklib_headers(&BTreeSet::new())
-                .is_empty());
+            assert!(
+                graph
+                    .omit_implicit_plain_linklib_headers(&BTreeSet::new())
+                    .is_empty()
+            );
             assert!(graph.meta_targets["consumer-linklib"].contains("includes-plain"));
         }
     }
@@ -493,9 +509,11 @@ mod tests {
         );
         let (_tree, mut graph) = fixture(&source, &["consumer", "archive"]);
         assert!(graph.resolve_use_libs().is_empty());
-        assert!(graph
-            .omit_implicit_plain_linklib_headers(&BTreeSet::new())
-            .is_empty());
+        assert!(
+            graph
+                .omit_implicit_plain_linklib_headers(&BTreeSet::new())
+                .is_empty()
+        );
         assert!(graph.meta_targets["consumer-linklib"].contains("includes-plain"));
     }
 }

@@ -72,9 +72,11 @@ fn destination_race_never_clobbers_existing_data() {
         SOURCE_PUBLICATION,
         aros_common::DiagnosticContext::default(),
     );
-    assert!(diagnostic
-        .message
-        .contains("without replacing existing data"));
+    assert!(
+        diagnostic
+            .message
+            .contains("without replacing existing data")
+    );
     assert_eq!(
         diagnostic.context.unwrap().commit_state,
         Some(CommitState::RolledBack)
@@ -104,9 +106,11 @@ fn gitmodules_must_be_a_no_follow_regular_file() {
     symlink(&external, repository.path().join(".gitmodules")).unwrap();
 
     let error = direct_submodules(repository.path()).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("no-follow regular-file snapshot"));
+    assert!(
+        error
+            .to_string()
+            .contains("no-follow regular-file snapshot")
+    );
 }
 
 #[test]

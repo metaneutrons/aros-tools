@@ -2,7 +2,7 @@
 
 use futures_util::StreamExt;
 use indicatif::{ProgressBar, ProgressStyle};
-use miette::{bail, IntoDiagnostic, Result, WrapErr};
+use miette::{IntoDiagnostic, Result, WrapErr, bail};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::path::{Component, Path, PathBuf};
@@ -11,12 +11,13 @@ use tempfile::TempDir;
 use xz2::read::XzDecoder;
 
 use aros_cache::{
-    acquire_read_lease, acquire_write_lease, CacheFamily, CacheObjectKind, CacheObjectLease,
-    CacheObjectRequest,
+    CacheFamily, CacheObjectKind, CacheObjectLease, CacheObjectRequest, acquire_read_lease,
+    acquire_write_lease,
 };
 use aros_common::{
-    ensure_directory_nofollow, normalized_toolchain_file_mode, parse_credential_free_https_url,
-    payload_casefold_path_key, publication_failure_class, CommitState, PublicationFailureClass,
+    CommitState, PublicationFailureClass, ensure_directory_nofollow,
+    normalized_toolchain_file_mode, parse_credential_free_https_url, payload_casefold_path_key,
+    publication_failure_class,
 };
 
 /// Marker published only after a toolchain envelope is complete.
@@ -125,15 +126,15 @@ pub fn verify_archive(
     if !metadata.is_file() || metadata.file_type().is_symlink() {
         bail!("archive '{}' is not a regular file", path.display());
     }
-    if let Some(expected) = expected_size {
-        if metadata.len() != expected {
-            bail!(
-                "archive '{}' has size {}, expected {}",
-                path.display(),
-                metadata.len(),
-                expected
-            );
-        }
+    if let Some(expected) = expected_size
+        && metadata.len() != expected
+    {
+        bail!(
+            "archive '{}' has size {}, expected {}",
+            path.display(),
+            metadata.len(),
+            expected
+        );
     }
     let actual = sha256_file(path)?;
     if !actual.eq_ignore_ascii_case(expected_sha256) {
@@ -760,7 +761,7 @@ pub fn command_exists(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aros_common::{toolchain_tree_inventory, ArosToolchainManifest};
+    use aros_common::{ArosToolchainManifest, toolchain_tree_inventory};
     use serde_json::Value;
     use std::io::Write;
 
@@ -938,7 +939,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn command_resolution_requires_an_executable_regular_target() {
-        use std::os::unix::fs::{symlink, PermissionsExt as _};
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
 
         let directory = tempfile::tempdir().unwrap();
         let tool = directory.path().join("tool");

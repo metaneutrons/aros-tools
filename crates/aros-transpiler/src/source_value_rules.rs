@@ -6,8 +6,8 @@
 //! string operations; it never evaluates shell or invokes `sed`.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
-use crate::make_vars::{strip_make_comment, ConditionalTruth, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
+use crate::make_vars::{ConditionalTruth, VarScope, strip_make_comment};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path};
@@ -947,8 +947,8 @@ fn rejection(
 
 #[cfg(test)]
 mod tests {
-    use super::{collect_source_value_rules_with_context, SourceValueRuleDecl, SECOND_SED_SCRIPT};
-    use crate::make_vars::{collect_vars, ConditionalTruth};
+    use super::{SECOND_SED_SCRIPT, SourceValueRuleDecl, collect_source_value_rules_with_context};
+    use crate::make_vars::{ConditionalTruth, collect_vars};
     use crate::testing::TempTree;
     use std::fs;
     use std::path::Path;
@@ -1050,9 +1050,11 @@ mod tests {
             .replace("has-prerequisite :", "has-prerequisite : input.in");
         let (declarations, rejected) = scan(&tree.0, &with_prerequisite, None);
         assert!(declarations.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("prerequisites")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("prerequisites"))
+        );
 
         let continued = valid_source("continued-owner", MARKER).replace(
             " $(AROS_PREFS)/Fixture/VERSION\n",
@@ -1060,17 +1062,21 @@ mod tests {
         );
         let (declarations, rejected) = scan(&tree.0, &continued, None);
         assert!(declarations.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("multiline")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("multiline"))
+        );
 
         let inline = valid_source("inline-owner", MARKER)
             .replace("inline-owner :\n\t@$(MKDIR)", "inline-owner : ; @$(MKDIR)");
         let (declarations, rejected) = scan(&tree.0, &inline, None);
         assert!(declarations.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("recipe lines")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("recipe lines"))
+        );
     }
 
     #[test]
@@ -1084,9 +1090,11 @@ mod tests {
         let (declarations, rejected) = scan(&tree.0, &(source.clone() + &source), None);
         assert!(declarations.is_empty());
         assert_eq!(rejected.len(), 2);
-        assert!(rejected
-            .iter()
-            .all(|item| item.reason.contains("duplicate")));
+        assert!(
+            rejected
+                .iter()
+                .all(|item| item.reason.contains("duplicate"))
+        );
     }
 
     #[test]
@@ -1105,9 +1113,11 @@ mod tests {
         let bad_marker = valid_source("bad-marker", "#define MODEL.VERSION:");
         let (declarations, rejected) = scan(&tree.0, &bad_marker, None);
         assert!(declarations.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("BRE metacharacter")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("BRE metacharacter"))
+        );
 
         let traversal = valid_source("traversal-input", MARKER)
             .replace("$(SRCDIR)/$(CURDIR)/value.in", "$(SRCDIR)/../value.in");
@@ -1128,9 +1138,11 @@ mod tests {
         let (declarations, rejected) =
             scan(&tree.0, &valid_source("bad-configured-root", MARKER), None);
         assert!(declarations.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("configured `AROS_PREFS`")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("configured `AROS_PREFS`"))
+        );
     }
 
     #[cfg(unix)]
@@ -1155,9 +1167,11 @@ mod tests {
         unknown[2] = ConditionalTruth::Unknown;
         let (declarations, rejected) = scan(&tree.0, &source, Some(&unknown));
         assert!(declarations.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("undecided")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("undecided"))
+        );
 
         let false_states = vec![ConditionalTruth::False; source.lines().count()];
         let (declarations, rejected) = scan(&tree.0, &source, Some(&false_states));
@@ -1198,9 +1212,11 @@ mod tests {
         );
         let (declarations, rejected) = scan(&tree.0, &scoped, None);
         assert!(declarations.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("target-specific")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("target-specific"))
+        );
     }
 
     #[test]
@@ -1209,9 +1225,11 @@ mod tests {
         let source = format!("else\n{}", valid_source("malformed-condition", MARKER));
         let (declarations, rejected) = scan(&tree.0, &source, None);
         assert!(declarations.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("conditional")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("conditional"))
+        );
 
         let source = format!(
             "ifeq ($(UNKNOWN),yes)\n{}endif\n",
@@ -1219,8 +1237,10 @@ mod tests {
         );
         let (declarations, rejected) = scan(&tree.0, &source, None);
         assert!(declarations.is_empty());
-        assert!(rejected
-            .iter()
-            .any(|item| item.reason.contains("conditional")));
+        assert!(
+            rejected
+                .iter()
+                .any(|item| item.reason.contains("conditional"))
+        );
     }
 }

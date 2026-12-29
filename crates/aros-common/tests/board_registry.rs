@@ -1,5 +1,5 @@
-use aros_common::board_registry::{built_in_board_registry, BoardRegistry, BoardTransportContract};
-use aros_common::{sha256_bytes, ArosError};
+use aros_common::board_registry::{BoardRegistry, BoardTransportContract, built_in_board_registry};
+use aros_common::{ArosError, sha256_bytes};
 
 const SOURCE: &str = "test-registry.toml";
 

@@ -6,20 +6,20 @@
 //! assertions; this local module checks their agreement but cannot authenticate
 //! them. Protected callers must verify their origin before using the result.
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 use serde::{Deserialize, Serialize};
 
+use crate::ContractError;
 use crate::qualification_evidence::safe_segment;
 use crate::qualification_evidence_v2::{AttestationClaimV2, SourceRunIdentityV2};
 use crate::qualification_readback_v2::{
-    readback_qualification_bytes_v2, QualificationByteReadbackRequestV2,
-    QualificationByteReadbackV2,
+    QualificationByteReadbackRequestV2, QualificationByteReadbackV2,
+    readback_qualification_bytes_v2,
 };
 use crate::recovery::{
     FailedStage, ObservedTag, RecoveryDecision, RecoveryHandoff, RecoveryOperation,
     ReleaseHandoffState,
 };
-use crate::ContractError;
 
 /// Independently versioned closed request; historical V1 is never inferred.
 pub const RECOVERY_V2_SCHEMA: &str = "aros-toolchain-recovery-request-v2";

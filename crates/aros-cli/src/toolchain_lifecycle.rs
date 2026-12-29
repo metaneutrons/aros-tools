@@ -8,19 +8,19 @@
 
 use crate::toolchain::{self, ResolvedToolchain, ToolchainSource};
 use crate::toolchain_management::{
+    MANAGED_IMPORTS_DIRECTORY, MANAGED_PAYLOAD_DIRECTORY, MANAGEMENT_DIRECTORY,
+    PROJECT_LOCKS_DIRECTORY, PROJECT_REFERENCES_DIRECTORY, REGISTRATIONS_DIRECTORY,
     acquire_store_lock, ensure_project_reference_for_locked_build, is_lower_sha256,
     managed_import_envelope_for_payload, managed_import_limits, management_store,
     normalized_absolute_utf8, project_lock_path, project_reference_path, publication_error,
     read_project_reference_unbound, read_registration, safe_segment, stable_token,
-    MANAGED_IMPORTS_DIRECTORY, MANAGED_PAYLOAD_DIRECTORY, MANAGEMENT_DIRECTORY,
-    PROJECT_LOCKS_DIRECTORY, PROJECT_REFERENCES_DIRECTORY, REGISTRATIONS_DIRECTORY,
 };
 use aros_common::{
+    AdvisoryFileLock, AdvisoryLockState, ArosToolchainLock, AtomicFilePolicy, CommitState,
+    DiagnosticContext, FileIdentity, LogLevel, TreeContentCas,
     directory_entry_names_nofollow_bounded, is_publication_journal_lock_name,
     measure_regular_file_bounded, measure_tree_content_cas_bounded, probe_advisory_file_lock,
     publication_journal_lock_path, publication_journal_path, publish_atomic_file, sha256_bytes,
-    AdvisoryFileLock, AdvisoryLockState, ArosToolchainLock, AtomicFilePolicy, CommitState,
-    DiagnosticContext, FileIdentity, LogLevel, TreeContentCas,
 };
 use clap::Args;
 use miette::{IntoDiagnostic, Result, WrapErr};
@@ -415,7 +415,7 @@ fn verify_lease_receipt(
 
 mod cleanup;
 
-pub use cleanup::{gc, remove, GcArgs, RemoveArgs};
+pub use cleanup::{GcArgs, RemoveArgs, gc, remove};
 
 #[cfg(test)]
 mod tests {

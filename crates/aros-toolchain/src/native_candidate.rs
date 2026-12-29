@@ -12,8 +12,8 @@ use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
 use aros_common::{
-    measure_regular_file_bounded, measure_tree_content_cas_bounded, sha256_bytes,
     ArosCompilerIdentity, Sha256Digest, TreeContentCas, TreeTraversalLimits,
+    measure_regular_file_bounded, measure_tree_content_cas_bounded, sha256_bytes,
 };
 use serde::{Deserialize, Serialize};
 
@@ -23,28 +23,28 @@ use crate::plan::Identity;
 use crate::profiles::Profile;
 use crate::recipe::GitObjectId;
 use crate::source_lock::SourceLock;
-use crate::{canonical, ContractError, Recipe};
+use crate::{ContractError, Recipe, canonical};
 
 const SCHEMA: &str = "aros-toolchain-finished-candidate-v2";
 const RECEIPT_FILE: &str = "finished-candidate.json";
 mod build_result;
-pub use build_result::{readback_finished_build_result, FinishedBuildResultRequest};
+pub use build_result::{FinishedBuildResultRequest, readback_finished_build_result};
 mod comparison;
-pub use comparison::{compare_finished_candidate_packages, FinishedCandidateComparison};
+pub use comparison::{FinishedCandidateComparison, compare_finished_candidate_packages};
 mod portable;
 pub use portable::{
-    export_finished_package_measurement, readback_finished_package_measurement,
     FinishedPackageMeasurement, PortableFinishedPackageReadback, PortableFinishedPackageRequest,
+    export_finished_package_measurement, readback_finished_package_measurement,
 };
 mod release_readback;
 pub use release_readback::{
-    readback_release_builds_v2, ReleaseBuildLaneReadbackV2, ReleaseBuildLaneRequestV2,
-    ReleaseBuildReadbackRequestV2, ReleaseBuildReadbackV2, ReleaseBuildSideRequestV2,
+    ReleaseBuildLaneReadbackV2, ReleaseBuildLaneRequestV2, ReleaseBuildReadbackRequestV2,
+    ReleaseBuildReadbackV2, ReleaseBuildSideRequestV2, readback_release_builds_v2,
 };
 mod release_compatibility;
 pub use release_compatibility::{
-    readback_release_compatibility_v2, ReleaseCompatibilityLaneReadbackV2,
-    ReleaseCompatibilityReadbackRequestV2, ReleaseCompatibilityReadbackV2,
+    ReleaseCompatibilityLaneReadbackV2, ReleaseCompatibilityReadbackRequestV2,
+    ReleaseCompatibilityReadbackV2, readback_release_compatibility_v2,
 };
 #[cfg(test)]
 mod comparison_tests;
@@ -61,8 +61,8 @@ mod portable_tests;
 mod tests;
 #[cfg(test)]
 pub(crate) use portable_tests::{
-    guarded_gnu_package_from_payload_for_host, guarded_llvm_package_from_payload_for_host,
-    GuardedPackage,
+    GuardedPackage, guarded_gnu_package_from_payload_for_host,
+    guarded_llvm_package_from_payload_for_host,
 };
 #[cfg(test)]
 pub(crate) use release_compatibility_tests::with_gnu_matrix_complete_request;

@@ -9,11 +9,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use aros_common::elf::{Binding, Home, Object};
 use aros_common::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage};
 
-use crate::observability::{failure, CollectorFailure, CollectorResult, LogLevel, Logger};
+use crate::observability::{CollectorFailure, CollectorResult, LogLevel, Logger, failure};
 use crate::{extra, libreq, sets};
 
 #[cfg(test)]
@@ -22,7 +22,7 @@ mod driver_tools;
 #[cfg(test)]
 mod engine_tests;
 
-use driver_tools::{resolve_driver_tools, run_tool, validate_emulation, TOOL_MANIFEST_NAME};
+use driver_tools::{TOOL_MANIFEST_NAME, resolve_driver_tools, run_tool, validate_emulation};
 
 const DRIVER_NAMES: &[&str] = &["collect-aros", "collect-aros32"];
 const RESPONSE_DEPTH_LIMIT: usize = 8;
@@ -837,14 +837,14 @@ fn is_known_flag(option: &str) -> bool {
 }
 
 fn validate_sysroot(request: &EngineRequest) -> Result<()> {
-    if let Some(root) = &request.sysroot {
-        if !root.is_absolute() {
-            bail!("--sysroot must be absolute, got {}", root.display());
-        }
-        // Compiler drivers can suppress default libraries without forwarding
-        // those driver flags here. Validate collector-added files only when a
-        // discovered requirement actually needs one.
+    if let Some(root) = &request.sysroot
+        && !root.is_absolute()
+    {
+        bail!("--sysroot must be absolute, got {}", root.display());
     }
+    // Compiler drivers can suppress default libraries without forwarding
+    // those driver flags here. Validate collector-added files only when a
+    // discovered requirement actually needs one.
     Ok(())
 }
 

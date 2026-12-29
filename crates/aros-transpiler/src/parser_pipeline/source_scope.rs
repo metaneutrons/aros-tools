@@ -1,8 +1,8 @@
 //! Source-location, rejection and native-scope helpers for the MetaMake pipeline.
 
 use super::{
-    capability_diagnostic, capability_diagnostic_for_target, collect_vars_impl, exact_mmake_target,
-    join_continuations, Diagnostic, Path, Regex, TargetContext,
+    Diagnostic, Path, Regex, TargetContext, capability_diagnostic,
+    capability_diagnostic_for_target, collect_vars_impl, exact_mmake_target, join_continuations,
 };
 
 pub(super) fn capability_diagnostic_with_owner(
@@ -235,7 +235,7 @@ pub(super) fn collect_native_packages(
                     "{}: native package context is unproven: {reason}",
                     relative_path.display()
                 )],
-            )
+            );
         }
     };
     let (native_scope, native_states) = collect_vars_impl(&snapshot.joined, Some(target));

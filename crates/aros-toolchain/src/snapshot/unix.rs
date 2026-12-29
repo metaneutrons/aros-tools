@@ -7,21 +7,21 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use aros_common::{publication::publish_prepared_source_tree_noclobber, CancellationToken};
+use aros_common::{CancellationToken, publication::publish_prepared_source_tree_noclobber};
 use rustix::fs::{self as fs, AtFlags, Mode, OFlags};
 
 use super::SourceRole;
 use crate::{
-    filesystem::{open_directory, DIRECTORY},
+    ContractError, Recipe,
+    filesystem::{DIRECTORY, open_directory},
     inspection::Checkout,
     source_audit::{
-        self,
+        self, Budget,
         inventory::Entry,
         material::{Entry as MaterialEntry, Inventory},
-        worktree, Budget,
+        worktree,
     },
     workspace::RunDirectories,
-    ContractError, Recipe,
 };
 
 pub(super) struct Material {
@@ -79,7 +79,7 @@ pub(super) fn prepare(
             Ok(_) => {
                 return Err(ContractError::state(
                     "source snapshot destination or staging leaf already exists; refusing reuse",
-                ))
+                ));
             }
             Err(error) => return Err(io_failure(error)),
         }

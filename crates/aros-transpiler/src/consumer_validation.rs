@@ -5,10 +5,10 @@
 //! files. Both later transpiler passes must repeat the selected binding.
 
 use crate::cli_args::Args;
-use crate::native_selection::{load_native_selection, LoadedNativeSelection};
+use crate::native_selection::{LoadedNativeSelection, load_native_selection};
 use aros_common::{ArosError, Result};
-use aros_transpiler::{dirs::DirVars, TargetContext};
-use serde_json::{json, Value};
+use aros_transpiler::{TargetContext, dirs::DirVars};
+use serde_json::{Value, json};
 use std::path::Path;
 
 const MAKE_CONFIG_PATH: &str = "config/make.cfg.in";

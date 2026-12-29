@@ -2,19 +2,19 @@
 
 use std::path::{Path, PathBuf};
 
-use aros_common::{measure_regular_file_bounded, sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, measure_regular_file_bounded, sha256_bytes};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    build_result, expected_record, owned_identity, payload_limits, validate_phase_receipt,
-    verify_self_digest, FinishedCandidatePackage, FinishedCandidateReadback,
-    FinishedCandidateRequest, FinishedRecord, PHASES, RECEIPT_FILE,
+    FinishedCandidatePackage, FinishedCandidateReadback, FinishedCandidateRequest, FinishedRecord,
+    PHASES, RECEIPT_FILE, build_result, expected_record, owned_identity, payload_limits,
+    validate_phase_receipt, verify_self_digest,
 };
 use crate::package::PackageFormat;
-use crate::package_verify::{verify_with_format, PackageVerificationRequest, VerifiedPackage};
+use crate::package_verify::{PackageVerificationRequest, VerifiedPackage, verify_with_format};
 use crate::plan::Identity;
-use crate::release_index::{measure_single_package_set, PackageSetComparison};
-use crate::{canonical, ContractError};
+use crate::release_index::{PackageSetComparison, measure_single_package_set};
+use crate::{ContractError, canonical};
 
 const SCHEMA: &str = "aros-toolchain-finished-package-measurement-v2";
 const MAX_BYTES: usize = 16 * 1024 * 1024;

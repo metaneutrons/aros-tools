@@ -5,13 +5,13 @@ use std::process::ExitCode;
 use aros_ahi_runner::contract::Contract;
 use aros_ahi_runner::engine;
 use aros_ahi_runner::observability::{
-    render, requested_diagnostic_format, DiagnosticFormat, LogFormat, LogLevel, Logger,
+    DiagnosticFormat, LogFormat, LogLevel, Logger, render, requested_diagnostic_format,
 };
 use aros_common::{
-    effective_log_level, CommitState, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSet,
-    DiagnosticStage,
+    CommitState, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSet, DiagnosticStage,
+    effective_log_level,
 };
-use clap::{error::ErrorKind, parser::ValueSource, CommandFactory, FromArgMatches, Parser};
+use clap::{CommandFactory, FromArgMatches, Parser, error::ErrorKind, parser::ValueSource};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -268,9 +268,11 @@ mod tests {
         );
         assert!(committed.message.contains("committed successfully"));
         assert!(committed.message.contains("disk full"));
-        assert!(committed
-            .hint
-            .as_deref()
-            .is_some_and(|hint| hint.contains("authoritative")));
+        assert!(
+            committed
+                .hint
+                .as_deref()
+                .is_some_and(|hint| hint.contains("authoritative"))
+        );
     }
 }

@@ -1,12 +1,12 @@
 //! The embedded catalog is the board CLI's source for generated defaults.
 
 use aros_board::config::{
-    create_template, load_board, prepare_template, BoardBackend, BoardConfig, BoardsConfig,
-    DebugTransport, Transport,
+    BoardBackend, BoardConfig, BoardsConfig, DebugTransport, Transport, create_template,
+    load_board, prepare_template,
 };
-use aros_common::board_registry::{built_in_board_registry, BoardContract, BoardTransportContract};
-use aros_common::media_profile::built_in_media_profiles;
 use aros_common::Sha256Digest;
+use aros_common::board_registry::{BoardContract, BoardTransportContract, built_in_board_registry};
+use aros_common::media_profile::built_in_media_profiles;
 use std::path::{Path, PathBuf};
 
 fn transport_from_id(id: &str) -> Transport {

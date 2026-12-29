@@ -381,16 +381,29 @@ fn load_selected_contract(
         };
         return Ok(LoadedNativeSelection::Build(Box::new(loaded)));
     }
-    match (profile.native_consumer_contract.as_deref(),profile.sdk_consumer_contract.as_deref()) {
+    match (
+        profile.native_consumer_contract.as_deref(),
+        profile.sdk_consumer_contract.as_deref(),
+    ) {
         (Some(relative), None) => Ok(LoadedNativeSelection::Consumer(Box::new(match external {
-            Some((dir,pin)) => native::load_producer_native_consumer_contract(root,dir,profile,pin)?,
-            None => native::load_bound_native_consumer_contract(root,Path::new(relative),profile)?,
+            Some((dir, pin)) => {
+                native::load_producer_native_consumer_contract(root, dir, profile, pin)?
+            }
+            None => {
+                native::load_bound_native_consumer_contract(root, Path::new(relative), profile)?
+            }
         }))),
-        (None, Some(relative)) => Ok(LoadedNativeSelection::SdkConsumer(Box::new(match external {
-            Some((dir,pin)) => sdk::load_producer_sdk_consumer_contract(root,dir,profile,pin)?,
-            None => sdk::load_bound_sdk_consumer_contract(root,Path::new(relative),profile)?,
-        }))),
-        _ => Err(invalid("selected source profile must declare exactly one of native_consumer_contract or sdk_consumer_contract")),
+        (None, Some(relative)) => Ok(LoadedNativeSelection::SdkConsumer(Box::new(
+            match external {
+                Some((dir, pin)) => {
+                    sdk::load_producer_sdk_consumer_contract(root, dir, profile, pin)?
+                }
+                None => sdk::load_bound_sdk_consumer_contract(root, Path::new(relative), profile)?,
+            },
+        ))),
+        _ => Err(invalid(
+            "selected source profile must declare exactly one of native_consumer_contract or sdk_consumer_contract",
+        )),
     }
 }
 
@@ -556,10 +569,8 @@ fn build_tree_exclusions(
             .symlink_metadata()
             .is_ok_and(|metadata| metadata.is_dir())
             && path.join("CMakeCache.txt").is_file();
-        if configured {
-            if let Ok(sibling) = path.strip_prefix(source) {
-                excluded.insert(relative_text(sibling)?);
-            }
+        if configured && let Ok(sibling) = path.strip_prefix(source) {
+            excluded.insert(relative_text(sibling)?);
         }
     }
     Ok(excluded)
@@ -599,12 +610,14 @@ mod tests {
     fn a_build_directory_outside_the_source_excludes_nothing() {
         let source = tempfile::tempdir().unwrap();
         let build = tempfile::tempdir().unwrap();
-        assert!(build_tree_exclusions(
-            &source.path().canonicalize().unwrap(),
-            &build.path().canonicalize().unwrap()
-        )
-        .unwrap()
-        .is_empty());
+        assert!(
+            build_tree_exclusions(
+                &source.path().canonicalize().unwrap(),
+                &build.path().canonicalize().unwrap()
+            )
+            .unwrap()
+            .is_empty()
+        );
     }
 
     #[test]

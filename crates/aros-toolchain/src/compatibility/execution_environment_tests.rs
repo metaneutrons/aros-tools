@@ -3,12 +3,12 @@
 use std::fs;
 use std::path::Path;
 
-use aros_common::{sha256_bytes, CancellationToken, DiagnosticCode};
+use aros_common::{CancellationToken, DiagnosticCode, sha256_bytes};
 
 use crate::compatibility::{
+    CompatibilityHostTool, CompatibilityPhase, HostToolClosure, HostToolClosureRequest,
     derive_native_compatibility_environment_identity,
     derive_native_compatibility_environment_identity_with_epoch, prepare_host_tool_closure,
-    CompatibilityHostTool, CompatibilityPhase, HostToolClosure, HostToolClosureRequest,
 };
 
 use super::execute_native_compatibility;

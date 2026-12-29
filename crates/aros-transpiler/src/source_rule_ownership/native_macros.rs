@@ -1,13 +1,13 @@
 //! Native MetaMake template reading and hash-verified macro contracts.
 
-use super::macro_edges::{closed_macro_arguments, genmf_argument_value, ClosedMacroArguments};
+use super::macro_edges::{ClosedMacroArguments, closed_macro_arguments, genmf_argument_value};
 use super::{
-    MAX_LINES, MAX_MACRO_ARGUMENTS, MAX_MACRO_ARGUMENT_BYTES, MAX_TEMPLATE_BYTES,
+    MAX_LINES, MAX_MACRO_ARGUMENT_BYTES, MAX_MACRO_ARGUMENTS, MAX_TEMPLATE_BYTES,
     MAX_TEMPLATE_CLOSURE_DEFINITIONS, MAX_TEMPLATE_CLOSURE_DEPTH, MAX_TEMPLATE_CLOSURE_WORK,
 };
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
-use crate::make_vars::{strip_make_comment, variable_assignment, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
+use crate::make_vars::{VarScope, strip_make_comment, variable_assignment};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 #[cfg(test)]
 use std::fs;
@@ -527,11 +527,11 @@ fn template_variable_effects(lines: &[String]) -> Vec<TemplateVariableEffect> {
         {
             continue;
         }
-        if let Some((_, target_specific)) = line.split_once(':') {
-            if let Some((name, _, _)) = variable_assignment(target_specific) {
-                effects.insert((name.to_owned(), false));
-                continue;
-            }
+        if let Some((_, target_specific)) = line.split_once(':')
+            && let Some((name, _, _)) = variable_assignment(target_specific)
+        {
+            effects.insert((name.to_owned(), false));
+            continue;
         }
         if let Some((name, _, _)) = variable_assignment(line) {
             effects.insert((name.to_owned(), false));
@@ -762,20 +762,20 @@ pub(super) fn parse_native_macro_file(template: &str) -> Option<NativeMacroFileP
             cursor = end.checked_add(1)?;
             continue;
         }
-        if let Some(include) = raw.strip_prefix("%include") {
-            if include.chars().next().is_some_and(char::is_whitespace) {
-                let include = include.trim();
-                let include =
-                    if include.starts_with('"') && include.ends_with('"') && include.len() >= 2 {
-                        &include[1..include.len() - 1]
-                    } else {
-                        include
-                    };
-                if include.is_empty() || include.len() > 256 || include.contains(['$', '\\']) {
-                    return None;
-                }
-                includes.push(PathBuf::from(include));
+        if let Some(include) = raw.strip_prefix("%include")
+            && include.chars().next().is_some_and(char::is_whitespace)
+        {
+            let include = include.trim();
+            let include =
+                if include.starts_with('"') && include.ends_with('"') && include.len() >= 2 {
+                    &include[1..include.len() - 1]
+                } else {
+                    include
+                };
+            if include.is_empty() || include.len() > 256 || include.contains(['$', '\\']) {
+                return None;
             }
+            includes.push(PathBuf::from(include));
         }
         cursor += 1;
     }
@@ -1011,10 +1011,10 @@ fn trusted_template_hash(name: &str, paired: bool) -> Option<&'static str> {
             "mkdepend_q" => return Some(MKDEPEND_WITH_INCLUDE),
             "rule_compile_multi" => return Some(COMPILE_WITH_DEP_INCLUDE),
             "rule_compile_cxx_multi" => {
-                return Some("a38a9e8af4243589f94670fccbb71c1949c5805d39c0b080c1d3951827d38730")
+                return Some("a38a9e8af4243589f94670fccbb71c1949c5805d39c0b080c1d3951827d38730");
             }
             "rule_compile_objc_multi" => {
-                return Some("d3504ca49be2638c8b172057320d56a9ecfa55d9bf1912df8565be856e10eeb4")
+                return Some("d3504ca49be2638c8b172057320d56a9ecfa55d9bf1912df8565be856e10eeb4");
             }
             _ => {}
         }
@@ -1390,11 +1390,13 @@ mod source_read_tests {
     fn refuses_fifo_instead_of_blocking_on_open() {
         let root = fixture();
         let path = root.path().join("config/fifo.tmpl");
-        assert!(std::process::Command::new("mkfifo")
-            .arg(&path)
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&path)
+                .status()
+                .unwrap()
+                .success()
+        );
         assert!(read_included_native_template(root.path(), Path::new("fifo.tmpl")).is_none());
     }
 }
@@ -1634,11 +1636,13 @@ mod compile_multi_contract_tests {
         let root = fixture();
         let script = root.path().join("scripts/mkdep");
         fs::remove_file(&script).unwrap();
-        assert!(std::process::Command::new("mkfifo")
-            .arg(&script)
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&script)
+                .status()
+                .unwrap()
+                .success()
+        );
         assert!(CompileMultiTemplateContract::read(root.path()).is_err());
 
         let root = fixture();

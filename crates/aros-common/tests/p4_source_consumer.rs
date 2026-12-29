@@ -29,14 +29,18 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
     );
     assert!(probes.c.libraries.is_empty());
     assert!(probes.cxx.libraries.is_empty());
-    assert!(contract
-        .inputs
-        .iter()
-        .any(|input| input.path == probes.c.source));
-    assert!(contract
-        .inputs
-        .iter()
-        .any(|input| input.path == probes.cxx.source));
+    assert!(
+        contract
+            .inputs
+            .iter()
+            .any(|input| input.path == probes.c.source)
+    );
+    assert!(
+        contract
+            .inputs
+            .iter()
+            .any(|input| input.path == probes.cxx.source)
+    );
     assert_eq!(contract.abi.source_cpu, "riscv");
     assert_eq!(contract.abi.target_triple, "riscv-aros");
     assert_eq!(contract.abi.isa, "rv32imafc_zicsr_zifencei_zaamo_zalrsc");
@@ -50,15 +54,16 @@ fn source_owned_p4_sdk_contract_is_bound_and_rejects_drift() {
         "ports-includes"
     );
     assert_eq!(
-        contract.generated_make_templates["compiler/include/geninc.cfg"].substitutions
-            ["@ENABLE_EXECSMP@"],
+        contract.generated_make_templates["compiler/include/geninc.cfg"].substitutions["@ENABLE_EXECSMP@"],
         "#define __AROSEXEC_SMP__"
     );
     let linker_script = "arch/riscv-esp32p4/boot/kobj-romtag.ld";
-    assert!(contract
-        .inputs
-        .iter()
-        .any(|input| input.path == linker_script));
+    assert!(
+        contract
+            .inputs
+            .iter()
+            .any(|input| input.path == linker_script)
+    );
 
     // Copy only the explicitly measured regular inputs into an isolated root.
     // Counterprobes never alter the original source or any build tree.

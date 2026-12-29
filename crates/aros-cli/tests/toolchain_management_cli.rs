@@ -1,8 +1,8 @@
 //! Black-box contracts for checkout-independent M8 import and registration.
 
 use aros_common::{
-    toolchain_tree_inventory, ArosToolchainManifest, ArosToolchainManifestEntry,
-    AROS_TOOLCHAIN_MANIFEST_FILE,
+    AROS_TOOLCHAIN_MANIFEST_FILE, ArosToolchainManifest, ArosToolchainManifestEntry,
+    toolchain_tree_inventory,
 };
 use serde_json::Value;
 use std::fs;

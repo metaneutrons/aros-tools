@@ -6,7 +6,7 @@
 //! A returned plan is a point-in-time observation, not write authorization.
 
 use crate::{
-    casefold_path_key, open_regular_file_nofollow, sha256_bytes, sha256_reader, Sha256Digest,
+    Sha256Digest, casefold_path_key, open_regular_file_nofollow, sha256_bytes, sha256_reader,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};

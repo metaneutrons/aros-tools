@@ -326,15 +326,19 @@ fn source_owned_p4_contract_flags_materialize_and_project_independently() {
         })
         .unwrap();
     assert_eq!(definition, "#define __AROSPLATFORM_RISCV_MMODE__");
-    assert!(fs::read_to_string(source.join("config/config.h.in"))
-        .unwrap()
-        .lines()
-        .any(|line| line.trim() == "@PLATFORM_RISCVMMODE@"));
-    assert!(declared
-        .config_header
-        .unwrap()
-        .lines()
-        .any(|line| line == definition));
+    assert!(
+        fs::read_to_string(source.join("config/config.h.in"))
+            .unwrap()
+            .lines()
+            .any(|line| line.trim() == "@PLATFORM_RISCVMMODE@")
+    );
+    assert!(
+        declared
+            .config_header
+            .unwrap()
+            .lines()
+            .any(|line| line == definition)
+    );
 
     // These are fixture projections of one dimension at a time. They do not
     // mutate or re-admit the source-owned contract.

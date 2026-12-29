@@ -213,9 +213,11 @@ fn developer_file_copies_reject_ambiguous_or_foreign_fetch_owners() {
         &fetches,
     );
     assert!(declarations.is_empty());
-    assert!(rejected.iter().any(|rejection| rejection
-        .reason
-        .contains("ambiguous matching local `%fetch`")));
+    assert!(rejected.iter().any(|rejection| {
+        rejection
+            .reason
+            .contains("ambiguous matching local `%fetch`")
+    }));
 
     let (_, _, _, _, mut foreign_fetches, _) = fixture(&source, false);
     foreign_fetches[0].dir = "another/recipe".into();
@@ -234,9 +236,11 @@ fn developer_file_copies_reject_ambiguous_or_foreign_fetch_owners() {
         &foreign_fetches,
     );
     assert!(declarations.is_empty());
-    assert!(rejected.iter().any(|rejection| rejection
-        .reason
-        .contains("no uniquely matching local `%fetch`")));
+    assert!(rejected.iter().any(|rejection| {
+        rejection
+            .reason
+            .contains("no uniquely matching local `%fetch`")
+    }));
 }
 
 #[test]
@@ -314,9 +318,11 @@ fn developer_bin_copy_rejects_symlinked_local_inputs_and_opaque_controls() {
         &fetches,
     );
     assert!(declarations.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|rejection| rejection.reason.contains("symlink")));
+    assert!(
+        rejected
+            .iter()
+            .any(|rejection| rejection.reason.contains("symlink"))
+    );
 
     let defined_only_consumer = source
         .replace("#MM- consumer : bin-copy", "#MM- consumer : unrelated")
@@ -332,9 +338,11 @@ fn developer_bin_copy_rejects_symlinked_local_inputs_and_opaque_controls() {
         &fetches,
     );
     assert!(declarations.is_empty());
-    assert!(rejected.iter().any(|rejection| rejection
-        .reason
-        .contains("no active local `#MM` consumer dependency")));
+    assert!(rejected.iter().any(|rejection| {
+        rejection
+            .reason
+            .contains("no active local `#MM` consumer dependency")
+    }));
 
     let malformed = format!("{source}endif\n");
     let (temp, invocations, scope, dirs, fetches, states) = fixture(&malformed, true);
@@ -348,9 +356,11 @@ fn developer_bin_copy_rejects_symlinked_local_inputs_and_opaque_controls() {
         &fetches,
     );
     assert!(declarations.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|rejection| rejection.reason.contains("unmatched or malformed `endif`")));
+    assert!(
+        rejected
+            .iter()
+            .any(|rejection| rejection.reason.contains("unmatched or malformed `endif`"))
+    );
 }
 
 #[test]
@@ -425,9 +435,11 @@ fn refuses_nonliteral_files_unsafe_names_unknown_conditions_and_wrong_edges() {
         &fetches,
     );
     assert!(declarations.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("unresolved Make conditional")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("unresolved Make conditional"))
+    );
 
     let source = fetched_fixture(
         "%copy_files_q mmake=fixture-fd-copy files=api_lib.fd src=$(ARCHIVE_DIR)/developer/fd dst=$(AROS_SDK_FD)",
@@ -450,9 +462,11 @@ fn refuses_nonliteral_files_unsafe_names_unknown_conditions_and_wrong_edges() {
         &fetches,
     );
     assert!(declarations.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("`#MM` edge is guarded")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("`#MM` edge is guarded"))
+    );
 
     let source = fetched_fixture(
         "%copy_files_q mmake=fixture-fd-copy files=api_lib.fd src=$(ARCHIVE_DIR)/developer/fd dst=$(AROS_SDK_FD)",
@@ -469,9 +483,11 @@ fn refuses_nonliteral_files_unsafe_names_unknown_conditions_and_wrong_edges() {
         &fetches,
     );
     assert!(declarations.is_empty());
-    assert!(rejected
-        .iter()
-        .any(|item| item.reason.contains("no matching local invocation")));
+    assert!(
+        rejected
+            .iter()
+            .any(|item| item.reason.contains("no matching local invocation"))
+    );
 }
 
 #[cfg(unix)]

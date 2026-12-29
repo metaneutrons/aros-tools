@@ -7,8 +7,8 @@
 //! byte identity is not a producer attestation, build proof or release identity.
 
 use crate::{
-    run_output_with_timeout, validate_existing_directory_prefix_nofollow, Sha256Digest,
-    TreeTraversalLimits,
+    Sha256Digest, TreeTraversalLimits, run_output_with_timeout,
+    validate_existing_directory_prefix_nofollow,
 };
 use serde::{Deserialize, Serialize};
 use std::{

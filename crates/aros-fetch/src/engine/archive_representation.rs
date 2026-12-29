@@ -6,18 +6,18 @@ use std::path::{Path, PathBuf};
 
 use aros_common::{DiagnosticContext, LogLevel, Sha256Digest};
 
+use crate::FetchResult;
 use crate::contract::{ArchivePayloadOptions, FetchRequest};
 use crate::observability::Logger;
-use crate::FetchResult;
 
 use super::cache::{
-    acquire_https_cache_payload_with_normalization, snapshot_verified_cache_payload,
     CachePayloadNormalization, VerifiedCachePayload,
+    acquire_https_cache_payload_with_normalization, snapshot_verified_cache_payload,
 };
-use super::diagnostics::{cache_failure, integrity_failure, network_failure, FailureHint};
+use super::diagnostics::{FailureHint, cache_failure, integrity_failure, network_failure};
 use super::locking::FetchLock;
 use super::payload::PreparedPayload;
-use super::{expand_origin, report_failed_source, verify, Source, MAX_DOWNLOAD_BYTES};
+use super::{MAX_DOWNLOAD_BYTES, Source, expand_origin, report_failed_source, verify};
 
 pub(super) async fn fetch_canonical_archive(
     request: &FetchRequest,
@@ -94,7 +94,7 @@ pub(super) async fn fetch_canonical_archive(
                             return Err(cache_failure(format!(
                                 "cannot inspect local canonical payload '{}': {error}",
                                 path.display()
-                            )))
+                            )));
                         }
                         Ok(_) => {}
                     }
@@ -180,7 +180,7 @@ fn snapshot_canonical_cache_entry(
             return Err(cache_failure(format!(
                 "cannot inspect canonical archive cache '{}': {error}",
                 cache_root.display()
-            )))
+            )));
         }
     };
     if !root_metadata.is_dir() || root_metadata.file_type().is_symlink() {
@@ -219,7 +219,7 @@ fn ensure_canonical_cache_directory(location: &Path) -> FetchResult<PathBuf> {
             return Err(cache_failure(format!(
                 "cannot create canonical archive cache '{}': {error}",
                 path.display()
-            )))
+            )));
         }
     }
     let metadata = fs::symlink_metadata(&path).map_err(|error| {

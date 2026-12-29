@@ -7,7 +7,7 @@
 //! pair; a changed recipe remains an explicit compatibility failure.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_list};
 use crate::make_vars::VarScope;
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path};

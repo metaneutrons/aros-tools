@@ -1,9 +1,9 @@
 //! Owner metadata is independent of GNU Make evaluation and native admission.
 
 use aros_transpiler::{
-    genmf_projection::{expand_files, Limits as GenmfLimits},
+    genmf_projection::{Limits as GenmfLimits, expand_files},
     metamake_owner_graph::{Limits as GraphLimits, MetaMakeOwnerGraph},
-    metamake_project::{plan_source_inputs, ConfiguredProject, InventoryEntry, ProjectGlobals},
+    metamake_project::{ConfiguredProject, InventoryEntry, ProjectGlobals, plan_source_inputs},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -86,12 +86,14 @@ fn gnu_make_conditions_and_local_assignments_do_not_select_metamake_owners() {
 
 #[test]
 fn variable_binding_and_missing_owner_errors_are_not_build_producers() {
-    assert!(MetaMakeOwnerGraph::parse_expanded_files(
-        &BTreeMap::from([("rules".into(), "#MM root-$(UNBOUND)\n".into())]),
-        &BTreeMap::new(),
-        GraphLimits::default(),
-    )
-    .is_err());
+    assert!(
+        MetaMakeOwnerGraph::parse_expanded_files(
+            &BTreeMap::from([("rules".into(), "#MM root-$(UNBOUND)\n".into())]),
+            &BTreeMap::new(),
+            GraphLimits::default(),
+        )
+        .is_err()
+    );
     let graph = MetaMakeOwnerGraph::parse_expanded_files(
         &BTreeMap::from([("rules".into(), "#MM- root : absent\n".into())]),
         &BTreeMap::new(),

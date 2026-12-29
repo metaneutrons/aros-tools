@@ -582,15 +582,15 @@ pub(super) fn emit_sdk_object_groups<'a>(
         for object in &group.objects {
             for path in [&object.output, &object.intermediate] {
                 let key = path.to_ascii_lowercase();
-                if let Some(previous) = sdk_paths.insert(key, object) {
-                    if previous != object {
-                        // Public generation can be called without selection.
-                        // Never silently choose the first conflicting owner.
-                        return Err(format!(
-                            "message(FATAL_ERROR {})\n",
-                            cmake_arg(&format!("Conflicting SDK object ownership: {path}"))
-                        ));
-                    }
+                if let Some(previous) = sdk_paths.insert(key, object)
+                    && previous != object
+                {
+                    // Public generation can be called without selection.
+                    // Never silently choose the first conflicting owner.
+                    return Err(format!(
+                        "message(FATAL_ERROR {})\n",
+                        cmake_arg(&format!("Conflicting SDK object ownership: {path}"))
+                    ));
                 }
             }
             sdk_objects.entry(object.output.as_str()).or_insert(object);

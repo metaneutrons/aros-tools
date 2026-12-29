@@ -34,27 +34,31 @@ fn vendor_metadata_selects_one_exact_recommended_host_archive() {
         .as_array_mut()
         .unwrap()
         .push(metadata["tools"][0].clone());
-    assert!(require_vendor_archive(
-        &changed,
-        "compiler",
-        "macos-arm64",
-        "tool.tar.xz",
-        &checksum
-    )
-    .is_err());
+    assert!(
+        require_vendor_archive(
+            &changed,
+            "compiler",
+            "macos-arm64",
+            "tool.tar.xz",
+            &checksum
+        )
+        .is_err()
+    );
     let mut changed = metadata.clone();
     changed["tools"][0]["versions"]
         .as_array_mut()
         .unwrap()
         .push(metadata["tools"][0]["versions"][0].clone());
-    assert!(require_vendor_archive(
-        &changed,
-        "compiler",
-        "macos-arm64",
-        "tool.tar.xz",
-        &checksum
-    )
-    .is_err());
+    assert!(
+        require_vendor_archive(
+            &changed,
+            "compiler",
+            "macos-arm64",
+            "tool.tar.xz",
+            &checksum
+        )
+        .is_err()
+    );
     for (key, value) in [
         ("size", serde_json::json!(0)),
         ("size", serde_json::json!(-1)),
@@ -63,14 +67,16 @@ fn vendor_metadata_selects_one_exact_recommended_host_archive() {
     ] {
         let mut changed = metadata.clone();
         changed["tools"][0]["versions"][0]["macos-arm64"][key] = value;
-        assert!(require_vendor_archive(
-            &changed,
-            "compiler",
-            "macos-arm64",
-            "tool.tar.xz",
-            &checksum
-        )
-        .is_err());
+        assert!(
+            require_vendor_archive(
+                &changed,
+                "compiler",
+                "macos-arm64",
+                "tool.tar.xz",
+                &checksum
+            )
+            .is_err()
+        );
     }
 }
 

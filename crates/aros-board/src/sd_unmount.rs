@@ -10,22 +10,22 @@
 use super::disk_inventory::linux_inventory_command;
 #[cfg(any(target_os = "linux", test))]
 use super::disk_inventory::lsblk_field;
+#[cfg(target_os = "macos")]
+use super::disk_inventory::{
+    DISKUTIL_PATH, macos_descendant_identifiers, macos_whole_disk_identifiers,
+};
 #[cfg(any(target_os = "macos", test))]
 use super::disk_inventory::{
-    diskutil_field, is_macos_descendant_identifier, is_macos_whole_disk_identifier,
-    macos_transport, DISKUTIL_PHYSICAL_VALUE,
+    DISKUTIL_PHYSICAL_VALUE, diskutil_field, is_macos_descendant_identifier,
+    is_macos_whole_disk_identifier, macos_transport,
 };
 #[cfg(target_os = "macos")]
-use super::disk_inventory::{diskutil_plist_json, DISKUTIL_PLIST_ARGUMENT};
+use super::disk_inventory::{DISKUTIL_PLIST_ARGUMENT, diskutil_plist_json};
+use super::disk_inventory::{
+    DiskPlatform, json_bool_like, json_nonempty_string, json_u64_like, safe_metadata,
+};
 #[cfg(any(target_os = "linux", test))]
 use super::disk_inventory::{is_linux_whole_device_path, json_object, linux_identity, linux_model};
-use super::disk_inventory::{
-    json_bool_like, json_nonempty_string, json_u64_like, safe_metadata, DiskPlatform,
-};
-#[cfg(target_os = "macos")]
-use super::disk_inventory::{
-    macos_descendant_identifiers, macos_whole_disk_identifiers, DISKUTIL_PATH,
-};
 use miette::Result;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -657,7 +657,7 @@ fn scan_linux_inventory() -> Result<Vec<DeviceState>> {
 
 #[cfg(target_os = "linux")]
 fn execute_linux_unmount(candidate: &UnmountCandidate) -> Result<()> {
-    use rustix::mount::{unmount, UnmountFlags};
+    use rustix::mount::{UnmountFlags, unmount};
 
     if candidate.platform != DiskPlatform::Linux
         || !is_linux_whole_device_path(&candidate.device_path)
@@ -1112,10 +1112,8 @@ fn scan_macos_inventory() -> Result<Vec<DeviceState>> {
                 break;
             }
         }
-        if complete {
-            if let Some(state) = macos_state_from_info(&root_info, &descendants, &infos) {
-                states.push(state);
-            }
+        if complete && let Some(state) = macos_state_from_info(&root_info, &descendants, &infos) {
+            states.push(state);
         }
     }
     Ok(states)
@@ -1319,9 +1317,11 @@ mod tests {
                 .as_object_mut()
                 .expect("disk object")
                 .remove(field);
-            assert!(parse_linux_inventory(&fixture)
-                .expect("parse fixture")
-                .is_empty());
+            assert!(
+                parse_linux_inventory(&fixture)
+                    .expect("parse fixture")
+                    .is_empty()
+            );
         }
     }
 
@@ -1337,9 +1337,11 @@ mod tests {
         for (field, value) in mutations {
             let mut fixture = linux_fixture();
             fixture["blockdevices"][0][field] = value;
-            assert!(parse_linux_inventory(&fixture)
-                .expect("parse fixture")
-                .is_empty());
+            assert!(
+                parse_linux_inventory(&fixture)
+                    .expect("parse fixture")
+                    .is_empty()
+            );
         }
     }
 
@@ -1355,45 +1357,55 @@ mod tests {
         ] {
             let mut fixture = linux_fixture();
             fixture["blockdevices"][0]["children"][0]["mountpoints"] = json!([mount]);
-            assert!(parse_linux_inventory(&fixture)
-                .expect("parse fixture")
-                .is_empty());
+            assert!(
+                parse_linux_inventory(&fixture)
+                    .expect("parse fixture")
+                    .is_empty()
+            );
         }
         let mut incomplete = linux_fixture();
         incomplete["blockdevices"][0]["children"][0]
             .as_object_mut()
             .expect("child object")
             .remove("mountpoints");
-        assert!(parse_linux_inventory(&incomplete)
-            .expect("parse fixture")
-            .is_empty());
+        assert!(
+            parse_linux_inventory(&incomplete)
+                .expect("parse fixture")
+                .is_empty()
+        );
 
         let mut unknown_type = linux_fixture();
         unknown_type["blockdevices"][0]["children"][0]
             .as_object_mut()
             .expect("child object")
             .remove("type");
-        assert!(parse_linux_inventory(&unknown_type)
-            .expect("parse fixture")
-            .is_empty());
+        assert!(
+            parse_linux_inventory(&unknown_type)
+                .expect("parse fixture")
+                .is_empty()
+        );
 
         let mut leading_zero = linux_fixture();
         leading_zero["blockdevices"][0]["path"] = json!("/dev/mmcblk01");
         leading_zero["blockdevices"][0]["kname"] = json!("mmcblk01");
         leading_zero["blockdevices"][0]["tran"] = json!("mmc");
         leading_zero["blockdevices"][0]["children"] = Value::Null;
-        assert!(parse_linux_inventory(&leading_zero)
-            .expect("parse fixture")
-            .is_empty());
+        assert!(
+            parse_linux_inventory(&leading_zero)
+                .expect("parse fixture")
+                .is_empty()
+        );
 
         let mut missing_device_number = linux_fixture();
         missing_device_number["blockdevices"][0]["children"][0]
             .as_object_mut()
             .expect("child object")
             .remove("maj:min");
-        assert!(parse_linux_inventory(&missing_device_number)
-            .expect("parse fixture")
-            .is_empty());
+        assert!(
+            parse_linux_inventory(&missing_device_number)
+                .expect("parse fixture")
+                .is_empty()
+        );
     }
 
     fn linux_fixture_volume() -> MountedVolume {

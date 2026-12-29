@@ -50,9 +50,11 @@ fn llvmpipe_uses_real_target_llvm_rtti_without_null_typeinfo_stubs() {
     }
     let llvm = read_source(&root.join("workbench/libs/llvm/mmakefile.src")).unwrap();
     let target = assignment(&llvm, "LLVM_TARGET_CMAKEOPTIONS");
-    assert!(target
-        .split_whitespace()
-        .any(|flag| flag == "-DLLVM_ENABLE_RTTI=ON"));
+    assert!(
+        target
+            .split_whitespace()
+            .any(|flag| flag == "-DLLVM_ENABLE_RTTI=ON")
+    );
     assert!(!target.contains("-DLLVM_ENABLE_RTTI=OFF"));
     for other in [
         "LLVM_COMMON_CMAKEOPTIONS",

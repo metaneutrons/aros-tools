@@ -23,10 +23,12 @@ fn unsupported_writer_with_extra_prerequisite_is_not_silently_omitted() {
         "exactly one source prerequisite",
         "capability_validation",
     );
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 fn fixture() -> Fixture {
@@ -58,11 +60,13 @@ fn physical_literal_text_provider_survives_strict_selection_and_graph_emission()
         &fs::read(fixture.output().with_extension("native-invocation.json")).unwrap(),
     )
     .unwrap();
-    assert!(receipt["native_owner_projection"]["selected_source_files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|file| file == "literal/mmakefile.src"));
+    assert!(
+        receipt["native_owner_projection"]["selected_source_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|file| file == "literal/mmakefile.src")
+    );
 }
 
 #[test]
@@ -87,10 +91,12 @@ fn unsupported_literal_command_cannot_become_a_selected_empty_provider() {
         "literal text recipe",
         "capability_validation",
     );
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }
 
 #[test]
@@ -105,8 +111,10 @@ fn selected_literal_owner_cannot_shadow_a_concrete_library_provider() {
         "conflicting concrete producers",
         "graph_validation",
     );
-    assert!(!fixture
-        .output()
-        .with_extension("source-inventory.cmake")
-        .exists());
+    assert!(
+        !fixture
+            .output()
+            .with_extension("source-inventory.cmake")
+            .exists()
+    );
 }

@@ -4,8 +4,8 @@ use std::fs::File;
 use std::io;
 
 use aros_common::DiagnosticCode;
-use rustix::fs::{flock, FlockOperation};
-use rustix::process::{getpid, Pid};
+use rustix::fs::{FlockOperation, flock};
+use rustix::process::{Pid, getpid};
 
 /// Created immediately after acquisition, before any fallible marker work.
 #[derive(Debug)]
@@ -35,8 +35,10 @@ impl DirectoryLock {
 
     fn require_owner(&self) -> io::Result<()> {
         if self.owner != getpid() {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied,
-                "directory lock belongs to a different process; refusing ownership of its shared description"));
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "directory lock belongs to a different process; refusing ownership of its shared description",
+            ));
         }
         Ok(())
     }

@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::Path;
 
 use aros_common::sha256_bytes;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tar::{Builder, EntryType, Header};
 
 use super::*;

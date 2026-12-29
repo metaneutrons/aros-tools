@@ -4,8 +4,8 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use aros_common::{open_regular_file_nofollow, Sha256Digest};
-use aros_verify::esp_image::{verify_esp_image, EspImagePolicy};
+use aros_common::{Sha256Digest, open_regular_file_nofollow};
+use aros_verify::esp_image::{EspImagePolicy, verify_esp_image};
 use aros_verify::esp_partition::verify_esp_partition_table;
 
 #[path = "../../aros-common/tests/support/guition.rs"]

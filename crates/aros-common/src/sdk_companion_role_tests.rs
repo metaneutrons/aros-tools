@@ -1,7 +1,7 @@
 use super::*;
+use crate::Architecture;
 use crate::sdk_manifest::SdkAbiValue;
 use crate::target::{BootstrapAbiProfile, TranspilerProfile};
-use crate::Architecture;
 use std::collections::BTreeMap;
 
 fn role(cpu: &str, triple: &str, machine: u64, library_dir: &str) -> SdkCompanionRole {
@@ -177,12 +177,14 @@ fn companion_roles_bind_source_selector_and_reject_collisions() {
     assert!(validate_companion_roles(&[primary_root], &primary(), &profile("i386")).is_err());
 
     let second_role = role("arm", "arm-unknown-aros", 40, "arm32");
-    assert!(validate_companion_roles(
-        &[role("i386", "i386-unknown-aros", 3, "lib32"), second_role],
-        &primary(),
-        &profile("i386")
-    )
-    .is_err());
+    assert!(
+        validate_companion_roles(
+            &[role("i386", "i386-unknown-aros", 3, "lib32"), second_role],
+            &primary(),
+            &profile("i386")
+        )
+        .is_err()
+    );
 }
 
 #[test]

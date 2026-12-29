@@ -175,10 +175,10 @@ fn validate_tool_version_with_timeout(
 
 fn candidate_directories(repo_root: Option<&Path>) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
-    if let Ok(executable) = std::env::current_exe() {
-        if let Some(parent) = executable.parent() {
-            candidates.push(parent.to_path_buf());
-        }
+    if let Ok(executable) = std::env::current_exe()
+        && let Some(parent) = executable.parent()
+    {
+        candidates.push(parent.to_path_buf());
     }
     if let Some(path) = std::env::var_os("PATH") {
         candidates.extend(std::env::split_paths(&path));
@@ -358,7 +358,7 @@ fn format_missing(paths: &[PathBuf]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        cargo_build_args, check_directory, validate_tool_version_with_timeout, REQUIRED_BUILD_TOOLS,
+        REQUIRED_BUILD_TOOLS, cargo_build_args, check_directory, validate_tool_version_with_timeout,
     };
     use std::fs;
     use std::path::Path;
@@ -508,9 +508,11 @@ mod tests {
         assert!(variables.iter().all(|(_, path)| {
             !Path::new(path).starts_with(&old_cache) && Path::new(path).starts_with(&selected)
         }));
-        assert!(!variables
-            .iter()
-            .any(|(variable, _)| variable == "AROS_RUST_TOOLS_DIR"));
+        assert!(
+            !variables
+                .iter()
+                .any(|(variable, _)| variable == "AROS_RUST_TOOLS_DIR")
+        );
     }
 
     #[cfg(unix)]

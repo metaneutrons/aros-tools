@@ -4,7 +4,7 @@
 //! grow independently of target presets and local board configuration; it does
 //! not execute profile content or claim that a board has passed boot testing.
 
-use crate::{sha256_bytes, ArosError, Result, Sha256Digest};
+use crate::{ArosError, Result, Sha256Digest, sha256_bytes};
 use serde::Deserialize;
 use std::collections::BTreeSet;
 
@@ -471,8 +471,8 @@ fn invalid(file: &str, message: &str) -> ArosError {
 #[cfg(test)]
 mod tests {
     use super::{
-        built_in_media_profiles, parse_media_profile, select_media_profile, MediaLayout,
-        BUILT_IN_PROFILES,
+        BUILT_IN_PROFILES, MediaLayout, built_in_media_profiles, parse_media_profile,
+        select_media_profile,
     };
 
     #[test]
@@ -480,9 +480,11 @@ mod tests {
         let profiles = built_in_media_profiles().expect("valid built-in profiles");
         assert_eq!(profiles.len(), 3);
         assert!(profiles.iter().any(|entry| entry.profile.model == "rpi4"));
-        assert!(profiles
-            .iter()
-            .any(|entry| entry.profile.model == "milk-v-titan"));
+        assert!(
+            profiles
+                .iter()
+                .any(|entry| entry.profile.model == "milk-v-titan")
+        );
         assert!(profiles.iter().any(|entry| {
             entry.profile.id == "pc-bios-iso"
                 && entry.profile.format_version == 2
@@ -536,9 +538,11 @@ mod tests {
 
         let ambiguous = select_media_profile(&profiles, None, "rpi-aarch64", Some("rpi4"), None)
             .expect_err("target and model do not select a medium");
-        assert!(ambiguous
-            .to_string()
-            .contains("select a profile ID explicitly"));
+        assert!(
+            ambiguous
+                .to_string()
+                .contains("select a profile ID explicitly")
+        );
 
         let selected = select_media_profile(
             &profiles,
@@ -550,25 +554,29 @@ mod tests {
         .expect("explicitly selected profile");
         assert_eq!(selected.profile.id, "rpi4-native-sd");
 
-        assert!(select_media_profile(
-            &profiles,
-            Some("rpi4-native-sd"),
-            "arm-raspi",
-            Some("rpi4"),
-            Some("native-sd")
-        )
-        .is_err());
+        assert!(
+            select_media_profile(
+                &profiles,
+                Some("rpi4-native-sd"),
+                "arm-raspi",
+                Some("rpi4"),
+                Some("native-sd")
+            )
+            .is_err()
+        );
 
         let duplicate = profiles[0].clone();
         profiles.push(duplicate);
-        assert!(select_media_profile(
-            &profiles,
-            Some("rpi4-uboot-usb-ecm"),
-            "rpi-aarch64",
-            Some("rpi4"),
-            Some("uboot-usb-ecm")
-        )
-        .is_err());
+        assert!(
+            select_media_profile(
+                &profiles,
+                Some("rpi4-uboot-usb-ecm"),
+                "rpi-aarch64",
+                Some("rpi4"),
+                Some("uboot-usb-ecm")
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -596,14 +604,16 @@ mod tests {
             let selected = parse_media_profile(name, text).expect("valid schema fixture");
             assert_eq!(selected.profile.target_preset, target);
             assert_eq!(selected.profile.model, model);
-            assert!(select_media_profile(
-                std::slice::from_ref(&selected),
-                Some(&selected.profile.id),
-                target,
-                Some(model),
-                Some(&selected.profile.transport),
-            )
-            .is_ok());
+            assert!(
+                select_media_profile(
+                    std::slice::from_ref(&selected),
+                    Some(&selected.profile.id),
+                    target,
+                    Some(model),
+                    Some(&selected.profile.transport),
+                )
+                .is_ok()
+            );
             assert!(
                 select_media_profile(&[selected], None, "wrong-target", Some(model), None,)
                     .is_err()

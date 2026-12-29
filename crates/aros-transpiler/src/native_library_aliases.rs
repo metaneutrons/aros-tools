@@ -7,15 +7,14 @@
 //! handwritten dependency.
 
 use super::{
-    charge, native_edge_spellings_proven, verify_reviewed_template_macro,
-    NativeMetaSemanticsSelection, NativeOwnerProjection, BUILD_LINKLIB_SHA256,
-    BUILD_MODULE_ABI_SHA256, BUILD_MODULE_CORE_SHA256, BUILD_MODULE_LIBRARY_SHA256,
-    BUILD_MODULE_SHA256,
+    BUILD_LINKLIB_SHA256, BUILD_MODULE_ABI_SHA256, BUILD_MODULE_CORE_SHA256,
+    BUILD_MODULE_LIBRARY_SHA256, BUILD_MODULE_SHA256, NativeMetaSemanticsSelection,
+    NativeOwnerProjection, charge, native_edge_spellings_proven, verify_reviewed_template_macro,
 };
-use crate::ast::{InventoryTargetIdentity, ModuleType};
-use crate::graph::{native_endpoint, DependencyGraph};
-use crate::metamake_owner_graph::TargetDeclarationProvenance;
 use crate::TargetContext;
+use crate::ast::{InventoryTargetIdentity, ModuleType};
+use crate::graph::{DependencyGraph, native_endpoint};
+use crate::metamake_owner_graph::TargetDeclarationProvenance;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

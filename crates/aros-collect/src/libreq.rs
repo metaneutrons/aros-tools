@@ -32,7 +32,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use aros_common::elf::{Binding, Home, Object, Symbol};
 
 const PREFIX: &str = "__aros_libreq_";

@@ -7,12 +7,12 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use aros_common::{sha256_bytes, Sha256Digest};
-use serde_json::{json, Value};
+use aros_common::{Sha256Digest, sha256_bytes};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::super::{persist_finished_candidate, PhaseReceipt, PHASES};
-use super::{readback_finished_build_result, FinishedBuildResultRequest};
+use super::super::{PHASES, PhaseReceipt, persist_finished_candidate};
+use super::{FinishedBuildResultRequest, readback_finished_build_result};
 use crate::native_candidate::FinishedCandidateRequest;
 use crate::plan::{Executor, Identity};
 use crate::profiles::{Profile, Profiles};

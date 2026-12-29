@@ -1,8 +1,8 @@
 mod common;
 
 use aros_transpiler::{
-    collect_mmakefile_fetches_with_context, dirs::DirVars,
-    parse_mmakefile_with_dirs_and_context_and_fetches, ModuleType, TargetContext,
+    ModuleType, TargetContext, collect_mmakefile_fetches_with_context, dirs::DirVars,
+    parse_mmakefile_with_dirs_and_context_and_fetches,
 };
 use std::path::PathBuf;
 
@@ -233,9 +233,11 @@ fn acpi_option_adds_its_sources_and_define_to_the_drm_archive() {
             "{source}"
         );
     }
-    assert!(!target("hidd-nvgfx-libdrm")
-        .defines
-        .contains(&"CONFIG_ACPI".to_owned()));
+    assert!(
+        !target("hidd-nvgfx-libdrm")
+            .defines
+            .contains(&"CONFIG_ACPI".to_owned())
+    );
 }
 
 #[test]

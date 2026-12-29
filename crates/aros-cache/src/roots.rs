@@ -315,8 +315,8 @@ const fn io_error_kind(kind: ErrorKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{
-        classify_root_error, observe_root, resolve_archive_cache_root, resolve_aros_home,
-        resolve_explicit_root, CacheEnvironment, RootOrigin, RootResolutionError, RootState,
+        CacheEnvironment, RootOrigin, RootResolutionError, RootState, classify_root_error,
+        observe_root, resolve_archive_cache_root, resolve_aros_home, resolve_explicit_root,
     };
     use std::ffi::OsString;
     use std::fs;

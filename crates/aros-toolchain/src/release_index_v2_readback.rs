@@ -12,18 +12,18 @@ use std::path::{Component, Path, PathBuf};
 #[cfg(unix)]
 use aros_common::sdk_release_lock::SdkReleaseLock;
 use aros_common::{
-    open_regular_file_nofollow, sha256_bytes, AROS_TOOLCHAIN_MANIFEST_FILE,
-    AROS_TOOLCHAIN_MANIFEST_SCHEMA_V2,
+    AROS_TOOLCHAIN_MANIFEST_FILE, AROS_TOOLCHAIN_MANIFEST_SCHEMA_V2, open_regular_file_nofollow,
+    sha256_bytes,
 };
 use serde_json::{Map, Value};
 
+use crate::ContractError;
 use crate::package::PackageFormat;
 use crate::package_verify::{PackageAssetPaths, PackageVerificationRequest, VerifiedPackage};
-use crate::release_index_v2::{NativeReleaseIndexV2, MANIFEST_SCHEMA_NAME, TREE_FIXTURE_NAME};
+use crate::release_index_v2::{MANIFEST_SCHEMA_NAME, NativeReleaseIndexV2, TREE_FIXTURE_NAME};
 use crate::release_inputs::ReleaseInputs;
 #[cfg(unix)]
 use crate::sdk_package::{SdkVerificationRequest, VerifiedSdkPackage};
-use crate::ContractError;
 
 pub(crate) const MAX_METADATA_BYTES: u64 = 16 * 1024 * 1024;
 const MANIFEST_SCHEMA_BYTES: &[u8] =

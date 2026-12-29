@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use aros_common::CancellationToken;
 
-use crate::{recipe::GitObjectId, workspace::RunDirectories, ContractError, Recipe};
+use crate::{ContractError, Recipe, recipe::GitObjectId, workspace::RunDirectories};
 
 #[cfg(unix)]
 mod links;

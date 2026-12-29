@@ -33,7 +33,7 @@ use std::process::{Command, ExitStatus};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use miette::{miette, Result};
+use miette::{Result, miette};
 
 mod evidence;
 use evidence::{
@@ -1313,11 +1313,13 @@ mod tests {
             ..BootReport::default()
         };
         assert!(report.is_success());
-        assert!(!BootReport {
-            require_llvmpipe_jit: true,
-            ..BootReport::default()
-        }
-        .is_success());
+        assert!(
+            !BootReport {
+                require_llvmpipe_jit: true,
+                ..BootReport::default()
+            }
+            .is_success()
+        );
     }
 
     #[test]
@@ -1436,10 +1438,12 @@ mod tests {
             image.sha256,
             aros_common::sha256_bytes(contents).to_string()
         );
-        assert!(std::fs::metadata(&image.snapshot_path)
-            .unwrap()
-            .permissions()
-            .readonly());
+        assert!(
+            std::fs::metadata(&image.snapshot_path)
+                .unwrap()
+                .permissions()
+                .readonly()
+        );
     }
 
     #[test]
@@ -1455,10 +1459,12 @@ mod tests {
         let error = snapshot_iso_image(&evidence, validated)
             .expect_err("snapshot must not accept bytes that changed after validation");
         assert!(error.to_string().contains("ISO source changed"));
-        assert!(std::fs::metadata(evidence.join("boot.iso"))
-            .unwrap()
-            .permissions()
-            .readonly());
+        assert!(
+            std::fs::metadata(evidence.join("boot.iso"))
+                .unwrap()
+                .permissions()
+                .readonly()
+        );
     }
 
     #[test]
@@ -1528,12 +1534,16 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(arguments.windows(2).any(|pair| pair == ["-cpu", "qemu64"]));
         assert!(arguments.windows(2).any(|pair| pair == ["-accel", "tcg"]));
-        assert!(arguments
-            .windows(2)
-            .any(|pair| pair == ["-boot", "order=d"]));
-        assert!(arguments
-            .windows(2)
-            .any(|pair| pair == ["-monitor", "none"]));
+        assert!(
+            arguments
+                .windows(2)
+                .any(|pair| pair == ["-boot", "order=d"])
+        );
+        assert!(
+            arguments
+                .windows(2)
+                .any(|pair| pair == ["-monitor", "none"])
+        );
         assert!(arguments.contains(&"-cdrom".to_owned()));
         assert!(arguments.contains(&image.display().to_string()));
         for forbidden in ["-append", "-kernel", "-initrd"] {
@@ -1559,9 +1569,11 @@ mod tests {
             .get_args()
             .map(|argument| argument.to_string_lossy().into_owned())
             .collect::<Vec<_>>();
-        assert!(direct_arguments
-            .windows(2)
-            .any(|pair| pair == ["-cpu", "qemu64,+avx2"]));
+        assert!(
+            direct_arguments
+                .windows(2)
+                .any(|pair| pair == ["-cpu", "qemu64,+avx2"])
+        );
         assert!(direct_arguments.contains(&"-append".to_owned()));
         assert!(direct_arguments.contains(&"-kernel".to_owned()));
         assert!(direct_arguments.contains(&"-initrd".to_owned()));
@@ -1755,10 +1767,12 @@ mod tests {
             1,
         );
         assert!(!report.is_success());
-        assert!(report
-            .failures
-            .iter()
-            .any(|failure| failure.contains("deadline")));
+        assert!(
+            report
+                .failures
+                .iter()
+                .any(|failure| failure.contains("deadline"))
+        );
 
         let late_script = scratch.path().join("fake-qemu-late-proof");
         let late_serial = scratch.path().join("late-serial.log");

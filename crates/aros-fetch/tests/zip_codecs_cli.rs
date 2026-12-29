@@ -5,8 +5,8 @@ use std::io::{Cursor, Write};
 use std::process::{Command, Output};
 
 use aros_common::sha256_file;
-use zip::write::SimpleFileOptions;
 use zip::CompressionMethod;
+use zip::write::SimpleFileOptions;
 
 const CONTENT: &[u8] = b"trusted ZIP payload\n";
 

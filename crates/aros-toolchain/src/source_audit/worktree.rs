@@ -8,13 +8,14 @@ use aros_common::{sha256_bytes, sha256_reader};
 use rustix::fs::{self as fs, AtFlags, Mode, OFlags, Stat};
 
 use super::{
+    Budget, MAX_ENTRIES,
     material::{Entry, Inventory},
-    mismatch, Budget, MAX_ENTRIES,
+    mismatch,
 };
 use crate::{
-    filesystem::{open_directory, DIRECTORY},
-    inspection::Checkout,
     ContractError,
+    filesystem::{DIRECTORY, open_directory},
+    inspection::Checkout,
 };
 
 /// Retain the root binding across recursive child work as well as local reads.
@@ -155,7 +156,7 @@ fn visit(
                 return Err(
                     mismatch("worktree entry kind differs from its committed Git mode")
                         .source_path(&path),
-                )
+                );
             }
         }
         if !same(
@@ -248,5 +249,7 @@ const fn same(left: &Stat, right: &Stat) -> bool {
 }
 
 fn io_failure(_error: impl std::fmt::Display) -> ContractError {
-    ContractError::preflight("cannot inspect source through readable non-symlink directories and stable regular files; no checkout is changed")
+    ContractError::preflight(
+        "cannot inspect source through readable non-symlink directories and stable regular files; no checkout is changed",
+    )
 }

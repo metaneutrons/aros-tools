@@ -588,7 +588,7 @@ fn rejects_output_lists_over_the_fixed_capacity() {
 #[test]
 fn fetched_list_needs_unique_fetch_and_exact_copy_pattern() {
     let fixture = Fixture::new();
-    let content="%fetch mmake=fetch-x archive=x destination=$(PORTSDIR)/bundle\nHEADERS := a.h b.h\n#MM\nstage : $(addprefix $(AROS_INCLUDES)/api/,$(HEADERS))\n$(AROS_INCLUDES)/api:\n\t%mkdir_q dir=$@\n$(AROS_INCLUDES)/api/%.h : $(PORTSDIR)/bundle/include/%.h | $(AROS_INCLUDES)/api\n\t@$(CP) $< $@\n";
+    let content = "%fetch mmake=fetch-x archive=x destination=$(PORTSDIR)/bundle\nHEADERS := a.h b.h\n#MM\nstage : $(addprefix $(AROS_INCLUDES)/api/,$(HEADERS))\n$(AROS_INCLUDES)/api:\n\t%mkdir_q dir=$@\n$(AROS_INCLUDES)/api/%.h : $(PORTSDIR)/bundle/include/%.h | $(AROS_INCLUDES)/api\n\t@$(CP) $< $@\n";
     let scan = |body: &str| {
         let (fetches, _) = crate::fetch::collect_fetches(body, &fixture.relative_dir);
         collect_with_fetches(

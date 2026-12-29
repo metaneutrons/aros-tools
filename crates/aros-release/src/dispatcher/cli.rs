@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::files;
 use super::json::{canonical_line, parse};
 use super::provider::{GhProvider, Provider};
-use super::{claim_upload, dispatch, select, verify_binding, verify_claim, MAX_BUNDLE, MAX_RECORD};
+use super::{MAX_BUNDLE, MAX_RECORD, claim_upload, dispatch, select, verify_binding, verify_claim};
 use crate::ReleaseResult;
 
 #[derive(Debug, Subcommand)]

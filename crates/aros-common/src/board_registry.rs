@@ -3,7 +3,7 @@
 //! A registry is data, never an executable plugin. Parsing validates the whole
 //! document before exposing immutable descriptors and binds its exact bytes.
 
-use crate::{sha256_bytes, ArosError, Result, Sha256Digest};
+use crate::{ArosError, Result, Sha256Digest, sha256_bytes};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

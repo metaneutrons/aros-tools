@@ -14,9 +14,11 @@ fn invalid_invocation_has_one_actionable_versioned_json_diagnostic() {
     assert_eq!(value["diagnostics"].as_array().unwrap().len(), 1);
     assert_eq!(value["diagnostics"][0]["code"], "AH0001");
     assert_eq!(value["diagnostics"][0]["stage"], "ahi_invocation");
-    assert!(value["diagnostics"][0]["hint"]
-        .as_str()
-        .is_some_and(|hint| !hint.trim().is_empty()));
+    assert!(
+        value["diagnostics"][0]["hint"]
+            .as_str()
+            .is_some_and(|hint| !hint.trim().is_empty())
+    );
 }
 
 #[test]

@@ -1,13 +1,13 @@
 //! Positive probe and counter-probes for the frozen runtime closure.
 
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use super::claim::sha256_hex;
 use super::runtime::{
-    validate_lock, validate_manifest, verify_extracted_frozen, MANIFEST_NAME, RECEIPT_NAME,
+    MANIFEST_NAME, RECEIPT_NAME, validate_lock, validate_manifest, verify_extracted_frozen,
 };
 use super::testing::write_runtime;
 

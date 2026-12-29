@@ -3,10 +3,10 @@
 //! products against independent GNU sed invocations; it is not a board build.
 
 use aros_transpiler::{
+    DependencyGraph, TargetContext,
     dirs::DirVars,
     generate_cmake, parse_mmakefile_with_dirs_and_context,
     source_text_rules::{SourceTextOperation, SourceTextOutput, SourceTextRuleDecl},
-    DependencyGraph, TargetContext,
 };
 use std::{
     fs,

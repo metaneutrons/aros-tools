@@ -1,9 +1,9 @@
 //! Typed SD artifact and board-identity validation.
 
 use super::{
-    normalized_sha256, safe_metadata, safe_relative_path, BoardImageExpectation, ImageManifest,
-    Path, Result, UsbEcmArtifactIdentity, VerifiedImageArtifact, FORMAT_VERSION, KIND,
-    UBOOT_USB_ECM_TRANSPORT,
+    BoardImageExpectation, FORMAT_VERSION, ImageManifest, KIND, Path, Result,
+    UBOOT_USB_ECM_TRANSPORT, UsbEcmArtifactIdentity, VerifiedImageArtifact, normalized_sha256,
+    safe_metadata, safe_relative_path,
 };
 use crate::sd_manifest::ManifestUsbEcmIdentity;
 

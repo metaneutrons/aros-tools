@@ -5,16 +5,16 @@ use std::os::unix::fs::MetadataExt as _;
 
 use super::release_readback::revalidate_release_builds_v2;
 use super::{
-    readback_release_builds_v2, ReleaseBuildLaneReadbackV2, ReleaseBuildReadbackRequestV2,
-    ReleaseBuildReadbackV2,
+    ReleaseBuildLaneReadbackV2, ReleaseBuildReadbackRequestV2, ReleaseBuildReadbackV2,
+    readback_release_builds_v2,
 };
+use crate::ContractError;
 use crate::compatibility::{
-    readback_portable_native_compatibility, PortableNativeCompatibilityReadback,
-    PortableNativeCompatibilityRequest,
+    PortableNativeCompatibilityReadback, PortableNativeCompatibilityRequest,
+    readback_portable_native_compatibility,
 };
 use crate::release_index_v2::NativeReleaseArtifactV2;
 use crate::release_index_v2_readback::validate_directory_path;
-use crate::ContractError;
 
 /// Complete selected build evidence and one independent compatibility selection
 /// per indexed archive that requires one. No diagnostic subset is accepted.

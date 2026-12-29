@@ -180,10 +180,12 @@ fn reserved_section_indices_require_extended_encoding() {
     ] {
         let mut bytes = section_table();
         bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
-        assert!(read(&bytes)
-            .unwrap_err()
-            .to_string()
-            .contains("extended encoding"));
+        assert!(
+            read(&bytes)
+                .unwrap_err()
+                .to_string()
+                .contains("extended encoding")
+        );
     }
 }
 
@@ -206,10 +208,12 @@ fn repeated_string_offsets_cannot_amplify_name_allocations() {
     for index in 1..13 {
         bytes[64 + index * 64..68 + index * 64].copy_from_slice(&1_u32.to_le_bytes());
     }
-    assert!(read(&bytes)
-        .unwrap_err()
-        .to_string()
-        .contains("name allocation budget"));
+    assert!(
+        read(&bytes)
+            .unwrap_err()
+            .to_string()
+            .contains("name allocation budget")
+    );
 }
 
 #[test]

@@ -19,10 +19,10 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::binding::binding_bytes;
-use super::binding::fixtures::{native, response, Owned, NATIVE_RUN};
+use super::binding::fixtures::{NATIVE_RUN, Owned, native, response};
 use super::claim::fixtures::{bundle_bytes, record_bytes};
 use super::json::{canonical, parse};
 
@@ -110,13 +110,15 @@ fn claim_binding_and_canonical_json_match_the_python_oracle() {
         assert_eq!(oracle[format!("accepted_{status}")], false);
     }
     // The independent native context built here must also validate.
-    assert!(super::binding::validate_binding(
-        &ours,
-        &selection,
-        &native(NATIVE_RUN),
-        "workflow_dispatch"
-    )
-    .is_ok());
+    assert!(
+        super::binding::validate_binding(
+            &ours,
+            &selection,
+            &native(NATIVE_RUN),
+            "workflow_dispatch"
+        )
+        .is_ok()
+    );
     let _ = parse(&ours, "x", 1 << 20).unwrap();
 }
 

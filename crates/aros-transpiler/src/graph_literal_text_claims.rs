@@ -1,7 +1,7 @@
 //! Portable selected file and directory ownership for literal text producers.
 
-use super::source_headers::{output_key, selected_concrete_outputs};
 use super::DependencyGraph;
+use super::source_headers::{output_key, selected_concrete_outputs};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Match the engine's absolute-or-build-relative output convention, without

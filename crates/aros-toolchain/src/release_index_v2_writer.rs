@@ -8,17 +8,17 @@ use std::io::{Read as _, Write as _};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 use rustix::fs::{self, Mode, OFlags};
 
-use crate::filesystem::open_directory;
-use crate::release_index_v2::{NativeReleaseIndexV2, CHECKSUMS_NAME, INDEX_NAME, PROVENANCE_NAME};
-use crate::release_index_v2_builder::{build_measured_index_v2, MeasuredReleaseIndexRequestV2};
-use crate::release_index_v2_readback::{
-    require_exact_inventory, validate_directory_path, verify_bound_documents,
-    verify_input_collection, verify_static_support, MAX_METADATA_BYTES,
-};
 use crate::ContractError;
+use crate::filesystem::open_directory;
+use crate::release_index_v2::{CHECKSUMS_NAME, INDEX_NAME, NativeReleaseIndexV2, PROVENANCE_NAME};
+use crate::release_index_v2_builder::{MeasuredReleaseIndexRequestV2, build_measured_index_v2};
+use crate::release_index_v2_readback::{
+    MAX_METADATA_BYTES, require_exact_inventory, validate_directory_path, verify_bound_documents,
+    verify_input_collection, verify_static_support,
+};
 
 /// Persisted canonical index bytes and their independently reread identity.
 ///

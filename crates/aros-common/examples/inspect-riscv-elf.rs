@@ -1,6 +1,6 @@
 //! Local compiler-qualification aid; this is not an AROS runtime/boot test.
 
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use aros_common::{elf, measure_regular_file_bounded, sha256_bytes};
 
 fn main() -> Result<()> {

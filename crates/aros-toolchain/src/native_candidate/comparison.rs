@@ -6,16 +6,16 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 
 use super::{FinishedCandidatePackage, FinishedCandidateReadback};
-use crate::package::PackageFormat;
-use crate::package_verify::{verify_with_format, PackageVerificationRequest};
-use crate::release_checksums_v2::FinalChecksumsReadbackV2;
-use crate::release_index::{compare_package_sets, PackageComparisonReport};
-use crate::release_index_v2::{NativeReleaseArtifactV2, NativeReleaseIndexV2, INDEX_NAME};
-use crate::release_inputs::ReleaseInputs;
 use crate::ContractError;
+use crate::package::PackageFormat;
+use crate::package_verify::{PackageVerificationRequest, verify_with_format};
+use crate::release_checksums_v2::FinalChecksumsReadbackV2;
+use crate::release_index::{PackageComparisonReport, compare_package_sets};
+use crate::release_index_v2::{INDEX_NAME, NativeReleaseArtifactV2, NativeReleaseIndexV2};
+use crate::release_inputs::ReleaseInputs;
 
 /// Opaque local A/B join, retaining the live candidates and guarded package proofs.
 ///

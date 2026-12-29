@@ -9,14 +9,14 @@ use crate::observability;
 use crate::repo;
 use crate::toolchain;
 use crate::toolchain_management::{
-    acquire_store_lock, management_store, normalized_absolute_utf8, project_lock_path,
-    project_reference_path, publication_error, publish_project_reference_receipt,
-    read_project_reference, stable_token, MeasuredProjectReference, ProjectReferenceReceipt,
-    ResultFormat,
+    MeasuredProjectReference, ProjectReferenceReceipt, ResultFormat, acquire_store_lock,
+    management_store, normalized_absolute_utf8, project_lock_path, project_reference_path,
+    publication_error, publish_project_reference_receipt, read_project_reference, stable_token,
 };
 use aros_common::{
+    AdvisoryFileLock, ArosToolchainLock, AtomicFilePolicy, CommitState, FileIdentity,
     measure_regular_file_bounded, parse_credential_free_https_url, publish_atomic_file,
-    sha256_bytes, AdvisoryFileLock, ArosToolchainLock, AtomicFilePolicy, CommitState, FileIdentity,
+    sha256_bytes,
 };
 use clap::Args;
 use miette::{IntoDiagnostic, Result, WrapErr};
@@ -531,8 +531,8 @@ mod tests {
         apply_selection, apply_token, commit_plan, inspect_selection, project_lock_path,
         project_reference_path, read_release_lock,
     };
-    use crate::toolchain_management::{ProjectReferenceReceipt, PROJECT_REFERENCE_SCHEMA};
-    use aros_common::{sha256_bytes, ArosToolchainArtifact, ArosToolchainLock};
+    use crate::toolchain_management::{PROJECT_REFERENCE_SCHEMA, ProjectReferenceReceipt};
+    use aros_common::{ArosToolchainArtifact, ArosToolchainLock, sha256_bytes};
     use std::fs;
     use std::path::Path;
 
@@ -547,7 +547,7 @@ mod tests {
     #[cfg(unix)]
     impl Drop for PublicationFaultGuard {
         fn drop(&mut self) {
-            std::env::remove_var("AROS_PUBLICATION_TEST_FAIL_PATH");
+            aros_common::test_fault::clear("AROS_PUBLICATION_TEST_FAIL_PATH");
         }
     }
 
@@ -556,7 +556,7 @@ mod tests {
         let lock = PUBLICATION_FAULT_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        std::env::remove_var("AROS_PUBLICATION_TEST_FAIL_PATH");
+        aros_common::test_fault::clear("AROS_PUBLICATION_TEST_FAIL_PATH");
         PublicationFaultGuard { _lock: lock }
     }
 
@@ -733,7 +733,7 @@ mod tests {
         checkout(&project);
         write_lock(&candidate, &lock("new-release"));
         let plan = inspect_selection(&project, &candidate, &store).unwrap();
-        std::env::set_var("AROS_PUBLICATION_TEST_FAIL_PATH", &plan.project_reference);
+        aros_common::test_fault::set("AROS_PUBLICATION_TEST_FAIL_PATH", &plan.project_reference);
 
         assert!(commit_plan(&plan).is_err());
         assert_eq!(

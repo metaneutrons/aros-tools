@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
 use std::path::Path;
 
 #[test]
@@ -166,9 +166,11 @@ fn make_error_guards_stop_the_proof_only_when_they_may_run() {
     };
     let (scope, states) = collect_vars_impl(guarded, Some(&rejected));
     assert_eq!(scope.raw_at("F", usize::MAX), None);
-    assert!(states[4..]
-        .iter()
-        .all(|state| *state == ConditionalTruth::Unknown));
+    assert!(
+        states[4..]
+            .iter()
+            .all(|state| *state == ConditionalTruth::Unknown)
+    );
 
     let unknown = "ifeq ($(UNSET_SELECTOR),x)\n$(error stop)\nendif\nF := two\n";
     let (scope, _) = collect_vars_impl(unknown, Some(&TargetContext::default()));
@@ -750,9 +752,11 @@ fn configured_append_references_are_flavor_uncertain_but_literal_append_is_not()
     };
     let text = "LATER := -early\nVALUE += $(LATER)\nLATER := -late\n";
     let scope = collect_vars_with_context(text, &context);
-    assert!(scope
-        .flavor_uncertainty_reason_at("VALUE", 3)
-        .is_some_and(|reason| reason.contains("configuration value")));
+    assert!(
+        scope
+            .flavor_uncertainty_reason_at("VALUE", 3)
+            .is_some_and(|reason| reason.contains("configuration value"))
+    );
 
     let literal = collect_vars_with_context("VALUE += -literal\n", &context);
     assert_eq!(literal.flavor_uncertainty_reason_at("VALUE", 1), None);
@@ -783,9 +787,11 @@ fn source_assignment_establishes_flavor_and_simple_freezes_uncertain_values() {
 
     let transitive = "LATER := -early\nVALUE += $(LATER)\nFROZEN := $(VALUE)\nLATER := -late\n";
     let scope = collect_vars_with_context(transitive, &context);
-    assert!(scope
-        .flavor_uncertainty_reason_at("FROZEN", 4)
-        .is_some_and(|reason| reason.contains("freezes a value")));
+    assert!(
+        scope
+            .flavor_uncertainty_reason_at("FROZEN", 4)
+            .is_some_and(|reason| reason.contains("freezes a value"))
+    );
 
     let reset = "LATER := -early\nVALUE += $(LATER)\nVALUE := -reset\n";
     let scope = collect_vars_with_context(reset, &context);

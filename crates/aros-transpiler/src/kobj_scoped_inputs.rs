@@ -7,11 +7,11 @@
 //! empty list.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_list};
 use crate::make_opts::MakeOptsFile;
 use crate::make_vars::{
-    collect_vars_with_context, strip_make_comment, undefine_directive, variable_assignment,
-    AssignmentKind, ConditionalTruth, VarScope,
+    AssignmentKind, ConditionalTruth, VarScope, collect_vars_with_context, strip_make_comment,
+    undefine_directive, variable_assignment,
 };
 use crate::parser::TargetContext;
 use serde::{Deserialize, Serialize};
@@ -1533,10 +1533,10 @@ impl<'a> ScopedSourceBuilder<'a> {
 fn include_directive(line: &str) -> Option<(bool, &str)> {
     let trimmed = strip_make_comment(line).trim();
     for (word, optional) in [("-include", true), ("sinclude", true), ("include", false)] {
-        if let Some(tail) = trimmed.strip_prefix(word) {
-            if tail.chars().next().is_some_and(char::is_whitespace) {
-                return Some((optional, tail.trim()));
-            }
+        if let Some(tail) = trimmed.strip_prefix(word)
+            && tail.chars().next().is_some_and(char::is_whitespace)
+        {
+            return Some((optional, tail.trim()));
         }
     }
     None

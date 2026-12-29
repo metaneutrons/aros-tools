@@ -11,9 +11,9 @@ use std::process::Command;
 
 use aros_cache::{CompilerCacheBuildSelection, CompilerCacheSelection};
 use aros_common::sha256_file;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::{preflight::HostPreflight, ContractError};
+use crate::{ContractError, preflight::HostPreflight};
 
 /// Private host C/C++ wrappers and their immutable receipt binding.
 pub struct HostCompilerLaunchers {
@@ -172,7 +172,9 @@ fn validate_startup_tmp(
     if backend == aros_cache::CompilerBackend::Sccache
         && tmp.as_os_str().as_encoded_bytes().len() + 32 > 103
     {
-        return Err(ContractError::environment("sccache startup socket cannot fit beneath the owned TMPDIR; use a shorter --work-dir or --compiler-cache ccache/off"));
+        return Err(ContractError::environment(
+            "sccache startup socket cannot fit beneath the owned TMPDIR; use a shorter --work-dir or --compiler-cache ccache/off",
+        ));
     }
     Ok(())
 }
@@ -206,11 +208,13 @@ mod tests {
         let long = PathBuf::from(format!("/{}", "x".repeat(80)));
         assert!(validate_startup_tmp(aros_cache::CompilerBackend::Sccache, &long).is_err());
         assert!(validate_startup_tmp(aros_cache::CompilerBackend::Ccache, &long).is_ok());
-        assert!(validate_startup_tmp(
-            aros_cache::CompilerBackend::Sccache,
-            Path::new("/tmp/producer/tmp")
-        )
-        .is_ok());
+        assert!(
+            validate_startup_tmp(
+                aros_cache::CompilerBackend::Sccache,
+                Path::new("/tmp/producer/tmp")
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -222,21 +226,27 @@ mod tests {
         let alias = temporary.path().join("alias");
         std::os::unix::fs::symlink(&source, &alias).unwrap();
         for spelling in [alias.join("cache"), source.join("../source/cache")] {
-            assert!(require_disjoint_root(
-                &spelling.canonicalize().unwrap(),
-                &source.canonicalize().unwrap()
-            )
-            .is_err());
+            assert!(
+                require_disjoint_root(
+                    &spelling.canonicalize().unwrap(),
+                    &source.canonicalize().unwrap()
+                )
+                .is_err()
+            );
         }
-        assert!(require_disjoint_root(
-            &cache.canonicalize().unwrap(),
-            &cache.canonicalize().unwrap().join("work")
-        )
-        .is_err());
-        assert!(require_disjoint_root(
-            &cache.canonicalize().unwrap(),
-            &temporary.path().join("other")
-        )
-        .is_ok());
+        assert!(
+            require_disjoint_root(
+                &cache.canonicalize().unwrap(),
+                &cache.canonicalize().unwrap().join("work")
+            )
+            .is_err()
+        );
+        assert!(
+            require_disjoint_root(
+                &cache.canonicalize().unwrap(),
+                &temporary.path().join("other")
+            )
+            .is_ok()
+        );
     }
 }

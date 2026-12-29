@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use aros_common::{
-    measure_regular_file_bounded, sha256_bytes, ArosCompilerIdentity, CancellationToken,
-    Sha256Digest,
+    ArosCompilerIdentity, CancellationToken, Sha256Digest, measure_regular_file_bounded,
+    sha256_bytes,
 };
 use serde::{Deserialize, Serialize};
 
@@ -12,14 +12,14 @@ use super::portable::export_with_expectations;
 use super::receipt_readback::reject_duplicate_json_keys;
 use super::retained::ExpectedRetainedEvidence;
 use super::{
-    execute_native_compatibility, package_binding_required, NativeCompatibilityExpectedPackage,
-    NativeCompatibilityExpectedPortSource, NativeCompatibilityReceiptExpectations,
-    NativeCompatibilityReport, NativeCompatibilityRequest, PortableNativeCompatibilityExport,
+    NativeCompatibilityExpectedPackage, NativeCompatibilityExpectedPortSource,
+    NativeCompatibilityReceiptExpectations, NativeCompatibilityReport, NativeCompatibilityRequest,
+    PortableNativeCompatibilityExport, execute_native_compatibility, package_binding_required,
 };
+use crate::ContractError;
 use crate::compatibility::{CompatibilityHelperReport, CompatibilityHostToolReport};
 use crate::profiles::{Profile, Profiles};
 use crate::recipe::GitObjectId;
-use crate::ContractError;
 
 const SCHEMA: &str = "aros-toolchain-compatibility-inputs-v1";
 const SDK_SCHEMA: &str = "aros-toolchain-compatibility-inputs-v2";

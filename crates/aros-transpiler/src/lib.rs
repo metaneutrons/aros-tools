@@ -93,29 +93,30 @@ pub use catalogs::CatalogDecl;
 pub use configure_defaults::configure_defaults;
 pub use copy_includes::CopyIncludesDecl;
 pub use default_link_set::{
-    default_link_set_available, read_default_link_set, DefaultLinkItem, DefaultLinkSet,
+    DefaultLinkItem, DefaultLinkSet, default_link_set_available, read_default_link_set,
 };
 pub use fetch::FetchDecl;
 pub use flags::FlagSet;
 pub use flexcat::FlexCatSourceDecl;
 pub use generator::{generate_cmake, generated_header};
-pub use genmodule_linklibs::{resolve_generated_linklib_sources, GeneratedLinklibSources};
+pub use genmodule_linklibs::{GeneratedLinklibSources, resolve_generated_linklib_sources};
 pub use graph::DependencyGraph;
 pub use icons::{IconSet, IconTarget};
 pub use includes::{ArchIncludeDecl, IncludeSet};
 pub use local_make_includes::{
-    inline_local_make_includes, IncludedLocalMakeFragment, LocalMakeFragmentPolicy,
-    LocalMakeIncludeIssue, LocalMakeIncludeIssueKind, LocalMakeIncludeLimits, LocalMakeIncludeScan,
+    IncludedLocalMakeFragment, LocalMakeFragmentPolicy, LocalMakeIncludeIssue,
+    LocalMakeIncludeIssueKind, LocalMakeIncludeLimits, LocalMakeIncludeScan,
+    inline_local_make_includes,
 };
 pub use make_expr::{
-    evaluate_make_expr, evaluate_make_list, MakeExprContext, MakeExprError, MakeVariableGuard,
-    MakeVariableLookup,
+    MakeExprContext, MakeExprError, MakeVariableGuard, MakeVariableLookup, evaluate_make_expr,
+    evaluate_make_list,
 };
 pub use make_opts::MakeOptsFile;
 pub use parser::{
-    collect_mmakefile_fetches_with_context, parse_mmakefile, parse_mmakefile_with_context,
-    parse_mmakefile_with_dirs, parse_mmakefile_with_dirs_and_context,
-    parse_mmakefile_with_dirs_and_context_and_fetches, shared_program_mmake_names, TargetContext,
+    TargetContext, collect_mmakefile_fetches_with_context, parse_mmakefile,
+    parse_mmakefile_with_context, parse_mmakefile_with_dirs, parse_mmakefile_with_dirs_and_context,
+    parse_mmakefile_with_dirs_and_context_and_fetches, shared_program_mmake_names,
 };
 
 #[cfg(test)]

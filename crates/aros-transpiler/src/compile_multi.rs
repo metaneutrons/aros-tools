@@ -9,13 +9,13 @@ use crate::dirs::DirVars;
 use crate::literal_objects::{
     LiteralDependencyDecl, LiteralObjectDecl, LiteralObjectGroupDecl, LiteralObjectRejection,
 };
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
 use crate::make_vars::{
-    collect_vars_impl, strip_make_comment, variable_assignment, ConditionalTruth, VarScope,
+    ConditionalTruth, VarScope, collect_vars_impl, strip_make_comment, variable_assignment,
 };
 use crate::parser::{
-    architecture_scope_positions, join_continuations, join_continuations_with_origins,
-    macro_invocations, TargetContext,
+    TargetContext, architecture_scope_positions, join_continuations,
+    join_continuations_with_origins, macro_invocations,
 };
 use crate::source_rule_ownership::CompileMultiTemplateContract;
 use std::collections::{BTreeMap, BTreeSet};
@@ -747,7 +747,7 @@ fn check_scope(
                 "CFLAGS_IQUOTE_END" => Some(""),
                 "MKDEPEND" => Some("$(SRCDIR)/scripts/mkdep"),
                 "NATIVE_TARGET_CC" | "TOP" | "SRCDIR" | "CURDIR" | "GENDIR" => {
-                    return Err(format!("compile-multi scope rebinds reserved role {name}"))
+                    return Err(format!("compile-multi scope rebinds reserved role {name}"));
                 }
                 _ => None,
             };
@@ -768,10 +768,10 @@ fn check_scope(
             }
             continue;
         }
-        if let Some((_, rhs)) = text.split_once(':') {
-            if rhs.contains('=') {
-                return Err("compile-multi scope has inherited target-specific assignments".into());
-            }
+        if let Some((_, rhs)) = text.split_once(':')
+            && rhs.contains('=')
+        {
+            return Err("compile-multi scope has inherited target-specific assignments".into());
         }
     }
     for name in [
@@ -942,7 +942,7 @@ fn prove_source_lookup(
             Err(error) => {
                 return Err(format!(
                     "compile-multi vpath candidate cannot be inspected: {error}"
-                ))
+                ));
             }
         }
     }

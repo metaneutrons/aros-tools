@@ -1504,10 +1504,10 @@ mod tests {
 
     #[test]
     fn download_urls_are_credential_free_https_origins() {
-        assert!(parse_credential_free_https_url(
-            "https://example.invalid/releases/toolchain.tar.xz"
-        )
-        .is_ok());
+        assert!(
+            parse_credential_free_https_url("https://example.invalid/releases/toolchain.tar.xz")
+                .is_ok()
+        );
         for invalid in [
             "http://example.invalid/toolchain.tar.xz",
             "https://user@example.invalid/toolchain.tar.xz",
@@ -1823,9 +1823,11 @@ mod tests {
         ] {
             assert!(identity.validate_for_target(triple).is_err(), "{triple}");
         }
-        assert!(gnu_identity("ilp32")
-            .validate_for_target("x86_64-aros")
-            .is_err());
+        assert!(
+            gnu_identity("ilp32")
+                .validate_for_target("x86_64-aros")
+                .is_err()
+        );
         let encoded = serde_json::to_value(&identity).unwrap();
         assert!(encoded.get("target").is_none());
     }

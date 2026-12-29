@@ -11,25 +11,25 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use aros_common::sdk_consumer_contract::{
-    load_bound_sdk_consumer_contract, SDK_CONSUMER_CONTRACT_SCHEMA,
+    SDK_CONSUMER_CONTRACT_SCHEMA, load_bound_sdk_consumer_contract,
 };
 use aros_common::sdk_manifest::SdkIdentity;
 use aros_common::{
-    measure_tree_content_cas_bounded, sha256_bytes, ArosCompilerIdentity, CancellationToken,
-    Sha256Digest, TreeContentCas, TreeTraversalLimits,
+    ArosCompilerIdentity, CancellationToken, Sha256Digest, TreeContentCas, TreeTraversalLimits,
+    measure_tree_content_cas_bounded, sha256_bytes,
 };
 use serde::{Deserialize, Serialize};
 
-use super::native_sdk_relocation::{encode_inventory, RelocatedSdk};
+use super::native_sdk_relocation::{RelocatedSdk, encode_inventory};
 use super::{
-    checked_directory, command_identity, llvm_sdk_application, llvm_sdk_link_paths,
-    plan_llvm_sdk_application_links, read_regular_bounded, run_probe, validate_preparation,
-    write_new_regular, CompatibilityEnvironment, CompatibilityPhase, CompatibilityPreparation,
+    CompatibilityEnvironment, CompatibilityPhase, CompatibilityPreparation,
     CompatibilityProbeReport, CompatibilityProbeRequest, LlvmSdkApplicationPlan,
-    LlvmSdkApplicationPlanRequest, LlvmSdkDriverBinding, ProbeReportPaths,
+    LlvmSdkApplicationPlanRequest, LlvmSdkDriverBinding, ProbeReportPaths, checked_directory,
+    command_identity, llvm_sdk_application, llvm_sdk_link_paths, plan_llvm_sdk_application_links,
+    read_regular_bounded, run_probe, validate_preparation, write_new_regular,
 };
 use crate::sdk_source::VerifiedSdkSource;
-use crate::{canonical, ContractError};
+use crate::{ContractError, canonical};
 
 const RECEIPT: &str = "llvm-sdk-links.receipt.json";
 const INVENTORY: &str = "sdk-inventory.json";

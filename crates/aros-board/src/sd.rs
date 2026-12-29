@@ -50,9 +50,9 @@ use super::sd_manifest::{
 };
 use crate::{canonical_existing_directory, sha256_file_with_size as sha256_file};
 use aros_common::media_plan::MediaImagePlan;
-use aros_common::media_profile::{built_in_media_profiles, ResolvedMediaProfile};
+use aros_common::media_profile::{ResolvedMediaProfile, built_in_media_profiles};
 use aros_common::media_receipt::{
-    verify_media_build_receipt, MediaBuildFile, MediaBuildReceipt, MediaReceiptOrigin,
+    MediaBuildFile, MediaBuildReceipt, MediaReceiptOrigin, verify_media_build_receipt,
 };
 use miette::Result;
 use serde::Deserialize;
@@ -90,7 +90,7 @@ use sd_media::{render_media_manifest, stable_media_volume_id, validate_media_pla
 
 #[path = "sd_verify.rs"]
 mod sd_verify;
-pub use sd_verify::{verify_fat32_media_artifact, VerifiedMediaArtifact};
+pub use sd_verify::{VerifiedMediaArtifact, verify_fat32_media_artifact};
 #[path = "sd_iso.rs"]
 mod sd_iso;
 pub use sd_iso::{stage_iso_media_plan_with_gate, verify_iso_media_artifact};

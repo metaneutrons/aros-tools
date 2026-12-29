@@ -11,7 +11,7 @@
 //! what a symbol set means and how the loader packs sections, belong to the
 //! callers.
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 
 pub mod arm;
 pub mod riscv;

@@ -1,6 +1,6 @@
 //! Conservative ownership index for optional compiler inputs. A mention in
 //! any standard template is sufficient to block an inference of absence.
-use super::{read_source, Path};
+use super::{Path, read_source};
 use std::collections::HashSet;
 
 #[derive(Default)]

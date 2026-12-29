@@ -11,22 +11,22 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use aros_common::native_media::{resolve_bound_native_media, NativeMediaBinding};
+use aros_common::native_media::{NativeMediaBinding, resolve_bound_native_media};
 use aros_common::{
-    create_unique_directory_nofollow, open_regular_file_nofollow, sha256_bytes,
-    validate_private_directory_nofollow, CancellationToken, Sha256Digest, TargetProfile,
+    CancellationToken, Sha256Digest, TargetProfile, create_unique_directory_nofollow,
+    open_regular_file_nofollow, sha256_bytes, validate_private_directory_nofollow,
 };
 use aros_fetch::contract::{Cli, FetchRequest};
-use aros_fetch::engine::source_receipt::{verify_prepared_source, VerifiedSourceReceipt};
-use aros_verify::esp_image::{verify_esp_image, EspImageFacts, EspImagePolicy};
-use aros_verify::esp_partition::{verify_esp_partition_table, EspPartitionFacts};
+use aros_fetch::engine::source_receipt::{VerifiedSourceReceipt, verify_prepared_source};
+use aros_verify::esp_image::{EspImageFacts, EspImagePolicy, verify_esp_image};
+use aros_verify::esp_partition::{EspPartitionFacts, verify_esp_partition_table};
 use serde::{Deserialize, Serialize};
 
-use crate::idf_bootloader::{bind_idf_bootloader_lock, build_idf_bootloader, IdfBootloaderRequest};
-use crate::wheel_environment::{
-    bind_wheel_environment_lock, prepare_wheel_environment, WheelEnvironmentRequest,
-};
 use crate::ContractError;
+use crate::idf_bootloader::{IdfBootloaderRequest, bind_idf_bootloader_lock, build_idf_bootloader};
+use crate::wheel_environment::{
+    WheelEnvironmentRequest, bind_wheel_environment_lock, prepare_wheel_environment,
+};
 
 const DOCUMENT_LIMIT: u64 = 1024 * 1024;
 

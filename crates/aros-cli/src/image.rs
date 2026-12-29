@@ -1,14 +1,14 @@
 //! Reviewed boot-media planning, composition and artifact inspection commands.
 
 use aros_board::sd::{
-    stage_fat32_media_plan_with_gate, stage_iso_media_plan_with_gate, verify_fat32_media_artifact,
-    verify_iso_media_artifact, VerifiedMediaArtifact,
+    VerifiedMediaArtifact, stage_fat32_media_plan_with_gate, stage_iso_media_plan_with_gate,
+    verify_fat32_media_artifact, verify_iso_media_artifact,
 };
-use aros_common::media_plan::{plan_media_image, MediaExternalFile};
-use aros_common::media_profile::{built_in_media_profiles, MediaLayout};
+use aros_common::media_plan::{MediaExternalFile, plan_media_image};
+use aros_common::media_profile::{MediaLayout, built_in_media_profiles};
 use aros_common::media_receipt::{
-    measure_media_build_identity, parse_media_build_receipt, verify_media_build_identity,
-    verify_media_build_receipt, MediaBuildFile, MediaBuildReceipt, MediaBuildTree,
+    MediaBuildFile, MediaBuildReceipt, MediaBuildTree, measure_media_build_identity,
+    parse_media_build_receipt, verify_media_build_identity, verify_media_build_receipt,
 };
 use aros_common::media_tree::measure_media_tree;
 use aros_common::{
@@ -227,10 +227,10 @@ fn receipt(args: &ImageReceiptArgs) -> Result<()> {
     verify_media_build_identity(&receipt, &args.source_root, &args.toolchain_root)
         .map_err(|error| miette::miette!("Media build identity changed: {error}"))?;
     let path = root.join("media-build-receipt.json");
-    if let Ok(metadata) = std::fs::symlink_metadata(&path) {
-        if !metadata.file_type().is_file() {
-            miette::bail!("Media build receipt destination is not a regular file.");
-        }
+    if let Ok(metadata) = std::fs::symlink_metadata(&path)
+        && !metadata.file_type().is_file()
+    {
+        miette::bail!("Media build receipt destination is not a regular file.");
     }
     let mut serialized = serde_json::to_vec(&receipt)
         .map_err(|error| miette::miette!("Cannot serialize media build receipt: {error}"))?;

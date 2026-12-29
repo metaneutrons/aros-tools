@@ -2,8 +2,8 @@
 //! Format keywords are ESP-IDF vocabulary, not a board registry. Offsets,
 //! sizes, names, type assignments and flags remain source-owned.
 
-use super::{validate_ranges, EspPartition, SECTOR_BYTES};
-use crate::{sha256_bytes, Sha256Digest};
+use super::{EspPartition, SECTOR_BYTES, validate_ranges};
+use crate::{Sha256Digest, sha256_bytes};
 
 /// Parsed source bytes and their exact resolved partition declarations.
 #[derive(Debug, Clone, PartialEq, Eq)]

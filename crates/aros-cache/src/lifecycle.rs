@@ -12,17 +12,17 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use aros_common::{
-    directory_entry_names_nofollow_bounded, ensure_directory_nofollow,
-    is_publication_journal_lock_name, measure_regular_file_bounded,
+    AdvisoryFileLock, AtomicFilePolicy, FileIdentity, PortableOutputName, Sha256Digest,
+    TreeContentCas, TreeTraversalLimits, directory_entry_names_nofollow_bounded,
+    ensure_directory_nofollow, is_publication_journal_lock_name, measure_regular_file_bounded,
     measure_tree_content_cas_bounded, publish_atomic_file,
     remove_regular_file_from_snapshot_nofollow, remove_tree_from_snapshot_nofollow, sha256_bytes,
-    validate_private_directory_nofollow, AdvisoryFileLock, AtomicFilePolicy, FileIdentity,
-    PortableOutputName, Sha256Digest, TreeContentCas, TreeTraversalLimits,
+    validate_private_directory_nofollow,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::{resolve_explicit_root, CacheFamily, RootResolutionError};
+use crate::{CacheFamily, RootResolutionError, resolve_explicit_root};
 
 const LIFECYCLE_SCHEMA: &str = "aros-cache-lifecycle-v1";
 const RETENTION_SCHEMA: &str = "aros-cache-retention-v1";
@@ -1315,7 +1315,7 @@ fn read_retention_records(
                 "list retention receipts",
                 directory,
                 error,
-            ))
+            ));
         }
     };
     let mut records = Vec::with_capacity(entries.len());
@@ -1518,10 +1518,10 @@ fn current_unix_seconds() -> Result<u64, CacheLifecycleError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        acquire_read_lease, acquire_read_leases, acquire_write_lease, acquire_write_leases,
-        apply_retention_release_at, keep, keep_many, keep_validated, preview_removal_until,
-        preview_retention_release_until, CacheLifecycleError, CacheObjectKind, CacheObjectRequest,
-        CacheRetentionRelease, PREVIEW_LIFETIME_SECONDS,
+        CacheLifecycleError, CacheObjectKind, CacheObjectRequest, CacheRetentionRelease,
+        PREVIEW_LIFETIME_SECONDS, acquire_read_lease, acquire_read_leases, acquire_write_lease,
+        acquire_write_leases, apply_retention_release_at, keep, keep_many, keep_validated,
+        preview_removal_until, preview_retention_release_until,
     };
     use crate::CacheFamily;
     use std::path::PathBuf;
@@ -1686,9 +1686,11 @@ mod tests {
             keep_validated(&request, "rejected", || Err(CacheLifecycleError::validation("mismatch"))),
             Err(CacheLifecycleError::Validation(message)) if message == "mismatch"
         ));
-        assert!(!root
-            .join(".aros-cache-lifecycle/v1/retention/archives/rejected.json")
-            .exists());
+        assert!(
+            !root
+                .join(".aros-cache-lifecycle/v1/retention/archives/rejected.json")
+                .exists()
+        );
     }
 
     #[test]
@@ -1766,9 +1768,11 @@ mod tests {
                 Err(CacheLifecycleError::Invalid(_))
             ));
         }
-        assert!(!root
-            .join(".aros-cache-lifecycle/v1/retention/archives/must-not-exist.json")
-            .exists());
+        assert!(
+            !root
+                .join(".aros-cache-lifecycle/v1/retention/archives/must-not-exist.json")
+                .exists()
+        );
     }
 
     #[test]
@@ -1852,9 +1856,11 @@ mod tests {
                 ..
             })
         ));
-        assert!(!root
-            .join(".aros-cache-lifecycle/v1/retention/archives/blocked-while-removing.json")
-            .exists());
+        assert!(
+            !root
+                .join(".aros-cache-lifecycle/v1/retention/archives/blocked-while-removing.json")
+                .exists()
+        );
         lock.revalidate().unwrap();
         drop(lock);
         assert!(keep(&request, "blocked-while-removing").is_ok());

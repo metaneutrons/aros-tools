@@ -1,6 +1,7 @@
 use aros_transpiler::{
+    DependencyGraph, TargetContext,
     ast::{CopyDirectoryDecl, MetaTargetRule},
-    generate_cmake, DependencyGraph, TargetContext,
+    generate_cmake,
 };
 use std::{
     collections::BTreeSet,
@@ -243,9 +244,11 @@ fn copy_actions_survive_recursive_meta_scc_selection_and_cmake_builds() {
             .expect("flatten copy-producing and unrelated metadata SCCs");
         assert!(reports.iter().any(|report| report.contains("copy-one")));
         assert!(reports.iter().any(|report| report.contains("copy-two")));
-        assert!(reports
-            .iter()
-            .any(|report| report.contains("unrelated-copy")));
+        assert!(
+            reports
+                .iter()
+                .any(|report| report.contains("unrelated-copy"))
+        );
 
         let copy_one_action = copy_action(&graph, &source_root.join("copy-one"));
         let copy_two_action = copy_action(&graph, &source_root.join("copy-two"));
@@ -270,10 +273,12 @@ fn copy_actions_survive_recursive_meta_scc_selection_and_cmake_builds() {
                 "each original SCC entrypoint must reach both copy actions and the external prerequisite"
             );
         }
-        assert!(graph
-            .copy_directories
-            .iter()
-            .all(|declaration| declaration.dependencies.is_empty()));
+        assert!(
+            graph
+                .copy_directories
+                .iter()
+                .all(|declaration| declaration.dependencies.is_empty())
+        );
         for action in [&copy_one_action, &copy_two_action] {
             let action_dependencies = graph
                 .meta_targets
@@ -309,11 +314,13 @@ fn copy_actions_survive_recursive_meta_scc_selection_and_cmake_builds() {
             .retain_native_selection(&selected, &context)
             .unwrap_or_else(|error| panic!("retain {entrypoint} selection: {error}"));
         assert_eq!(graph.copy_directories.len(), 2);
-        assert!(graph
-            .copy_directories
-            .iter()
-            .all(|declaration| declaration.name == copy_one_action
-                || declaration.name == copy_two_action));
+        assert!(
+            graph
+                .copy_directories
+                .iter()
+                .all(|declaration| declaration.name == copy_one_action
+                    || declaration.name == copy_two_action)
+        );
 
         let generated_cmake = generate_cmake(&graph);
         assert_eq!(
@@ -399,10 +406,12 @@ fn copy_actions_survive_recursive_meta_scc_selection_and_cmake_builds() {
         assert!(dependencies.contains(&broken_copy_one_action));
         assert!(dependencies.contains(&broken_copy_two_action));
     }
-    assert!(broken_graph
-        .copy_directories
-        .iter()
-        .all(|declaration| declaration.dependencies.is_empty()));
+    assert!(
+        broken_graph
+            .copy_directories
+            .iter()
+            .all(|declaration| declaration.dependencies.is_empty())
+    );
 
     let broken_selected = broken_graph
         .selected_dependency_closure(&[entrypoint.to_owned()], &context, &[])

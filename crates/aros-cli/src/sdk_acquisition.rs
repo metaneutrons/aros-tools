@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 use aros_common::sdk_release_lock::SdkReleaseLock;
 use aros_common::{ensure_directory_nofollow, validate_existing_directory_prefix_nofollow};
 use aros_fetch::engine::cache::{
-    acquire_https_cache_payload, snapshot_verified_cache_payload, VerifiedCachePayload,
+    VerifiedCachePayload, acquire_https_cache_payload, snapshot_verified_cache_payload,
 };
 use aros_toolchain::sdk_package::SdkLockedArchiveRequest;
-use miette::{bail, IntoDiagnostic, Result, WrapErr};
+use miette::{IntoDiagnostic, Result, WrapErr, bail};
 
 /// Two lock-bound SDK package members retained with verified private snapshots.
 pub struct AcquiredSdk {
@@ -193,10 +193,10 @@ mod tests {
 
     use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget};
     use aros_common::sdk_release_lock::{
-        SdkArtifactDigest, SdkReleaseLock, SDK_RELEASE_LOCK_SCHEMA,
+        SDK_RELEASE_LOCK_SCHEMA, SdkArtifactDigest, SdkReleaseLock,
     };
     use aros_common::{
-        ensure_directory_nofollow, sha256_bytes, toolchain_tree_inventory_excluding, Sha256Digest,
+        Sha256Digest, ensure_directory_nofollow, sha256_bytes, toolchain_tree_inventory_excluding,
     };
     use aros_toolchain::sdk_package::SdkPackageRequest;
 

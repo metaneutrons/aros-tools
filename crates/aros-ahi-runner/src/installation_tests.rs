@@ -279,10 +279,12 @@ printf %s "$AHI_INSTALL_PREFIX" >"$prefix/Libs/two"
     let prepared = prepare(&contract).unwrap();
 
     let logical = contract.install_prefix.as_os_str().as_bytes();
-    assert!(prepared
-        .products
-        .iter()
-        .all(|product| product.contents == logical));
+    assert!(
+        prepared
+            .products
+            .iter()
+            .all(|product| product.contents == logical)
+    );
     assert_no_private_stages(&contract);
 }
 

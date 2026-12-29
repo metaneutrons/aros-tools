@@ -361,7 +361,7 @@ fn last_arg_value(body: &str, key: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::make_vars::{collect_vars, collect_vars_with_context};
-    use crate::parser::{join_continuations, TargetContext};
+    use crate::parser::{TargetContext, join_continuations};
     use std::path::PathBuf;
 
     const ACPICA: &str = r#"
@@ -420,9 +420,10 @@ ACPICAPSPECS := $(ACPICAARCHBASE)-aros.diff:$(ACPICAARCHBASE):-f,-p1
         let d = &decls[0];
         // $(ACPICAREPOSITORIES) -> the three origins, with $(INTELID) resolved.
         assert!(d.origins.contains("cache://"));
-        assert!(d
-            .origins
-            .contains("https://downloadmirror.intel.com/917611"));
+        assert!(
+            d.origins
+                .contains("https://downloadmirror.intel.com/917611")
+        );
         assert!(d.origins.contains("https://axrt.org/download/thirdparty"));
         // $(ACPICAPSPECS) -> patch:subdir:options, all substituted.
         assert_eq!(
@@ -483,10 +484,12 @@ ACPICAPSPECS := $(ACPICAARCHBASE)-aros.diff:$(ACPICAARCHBASE):-f,-p1
                     )
                 });
                 assert_eq!(fetch.archive, format!("llvm-project-{version}.src"));
-                assert!(fetch
-                    .patches
-                    .split_whitespace()
-                    .any(|patch| patch.ends_with(":-p1")));
+                assert!(
+                    fetch
+                        .patches
+                        .split_whitespace()
+                        .any(|patch| patch.ends_with(":-p1"))
+                );
             } else {
                 assert!(project.is_none(), "{fetches:#?}");
                 let fetch = components.unwrap();

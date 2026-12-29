@@ -9,11 +9,12 @@ use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
 use aros_common::{
-    measure_regular_file, payload_casefold_path_key, publish_prepared_tree_noclobber, sha256_file,
-    toolchain_tree_inventory, ArosToolchainManifest, Sha256Digest, AROS_TOOLCHAIN_MANIFEST_FILE,
-    AROS_TOOLCHAIN_MANIFEST_SCHEMA, AROS_TOOLCHAIN_MANIFEST_SCHEMA_V2,
+    AROS_TOOLCHAIN_MANIFEST_FILE, AROS_TOOLCHAIN_MANIFEST_SCHEMA,
+    AROS_TOOLCHAIN_MANIFEST_SCHEMA_V2, ArosToolchainManifest, Sha256Digest, measure_regular_file,
+    payload_casefold_path_key, publish_prepared_tree_noclobber, sha256_file,
+    toolchain_tree_inventory,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 use xz2::write::XzEncoder;
 
@@ -1291,7 +1292,7 @@ mod tests {
 
     #[cfg(unix)]
     fn write_fixture_candidate(root: &Path) {
-        use std::os::unix::fs::{symlink, PermissionsExt as _};
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
 
         fs::create_dir_all(root.join("share/Größe")).unwrap();
         fs::set_permissions(root.join("share"), fs::Permissions::from_mode(0o755)).unwrap();
@@ -1317,9 +1318,11 @@ mod tests {
         .unwrap();
         let bytes = pretty_json(&fixture["manifest"]).unwrap();
         assert_eq!(sha256_bytes(&bytes).as_str(), fixture["manifest_sha256"]);
-        assert!(String::from_utf8(bytes)
-            .unwrap()
-            .contains("Gr\\u00f6\\u00dfe"));
+        assert!(
+            String::from_utf8(bytes)
+                .unwrap()
+                .contains("Gr\\u00f6\\u00dfe")
+        );
     }
 
     #[cfg(unix)]
@@ -1528,10 +1531,12 @@ mod tests {
         let manifest: ArosToolchainManifest =
             serde_json::from_slice(&fs::read(first.manifest).unwrap()).unwrap();
         manifest.validate().unwrap();
-        assert!(manifest
-            .files
-            .iter()
-            .all(|entry| !entry.path.starts_with('.')));
+        assert!(
+            manifest
+                .files
+                .iter()
+                .all(|entry| !entry.path.starts_with('.'))
+        );
         let verification = crate::package_verify::PackageVerificationRequest {
             package_dir: first.output_dir.clone(),
             release_id: "fixture-release".into(),

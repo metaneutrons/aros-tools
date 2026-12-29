@@ -6,12 +6,12 @@ use std::time::Instant;
 use aros_common::{CancellationToken, Sha256Digest};
 
 use super::{
-    checked_directory, compiler_root, encode, error, preflight, proof_record, proof_snapshot,
-    read_regular_bounded, remaining, sha256_bytes, CompletedLlvmSdkLinks, LinkRecord,
-    LlvmSdkApplicationPlanRequest, LlvmSdkLinkRequest, RelocatedSdk,
+    CompletedLlvmSdkLinks, LinkRecord, LlvmSdkApplicationPlanRequest, LlvmSdkLinkRequest,
+    RelocatedSdk, checked_directory, compiler_root, encode, error, preflight, proof_record,
+    proof_snapshot, read_regular_bounded, remaining, sha256_bytes,
 };
 use crate::compatibility::llvm_sdk_application_plan;
-use crate::{canonical, ContractError};
+use crate::{ContractError, canonical};
 
 /// Reconstruct a local LLVM SDK proof from independently selected inputs.
 ///

@@ -276,13 +276,13 @@ pub fn write_sd_image(
     aros_common::outputln!("  • Target:     {}", candidate.summary());
     aros_common::outputln!("  • Token:      {expected_token}");
 
-    if let Some(provided) = confirmation {
-        if provided != expected_token {
-            miette::bail!(
-                "Confirmation token does not match the currently verified image and disk '{}'; no disk was opened.",
-                selected_scan_id
-            );
-        }
+    if let Some(provided) = confirmation
+        && provided != expected_token
+    {
+        miette::bail!(
+            "Confirmation token does not match the currently verified image and disk '{}'; no disk was opened.",
+            selected_scan_id
+        );
     }
     if dry_run || confirmation.is_none() {
         if confirmation.is_none() {

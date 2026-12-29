@@ -2,12 +2,12 @@
 
 use super::supports_genmodule_client_archives;
 use super::{
-    catalog_compile_target_for_source, define_header_compile_targets, normalize_root_relative_path,
-    relative_catalog_source_parent, source_is_flexcat_product, source_shares_logical_directory,
     AhiBuildDecl, BTreeSet, CatalogDecl, ConfigureBuildDecl, DefineHeaderDecl, DependencyGraph,
     ExternalCMakeDecl, FetchDecl, FlexCatHeaderDecl, FlexCatSourceDecl, GrubBuildDecl, HashMap,
     HashSet, HeaderTransformDecl, IconSet, IconTarget, IlbmSourceDecl, ModuleType, Path,
-    PythonOutputsDecl, TargetDefinition,
+    PythonOutputsDecl, TargetDefinition, catalog_compile_target_for_source,
+    define_header_compile_targets, normalize_root_relative_path, relative_catalog_source_parent,
+    source_is_flexcat_product, source_shares_logical_directory,
 };
 use crate::ast::PythonGeneratorJob;
 
@@ -259,10 +259,10 @@ impl DependencyGraph {
             let mut consumers = BTreeSet::new();
             for target in targets.values() {
                 let mut matches_source = |directory: &Path, source: &str| {
-                    if source_shares_logical_directory(directory, source, &source_parent) {
-                        if let Some(consumer) = catalog_compile_target_for_source(target, source) {
-                            consumers.insert(consumer);
-                        }
+                    if source_shares_logical_directory(directory, source, &source_parent)
+                        && let Some(consumer) = catalog_compile_target_for_source(target, source)
+                    {
+                        consumers.insert(consumer);
                     }
                 };
 
@@ -302,10 +302,10 @@ impl DependencyGraph {
             let mut consumers = BTreeSet::new();
             for target in targets.values() {
                 let mut matches_source = |directory: &Path, source: &str| {
-                    if source_is_flexcat_product(directory, source, &expected) {
-                        if let Some(consumer) = catalog_compile_target_for_source(target, source) {
-                            consumers.insert(consumer);
-                        }
+                    if source_is_flexcat_product(directory, source, &expected)
+                        && let Some(consumer) = catalog_compile_target_for_source(target, source)
+                    {
+                        consumers.insert(consumer);
                     }
                 };
 
@@ -407,10 +407,10 @@ impl DependencyGraph {
                             .is_some_and(|suffix| suffix.starts_with('/'))
                 })
                 .max_by_key(|fetch| fetch.destination.len());
-            if let Some(fetch) = owner {
-                if !self.source_inventory_fetches.contains(&fetch.name) {
-                    self.source_inventory_fetches.push(fetch.name.clone());
-                }
+            if let Some(fetch) = owner
+                && !self.source_inventory_fetches.contains(&fetch.name)
+            {
+                self.source_inventory_fetches.push(fetch.name.clone());
             }
         }
         self.source_inventory_fetches.sort();

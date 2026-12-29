@@ -7,19 +7,19 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt as _};
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
 use std::time::Duration;
 
 use aros_common::native_consumer_contract::load_bound_native_consumer_contract;
 use aros_common::toolchain_layout::ToolchainToolLayout;
 use aros_common::{
-    elf, measure_tree_content_cas, sha256_bytes, ArosCompilerIdentity, CancellationToken,
-    TargetProfile,
+    ArosCompilerIdentity, CancellationToken, TargetProfile, elf, measure_tree_content_cas,
+    sha256_bytes,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::{execute_native_sdk_links, readback_native_sdk_links, NativeSdkLinkRequest};
+use super::{NativeSdkLinkRequest, execute_native_sdk_links, readback_native_sdk_links};
 
 const CONTRACT_FILE: &str = "native-consumer-v1.json";
 const BINDING_FILE: &str = "aros-native-consumer-binding.json";

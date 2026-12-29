@@ -6,19 +6,19 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt as _};
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 
 use aros_common::{
-    copy_tree_from_snapshot_nofollow, sha256_bytes, Sha256Digest, AROS_TOOLCHAIN_MANIFEST_FILE,
+    AROS_TOOLCHAIN_MANIFEST_FILE, Sha256Digest, copy_tree_from_snapshot_nofollow, sha256_bytes,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
 use super::{
-    package_finished_candidate, persist_finished_candidate, readback_finished_candidate,
-    FinishedCandidatePackage, FinishedCandidateReadback, FinishedCandidateRequest, PhaseOutput,
-    PhaseReceipt, PHASES,
+    FinishedCandidatePackage, FinishedCandidateReadback, FinishedCandidateRequest, PHASES,
+    PhaseOutput, PhaseReceipt, package_finished_candidate, persist_finished_candidate,
+    readback_finished_candidate,
 };
 use crate::package::PackageRequest;
 use crate::plan::{Executor, Identity};
@@ -292,13 +292,15 @@ impl Fixture {
                 self.output.join(".aros-native-toolchain-stage")
             };
             let outputs = if index == 3 {
-                vec![serde_json::to_value(PhaseOutput {
-                    path: self.compiler_checkpoint_receipt_path.clone(),
-                    kind: "file".into(),
-                    sha256: sha256_bytes(self.compiler_checkpoint_bytes),
-                    size: u64::try_from(self.compiler_checkpoint_bytes.len()).unwrap(),
-                })
-                .unwrap()]
+                vec![
+                    serde_json::to_value(PhaseOutput {
+                        path: self.compiler_checkpoint_receipt_path.clone(),
+                        kind: "file".into(),
+                        sha256: sha256_bytes(self.compiler_checkpoint_bytes),
+                        size: u64::try_from(self.compiler_checkpoint_bytes.len()).unwrap(),
+                    })
+                    .unwrap(),
+                ]
             } else if index == 5 {
                 crate::native_family::collector_outputs(&self.profile)
                     .into_iter()
@@ -348,10 +350,12 @@ fn reads_complete_candidate_after_old_llvm_checkpoint_cleanup_and_packages_v2() 
     assert!(
         proof.regular_file_bytes() > u64::try_from(b"synthetic compiler payload\n".len()).unwrap()
     );
-    assert!(!fixture
-        .output
-        .join(".aros-native-toolchain-stage/toolchain/bin/llvm-config")
-        .exists());
+    assert!(
+        !fixture
+            .output
+            .join(".aros-native-toolchain-stage/toolchain/bin/llvm-config")
+            .exists()
+    );
     assert!(!fixture.candidate().join("bin/llvm-config").exists());
 
     let before = proof.payload_sha256().clone();
@@ -365,12 +369,14 @@ fn reads_complete_candidate_after_old_llvm_checkpoint_cleanup_and_packages_v2() 
         before.as_str(),
         "the normalized package inventory must not be reported as the raw candidate digest"
     );
-    assert!(package
-        .verified()
-        .manifest
-        .files
-        .iter()
-        .all(|entry| entry.path != ".installflag-fixture"));
+    assert!(
+        package
+            .verified()
+            .manifest
+            .files
+            .iter()
+            .all(|entry| entry.path != ".installflag-fixture")
+    );
     assert!(package.package_output().archive.is_file());
     assert_eq!(
         package.package_output().archive_sha256,

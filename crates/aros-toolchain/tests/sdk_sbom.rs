@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::{symlink, MetadataExt};
+use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
 
 use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget};
-use aros_common::{sha256_bytes, toolchain_tree_inventory_excluding, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes, toolchain_tree_inventory_excluding};
 use aros_toolchain::sdk_package::{self, SdkPackageRequest, SdkVerificationRequest};
 use aros_toolchain::sdk_sbom::build_measured_sdk_sbom;
 use serde_json::Value;
@@ -224,10 +224,12 @@ fn archive_payload_and_source_identity_changes_change_the_document() {
     assert_ne!(original_bytes, changed_bytes);
     let document: Value = serde_json::from_slice(&changed_bytes).unwrap();
     assert_eq!(document["creationInfo"]["created"], "2000-01-01T00:00:01Z");
-    assert!(document["packages"][0]["sourceInfo"]
-        .as_str()
-        .unwrap()
-        .contains(&"3".repeat(40)));
+    assert!(
+        document["packages"][0]["sourceInfo"]
+            .as_str()
+            .unwrap()
+            .contains(&"3".repeat(40))
+    );
 }
 
 #[test]

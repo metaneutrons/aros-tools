@@ -9,7 +9,7 @@ pub use producer::SyncValidation;
 use crate::{build_tools, observability, repo};
 use aros_common::{CommitState, DiagnosticCode, DiagnosticStage, PublicationFailureClass};
 use gitmodules::direct_submodules;
-use miette::{bail, IntoDiagnostic, Result, WrapErr};
+use miette::{IntoDiagnostic, Result, WrapErr, bail};
 use repository_security::{
     reject_network_config, repository_semantics, verify_expected_upstream, verify_remote_urls,
 };
@@ -529,7 +529,9 @@ impl SyncSnapshot {
             || submodules != self.submodules
             || repository_semantics != self.repository_semantics
         {
-            bail!("the branch, index, worktree, or submodule state changed after the synchronization snapshot");
+            bail!(
+                "the branch, index, worktree, or submodule state changed after the synchronization snapshot"
+            );
         }
         Ok(())
     }
@@ -544,8 +546,8 @@ fn classify_relation(repo_root: &Path, head: &str, upstream: &str) -> Result<Rel
         (false, false, true) => Ok(Relation::Ahead),
         _ => {
             bail!(
-            "the current branch and fetched upstream branch have diverged; no merge was attempted. Integrate upstream through a reviewed branch or pull request"
-        );
+                "the current branch and fetched upstream branch have diverged; no merge was attempted. Integrate upstream through a reviewed branch or pull request"
+            );
         }
     }
 }
@@ -826,7 +828,9 @@ fn rollback_fast_forward(
         || restored_submodules != snapshot.submodules
         || restored_semantics != snapshot.repository_semantics
     {
-        bail!("source rollback did not restore the recorded branch, index, submodule, and repository-semantic state");
+        bail!(
+            "source rollback did not restore the recorded branch, index, submodule, and repository-semantic state"
+        );
     }
     Ok(())
 }
@@ -1221,7 +1225,7 @@ impl RepoLock {
         bail!("source synchronization locking is not supported on this platform");
         #[cfg(unix)]
         {
-            use rustix::fs::{flock, open, FlockOperation, Mode, OFlags};
+            use rustix::fs::{FlockOperation, Mode, OFlags, flock, open};
 
             let descriptor = open(
                 &path,
@@ -1271,7 +1275,7 @@ impl RepoLock {
         bail!("source synchronization locking is not supported on this platform");
         #[cfg(unix)]
         let (identity, contents) = {
-            use rustix::fs::{open, Mode, OFlags};
+            use rustix::fs::{Mode, OFlags, open};
 
             let descriptor = open(
                 &self.path,
@@ -1681,7 +1685,9 @@ fn validate_url(value: &str, label: &str) -> Result<TransportKind> {
         return Ok(TransportKind::Local);
     }
     if value.contains("://") || value.contains("::") {
-        bail!("{label} uses an unsupported Git transport; only HTTPS, SSH, and local paths are accepted");
+        bail!(
+            "{label} uses an unsupported Git transport; only HTTPS, SSH, and local paths are accepted"
+        );
     }
     if let Some((authority, path)) = value.split_once(':') {
         let (identity, hostname) = authority

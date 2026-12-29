@@ -12,19 +12,19 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use aros_common::{
-    sha256_bytes, ArosCompilerIdentity, ArosToolchainManifest, CancellationToken, Sha256Digest,
+    ArosCompilerIdentity, ArosToolchainManifest, CancellationToken, Sha256Digest, sha256_bytes,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::{execute_native_compatibility_with_export, NativeCompatibilityInputClaims};
+use super::{NativeCompatibilityInputClaims, execute_native_compatibility_with_export};
+use crate::ContractError;
 use crate::compatibility::{
-    readback_portable_native_compatibility, NativeCompatibilityExpectedPackage,
-    PortableNativeCompatibilityRequest, PORTABLE_NATIVE_COMPATIBILITY_MANIFEST,
+    NativeCompatibilityExpectedPackage, PORTABLE_NATIVE_COMPATIBILITY_MANIFEST,
+    PortableNativeCompatibilityRequest, readback_portable_native_compatibility,
 };
 use crate::profiles::{Profile, Profiles};
 use crate::recipe::GitObjectId;
-use crate::ContractError;
 
 #[derive(Debug, Clone)]
 struct FixtureBytesIdentity {
@@ -166,9 +166,11 @@ fn detached_gnu_rv32_execution() -> &'static DetachedExecution {
 fn measured_inputs_and_export_rebind_rootlessly_to_independent_selection() {
     let fixture = detached_gnu_rv32_execution();
     assert!(!fixture.original_root.exists());
-    assert!(fixture
-        .files
-        .contains_key(PORTABLE_NATIVE_COMPATIBILITY_MANIFEST));
+    assert!(
+        fixture
+            .files
+            .contains_key(PORTABLE_NATIVE_COMPATIBILITY_MANIFEST)
+    );
 
     let claims =
         NativeCompatibilityInputClaims::parse(&fixture.input_bytes, &fixture.input_sha256).unwrap();

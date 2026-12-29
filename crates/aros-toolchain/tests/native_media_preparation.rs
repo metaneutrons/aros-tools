@@ -2,7 +2,7 @@
 
 use aros_common::sha256_bytes;
 use aros_toolchain::native_media_preparation::bind_native_media_preparation_inputs;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
 fn source(root: &Path, name: &str) -> Value {
@@ -120,7 +120,7 @@ fn refuses_patch_parser_delimiters_and_unsupported_options() {
 fn expired_preflight_and_cancellation_refuse_before_opening_inputs_or_reservation() {
     use aros_common::CancellationToken;
     use aros_toolchain::native_media_preparation::{
-        prepare_native_media, NativeMediaPreparationRequest,
+        NativeMediaPreparationRequest, prepare_native_media,
     };
     use std::time::{Duration, Instant};
 
@@ -140,16 +140,20 @@ fn expired_preflight_and_cancellation_refuse_before_opening_inputs_or_reservatio
         timeout: Duration::from_secs(1),
         cancellation: &cancellation,
     };
-    assert!(prepare_native_media(&request)
-        .unwrap_err()
-        .to_string()
-        .contains("deadline expired"));
+    assert!(
+        prepare_native_media(&request)
+            .unwrap_err()
+            .to_string()
+            .contains("deadline expired")
+    );
     assert!(!source.exists() && !work_parent.exists());
     request.started_at = Instant::now();
     cancellation.cancel();
-    assert!(prepare_native_media(&request)
-        .unwrap_err()
-        .to_string()
-        .contains("live positive budgets"));
+    assert!(
+        prepare_native_media(&request)
+            .unwrap_err()
+            .to_string()
+            .contains("live positive budgets")
+    );
     assert!(!source.exists() && !work_parent.exists());
 }

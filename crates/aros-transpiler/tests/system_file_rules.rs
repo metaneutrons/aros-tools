@@ -6,8 +6,8 @@
 //! reported instead of being staged in part.
 
 use aros_transpiler::{
-    ast::ParsedMmakefile, dirs::DirVars, generate_cmake, parse_mmakefile_with_dirs_and_context,
-    DependencyGraph, TargetContext,
+    DependencyGraph, TargetContext, ast::ParsedMmakefile, dirs::DirVars, generate_cmake,
+    parse_mmakefile_with_dirs_and_context,
 };
 use std::fs;
 
@@ -178,9 +178,11 @@ fn a_prerequisite_that_is_a_metatarget_becomes_an_edge() {
     let mut graph = DependencyGraph::new();
     assert!(graph.add_system_files(parsed.system_files).is_empty());
     assert_eq!(graph.system_files.len(), 2);
-    assert!(graph.meta_targets["fixture"]
-        .iter()
-        .any(|name| name == "other"));
+    assert!(
+        graph.meta_targets["fixture"]
+            .iter()
+            .any(|name| name == "other")
+    );
     let cmake = generate_cmake(&graph);
     assert_eq!(cmake.matches("aros_copy_system_files(").count(), 2);
     assert!(cmake.contains("/SYS/Devs/one"), "{cmake}");

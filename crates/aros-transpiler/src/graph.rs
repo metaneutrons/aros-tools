@@ -11,7 +11,7 @@ use crate::flexcat::{FlexCatHeaderDecl, FlexCatSourceDecl};
 use crate::icons::{IconSet, IconTarget};
 use crate::ilbm::IlbmSourceDecl;
 use crate::includes::ArchIncludeDecl;
-use crate::packages::{runtime_name, ResolvedPackageMember};
+use crate::packages::{ResolvedPackageMember, runtime_name};
 use aros_common::{ArosError, Result};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};

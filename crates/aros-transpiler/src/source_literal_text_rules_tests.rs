@@ -387,9 +387,11 @@ fn selected_literal_outputs_include_catalog_resources_and_icons() {
         .unwrap();
     let mut amiga = target("m68k", "");
     amiga.platform = Some("amiga".into());
-    assert!(graph
-        .validate_literal_text_claims(&selected, &amiga)
-        .is_err());
+    assert!(
+        graph
+            .validate_literal_text_claims(&selected, &amiga)
+            .is_err()
+    );
     // Unknown conditions cannot discard a possible competing writer.
     graph.icons[0].condition = Some("UNKNOWN_SELECTOR STREQUAL \"amiga\"".into());
     assert_output_collision(&graph);
@@ -745,9 +747,11 @@ fn rejects_unsafe_output_paths_and_non_source_prerequisites() {
         None,
     );
     assert!(declarations.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("safe direct file")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("safe direct file"))
+    );
 
     let wrong_input = generic_source().replace(
         ": $(SRCDIR)/$(CURDIR)/mmakefile.src",
@@ -761,9 +765,11 @@ fn rejects_unsafe_output_paths_and_non_source_prerequisites() {
         None,
     );
     assert!(declarations.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("is not its source mmakefile")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("is not its source mmakefile"))
+    );
 }
 
 #[test]
@@ -783,9 +789,11 @@ fn rejects_duplicate_file_rules_for_one_generated_output() {
         None,
     );
     assert!(declarations.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("duplicate ordinary file rules")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("duplicate ordinary file rules"))
+    );
 }
 
 #[test]
@@ -808,9 +816,11 @@ fn rejects_unknown_recipe_state_and_duplicate_owner_or_output_claims() {
         Some(&states),
     );
     assert!(declarations.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("undecided Make conditional")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("undecided Make conditional"))
+    );
 
     let duplicate_owner = format!(
         "{}#MM\nfixture-generated : $(GENDIR)/$(CURDIR)/generated.h\n",
@@ -824,9 +834,11 @@ fn rejects_unknown_recipe_state_and_duplicate_owner_or_output_claims() {
         None,
     );
     assert!(declarations.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("duplicate active aggregates")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("duplicate active aggregates"))
+    );
 
     let duplicate_output = format!(
         "{}#MM\nother-generated : $(GENDIR)/$(CURDIR)/generated.h\n",
@@ -840,9 +852,11 @@ fn rejects_unknown_recipe_state_and_duplicate_owner_or_output_claims() {
         None,
     );
     assert!(declarations.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("duplicate active owners")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("duplicate active owners"))
+    );
 }
 
 #[test]
@@ -856,9 +870,11 @@ fn requires_bare_marker_and_recipe_file_provider_relationship() {
     let (declarations, rejections) =
         scan(&root, Path::new("compiler/example"), &inline, &target, None);
     assert!(declarations.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("bare `#MM` marker")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("bare `#MM` marker"))
+    );
 
     let recipe_on_aggregate = generic_source().replace(
         "fixture-generated : $(GENDIR)/$(CURDIR)/generated.h\n",
@@ -872,7 +888,9 @@ fn requires_bare_marker_and_recipe_file_provider_relationship() {
         None,
     );
     assert!(declarations.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("no ordinary Make recipe")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("no ordinary Make recipe"))
+    );
 }

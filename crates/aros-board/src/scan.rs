@@ -5,7 +5,7 @@
 //! must resolve a paired USB identity again before binding a service.
 
 use super::UsbEcmAdapter;
-use if_addrs::{get_if_addrs, IfAddr};
+use if_addrs::{IfAddr, get_if_addrs};
 use miette::Result;
 use std::fmt::Write;
 use std::net::Ipv4Addr;

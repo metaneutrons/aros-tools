@@ -6,24 +6,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
+use crate::ContractError;
 use crate::package::PackageFormat;
 use crate::package_verify::{PackageAssetPaths, PackageVerificationRequest};
 use crate::release_index_v2::{
-    expected_artifacts, expected_inventory_for_assets, safe_release_id, validate_base_url,
-    validate_required_paths, NativeReleaseIndexV2, CHECKSUMS_NAME, INDEX_NAME, PROVENANCE_NAME,
+    CHECKSUMS_NAME, INDEX_NAME, NativeReleaseIndexV2, PROVENANCE_NAME, expected_artifacts,
+    expected_inventory_for_assets, safe_release_id, validate_base_url, validate_required_paths,
 };
 #[cfg(unix)]
 use crate::release_index_v2_readback::{
-    measure_sdk_packages, validate_sdk_package_selections, IndexedSdkPackageV2,
+    IndexedSdkPackageV2, measure_sdk_packages, validate_sdk_package_selections,
 };
 use crate::release_index_v2_readback::{
-    require_exact_inventory, validate_directory_path, verify_bound_documents,
-    verify_input_collection, verify_required_paths, verify_static_support, MAX_METADATA_BYTES,
+    MAX_METADATA_BYTES, require_exact_inventory, validate_directory_path, verify_bound_documents,
+    verify_input_collection, verify_required_paths, verify_static_support,
 };
 use crate::release_inputs::ReleaseInputs;
-use crate::ContractError;
 
 const MAX_ENVIRONMENT_DEPTH: usize = 64;
 const MAX_FORBIDDEN_PREFIXES: usize = 64;
@@ -220,10 +220,12 @@ pub fn build_measured_index_v2(
     let record = {
         let mut record = record;
         if !sdk_packages.is_empty() {
-            record["sdks"] = json!(sdk_packages
-                .iter()
-                .map(IndexedSdkPackageV2::lock)
-                .collect::<Vec<_>>());
+            record["sdks"] = json!(
+                sdk_packages
+                    .iter()
+                    .map(IndexedSdkPackageV2::lock)
+                    .collect::<Vec<_>>()
+            );
         }
         record
     };

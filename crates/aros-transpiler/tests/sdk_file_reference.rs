@@ -4,8 +4,8 @@
 //! rule. It is not a Codesets build or a full SDK qualification.
 
 use aros_transpiler::{
-    dirs::DirVars, generate_cmake, parse_mmakefile_with_dirs_and_context, DependencyGraph,
-    TargetContext,
+    DependencyGraph, TargetContext, dirs::DirVars, generate_cmake,
+    parse_mmakefile_with_dirs_and_context,
 };
 use std::{
     fs,
@@ -25,11 +25,13 @@ fn actual_p4_autoinit_specs_copy_matches_source_bytes_and_repairs_missing_output
     let root = required_directory("AROS_TEST_P4_SOURCE_ROOT");
     let (profile, loaded) = guition::load(&root);
     for path in ["compiler/autoinit/auto", "compiler/autoinit/mmakefile.src"] {
-        assert!(loaded
-            .contract
-            .inputs
-            .iter()
-            .any(|input| input.path == path));
+        assert!(
+            loaded
+                .contract
+                .inputs
+                .iter()
+                .any(|input| input.path == path)
+        );
     }
     let selectors = profile.transpiler.as_ref().unwrap();
     let make_variables = loaded
@@ -117,7 +119,10 @@ include("{}")
         aros_common::sha256_bytes(&fs::read(root.join("compiler/autoinit/auto")).unwrap()),
         digest
     );
-    println!("actual source autoinit specs: {} bytes, SHA256 {digest}; byte-exact staging/no-op/repair pass", original.len());
+    println!(
+        "actual source autoinit specs: {} bytes, SHA256 {digest}; byte-exact staging/no-op/repair pass",
+        original.len()
+    );
 }
 
 #[test]

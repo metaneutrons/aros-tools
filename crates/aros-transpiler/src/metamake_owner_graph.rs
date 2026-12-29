@@ -952,19 +952,23 @@ mod tests {
             ..Limits::default()
         };
         let globals = BTreeMap::from([("BOUND".into(), "x".repeat(4095))]);
-        assert!(MetaMakeOwnerGraph::parse_expanded_files(
-            &file_map(&[("rules", "#MM $(BOUND)\n")]),
-            &globals,
-            limits,
-        )
-        .is_ok());
-        assert!(MetaMakeOwnerGraph::parse_expanded_files(
-            &file_map(&[("rules", "#MM x$(BOUND)\n")]),
-            &globals,
-            limits,
-        )
-        .unwrap_err()
-        .contains("identity byte limit"));
+        assert!(
+            MetaMakeOwnerGraph::parse_expanded_files(
+                &file_map(&[("rules", "#MM $(BOUND)\n")]),
+                &globals,
+                limits,
+            )
+            .is_ok()
+        );
+        assert!(
+            MetaMakeOwnerGraph::parse_expanded_files(
+                &file_map(&[("rules", "#MM x$(BOUND)\n")]),
+                &globals,
+                limits,
+            )
+            .unwrap_err()
+            .contains("identity byte limit")
+        );
         for length in [255, 256] {
             let name = "V".repeat(length);
             let globals = BTreeMap::from([(name.clone(), "target".into())]);
@@ -1034,14 +1038,16 @@ mod tests {
     #[test]
     fn explicit_absence_is_not_a_default_for_other_unbound_variables() {
         let files = file_map(&[("rules", "#MM root-$(UNPROVEN)\n")]);
-        assert!(MetaMakeOwnerGraph::parse_with_declared_absence(
-            &files,
-            &BTreeMap::new(),
-            &BTreeSet::from(["ABSENT".into()]),
-            Limits::default(),
-        )
-        .unwrap_err()
-        .contains("unbound"));
+        assert!(
+            MetaMakeOwnerGraph::parse_with_declared_absence(
+                &files,
+                &BTreeMap::new(),
+                &BTreeSet::from(["ABSENT".into()]),
+                Limits::default(),
+            )
+            .unwrap_err()
+            .contains("unbound")
+        );
     }
 
     #[test]
@@ -1052,13 +1058,15 @@ mod tests {
             BTreeSet::from(["BAD)".into()]),
             BTreeSet::from(["x".repeat(252)]),
         ] {
-            assert!(MetaMakeOwnerGraph::parse_with_declared_absence(
-                &BTreeMap::new(),
-                &globals(&[("VALUE", "bound")]),
-                &absent,
-                Limits::default(),
-            )
-            .is_err());
+            assert!(
+                MetaMakeOwnerGraph::parse_with_declared_absence(
+                    &BTreeMap::new(),
+                    &globals(&[("VALUE", "bound")]),
+                    &absent,
+                    Limits::default(),
+                )
+                .is_err()
+            );
         }
     }
 
@@ -1149,11 +1157,13 @@ mod tests {
             graph.dependencies("root").unwrap(),
             &BTreeSet::from(["active".into(), "tail".into()])
         );
-        assert!(graph
-            .select(&["root".into()], Limits::default())
-            .unwrap()
-            .missing_endpoints
-            .is_empty());
+        assert!(
+            graph
+                .select(&["root".into()], Limits::default())
+                .unwrap()
+                .missing_endpoints
+                .is_empty()
+        );
         let final_byte =
             parse(&[("rules", "#MM- root : active \\\n##MM ends-in-x\n")], &[]).unwrap();
         assert_eq!(
@@ -1283,11 +1293,13 @@ bare-$(CPU) : ignored-prereq
             MetaMakeOwnerGraph::parse_expanded_files(&files, &globals(&[("EMPTY", "")]), limits)
                 .unwrap();
         assert!(graph.known_targets().contains(""));
-        assert!(graph
-            .select(&["selected".into()], limits)
-            .unwrap()
-            .missing_endpoints
-            .is_empty());
+        assert!(
+            graph
+                .select(&["selected".into()], limits)
+                .unwrap()
+                .missing_endpoints
+                .is_empty()
+        );
         assert_eq!(
             graph
                 .select(&["foreign".into()], limits)
@@ -1324,12 +1336,14 @@ bare-$(CPU) : ignored-prereq
             max_edges: 3,
             ..Limits::default()
         };
-        assert!(MetaMakeOwnerGraph::parse_expanded_files(
-            &file_map(&[("x", "#MM one two : a b\n")]),
-            &globals(&[]),
-            limits,
-        )
-        .is_err());
+        assert!(
+            MetaMakeOwnerGraph::parse_expanded_files(
+                &file_map(&[("x", "#MM one two : a b\n")]),
+                &globals(&[]),
+                limits,
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1338,12 +1352,14 @@ bare-$(CPU) : ignored-prereq
             max_total_identity_copy_bytes: 10,
             ..Limits::default()
         };
-        assert!(MetaMakeOwnerGraph::parse_expanded_files(
-            &file_map(&[("x", "#MM one two : a b\n")]),
-            &globals(&[]),
-            parse_limits,
-        )
-        .is_err());
+        assert!(
+            MetaMakeOwnerGraph::parse_expanded_files(
+                &file_map(&[("x", "#MM one two : a b\n")]),
+                &globals(&[]),
+                parse_limits,
+            )
+            .is_err()
+        );
 
         let graph = parse(&[("x", "#MM root : child\n#MM child\n")], &[]).unwrap();
         let selection_limits = Limits {
@@ -1360,24 +1376,28 @@ bare-$(CPU) : ignored-prereq
             max_global_bindings: 1,
             ..Limits::default()
         };
-        assert!(MetaMakeOwnerGraph::parse_expanded_files(
-            &file_map(&[("x", "#MM root\n")]),
-            &bindings,
-            limits,
-        )
-        .is_err());
+        assert!(
+            MetaMakeOwnerGraph::parse_expanded_files(
+                &file_map(&[("x", "#MM root\n")]),
+                &bindings,
+                limits,
+            )
+            .is_err()
+        );
 
         let bindings = globals(&[("A", "123456")]);
         let limits = Limits {
             max_global_bytes: 3,
             ..Limits::default()
         };
-        assert!(MetaMakeOwnerGraph::parse_expanded_files(
-            &file_map(&[("x", "#MM root\n")]),
-            &bindings,
-            limits,
-        )
-        .is_err());
+        assert!(
+            MetaMakeOwnerGraph::parse_expanded_files(
+                &file_map(&[("x", "#MM root\n")]),
+                &bindings,
+                limits,
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1531,11 +1551,13 @@ bare-$(CPU) : ignored-prereq
             max_work: 1,
             ..Limits::default()
         };
-        assert!(MetaMakeOwnerGraph::parse_expanded_files(
-            &file_map(&[("x", "#MM root\n")]),
-            &globals(&[]),
-            limits,
-        )
-        .is_err());
+        assert!(
+            MetaMakeOwnerGraph::parse_expanded_files(
+                &file_map(&[("x", "#MM root\n")]),
+                &globals(&[]),
+                limits,
+            )
+            .is_err()
+        );
     }
 }

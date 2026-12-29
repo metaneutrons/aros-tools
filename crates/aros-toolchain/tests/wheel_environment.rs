@@ -7,12 +7,12 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use aros_common::{
-    measure_tree_content_cas_bounded, sha256_bytes, sha256_file, CancellationToken,
-    TreeTraversalLimits,
+    CancellationToken, TreeTraversalLimits, measure_tree_content_cas_bounded, sha256_bytes,
+    sha256_file,
 };
 use aros_toolchain::wheel_environment::{
-    bind_wheel_environment_lock, prepare_wheel_environment, LockedWheel, WheelEnvironmentLock,
-    WheelEnvironmentRequest, WheelRuntimePin,
+    LockedWheel, WheelEnvironmentLock, WheelEnvironmentRequest, WheelRuntimePin,
+    bind_wheel_environment_lock, prepare_wheel_environment,
 };
 
 fn fixture() -> serde_json::Value {
@@ -208,10 +208,12 @@ fn actual_vendor_wheels_create_a_fresh_offline_environment_and_refuse_tamper() {
     let refusal_parent = tempfile::tempdir_in(&work_parent).unwrap();
     let refusal_path = refusal_parent.path().canonicalize().unwrap();
     request.work_parent = &refusal_path;
-    assert!(prepare_wheel_environment(&request)
-        .unwrap_err()
-        .to_string()
-        .contains("locked wheel"));
+    assert!(
+        prepare_wheel_environment(&request)
+            .unwrap_err()
+            .to_string()
+            .contains("locked wheel")
+    );
     assert_eq!(fs::read_dir(&refusal_path).unwrap().count(), 0);
     assert_eq!(
         sha256_file(&wheel_root.join("inventory.json"))

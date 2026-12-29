@@ -7,8 +7,8 @@
 use aros_common::sdk_manifest::SDK_MAX_METADATA_BYTES;
 use serde_json::json;
 
-use crate::sdk_package::{self, SdkVerificationRequest, VerifiedSdkPackage};
 use crate::ContractError;
+use crate::sdk_package::{self, SdkVerificationRequest, VerifiedSdkPackage};
 
 /// Verify one exact local SDK package and render its deterministic SPDX bytes.
 ///
@@ -70,7 +70,10 @@ pub(crate) fn sdk_spdx_bytes(package: &VerifiedSdkPackage) -> Result<Vec<u8>, Co
         identity.source.content_sha256,
         identity.source.contract_sha256,
         manifest.tree_sha256,
-        identity.target.sha256().map_err(|_| error("invalid SDK SPDX target descriptor"))?,
+        identity
+            .target
+            .sha256()
+            .map_err(|_| error("invalid SDK SPDX target descriptor"))?,
     );
     let document = json!({
         "spdxVersion": "SPDX-2.3",
@@ -124,10 +127,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use aros_common::sdk_manifest::{
-        SdkAbiValue, SdkIdentity, SdkManifest, SdkSourceIdentity, SdkTarget, SDK_MANIFEST_SCHEMA,
+        SDK_MANIFEST_SCHEMA, SdkAbiValue, SdkIdentity, SdkManifest, SdkSourceIdentity, SdkTarget,
     };
     use aros_common::{
-        sha256_bytes, toolchain_inventory_sha256, ArosToolchainManifestEntry, Sha256Digest,
+        ArosToolchainManifestEntry, Sha256Digest, sha256_bytes, toolchain_inventory_sha256,
     };
 
     use super::*;
@@ -196,16 +199,20 @@ mod tests {
         assert!(sdk_spdx_bytes(&package).is_ok());
         for size in [0, sdk_package::MAX_ARCHIVE_BYTES + 1] {
             package.archive_size = size;
-            assert!(sdk_spdx_bytes(&package)
-                .unwrap_err()
-                .to_string()
-                .contains("measured archive identity"));
+            assert!(
+                sdk_spdx_bytes(&package)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("measured archive identity")
+            );
         }
         package.archive_size = 512;
         package.archive_sha256 = Sha256Digest::parse(&"0".repeat(64)).unwrap();
-        assert!(sdk_spdx_bytes(&package)
-            .unwrap_err()
-            .to_string()
-            .contains("measured archive identity"));
+        assert!(
+            sdk_spdx_bytes(&package)
+                .unwrap_err()
+                .to_string()
+                .contains("measured archive identity")
+        );
     }
 }

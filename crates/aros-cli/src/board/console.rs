@@ -114,7 +114,7 @@ fn shell_word(word: &OsString) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{plan, ConsoleProgram};
+    use super::{ConsoleProgram, plan};
     use std::path::Path;
 
     #[test]

@@ -4,9 +4,9 @@
 //! executable basename. LLVM selects upstream's nightly variant; GNU
 //! selects both independently locked compiler components.
 
+use crate::ContractError;
 use crate::profiles::Profile;
 use crate::source_lock::{CompilerFamily, SourceLock};
-use crate::ContractError;
 
 /// Select source-owned configure arguments for the bound compiler family.
 ///
@@ -160,9 +160,11 @@ mod tests {
     fn mismatched_families_never_emit_configure_arguments() {
         let (llvm, _) = input("llvm");
         let (_, gnu_profile) = input("gnu");
-        assert!(configure_arguments(&llvm, &gnu_profile)
-            .unwrap_err()
-            .to_string()
-            .contains("AX0102"));
+        assert!(
+            configure_arguments(&llvm, &gnu_profile)
+                .unwrap_err()
+                .to_string()
+                .contains("AX0102")
+        );
     }
 }

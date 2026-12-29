@@ -11,16 +11,16 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use aros_common::toolchain_layout::{ToolchainToolLayout, TOOLCHAIN_TOOLS_FILE};
+use aros_common::toolchain_layout::{TOOLCHAIN_TOOLS_FILE, ToolchainToolLayout};
 use aros_common::{
-    open_regular_file_nofollow, validate_existing_directory_prefix_nofollow, ArosCompilerIdentity,
+    ArosCompilerIdentity, open_regular_file_nofollow, validate_existing_directory_prefix_nofollow,
 };
 use serde_json::json;
 
+use crate::ContractError;
 use crate::package_identity::compiler_identity;
 use crate::profiles::Profile;
 use crate::source_lock::{CompilerFamily, SourceLock};
-use crate::ContractError;
 
 const COLLECTOR_MANIFEST: &str = "aros-collector-tools.json";
 static STAGING_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -386,7 +386,7 @@ mod tests {
     use super::*;
     use crate::profiles::Profiles;
     use serde_json::Value;
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     const GNU_LOCK: &[u8] = include_bytes!("../tests/fixtures/gnu-source-lock-v3.json");
 
@@ -528,12 +528,14 @@ mod tests {
     fn assert_no_manifests(fixture: &Fixture) {
         assert!(!fixture.prefix.join(TOOLCHAIN_TOOLS_FILE).exists());
         assert!(!fixture.prefix.join(COLLECTOR_MANIFEST).exists());
-        assert!(!fixture
-            .prefix
-            .join(&fixture.triple)
-            .join("bin")
-            .join(COLLECTOR_MANIFEST)
-            .exists());
+        assert!(
+            !fixture
+                .prefix
+                .join(&fixture.triple)
+                .join("bin")
+                .join(COLLECTOR_MANIFEST)
+                .exists()
+        );
     }
 
     #[test]
@@ -672,13 +674,15 @@ mod tests {
         fs::rename(fixture.prefix.join(&fixture.triple), &external).unwrap();
         symlink(&external, fixture.prefix.join(&fixture.triple)).unwrap();
 
-        assert!(install(
-            &fixture.target,
-            &fixture.prefix,
-            &fixture.lock,
-            &fixture.profile
-        )
-        .is_err());
+        assert!(
+            install(
+                &fixture.target,
+                &fixture.prefix,
+                &fixture.lock,
+                &fixture.profile
+            )
+            .is_err()
+        );
         assert_eq!(fs::read(&root_collector).unwrap(), before);
         assert_eq!(
             fs::read(external.join("bin/collect-aros")).unwrap(),
@@ -713,13 +717,15 @@ mod tests {
             fs::remove_file(destination).unwrap();
             symlink(&external, destination).unwrap();
 
-            assert!(install(
-                &fixture.target,
-                &fixture.prefix,
-                &fixture.lock,
-                &fixture.profile
-            )
-            .is_err());
+            assert!(
+                install(
+                    &fixture.target,
+                    &fixture.prefix,
+                    &fixture.lock,
+                    &fixture.profile
+                )
+                .is_err()
+            );
             assert_eq!(fs::read(&external).unwrap(), b"preserve external collector");
             let unaffected = if tuple_destination {
                 &root_collector
@@ -754,13 +760,15 @@ mod tests {
                     symlink(&external, &tuple_tool).unwrap();
                 }
 
-                assert!(install(
-                    &fixture.target,
-                    &fixture.prefix,
-                    &fixture.lock,
-                    &fixture.profile
-                )
-                .is_err());
+                assert!(
+                    install(
+                        &fixture.target,
+                        &fixture.prefix,
+                        &fixture.lock,
+                        &fixture.profile
+                    )
+                    .is_err()
+                );
                 assert_eq!(fs::read(tuple_collector).unwrap(), tuple_before);
                 assert_eq!(fs::read(root_collector).unwrap(), root_before);
                 assert_no_manifests(&fixture);
@@ -783,13 +791,15 @@ mod tests {
             let root_before = fs::read(&root_collector).unwrap();
             fs::remove_file(fixture.prefix.join(format!("{}-{role}", fixture.triple))).unwrap();
 
-            assert!(install(
-                &fixture.target,
-                &fixture.prefix,
-                &fixture.lock,
-                &fixture.profile
-            )
-            .is_err());
+            assert!(
+                install(
+                    &fixture.target,
+                    &fixture.prefix,
+                    &fixture.lock,
+                    &fixture.profile
+                )
+                .is_err()
+            );
             assert_eq!(fs::read(tuple_collector).unwrap(), tuple_before);
             assert_eq!(fs::read(root_collector).unwrap(), root_before);
             assert_no_manifests(&fixture);
@@ -814,13 +824,15 @@ mod tests {
         fs::remove_file(&declared_objdump).unwrap();
         symlink(&external_objdump, &declared_objdump).unwrap();
 
-        assert!(install(
-            &fixture.target,
-            &fixture.prefix,
-            &fixture.lock,
-            &fixture.profile
-        )
-        .is_err());
+        assert!(
+            install(
+                &fixture.target,
+                &fixture.prefix,
+                &fixture.lock,
+                &fixture.profile
+            )
+            .is_err()
+        );
         assert_eq!(fs::read(&tuple_collector).unwrap(), tuple_before);
         assert_eq!(fs::read(&root_collector).unwrap(), root_before);
         assert_eq!(
@@ -845,13 +857,15 @@ mod tests {
         .unwrap()
         .clone();
 
-        assert!(install(
-            &fixture.target,
-            &fixture.prefix,
-            &fixture.lock,
-            &llvm_profile
-        )
-        .is_err());
+        assert!(
+            install(
+                &fixture.target,
+                &fixture.prefix,
+                &fixture.lock,
+                &llvm_profile
+            )
+            .is_err()
+        );
         assert_eq!(fs::read(root_collector).unwrap(), before);
         assert_no_manifests(&fixture);
     }

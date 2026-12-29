@@ -3,18 +3,17 @@
 
 use aros_common::DiagnosticCode;
 use aros_toolchain::{
-    canonical,
+    Recipe, canonical,
     plan::PlanRequest,
     snapshot::{SourceRole, SourceSnapshot},
     workspace::RunDirectories,
-    Recipe,
 };
-use std::os::unix::fs::{symlink, MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::{fs, path::Path, process::Command, time::Duration};
 
 #[path = "../src/snapshot/fixture_tests.rs"]
 mod fixture;
-use fixture::{git, Fixture, TIMEOUT};
+use fixture::{Fixture, TIMEOUT, git};
 
 #[test]
 fn three_roles_are_independent_metadata_free_copies_not_hardlinks() {
@@ -201,14 +200,10 @@ fn unsafe_missing_or_cyclic_links_never_publish_and_failed_material_is_retained(
         assert!(!fixture.work().join("source").exists());
         assert!(fixture.work().join(".source-pending").is_dir());
         assert!(!fixture.work().join(".source-pending/link").exists());
-        assert!(SourceSnapshot::prepare(
-            &run,
-            SourceRole::Source,
-            &recipe,
-            TIMEOUT,
-            &fixture.token
-        )
-        .is_err());
+        assert!(
+            SourceSnapshot::prepare(&run, SourceRole::Source, &recipe, TIMEOUT, &fixture.token)
+                .is_err()
+        );
     }
 }
 
@@ -240,11 +235,13 @@ fn revalidation_rejects_content_mode_membership_metadata_and_hardlink_changes() 
             }
             "fifo" => {
                 fs::remove_file(&file).unwrap();
-                assert!(Command::new("mkfifo")
-                    .arg(&file)
-                    .status()
-                    .unwrap()
-                    .success());
+                assert!(
+                    Command::new("mkfifo")
+                        .arg(&file)
+                        .status()
+                        .unwrap()
+                        .success()
+                );
             }
             "missing" => fs::remove_file(&file).unwrap(),
             _ => unreachable!(),
@@ -263,14 +260,16 @@ fn occupied_leaves_and_root_replacement_never_adopt_foreign_data() {
         let run = fixture.reserve();
         fs::create_dir(fixture.work().join(leaf)).unwrap();
         fs::write(fixture.work().join(leaf).join("foreign"), b"keep").unwrap();
-        assert!(SourceSnapshot::prepare(
-            &run,
-            SourceRole::Source,
-            &fixture.recipe(),
-            TIMEOUT,
-            &fixture.token
-        )
-        .is_err());
+        assert!(
+            SourceSnapshot::prepare(
+                &run,
+                SourceRole::Source,
+                &fixture.recipe(),
+                TIMEOUT,
+                &fixture.token
+            )
+            .is_err()
+        );
         assert_eq!(
             fs::read(fixture.work().join(leaf).join("foreign")).unwrap(),
             b"keep"
@@ -298,14 +297,10 @@ fn cancellation_and_invalid_deadlines_fail_without_staging_or_success() {
     let run = fixture.reserve();
     let recipe = fixture.recipe();
     for timeout in [Duration::ZERO, Duration::MAX, Duration::from_nanos(1)] {
-        assert!(SourceSnapshot::prepare(
-            &run,
-            SourceRole::Source,
-            &recipe,
-            timeout,
-            &fixture.token
-        )
-        .is_err());
+        assert!(
+            SourceSnapshot::prepare(&run, SourceRole::Source, &recipe, timeout, &fixture.token)
+                .is_err()
+        );
         assert!(!fixture.work().join(".source-pending").exists());
     }
     fixture.token.cancel();
@@ -380,8 +375,10 @@ fn changed_link_target_or_cancelled_revalidation_cannot_pass() {
     );
     drop(snapshot);
     run.release().unwrap();
-    assert!(fs::symlink_metadata(fixture.work().join("source/link"))
-        .unwrap()
-        .file_type()
-        .is_symlink());
+    assert!(
+        fs::symlink_metadata(fixture.work().join("source/link"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
 }

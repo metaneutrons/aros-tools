@@ -6,14 +6,14 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use aros_common::{
-    sha256_file, sha256_reader, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage,
+    Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage, sha256_file, sha256_reader,
 };
-use flate2::{read::GzDecoder, Compression, GzBuilder};
+use flate2::{Compression, GzBuilder, read::GzDecoder};
 use serde::{Deserialize, Serialize};
 use tar::{Archive, Builder, EntryType, Header};
 use tempfile::NamedTempFile;
 
-use crate::contract::{require_regular, PackageArgs, VerifyArgs};
+use crate::contract::{PackageArgs, VerifyArgs, require_regular};
 use crate::{ReleaseFailure, ReleaseResult};
 
 pub const MANIFEST_SCHEMA: u32 = 1;

@@ -1,10 +1,10 @@
 //! Closed source-generator admission and final target adjustments.
 
 use super::{
-    capability_diagnostics_for_targets, render_meta_token, Diagnostic, MetaTargetRule, Path,
-    TargetContext, TargetDefinition,
+    Diagnostic, MetaTargetRule, Path, TargetContext, TargetDefinition,
+    capability_diagnostics_for_targets, render_meta_token,
 };
-use crate::parser::{join_mm_continuations, META_RULE_RE};
+use crate::parser::{META_RULE_RE, join_mm_continuations};
 
 /// Adds the generator groups read from the recipes. A group whose files all
 /// have an ordinary script rule stays with those rules. Otherwise the group
@@ -204,21 +204,20 @@ pub(super) fn collect_meta_rules(
     // are empty. Record its existence without inventing an executable recipe.
     let mut marker = false;
     for line in mm_content.lines() {
-        if marker {
-            if let Some((name, _)) = line.split_once(':') {
-                if let Some(name) = name.split_whitespace().next().and_then(render_meta_token) {
-                    make_meta_providers.push(name);
-                }
-            }
+        if marker
+            && let Some((name, _)) = line.split_once(':')
+            && let Some(name) = name.split_whitespace().next().and_then(render_meta_token)
+        {
+            make_meta_providers.push(name);
         }
         if let Some(name) = line.trim().strip_prefix("#MM ") {
             // A named no-colon marker is also a nonvirtual Make provider.
             // The closed aggregate scanner verifies its unique source-local
             // ordinary rule; only the bare marker requires the next line.
-            if !name.contains(':') {
-                if let Some(name) = render_meta_token(name.trim()) {
-                    make_meta_providers.push(name);
-                }
+            if !name.contains(':')
+                && let Some(name) = render_meta_token(name.trim())
+            {
+                make_meta_providers.push(name);
             }
         }
         marker = line.trim() == "#MM";
@@ -337,7 +336,12 @@ mod tests {
             let mut rules = Vec::new();
             let errors = collect_meta_rules(
                 "#MM- root : api-$(OPT_MESAGL) driver-$(EXAMPLE_TOOLCHAINSUPPORT)$(CPU) optional-$(TARGET_RUST)\n",
-                Path::new("fixture"), Some(ctx), &[], &mut rules, &mut Vec::new(), &mut Vec::new(),
+                Path::new("fixture"),
+                Some(ctx),
+                &[],
+                &mut rules,
+                &mut Vec::new(),
+                &mut Vec::new(),
             );
             if errors.is_empty() {
                 assert_eq!(rules.len(), 1);

@@ -1,16 +1,16 @@
 //! Frontend parser, routing and public contract regressions.
 
 use super::{
+    BoardCommand, BoardInitTransport, Cli, Commands, Parser,
     cli_contract::RepositoryRequirement,
     cli_contract_render::{
         public_contract_commands, rendered_cli_contract_index, rendered_cli_contract_section,
         table_cell,
     },
     cli_contract_sections::CLI_CONTRACT_SECTIONS,
-    command_boundary, embedded_board_registry, BoardCommand, BoardInitTransport, Cli, Commands,
-    Parser,
+    command_boundary, embedded_board_registry,
 };
-use clap::{error::ErrorKind, CommandFactory};
+use clap::{CommandFactory, error::ErrorKind};
 
 const CLI_CONTRACT_INDEX: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -463,15 +463,17 @@ fn setup_local_override_requires_one_preset() {
         parse_error(&["aros", "setup", "--local", "/opt/aros"]),
         ErrorKind::MissingRequiredArgument
     );
-    assert!(Cli::try_parse_from([
-        "aros",
-        "setup",
-        "--preset",
-        "pc-x86_64",
-        "--local",
-        "/opt/aros",
-    ])
-    .is_ok());
+    assert!(
+        Cli::try_parse_from([
+            "aros",
+            "setup",
+            "--preset",
+            "pc-x86_64",
+            "--local",
+            "/opt/aros",
+        ])
+        .is_ok()
+    );
 }
 
 #[test]
@@ -522,28 +524,32 @@ fn installation_transport_modes_fail_before_repository_discovery() {
         );
     }
 
-    assert!(Cli::try_parse_from([
-        "aros",
-        "setup",
-        "--preset",
-        "pc-x86_64",
-        "--local",
-        "/opt/aros",
-        "--offline",
-    ])
-    .is_ok());
+    assert!(
+        Cli::try_parse_from([
+            "aros",
+            "setup",
+            "--preset",
+            "pc-x86_64",
+            "--local",
+            "/opt/aros",
+            "--offline",
+        ])
+        .is_ok()
+    );
     assert!(Cli::try_parse_from(["aros", "host-compiler", "install", "--offline"]).is_ok());
-    assert!(Cli::try_parse_from([
-        "aros",
-        "toolchain",
-        "install",
-        "--preset",
-        "pc-x86_64",
-        "--local",
-        "/opt/aros",
-        "--offline",
-    ])
-    .is_ok());
+    assert!(
+        Cli::try_parse_from([
+            "aros",
+            "toolchain",
+            "install",
+            "--preset",
+            "pc-x86_64",
+            "--local",
+            "/opt/aros",
+            "--offline",
+        ])
+        .is_ok()
+    );
 }
 
 #[test]
@@ -681,14 +687,16 @@ fn iso_boot_flags_require_iso_and_conflict_with_multiboot_modules() {
         ]),
         ErrorKind::ArgumentConflict
     );
-    assert!(Cli::try_parse_from([
-        "aros",
-        "test",
-        "--iso",
-        "/tmp/boot.iso",
-        "--require-llvmpipe-jit",
-    ])
-    .is_ok());
+    assert!(
+        Cli::try_parse_from([
+            "aros",
+            "test",
+            "--iso",
+            "/tmp/boot.iso",
+            "--require-llvmpipe-jit",
+        ])
+        .is_ok()
+    );
     assert!(
         Cli::try_parse_from(["aros", "test", "--packages", "--module", "/tmp/extra.pkg",]).is_ok()
     );
@@ -701,7 +709,9 @@ fn board_init_requires_a_typed_model_and_never_inferrs_one_from_the_profile_labe
         ErrorKind::MissingRequiredArgument
     );
     assert_eq!(
-        parse_error(&["aros", "board", "init", "--board", "pi5-usb", "--model", "rpi5",]),
+        parse_error(&[
+            "aros", "board", "init", "--board", "pi5-usb", "--model", "rpi5",
+        ]),
         ErrorKind::UnknownArgument
     );
     assert_eq!(
@@ -744,16 +754,18 @@ fn board_init_requires_a_typed_model_and_never_inferrs_one_from_the_profile_labe
     assert_eq!(profile, "pi5-usb");
     assert_eq!(model.as_str(), "rpi3");
     assert_eq!(transport, Some(BoardInitTransport::NativeTftp));
-    assert!(Cli::try_parse_from([
-        "aros",
-        "board",
-        "init",
-        "--profile",
-        "titan",
-        "--model",
-        "milk-v-titan",
-    ])
-    .is_ok());
+    assert!(
+        Cli::try_parse_from([
+            "aros",
+            "board",
+            "init",
+            "--profile",
+            "titan",
+            "--model",
+            "milk-v-titan",
+        ])
+        .is_ok()
+    );
     assert!(Cli::try_parse_from(["aros", "board", "doctor", "--profile", "pi5-usb"]).is_ok());
 }
 

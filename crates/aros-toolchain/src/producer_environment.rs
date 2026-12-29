@@ -275,13 +275,15 @@ mod tests {
             assert!(flags.contains(root.canonicalize().unwrap().to_string_lossy().as_ref()));
             assert!(flags.contains(stable));
         }
-        assert!(environment.collector_rustflags().contains(
-            source_cache
-                .canonicalize()
-                .unwrap()
-                .to_string_lossy()
-                .as_ref()
-        ));
+        assert!(
+            environment.collector_rustflags().contains(
+                source_cache
+                    .canonicalize()
+                    .unwrap()
+                    .to_string_lossy()
+                    .as_ref()
+            )
+        );
         let mut command = std::process::Command::new("/usr/bin/env");
         environment.apply_to(&mut command);
         let output =

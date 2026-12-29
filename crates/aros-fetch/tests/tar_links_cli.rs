@@ -5,7 +5,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::process::Command;
 
 use aros_common::sha256_file;
-use flate2::{write::GzEncoder, Compression};
+use flate2::{Compression, write::GzEncoder};
 
 fn probe(entries: &[(&str, tar::EntryType, Option<&str>)], success: bool) {
     probe_with_metadata(entries, success, 0o644, 1);

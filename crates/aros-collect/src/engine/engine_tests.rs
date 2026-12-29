@@ -641,9 +641,11 @@ fn direct_second_pass_failure_is_atomic_and_keeps_an_explicit_script() {
     );
     assert_eq!(fs::read(&output).unwrap(), b"previous good output");
     assert_eq!(calls, 2);
-    assert!(fs::read_to_string(script)
-        .unwrap()
-        .contains("__INITLIB_LIST__"));
+    assert!(
+        fs::read_to_string(script)
+            .unwrap()
+            .contains("__INITLIB_LIST__")
+    );
     assert!(!adjacent(&output, ".collect-pre").exists());
     assert!(!adjacent(&output, ".collect-final").exists());
 }
@@ -743,11 +745,15 @@ fn extra_files_and_libraries_are_merged_before_the_sets_are_read() {
         second[3],
         adjacent(&output, ".collect-merge0").into_os_string()
     );
-    assert!(!second
-        .iter()
-        .any(|argument| argument.to_string_lossy().ends_with("libpthread.a")));
-    assert!(fs::read_to_string(directory.path().join("sets.ld"))
-        .unwrap()
-        .contains("__INITLIB_LIST__"));
+    assert!(
+        !second
+            .iter()
+            .any(|argument| argument.to_string_lossy().ends_with("libpthread.a"))
+    );
+    assert!(
+        fs::read_to_string(directory.path().join("sets.ld"))
+            .unwrap()
+            .contains("__INITLIB_LIST__")
+    );
     assert!(!adjacent(&output, ".collect-merge0").exists());
 }

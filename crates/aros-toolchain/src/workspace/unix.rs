@@ -10,8 +10,8 @@ use aros_common::Sha256Digest;
 use rustix::fs::{self as fs, AtFlags, Mode, OFlags};
 
 use super::{directory_lock::DirectoryLock, state_io};
-use crate::filesystem::{open_directory, DIRECTORY};
 use crate::ContractError;
+use crate::filesystem::{DIRECTORY, open_directory};
 
 const MARKER: &str = ".aros-toolchain-owner-v1.json";
 
@@ -303,9 +303,11 @@ mod tests {
         // dup and fork share the same open file description. CLOEXEC only
         // closes inherited descriptors at exec, not during the fork window.
         let duplicate = guard.lock.file().try_clone().unwrap();
-        assert!(rustix::io::fcntl_getfd(&duplicate)
-            .unwrap()
-            .contains(rustix::io::FdFlags::CLOEXEC));
+        assert!(
+            rustix::io::fcntl_getfd(&duplicate)
+                .unwrap()
+                .contains(rustix::io::FdFlags::CLOEXEC)
+        );
         let independent = File::open(&path).unwrap();
         assert_eq!(
             fs::flock(&independent, FlockOperation::NonBlockingLockExclusive).unwrap_err(),

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use miette::{miette, Result};
+use miette::{Result, miette};
 
 use super::{BootReport, Fault, LlvmPipeJitProof, Milestone};
 
@@ -527,10 +527,10 @@ fn place_readonly(images: &[Image], bootstrap_word: u64) -> (Vec<Placement>, Vec
 fn traced_instructions(asm: &str) -> BTreeMap<u64, Vec<u8>> {
     let mut found = BTreeMap::new();
     for line in asm.lines() {
-        if let Some((address, bytes)) = traced_block(line) {
-            if !bytes.is_empty() {
-                found.entry(address).or_insert(bytes);
-            }
+        if let Some((address, bytes)) = traced_block(line)
+            && !bytes.is_empty()
+        {
+            found.entry(address).or_insert(bytes);
         }
     }
     found

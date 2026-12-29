@@ -8,28 +8,28 @@
 use std::collections::BTreeMap;
 use std::fs;
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 
 use crate::native_candidate::ReleaseCompatibilityReadbackRequestV2;
 use crate::qualification_evidence::EvidencePolicy;
 use crate::qualification_evidence_v2::{QualificationEvidenceV2, SourceRunIdentityV2};
 use crate::qualification_readback_v2::{
-    readback_qualification_bytes_v2, QualificationByteReadbackRequestV2,
+    QualificationByteReadbackRequestV2, readback_qualification_bytes_v2,
 };
 use crate::qualification_recording_v2::{
-    record_qualification_bytes_v2, QualificationRecordingRequestV2,
+    QualificationRecordingRequestV2, record_qualification_bytes_v2,
 };
 use crate::recipe::GitObjectId;
 use crate::recovery::{FailedStage, ObservedTag, RecoveryOperation};
 use crate::recovery_v2::{
-    readback_recovery_bytes_v2, RecoveryByteReadbackRequestV2, RecoveryRequestV2,
-    RECOVERY_V2_SCHEMA,
+    RECOVERY_V2_SCHEMA, RecoveryByteReadbackRequestV2, RecoveryRequestV2,
+    readback_recovery_bytes_v2,
 };
 use crate::release_index_v2::INDEX_NAME;
 use crate::sdk_generation::SdkGenerationReadbackRequest;
 use crate::sdk_generation_lanes::ExpectedSdkGenerationLane;
 use crate::sdk_generation_matrix::{
-    readback_sdk_generation_matrix, SdkGenerationMatrixReadbackRequest,
+    SdkGenerationMatrixReadbackRequest, readback_sdk_generation_matrix,
 };
 
 /// Exercise qualification and recovery against an already-owned complete

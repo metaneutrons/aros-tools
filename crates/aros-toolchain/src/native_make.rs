@@ -5,12 +5,12 @@
 //! without admitting a second, unqualified make executable.
 
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
+use crate::ContractError;
 use crate::preflight::HostPreflight;
 use crate::source_lock::CompilerFamily;
-use crate::ContractError;
 
 /// Select host directories, with an owned GNU-only recursive make alias.
 ///

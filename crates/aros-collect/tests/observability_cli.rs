@@ -18,9 +18,11 @@ fn direct_mode_emits_one_versioned_json_diagnostic_document() {
     assert_eq!(value["schema"], "aros-tool-diagnostics-v1");
     assert_eq!(value["diagnostics"][0]["code"], "AC0001");
     assert_eq!(value["diagnostics"][0]["stage"], "invocation");
-    assert!(value["diagnostics"][0]["hint"]
-        .as_str()
-        .is_some_and(|hint| !hint.trim().is_empty()));
+    assert!(
+        value["diagnostics"][0]["hint"]
+            .as_str()
+            .is_some_and(|hint| !hint.trim().is_empty())
+    );
 }
 
 #[test]
@@ -36,9 +38,11 @@ fn json_selection_also_applies_to_later_observability_option_errors() {
     let value: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
     assert_eq!(value["schema"], "aros-tool-diagnostics-v1");
     assert_eq!(value["diagnostics"][0]["code"], "AC0001");
-    assert!(value["diagnostics"][0]["hint"]
-        .as_str()
-        .is_some_and(|hint| !hint.trim().is_empty()));
+    assert!(
+        value["diagnostics"][0]["hint"]
+            .as_str()
+            .is_some_and(|hint| !hint.trim().is_empty())
+    );
 }
 
 #[test]
@@ -77,9 +81,11 @@ fn jsonl_logging_is_local_structured_and_separate_from_diagnostics() {
     assert_eq!(records[1]["event"], "diagnostic");
     assert_eq!(records[1]["diagnostic_code"], "AC0301");
     assert_eq!(records[1]["diagnostic_stage"], "first_link");
-    assert!(records
-        .iter()
-        .all(|record| record.get("timestamp").is_none()));
+    assert!(
+        records
+            .iter()
+            .all(|record| record.get("timestamp").is_none())
+    );
 }
 
 #[test]
@@ -139,7 +145,9 @@ fn collect_aros_alias_uses_the_same_json_diagnostic_contract() {
     assert_eq!(value["schema"], "aros-tool-diagnostics-v1");
     assert_eq!(value["diagnostics"][0]["code"], "AC0001");
     assert_eq!(value["diagnostics"][0]["stage"], "invocation");
-    assert!(value["diagnostics"][0]["hint"]
-        .as_str()
-        .is_some_and(|hint| !hint.trim().is_empty()));
+    assert!(
+        value["diagnostics"][0]["hint"]
+            .as_str()
+            .is_some_and(|hint| !hint.trim().is_empty())
+    );
 }

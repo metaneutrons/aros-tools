@@ -1,12 +1,12 @@
 //! Validated source contract selection shared by native builders and consumers.
 
 use aros_common::{
-    native_build_contract::{
-        load_bound_native_build_contract, LoadedNativeBuildContract, NativeBuildInput,
-    },
-    native_consumer_contract::{load_bound_native_consumer_contract, LoadedNativeConsumerContract},
-    native_host_generator::NativeHostFileGenerator,
     Sha256Digest, TargetProfile,
+    native_build_contract::{
+        LoadedNativeBuildContract, NativeBuildInput, load_bound_native_build_contract,
+    },
+    native_consumer_contract::{LoadedNativeConsumerContract, load_bound_native_consumer_contract},
+    native_host_generator::NativeHostFileGenerator,
 };
 use miette::{IntoDiagnostic, Result, WrapErr};
 use std::path::Path;

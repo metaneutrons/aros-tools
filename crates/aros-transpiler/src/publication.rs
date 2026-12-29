@@ -1,6 +1,6 @@
 //! Transactional publication of a generated transpiler output set.
 
-use aros_common::{publication_journal_path, DiagnosticSeverity, DurableFileSet};
+use aros_common::{DiagnosticSeverity, DurableFileSet, publication_journal_path};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::io;
@@ -253,12 +253,12 @@ mod tests {
         let publication = generation(&output, &sidecar, "new");
         let current = std::thread::current();
         let thread = current.name().expect("Rust test threads have stable names");
-        std::env::set_var(
+        aros_common::test_fault::set(
             "AROS_PUBLICATION_TEST_FAIL_AT",
             format!("before-committed-journal@{thread}"),
         );
         let result = publication.publish();
-        std::env::remove_var("AROS_PUBLICATION_TEST_FAIL_AT");
+        aros_common::test_fault::clear("AROS_PUBLICATION_TEST_FAIL_AT");
 
         assert!(result.is_err());
         assert_eq!(fs::read_to_string(output).unwrap(), "old graph");

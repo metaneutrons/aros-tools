@@ -1,8 +1,8 @@
 //! Transpiler policy over the shared AROS diagnostic and local-log contracts.
 
 use aros_common::{
-    render_diagnostics, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticFormat,
-    DiagnosticSet, DiagnosticStage, ObservabilityPolicy,
+    Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet,
+    DiagnosticStage, ObservabilityPolicy, render_diagnostics,
 };
 use clap::error::Error as ClapError;
 

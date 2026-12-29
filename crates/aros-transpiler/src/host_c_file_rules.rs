@@ -5,7 +5,7 @@
 //! the matching, bounded producer chain and the host tool's own build rule.
 
 use crate::genmodule_header_rules::{
-    logical_lines, parse_rules, safe_relative_directory, safe_target_name, Rule,
+    Rule, logical_lines, parse_rules, safe_relative_directory, safe_target_name,
 };
 use crate::make_vars::ConditionalTruth;
 use aros_common::native_host_generator::NativeHostFileGenerator;
@@ -804,22 +804,22 @@ fn reject_dynamic_make_rebindings(
                 line_number + 1
             ));
         }
-        if let Some(assignment) = parse_make_assignment(line) {
-            if is_protected(assignment.name) {
-                if assignment.modified || assignment.target_specific {
-                    return Err(format!(
-                        "{recipe_label} line {} uses Make modifiers or target scope for protected variable {}",
-                        line_number + 1,
-                        assignment.name
-                    ));
-                }
-                if !canonical_assignments.contains(&assignment.name) {
-                    return Err(format!(
-                        "{recipe_label} line {} locally assigns protected Make variable {}",
-                        line_number + 1,
-                        assignment.name
-                    ));
-                }
+        if let Some(assignment) = parse_make_assignment(line)
+            && is_protected(assignment.name)
+        {
+            if assignment.modified || assignment.target_specific {
+                return Err(format!(
+                    "{recipe_label} line {} uses Make modifiers or target scope for protected variable {}",
+                    line_number + 1,
+                    assignment.name
+                ));
+            }
+            if !canonical_assignments.contains(&assignment.name) {
+                return Err(format!(
+                    "{recipe_label} line {} locally assigns protected Make variable {}",
+                    line_number + 1,
+                    assignment.name
+                ));
             }
         }
         if let Some((kind, name, dynamic)) = make_variable_directive(line) {
@@ -836,13 +836,13 @@ fn reject_dynamic_make_rebindings(
                 ));
             }
         }
-        if let Some((kind, names, dynamic)) = make_export_directive(line) {
-            if dynamic || names.iter().any(|name| is_protected(name)) {
-                return Err(format!(
-                    "{recipe_label} line {} uses {kind} for a protected or dynamic Make variable",
-                    line_number + 1
-                ));
-            }
+        if let Some((kind, names, dynamic)) = make_export_directive(line)
+            && (dynamic || names.iter().any(|name| is_protected(name)))
+        {
+            return Err(format!(
+                "{recipe_label} line {} uses {kind} for a protected or dynamic Make variable",
+                line_number + 1
+            ));
         }
     }
     Ok(())
@@ -1236,9 +1236,7 @@ fn unique_make_assignment(
         })
         .collect();
     match assignments.as_slice() {
-        [assignment]
-            if !assignment.2 && !assignment.3 && assignment.0 == expected_operator =>
-        {
+        [assignment] if !assignment.2 && !assignment.3 && assignment.0 == expected_operator => {
             Ok(assignment.1.clone())
         }
         [assignment] if assignment.2 || assignment.3 => Err(format!(
@@ -1443,16 +1441,15 @@ fn require_unconditional_assignment(
         if matches!(directive, "ifeq" | "ifneq" | "ifdef" | "ifndef") {
             conditional_depth += 1;
         }
-        if let Some(assignment) = parse_make_assignment(text) {
-            if assignment.name == name
-                && (conditional_depth != 0
-                    || assignment.modified
-                    || assignment.target_specific
-                    || assignment.operator != operator
-                    || assignment.value != value)
-            {
-                return Err(format!("{name} assignment is conditional or changed"));
-            }
+        if let Some(assignment) = parse_make_assignment(text)
+            && assignment.name == name
+            && (conditional_depth != 0
+                || assignment.modified
+                || assignment.target_specific
+                || assignment.operator != operator
+                || assignment.value != value)
+        {
+            return Err(format!("{name} assignment is conditional or changed"));
         }
         if directive == "endif" {
             conditional_depth = conditional_depth.saturating_sub(1);

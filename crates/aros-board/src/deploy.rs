@@ -3,12 +3,12 @@
 use super::config::{Board, Transport};
 use crate::canonical_existing_directory;
 use aros_common::{
+    AtomicFilePolicy, CommitState, PublicationFailureClass, TreeContentCas, TreeTraversalLimits,
     copy_tree_from_snapshot_nofollow, create_unique_directory_nofollow,
     exchange_prepared_tree_if_unchanged, is_rollback_incomplete, measure_tree_content_cas_bounded,
     open_regular_file_nofollow, publication_failure_class, publish_atomic_file,
     publish_prepared_tree_noclobber, remove_tree_from_snapshot_nofollow,
-    validate_existing_directory_prefix_nofollow, AtomicFilePolicy, CommitState,
-    PublicationFailureClass, TreeContentCas, TreeTraversalLimits,
+    validate_existing_directory_prefix_nofollow,
 };
 use miette::{Result, WrapErr};
 use std::io::{ErrorKind, Read as _};
@@ -180,10 +180,13 @@ pub fn publish(plan: &DeploymentPlan) -> Result<()> {
         Err(StageFailure::Retain { error, state }) => Err(with_publication_state(error, state)),
         Err(StageFailure::Cleanup { error, state }) => match remove_staging_tree(&stage) {
             Ok(()) => Err(with_publication_state(error, state)),
-            Err(cleanup_error) => Err(with_publication_state(miette::miette!(
-                "{error}; additionally could not remove the contained staging directory '{}': {cleanup_error}",
-                stage.display()
-            ), state)),
+            Err(cleanup_error) => Err(with_publication_state(
+                miette::miette!(
+                    "{error}; additionally could not remove the contained staging directory '{}': {cleanup_error}",
+                    stage.display()
+                ),
+                state,
+            )),
         },
     }
 }
@@ -422,7 +425,7 @@ fn remove_staging_tree(stage: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{publication_state, publish, DeploymentPlan};
+    use super::{DeploymentPlan, publication_state, publish};
     use crate::config::{Board, BoardBackend, BoardConfig, BoardId, RaspberryPiConfig, Transport};
     use aros_common::CommitState;
     use std::path::Path;
@@ -445,27 +448,20 @@ mod tests {
     }
 
     #[cfg(unix)]
-    struct ScopedPublicationFault {
-        original: Option<std::ffi::OsString>,
-    }
+    struct ScopedPublicationFault;
 
     #[cfg(unix)]
     impl ScopedPublicationFault {
         fn set(value: &str) -> Self {
-            let original = std::env::var_os("AROS_PUBLICATION_TEST_FAIL_AT");
-            std::env::set_var("AROS_PUBLICATION_TEST_FAIL_AT", value);
-            Self { original }
+            aros_common::test_fault::set("AROS_PUBLICATION_TEST_FAIL_AT", value);
+            Self
         }
     }
 
     #[cfg(unix)]
     impl Drop for ScopedPublicationFault {
         fn drop(&mut self) {
-            if let Some(original) = &self.original {
-                std::env::set_var("AROS_PUBLICATION_TEST_FAIL_AT", original);
-            } else {
-                std::env::remove_var("AROS_PUBLICATION_TEST_FAIL_AT");
-            }
+            aros_common::test_fault::clear("AROS_PUBLICATION_TEST_FAIL_AT");
         }
     }
 

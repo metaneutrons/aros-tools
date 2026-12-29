@@ -2,11 +2,11 @@
 
 use std::fs;
 
-use clap::{error::ErrorKind, Parser};
+use clap::{Parser, error::ErrorKind};
 
 use super::{
-    compare, compatibility_ports_source_closure, environment, CompareArgs, EnvironmentArgs,
-    PackageArgs, ResultFormat,
+    CompareArgs, EnvironmentArgs, PackageArgs, ResultFormat, compare,
+    compatibility_ports_source_closure, environment,
 };
 use crate::Cli;
 
@@ -172,9 +172,11 @@ fn finished_package_digest_is_closed_and_legacy_format_is_rejected_before_io() {
     legacy[position + 1] = "legacy-v1";
     let parsed = PackageParser::try_parse_from(legacy).unwrap();
     let error = super::package(&parsed.args).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("requires --package-format family-v2"));
+    assert!(
+        error
+            .to_string()
+            .contains("requires --package-format family-v2")
+    );
 }
 
 #[test]
@@ -491,15 +493,17 @@ fn producer_stage_surface_excludes_the_migrated_source_cache_frontends() {
         "pre-attestation",
     ]);
     assert!(index.is_ok());
-    assert!(Cli::try_parse_from([
-        "aros",
-        "toolchain",
-        "producer",
-        "compatibility-host-tools",
-        "--host",
-        "linux-x86_64",
-    ])
-    .is_ok());
+    assert!(
+        Cli::try_parse_from([
+            "aros",
+            "toolchain",
+            "producer",
+            "compatibility-host-tools",
+            "--host",
+            "linux-x86_64",
+        ])
+        .is_ok()
+    );
 }
 
 #[test]
@@ -592,12 +596,14 @@ fn environment_receipt_is_closed_and_non_overwriting() {
             "host": "linux-x86_64",
         })
     );
-    assert!(environment(&EnvironmentArgs {
-        host: "linux-x86_64".into(),
-        output,
-        format: ResultFormat::Human,
-    })
-    .is_err());
+    assert!(
+        environment(&EnvironmentArgs {
+            host: "linux-x86_64".into(),
+            output,
+            format: ResultFormat::Human,
+        })
+        .is_err()
+    );
 }
 
 #[test]

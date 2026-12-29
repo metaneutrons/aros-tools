@@ -8,15 +8,15 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use aros_common::TargetProfile;
 use aros_common::native_consumer_contract::load_bound_native_consumer_contract;
 use aros_common::sdk_consumer_contract::load_bound_sdk_consumer_contract;
 use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkTarget};
-use aros_common::TargetProfile;
 
 use crate::compatibility_source::{
-    verify_engine_free_source, CommittedSourceIdentity, EngineFreeSourceVerificationRequest,
+    CommittedSourceIdentity, EngineFreeSourceVerificationRequest, verify_engine_free_source,
 };
-use crate::{inspection, recipe::GitObjectId, ContractError};
+use crate::{ContractError, inspection, recipe::GitObjectId};
 
 /// Explicit local source selection for one SDK product identity.
 #[derive(Debug, Clone)]

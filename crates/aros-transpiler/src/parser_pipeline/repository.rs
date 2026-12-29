@@ -1,6 +1,6 @@
 //! Resolve the source tree's repository metadata queries without executing Make shell text.
 use super::TargetContext;
-use crate::make_vars::{collect_vars_impl, variable_assignment, AssignmentKind, ConditionalTruth};
+use crate::make_vars::{AssignmentKind, ConditionalTruth, collect_vars_impl, variable_assignment};
 use std::path::Path;
 
 fn git(root: &Path, args: &[&str]) -> Option<String> {

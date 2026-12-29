@@ -1,5 +1,5 @@
 //! Positional operands and language-specific compiler options.
-use super::{classify, classify_cxx, cxx_only, push_unique, split_flags, FlagSet, VarScope};
+use super::{FlagSet, VarScope, classify, classify_cxx, cxx_only, push_unique, split_flags};
 
 fn forced_header(
     word: &str,

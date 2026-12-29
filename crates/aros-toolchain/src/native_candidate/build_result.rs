@@ -5,12 +5,12 @@
 
 use std::path::{Path, PathBuf};
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 use serde::Deserialize;
 
 use super::{
-    read_document, readback_finished_candidate, FinishedCandidateReadback,
-    FinishedCandidateRequest, PhaseOutput, PhaseReceipt,
+    FinishedCandidateReadback, FinishedCandidateRequest, PhaseOutput, PhaseReceipt, read_document,
+    readback_finished_candidate,
 };
 use crate::plan::{Executor, Identity};
 use crate::profiles::Profile;

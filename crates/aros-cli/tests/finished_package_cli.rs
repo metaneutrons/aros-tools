@@ -6,14 +6,14 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt as _};
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use aros_common::{
-    measure_tree_content_cas, sha256_bytes, Sha256Digest, AROS_TOOLCHAIN_MANIFEST_FILE,
+    AROS_TOOLCHAIN_MANIFEST_FILE, Sha256Digest, measure_tree_content_cas, sha256_bytes,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 const SOURCE_COMMIT: &str = "1111111111111111111111111111111111111111";
@@ -272,9 +272,11 @@ fn packages_and_independently_verifies_a_synthetic_finished_build_result() {
         4,
         "expected archive, manifest, checksum, and SBOM"
     );
-    assert!(entries
-        .iter()
-        .all(|entry| entry.file_type().unwrap().is_file()));
+    assert!(
+        entries
+            .iter()
+            .all(|entry| entry.file_type().unwrap().is_file())
+    );
 
     let manifest_path = PathBuf::from(result["manifest"].as_str().unwrap());
     let manifest: Value = serde_json::from_slice(&fs::read(manifest_path).unwrap()).unwrap();

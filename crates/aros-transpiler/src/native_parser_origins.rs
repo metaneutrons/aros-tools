@@ -12,10 +12,10 @@
 //! binding. The caller must fail closed when any other reached available
 //! endpoint has no indexed parser input.
 
+use crate::ModuleType;
 use crate::ast::{InventoryTargetIdentity, ParsedMmakefile, TargetDefinition};
 use crate::graph::supports_genmodule_client_archives;
 use crate::parser::TargetContext;
-use crate::ModuleType;
 use std::collections::BTreeSet;
 use std::path::Path;
 

@@ -3,8 +3,8 @@
 //! A selected SDK is an application-build input, not an AROS source-build
 //! generation directory. These operations never set AROS_SDK_INCLUDE_DIR.
 
-use aros_common::sdk_release_lock::{SdkReleaseLock, SDK_RELEASE_LOCK_MAX_BYTES};
-use aros_common::{measure_regular_file_bounded, sha256_bytes, FileIdentity, Sha256Digest};
+use aros_common::sdk_release_lock::{SDK_RELEASE_LOCK_MAX_BYTES, SdkReleaseLock};
+use aros_common::{FileIdentity, Sha256Digest, measure_regular_file_bounded, sha256_bytes};
 use clap::Args;
 use miette::{IntoDiagnostic, Result};
 use std::path::{Path, PathBuf};
@@ -145,7 +145,9 @@ impl SelectedRelease {
         let current = measure_regular_file_bounded(&self.path, SDK_RELEASE_LOCK_MAX_BYTES as u64)
             .into_diagnostic()?;
         if current != Some((self.identity, self.bytes.clone())) {
-            miette::bail!("SDK selection changed during the operation; any published installation is retained, not adopted or removed");
+            miette::bail!(
+                "SDK selection changed during the operation; any published installation is retained, not adopted or removed"
+            );
         }
         Ok(())
     }

@@ -1,8 +1,8 @@
 //! Exact SDK file producers and dependencies for finite source-owned assets.
 
-use super::{arch_compatible, arch_of, DependencyGraph};
-use crate::sdk_asset_rules::SdkAssetOperation;
+use super::{DependencyGraph, arch_compatible, arch_of};
 use crate::TargetContext;
+use crate::sdk_asset_rules::SdkAssetOperation;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A program declaration whose explicit output directory is the configured SDK bin root.
@@ -106,9 +106,11 @@ mod tests {
         let mut foreign = program("foreign", "example");
         foreign.directory = "arch/x86_64-pc/example".into();
         graph.sdk_program_outputs.push(foreign);
-        assert!(graph
-            .sdk_asset_dependencies("aliases", Some(&context))
-            .is_err());
+        assert!(
+            graph
+                .sdk_asset_dependencies("aliases", Some(&context))
+                .is_err()
+        );
         let mut applicable = program("applicable", "example");
         applicable.directory = "arch/riscv-esp32p4/example".into();
         graph.sdk_program_outputs.push(applicable);
@@ -141,14 +143,18 @@ fn sdk_alias_rejects_file_dependency_cycles_before_generation() {
             }],
         });
     }
-    assert!(graph
-        .sdk_asset_dependencies("first", None)
-        .unwrap_err()
-        .contains("cyclic"));
-    assert!(graph
-        .sdk_asset_dependencies("second", None)
-        .unwrap_err()
-        .contains("cyclic"));
+    assert!(
+        graph
+            .sdk_asset_dependencies("first", None)
+            .unwrap_err()
+            .contains("cyclic")
+    );
+    assert!(
+        graph
+            .sdk_asset_dependencies("second", None)
+            .unwrap_err()
+            .contains("cyclic")
+    );
 }
 
 impl DependencyGraph {

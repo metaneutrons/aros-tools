@@ -122,15 +122,15 @@ pub(super) fn validate_link_paths(
             if under_sdk {
                 saw_sdk_archive = true;
             }
-            if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
-                if selected_archives.contains(name) {
-                    if !under_sdk {
-                        return Err(error(
-                            "source-declared LLVM SDK library resolved outside the selected SDK",
-                        ));
-                    }
-                    resolved_sdk_archives.insert(name.to_owned());
+            if let Some(name) = path.file_name().and_then(|name| name.to_str())
+                && selected_archives.contains(name)
+            {
+                if !under_sdk {
+                    return Err(error(
+                        "source-declared LLVM SDK library resolved outside the selected SDK",
+                    ));
                 }
+                resolved_sdk_archives.insert(name.to_owned());
             }
         }
         linked_inputs = linked_inputs.saturating_add(1);

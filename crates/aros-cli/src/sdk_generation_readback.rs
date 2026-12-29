@@ -164,7 +164,7 @@ fn run_unix(args: &VerifyGenerationArgs) -> Result<()> {
     };
     use aros_toolchain::package::PackageFormat;
     use aros_toolchain::package_verify::PackageVerificationRequest;
-    use aros_toolchain::release_inputs::{ReleaseInputs, ACTIVE_HOSTS};
+    use aros_toolchain::release_inputs::{ACTIVE_HOSTS, ReleaseInputs};
     use aros_toolchain::sdk_generation::SdkGenerationReadbackRequest;
     use aros_toolchain::sdk_package::SdkVerificationRequest;
     use aros_toolchain::source_lock::CompilerFamily;
@@ -924,12 +924,14 @@ mod tests {
         for spelling in ["selectedroot", "SELECTEDROOT"] {
             let native_alias = parent.join(spelling);
             if native_alias.is_dir() {
-                assert!(require_outside_roots(
-                    &native_alias.join("selection.json"),
-                    &[&selected],
-                    "selection"
-                )
-                .is_err());
+                assert!(
+                    require_outside_roots(
+                        &native_alias.join("selection.json"),
+                        &[&selected],
+                        "selection"
+                    )
+                    .is_err()
+                );
             }
         }
         assert!(!parent.join("independent.json").exists());
@@ -982,12 +984,14 @@ mod tests {
                 device: 1,
                 inode: 2,
             };
-            assert!(require_outside_roots(
-                Path::new("/tmp/package/selection.json"),
-                &[&root],
-                "selection file"
-            )
-            .is_err());
+            assert!(
+                require_outside_roots(
+                    Path::new("/tmp/package/selection.json"),
+                    &[&root],
+                    "selection file"
+                )
+                .is_err()
+            );
         }
     }
 

@@ -1,7 +1,7 @@
 //! SDK artifact stages and explicit lock-selected managed operations.
 
-use aros_common::sdk_manifest::{SdkIdentity, SDK_MAX_METADATA_BYTES};
-use aros_common::{measure_regular_file_digest_bounded, open_regular_file_nofollow, Sha256Digest};
+use aros_common::sdk_manifest::{SDK_MAX_METADATA_BYTES, SdkIdentity};
+use aros_common::{Sha256Digest, measure_regular_file_digest_bounded, open_regular_file_nofollow};
 use clap::{Args, Subcommand};
 use miette::{IntoDiagnostic, Result};
 use std::io::Read;

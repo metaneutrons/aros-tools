@@ -789,8 +789,8 @@ fn exchange_prepared_tree_with_name_policy(
         directory_identity_at(&destination_parent.fd, &destination_parent.leaf).map_err(
             |error| {
                 io_failure(PublicationError::uncertain(format!(
-            "prepared-tree destination could not be measured after atomic exchange: {error}"
-        )))
+                    "prepared-tree destination could not be measured after atomic exchange: {error}"
+                )))
             },
         )?;
     let previous_identity =
@@ -1031,10 +1031,10 @@ fn rollback_operation(operation: &JournalOperation) -> std::io::Result<()> {
             (Ok(_), Err(())) => {}
         }
     }
-    if let Some(stage) = &operation.stage {
-        if let Err(error) = remove_owned_stage(operation, stage) {
-            errors.push(format!("remove stage: {error}"));
-        }
+    if let Some(stage) = &operation.stage
+        && let Err(error) = remove_owned_stage(operation, stage)
+    {
+        errors.push(format!("remove stage: {error}"));
     }
     if errors.is_empty() {
         Ok(())
@@ -1072,10 +1072,10 @@ fn remove_owned_stage(operation: &JournalOperation, stage: &Path) -> std::io::Re
 fn cleanup_stages(operations: &[JournalOperation]) -> Vec<String> {
     let mut errors = Vec::new();
     for operation in operations {
-        if let Some(stage) = &operation.stage {
-            if let Err(error) = remove_owned_stage(operation, stage) {
-                errors.push(format!("{}: {error}", stage.display()));
-            }
+        if let Some(stage) = &operation.stage
+            && let Err(error) = remove_owned_stage(operation, stage)
+        {
+            errors.push(format!("{}: {error}", stage.display()));
         }
     }
     errors
@@ -1248,7 +1248,7 @@ fn test_fail_point(_point: &str) -> std::io::Result<()> {
 /// its first durable boundary. Release builds ignore this test-only input.
 #[cfg(debug_assertions)]
 pub(super) fn test_fail_path(path: &Path) -> std::io::Result<()> {
-    if std::env::var_os("AROS_PUBLICATION_TEST_FAIL_PATH")
+    if crate::test_fault::var_os("AROS_PUBLICATION_TEST_FAIL_PATH")
         .as_deref()
         .is_some_and(|configured| {
             super::absolute_path(Path::new(configured)).is_ok_and(|configured| configured == path)
@@ -1270,24 +1270,23 @@ pub(super) fn test_fail_path(_path: &Path) -> std::io::Result<()> {
 #[cfg(debug_assertions)]
 fn test_pause_point(point: &str) {
     if test_point_matches("AROS_PUBLICATION_TEST_PAUSE_AT", point) {
-        if std::env::var("AROS_PUBLICATION_TEST_PAUSE_READY_AT")
-            .is_ok_and(|ready_at| ready_at == point)
+        if crate::test_fault::var("AROS_PUBLICATION_TEST_PAUSE_READY_AT")
+            .is_some_and(|ready_at| ready_at == point)
+            && let Some(marker) =
+                crate::test_fault::var_os("AROS_PUBLICATION_TEST_PAUSE_READY_FILE")
         {
-            if let Some(marker) = std::env::var_os("AROS_PUBLICATION_TEST_PAUSE_READY_FILE") {
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(&marker)
-                    .unwrap_or_else(|error| {
-                        panic!(
-                            "cannot create test pause ready marker '{}': {error}",
-                            Path::new(&marker).display()
-                        )
-                    });
-            }
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&marker)
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "cannot create test pause ready marker '{}': {error}",
+                        Path::new(&marker).display()
+                    )
+                });
         }
-        let millis = std::env::var("AROS_PUBLICATION_TEST_PAUSE_MS")
-            .ok()
+        let millis = crate::test_fault::var("AROS_PUBLICATION_TEST_PAUSE_MS")
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(250);
         std::thread::sleep(std::time::Duration::from_millis(millis));
@@ -1299,7 +1298,7 @@ fn test_pause_point(_point: &str) {}
 
 #[cfg(debug_assertions)]
 fn test_point_matches(variable: &str, point: &str) -> bool {
-    let Some(value) = std::env::var(variable).ok() else {
+    let Some(value) = crate::test_fault::var(variable) else {
         return false;
     };
     if value == point {
@@ -1312,7 +1311,7 @@ fn test_point_matches(variable: &str, point: &str) -> bool {
 
 #[cfg(debug_assertions)]
 fn test_crash_point(point: &str) {
-    if std::env::var_os("AROS_PUBLICATION_TEST_CRASH_AT")
+    if crate::test_fault::var_os("AROS_PUBLICATION_TEST_CRASH_AT")
         .as_deref()
         .is_some_and(|value| value == OsStr::new(point))
     {

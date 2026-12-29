@@ -6,12 +6,12 @@
 //! mutation retry. The codec checks supplied joins, not their authenticity;
 //! `actual_native_context` must never be derived from the binding itself.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::claim::{self, sha256_hex, Dispatcher, CLAIM_NAME, NATIVE_WORKFLOW};
+use super::claim::{self, CLAIM_NAME, Dispatcher, NATIVE_WORKFLOW, sha256_hex};
 use super::context::{self, ContextExt};
 use super::json::{canonical_line, digest, exact, parse, positive, provider_id};
-use super::{fail, require, Result, MAX_RECORD, REPOSITORY};
+use super::{MAX_RECORD, REPOSITORY, Result, fail, require};
 
 pub const BINDING_NAME: &str = "compiler-sdk-dispatch-binding-v2.json";
 pub const SCHEMA: &str = "aros-toolchains-dispatch-binding-v2";
@@ -184,12 +184,12 @@ pub fn validate_binding(
 
 #[cfg(test)]
 pub(crate) mod fixtures {
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     use crate::dispatcher::claim::fixtures::{
-        bundle_bytes, record_bytes, Selection as ClaimSelection,
+        Selection as ClaimSelection, bundle_bytes, record_bytes,
     };
-    use crate::dispatcher::claim::{sha256_hex, CLAIM_NAME, NATIVE_WORKFLOW};
+    use crate::dispatcher::claim::{CLAIM_NAME, NATIVE_WORKFLOW, sha256_hex};
     use crate::dispatcher::context::fixtures::COMMIT;
 
     pub const NATIVE_RUN: u64 = 3000;
@@ -252,7 +252,7 @@ pub(crate) mod fixtures {
 mod tests {
     use serde_json::json;
 
-    use super::fixtures::{native, response, Owned, NATIVE_RUN};
+    use super::fixtures::{NATIVE_RUN, Owned, native, response};
     use super::*;
 
     #[test]
@@ -289,16 +289,20 @@ mod tests {
         }));
         assert!(wrong(&|v| v["extra"] = 1.into()));
         // Duplicate keys and floats never parse.
-        assert!(confirmed_run(
-            200,
-            br#"{"workflow_run_id":1,"workflow_run_id":1,"run_url":"","html_url":""}"#
-        )
-        .is_err());
-        assert!(confirmed_run(
-            200,
-            br#"{"workflow_run_id":3000.0,"run_url":"","html_url":""}"#
-        )
-        .is_err());
+        assert!(
+            confirmed_run(
+                200,
+                br#"{"workflow_run_id":1,"workflow_run_id":1,"run_url":"","html_url":""}"#
+            )
+            .is_err()
+        );
+        assert!(
+            confirmed_run(
+                200,
+                br#"{"workflow_run_id":3000.0,"run_url":"","html_url":""}"#
+            )
+            .is_err()
+        );
     }
 
     #[test]

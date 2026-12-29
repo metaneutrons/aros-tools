@@ -44,10 +44,11 @@ pub struct MakeOptsFile {
 #[must_use]
 pub fn active_arch_tags(platform: Option<&str>, cpu: Option<&str>) -> Vec<String> {
     let mut tags = Vec::new();
-    if let (Some(platform), Some(cpu)) = (platform, cpu) {
-        if !platform.is_empty() && !cpu.is_empty() {
-            tags.push(format!("{platform}-{cpu}"));
-        }
+    if let (Some(platform), Some(cpu)) = (platform, cpu)
+        && !platform.is_empty()
+        && !cpu.is_empty()
+    {
+        tags.push(format!("{platform}-{cpu}"));
     }
     for value in [platform, cpu].into_iter().flatten() {
         if !value.is_empty() {
@@ -139,7 +140,7 @@ pub fn collect_make_opts(
 // This keeps the original declaration positions and Make's assignment order,
 // including later replacements. Do not collapse different variable flavours.
 fn literal_flag_appends(body: &str) -> Option<String> {
-    use crate::make_vars::{strip_make_comment, variable_assignment, AssignmentKind};
+    use crate::make_vars::{AssignmentKind, strip_make_comment, variable_assignment};
     let joined = crate::parser::join_continuations(body);
     let mut variable = None;
     let mut values = Vec::new();
@@ -238,11 +239,10 @@ pub(crate) fn collect_joined_make_opts(
                     && !pattern.contains(['*', '?', '['])
                     && states[index] == crate::make_vars::ConditionalTruth::True
                     && !rel_str.starts_with("arch/")
+                    && let Some(flags) = literal_flag_appends(&body)
                 {
-                    if let Some(flags) = literal_flag_appends(&body) {
-                        projections.push((index, flags));
-                        continue;
-                    }
+                    projections.push((index, flags));
+                    continue;
                 }
             } else {
                 skipped.push(format!("{rel_str}: cannot read option file"));

@@ -4,7 +4,7 @@
 //! header. Operations are ordered literals and never invoke a shell.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
 use crate::make_vars::{ConditionalTruth, VarScope};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};

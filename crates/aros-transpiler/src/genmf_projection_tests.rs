@@ -1,4 +1,4 @@
-use super::{expand_bytes, expand_files, expand_text, Limits};
+use super::{Limits, expand_bytes, expand_files, expand_text};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -558,10 +558,12 @@ fn enforces_output_and_template_root_budgets_and_regular_files() {
         &escape,
         Limits::default(),
     );
-    assert!(result
-        .unwrap_err()
-        .detail
-        .contains("outside the template root"));
+    assert!(
+        result
+            .unwrap_err()
+            .detail
+            .contains("outside the template root")
+    );
 
     fs::create_dir(tree.path("templates/directory.tmpl")).unwrap();
     let directory = tree.write("templates/root.tmpl", b"%include directory.tmpl\n");

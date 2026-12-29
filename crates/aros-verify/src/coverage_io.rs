@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aros_common::{read_source, DiagnosticStage};
+use aros_common::{DiagnosticStage, read_source};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CoverageReadPhase {

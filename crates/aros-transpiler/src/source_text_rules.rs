@@ -5,7 +5,7 @@
 //! not execute Make or preserve arbitrary shell commands.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, MakeExprContext};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
 use crate::make_vars::{ConditionalTruth, VarScope};
 use std::collections::BTreeSet;
 use std::path::Component;
@@ -368,7 +368,7 @@ pub(crate) fn collect_source_text_rules_with_context(
     (declarations, rejections)
 }
 
-use crate::make_lines::{combine_state, logical_lines, LogicalLine};
+use crate::make_lines::{LogicalLine, combine_state, logical_lines};
 
 #[derive(Debug, Clone)]
 struct Rule {
@@ -1138,9 +1138,11 @@ renamed-products : $(AROS_INCLUDES)/renamed/options.h $(TOOLDIR)/$(AROS_TARGET_C
             ]
         );
         let script = &declaration.outputs[1];
-        assert!(script
-            .output
-            .ends_with("/hosttools/${AROS_TARGET_CPU}-${AROS_TARGET_PLATFORM}/renamed-config"));
+        assert!(
+            script
+                .output
+                .ends_with("/hosttools/${AROS_TARGET_CPU}-${AROS_TARGET_PLATFORM}/renamed-config")
+        );
         assert!(script.input.ends_with("/archive/renamed/config.in"));
         assert_eq!(script.mode.as_deref(), Some("744"));
         assert_eq!(
@@ -1248,16 +1250,20 @@ renamed-products : $(AROS_INCLUDES)/renamed/options.h $(TOOLDIR)/$(AROS_TARGET_C
         );
         let (declarations, rejections) = scan(&root, &source, None);
         assert!(declarations.is_empty());
-        assert!(rejections
-            .iter()
-            .any(|item| item.owner == "renamed-products"));
+        assert!(
+            rejections
+                .iter()
+                .any(|item| item.owner == "renamed-products")
+        );
 
         let source = producer_source().replace("$(AROS_DEVELOPER)", "$${AROS_BUILD_DIR}/untrusted");
         let (declarations, rejections) = scan(&root, &source, None);
         assert!(declarations.is_empty());
-        assert!(rejections
-            .iter()
-            .any(|item| item.owner == "renamed-products"));
+        assert!(
+            rejections
+                .iter()
+                .any(|item| item.owner == "renamed-products")
+        );
 
         let source = producer_source();
         let mut states = vec![ConditionalTruth::True; source.lines().count()];
@@ -1278,9 +1284,11 @@ renamed-products : $(AROS_INCLUDES)/renamed/options.h $(TOOLDIR)/$(AROS_TARGET_C
         );
         let (declarations, rejections) = scan(&root, &source, None);
         assert!(declarations.is_empty());
-        assert!(rejections
-            .iter()
-            .any(|item| item.owner == "renamed-products"));
+        assert!(
+            rejections
+                .iter()
+                .any(|item| item.owner == "renamed-products")
+        );
     }
 
     #[test]
@@ -1292,9 +1300,11 @@ renamed-products : $(AROS_INCLUDES)/renamed/options.h $(TOOLDIR)/$(AROS_TARGET_C
         );
         let (declarations, rejections) = scan(&root, &source, None);
         assert!(declarations.is_empty());
-        assert!(rejections
-            .iter()
-            .any(|item| { item.owner == "renamed-products" && item.reason.contains("unsafe") }));
+        assert!(
+            rejections
+                .iter()
+                .any(|item| { item.owner == "renamed-products" && item.reason.contains("unsafe") })
+        );
 
         let source = producer_source().replace(
             "renamed-products : $(AROS_INCLUDES)/renamed/options.h",

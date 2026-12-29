@@ -3,10 +3,10 @@
 #![cfg(unix)]
 
 use aros_common::{sha256_file, target::native_host_key};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -314,9 +314,11 @@ fn assert_success(output: &Output) -> Value {
         report["assurance"],
         "host-prerequisites-only-not-configure-build-or-release-qualification"
     );
-    assert!(report["host_preflight"]["host"]
-        .as_str()
-        .is_some_and(|host| !host.is_empty()));
+    assert!(
+        report["host_preflight"]["host"]
+            .as_str()
+            .is_some_and(|host| !host.is_empty())
+    );
     report
 }
 

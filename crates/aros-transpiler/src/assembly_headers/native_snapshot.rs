@@ -1,9 +1,9 @@
 //! Native configuration snapshot: include expansion and architecture include handling.
 
 use super::{
+    BTreeSet, Component, ConditionalTruth, DirVars, Path, TargetContext, VarScope,
     collect_vars_impl, evaluate_make_expr, expression_context, join_continuations_with_origins,
-    line_state, parse_compiler_arguments, physical_line, strip_make_comment, BTreeSet, Component,
-    ConditionalTruth, DirVars, Path, TargetContext, VarScope,
+    line_state, parse_compiler_arguments, physical_line, strip_make_comment,
 };
 
 pub(super) struct PreparedNativeScope {
@@ -225,14 +225,16 @@ pub(super) fn prepare_native_scope(
             relative_recipe.parent().unwrap_or_else(|| Path::new("")),
             scope_line,
         );
-        let maindir =
-            evaluate_make_expr(&format!("$(strip {})", request.maindir), &request_context)
-                .map_err(|error| {
-                    format!(
+        let maindir = evaluate_make_expr(
+            &format!("$(strip {})", request.maindir),
+            &request_context,
+        )
+        .map_err(|error| {
+            format!(
                 "`%get_archincludes` at physical source line {} has an unresolved maindir: {error}",
                 source_line + 1
             )
-                })?;
+        })?;
         if !safe_arch_maindir(&maindir) {
             return Err(format!(
                 "`%get_archincludes` at physical source line {} has an unsafe maindir `{maindir}`",

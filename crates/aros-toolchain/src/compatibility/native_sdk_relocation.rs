@@ -6,14 +6,14 @@ use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Component, Path, PathBuf};
 
 use aros_common::{
+    ArosToolchainManifestEntry, Sha256Digest, TreeContentCas, TreeTraversalLimits,
     copy_tree_from_snapshot_nofollow, directory_entry_names_nofollow_bounded,
     measure_regular_file_digest_bounded, measure_tree_content_cas_bounded,
-    normalized_toolchain_file_mode, toolchain_inventory_sha256, ArosToolchainManifestEntry,
-    Sha256Digest, TreeContentCas, TreeTraversalLimits,
+    normalized_toolchain_file_mode, toolchain_inventory_sha256,
 };
 
-use crate::filesystem::open_directory;
 use crate::ContractError;
+use crate::filesystem::open_directory;
 
 const SDK_TREE_LIMITS: TreeTraversalLimits = TreeTraversalLimits {
     max_entries: 100_000,
@@ -814,10 +814,12 @@ mod tests {
             fs::read_link(relocated.relocated.join("bin/tool")).unwrap(),
             PathBuf::from("../lib/tool")
         );
-        assert!(relocated
-            .inventory
-            .iter()
-            .any(|entry| entry.path == aros_common::AROS_TOOLCHAIN_MANIFEST_FILE));
+        assert!(
+            relocated
+                .inventory
+                .iter()
+                .any(|entry| entry.path == aros_common::AROS_TOOLCHAIN_MANIFEST_FILE)
+        );
 
         let (expected_digest, expected_inventory) =
             aros_common::toolchain_tree_inventory_excluding(&relocated.original, &[]).unwrap();

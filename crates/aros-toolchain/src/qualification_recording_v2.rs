@@ -8,19 +8,19 @@
 
 use aros_common::sha256_bytes;
 
+use crate::ContractError;
 use crate::native_candidate::{
     ReleaseCompatibilityReadbackRequestV2, ReleaseCompatibilityReadbackV2,
 };
 use crate::qualification_evidence::{EvidenceCoverage, EvidencePolicy};
 use crate::qualification_evidence_v2::{
-    AttestationClaimV2, CompilerRunIdentityV2, QualificationEvidenceV2, QualificationLaneV2,
-    ReleaseEvidenceV2, SourceRunIdentityV2, QUALIFICATION_EVIDENCE_V2_SCHEMA,
+    AttestationClaimV2, CompilerRunIdentityV2, QUALIFICATION_EVIDENCE_V2_SCHEMA,
+    QualificationEvidenceV2, QualificationLaneV2, ReleaseEvidenceV2, SourceRunIdentityV2,
 };
 use crate::release_index_v2::NativeReleaseIndexV2;
 use crate::sdk_generation_matrix::{
     IndexedSdkGenerationReadback, SdkGenerationMatrixReadbackRequest,
 };
-use crate::ContractError;
 
 /// External run and verifier selections plus the complete release read-back
 /// inputs needed to record a V2 qualification claim.

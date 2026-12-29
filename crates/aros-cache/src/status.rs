@@ -3,10 +3,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    observe_compiler_backends, observe_root, resolve_archive_cache_root,
-    resolve_default_compiler_cache_root, resolve_explicit_root, CacheEnvironment, CompilerBackend,
-    CompilerBackendChoice, CompilerBackendObservation, CompilerBackendState, RootObservation,
-    RootResolutionError,
+    CacheEnvironment, CompilerBackend, CompilerBackendChoice, CompilerBackendObservation,
+    CompilerBackendState, RootObservation, RootResolutionError, observe_compiler_backends,
+    observe_root, resolve_archive_cache_root, resolve_default_compiler_cache_root,
+    resolve_explicit_root,
 };
 use std::path::PathBuf;
 
@@ -384,8 +384,8 @@ fn cache_status_with(environment: &CacheEnvironment) -> Result<CacheStatus, Root
 #[cfg(test)]
 mod tests {
     use super::{
-        cache_status_with, compiler_cache_status, CacheFamily, CacheFamilyStatusKind,
-        CACHE_STATUS_SCHEMA, COMPILER_CACHE_STATUS_SCHEMA,
+        CACHE_STATUS_SCHEMA, COMPILER_CACHE_STATUS_SCHEMA, CacheFamily, CacheFamilyStatusKind,
+        cache_status_with, compiler_cache_status,
     };
     use crate::{CacheEnvironment, CompilerBackendChoice, RootState};
     use std::ffi::OsString;

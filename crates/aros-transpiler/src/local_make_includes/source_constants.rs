@@ -1,10 +1,10 @@
 //! Source-only projection of independent literals from a sibling makefile.
 //! Never propagate its flags, defaults or conditional values into the caller.
 use super::{
-    assignment, omit_inactive_lines, parse_include_directive, strip_make_comment,
-    validate_fragment, LocalMakeIncludeLimits,
+    LocalMakeIncludeLimits, assignment, omit_inactive_lines, parse_include_directive,
+    strip_make_comment, validate_fragment,
 };
-use crate::{make_expr::simple_make_variable_reference, make_vars::VarScope, TargetContext};
+use crate::{TargetContext, make_expr::simple_make_variable_reference, make_vars::VarScope};
 use std::{io::Read, path::Path};
 
 fn sibling(prefix: &str, dir: &Path, target: &TargetContext, rel: &Path) -> Option<String> {

@@ -4,10 +4,10 @@ use std::path::Path;
 use aros_common::sha256_bytes;
 use aros_toolchain::{
     canonical,
-    release_index::{NativeReleaseArtifact, NativeReleaseIndex, ACTIVE_V1_HOSTS, V1_PROFILES},
+    release_index::{ACTIVE_V1_HOSTS, NativeReleaseArtifact, NativeReleaseIndex, V1_PROFILES},
 };
 
-use super::{qualification_lanes, RecordQualificationArgs, ResultFormat};
+use super::{RecordQualificationArgs, ResultFormat, qualification_lanes};
 
 #[test]
 fn qualification_recording_preserves_default_and_explicit_legacy_parser_contract() {

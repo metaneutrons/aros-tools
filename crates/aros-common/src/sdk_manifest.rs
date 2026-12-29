@@ -11,8 +11,8 @@ use std::path::{Component, Path, PathBuf};
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::{payload_casefold_path_key, toolchain_inventory_sha256, ArosToolchainManifestEntry};
-use crate::{sha256_bytes, Sha256Digest};
+use crate::{ArosToolchainManifestEntry, payload_casefold_path_key, toolchain_inventory_sha256};
+use crate::{Sha256Digest, sha256_bytes};
 
 pub const SDK_MANIFEST_SCHEMA: &str = "aros-sdk-manifest-v2";
 pub const SDK_MANIFEST_FILE: &str = "sdk-manifest.json";

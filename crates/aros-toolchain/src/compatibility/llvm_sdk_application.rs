@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 use std::path::{Component, Path};
 
-use aros_common::elf::{self, Class, Home, AROS_ABI_VERSION, OS_ABI_AROS};
+use aros_common::elf::{self, AROS_ABI_VERSION, Class, Home, OS_ABI_AROS};
 use aros_common::native_consumer_contract::NativeSdkLinkProbe;
 use aros_common::sdk_manifest::{SdkAbiValue, SdkTarget};
 

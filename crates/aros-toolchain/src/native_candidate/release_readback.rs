@@ -5,25 +5,25 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use aros_common::{
-    measure_regular_file_bounded, open_regular_file_nofollow, sha256_bytes, Sha256Digest,
+    Sha256Digest, measure_regular_file_bounded, open_regular_file_nofollow, sha256_bytes,
 };
 
-use super::{readback_finished_package_measurement, PortableFinishedPackageRequest};
+use super::{PortableFinishedPackageRequest, readback_finished_package_measurement};
+use crate::ContractError;
 use crate::package_verify::PackageVerificationRequest;
 use crate::package_verify::VerifiedPackage;
 use crate::plan::Identity;
 use crate::release_attestation_manifest_v2::{
-    verify_attestation_manifest_v2, AttestationManifestStageV2,
+    AttestationManifestStageV2, verify_attestation_manifest_v2,
 };
-use crate::release_checksums_v2::{verify_final_checksums_v2, FinalChecksumsReadbackV2};
-use crate::release_index::{compare_package_sets, PackageComparisonReport};
+use crate::release_checksums_v2::{FinalChecksumsReadbackV2, verify_final_checksums_v2};
+use crate::release_index::{PackageComparisonReport, compare_package_sets};
 use crate::release_index_v2::{NativeReleaseArtifactV2, PROVENANCE_NAME};
 #[cfg(unix)]
 use crate::release_index_v2_readback::IndexedSdkPackageV2;
 use crate::release_index_v2_readback::{
-    validate_directory_path, IndexedPackageReadbackRequestV2, MAX_METADATA_BYTES,
+    IndexedPackageReadbackRequestV2, MAX_METADATA_BYTES, validate_directory_path,
 };
-use crate::ContractError;
 
 /// Independently selected bytes and executor for one owning-host build export.
 ///

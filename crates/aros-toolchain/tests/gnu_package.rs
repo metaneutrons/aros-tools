@@ -1,17 +1,16 @@
 //! GNU v2 packaging/read-back identity probes, not compiler build evidence.
 
-use aros_common::{sha256_bytes, ArosCompilerIdentity, DiagnosticCode};
+use aros_common::{ArosCompilerIdentity, DiagnosticCode, sha256_bytes};
 use aros_toolchain::{
-    canonical,
-    package::{package, PackageRequest},
-    package_extract::{verify_and_extract, PackageExtractionRequest},
-    package_verify::{verify, PackageVerificationRequest},
+    Recipe, canonical,
+    package::{PackageRequest, package},
+    package_extract::{PackageExtractionRequest, verify_and_extract},
+    package_verify::{PackageVerificationRequest, verify},
     profiles::Profiles,
     source_lock::SourceLock,
-    Recipe,
 };
-use serde_json::{json, Value};
-use std::os::unix::fs::{symlink, PermissionsExt};
+use serde_json::{Value, json};
+use std::os::unix::fs::{PermissionsExt, symlink};
 
 const LOCK: &[u8] = include_bytes!("fixtures/gnu-source-lock-v3.json");
 
@@ -285,10 +284,12 @@ fn raw_source_or_profile_substitution_fails_before_filesystem_mutation() {
         .select("rv32-aros")
         .unwrap()
         .clone();
-    assert!(package(&request)
-        .unwrap_err()
-        .to_string()
-        .contains("recipe-bound document bytes"));
+    assert!(
+        package(&request)
+            .unwrap_err()
+            .to_string()
+            .contains("recipe-bound document bytes")
+    );
     assert!(!request.output_dir.exists());
     assert!(!temporary.path().join("absent-parent").exists());
     assert_eq!(
@@ -313,18 +314,22 @@ fn readback_rejects_changed_compiler_version_and_target_contract() {
         }
         std::fs::write(&output.manifest, serde_json::to_vec(&altered).unwrap()).unwrap();
         let error = verify(&verification(&request)).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("not bound to the selected producer inputs"));
+        assert!(
+            error
+                .to_string()
+                .contains("not bound to the selected producer inputs")
+        );
         let extraction_root = temporary.path().join("must-remain-absent");
         let error = verify_and_extract(&PackageExtractionRequest {
             verification: verification(&request),
             output_root: extraction_root.clone(),
         })
         .unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("not bound to the selected producer inputs"));
+        assert!(
+            error
+                .to_string()
+                .contains("not bound to the selected producer inputs")
+        );
         assert!(!extraction_root.exists());
     }
     std::fs::write(&output.manifest, bytes).unwrap();

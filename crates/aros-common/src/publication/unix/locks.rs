@@ -1,9 +1,9 @@
 //! No-follow advisory locks and directory creation.
 
 use super::{
-    absolute_path, identity_from_stat, open_parent, rfs, AdvisoryLockMode, AdvisoryLockObservation,
-    AdvisoryLockState, Component, ErrorKind, FileIdentity, FlockOperation, Mode, OFlags, Ordering,
-    Path, PathBuf, TRANSACTION_SEQUENCE,
+    AdvisoryLockMode, AdvisoryLockObservation, AdvisoryLockState, Component, ErrorKind,
+    FileIdentity, FlockOperation, Mode, OFlags, Ordering, Path, PathBuf, TRANSACTION_SEQUENCE,
+    absolute_path, identity_from_stat, open_parent, rfs,
 };
 use std::ffi::OsString;
 

@@ -1,8 +1,8 @@
 //! Private-tree validation for confined destructive cleanup.
 
 use super::{
-    directory_entry_names_with_budget, identity_from_stat, rfs, AtFlags, Component, ErrorKind,
-    Mode, OFlags, OwnedFd, Path, PathBuf, TreeMeasurementBudget, TreeTraversalLimits,
+    AtFlags, Component, ErrorKind, Mode, OFlags, OwnedFd, Path, PathBuf, TreeMeasurementBudget,
+    TreeTraversalLimits, directory_entry_names_with_budget, identity_from_stat, rfs,
 };
 
 /// Prove that destructive cleanup is confined to a non-shared Unix namespace.

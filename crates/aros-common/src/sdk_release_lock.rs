@@ -4,8 +4,8 @@
 //! SDK archive and manifest. It does not prove that the release was published
 //! by an authorized party or authenticate either artifact.
 
-use crate::sdk_manifest::{SdkIdentity, SDK_MAX_METADATA_BYTES};
-use crate::{parse_credential_free_https_url, sha256_bytes, Sha256Digest};
+use crate::sdk_manifest::{SDK_MAX_METADATA_BYTES, SdkIdentity};
+use crate::{Sha256Digest, parse_credential_free_https_url, sha256_bytes};
 use serde::{Deserialize, Serialize};
 
 /// Schema identifier for closed SDK release lock documents.

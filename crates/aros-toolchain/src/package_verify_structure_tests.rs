@@ -1,8 +1,8 @@
 #![cfg(unix)]
 
 use super::*;
-use crate::package::{package_with_format, PackageRequest};
-use serde_json::{json, Map, Value};
+use crate::package::{PackageRequest, package_with_format};
+use serde_json::{Map, Value, json};
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Cursor, Write};

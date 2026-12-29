@@ -11,23 +11,24 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use aros_common::sdk_manifest::{SdkAbiValue, SdkIdentity, SdkSourceIdentity, SdkTarget};
-use aros_common::{sha256_bytes, ArosCompilerIdentity, ArosToolchainManifest, CancellationToken};
-use serde_json::{json, Value};
+use aros_common::{ArosCompilerIdentity, ArosToolchainManifest, CancellationToken, sha256_bytes};
+use serde_json::{Value, json};
 
 use super::{
-    amend_cmake_to_build_native_sdk, native_consumer_binding, shell_quote, Fixture,
-    NativeCompatibilityRequest, NativeSdkBindingMode, NATIVE_CONSUMER_CONTRACT_FILE,
+    Fixture, NATIVE_CONSUMER_CONTRACT_FILE, NativeCompatibilityRequest, NativeSdkBindingMode,
+    amend_cmake_to_build_native_sdk, native_consumer_binding, shell_quote,
 };
 use crate::compatibility::{
     NativeCompatibilityExecutionExport, NativeCompatibilityExpectedPackage,
     NativeCompatibilityInputClaims, PortableNativeCompatibilityRequest, TwoRootRelocation,
 };
 use crate::compatibility_source::{
-    materialize_engine_free_source, CommittedSourceIdentity, EngineFreeSourceRequest,
+    CommittedSourceIdentity, EngineFreeSourceRequest, materialize_engine_free_source,
 };
 use crate::native_candidate::{
+    GuardedPackage, ReleaseCompatibilityReadbackRequestV2,
     guarded_gnu_package_from_payload_for_host, prepare_gnu_matrix_release,
-    with_gnu_matrix_complete_request, GuardedPackage, ReleaseCompatibilityReadbackRequestV2,
+    with_gnu_matrix_complete_request,
 };
 use crate::package_extract::ExtractedPackage;
 use crate::package_verify::VerifiedPackage;
@@ -35,10 +36,10 @@ use crate::recipe::{GitObjectId, Recipe};
 use crate::sdk_generation::{self, SdkGenerationRequest};
 use crate::sdk_generation_lanes::ExpectedSdkGenerationLane;
 use crate::sdk_generation_matrix::{
-    readback_sdk_generation_matrix, SdkGenerationMatrixReadbackRequest,
+    SdkGenerationMatrixReadbackRequest, readback_sdk_generation_matrix,
 };
 use crate::sdk_package::{self, SdkPackageOutput, SdkVerificationRequest};
-use crate::sdk_source::{verify_sdk_source, SdkSourceVerificationRequest};
+use crate::sdk_source::{SdkSourceVerificationRequest, verify_sdk_source};
 
 const GENERATION_RECORD: &str = "sdk-generation.record.json";
 const CONTRACT_FILE: &str = NATIVE_CONSUMER_CONTRACT_FILE;
@@ -677,9 +678,11 @@ fn rejects_epoch_preset_and_source_digest_mismatches_before_execution() {
         fixture.request.compatibility.consumer_source_date_epoch = epoch;
         let error = sdk_generation::generate(&fixture.request, &CancellationToken::default())
             .expect_err("generation must use the source-selected epoch");
-        assert!(error
-            .to_string()
-            .contains("SDK generation epoch differs from its selected product identity"));
+        assert!(
+            error
+                .to_string()
+                .contains("SDK generation epoch differs from its selected product identity")
+        );
         assert_preexecution_outputs_absent(&fixture);
     }
 
@@ -687,9 +690,11 @@ fn rejects_epoch_preset_and_source_digest_mismatches_before_execution() {
     fixture.request.compatibility.source_preset = Some("other-source-preset".into());
     let error = sdk_generation::generate(&fixture.request, &CancellationToken::default())
         .expect_err("generation must use the verified source preset");
-    assert!(error
-        .to_string()
-        .contains("SDK generation preset differs from its verified source profile"));
+    assert!(
+        error
+            .to_string()
+            .contains("SDK generation preset differs from its verified source profile")
+    );
     assert_preexecution_outputs_absent(&fixture);
 
     fixture.request.compatibility.source_preset = Some("source-rv32-preset".into());
@@ -697,9 +702,11 @@ fn rejects_epoch_preset_and_source_digest_mismatches_before_execution() {
         sha256_bytes(b"different projected SDK source");
     let error = sdk_generation::generate(&fixture.request, &CancellationToken::default())
         .expect_err("generation must use the verified source projection digest");
-    assert!(error
-        .to_string()
-        .contains("SDK generation source differs from its verified committed projection"));
+    assert!(
+        error
+            .to_string()
+            .contains("SDK generation source differs from its verified committed projection")
+    );
     assert_preexecution_outputs_absent(&fixture);
 }
 
@@ -853,15 +860,19 @@ fn refuses_an_occupied_record_without_running_or_overwriting_it() {
     let error =
         sdk_generation::generate_with_export(&fixture.request, &CancellationToken::default())
             .expect_err("an existing generation record must not be adopted or executed");
-    assert!(error
-        .to_string()
-        .contains("SDK generation record must be absent"));
+    assert!(
+        error
+            .to_string()
+            .contains("SDK generation record must be absent")
+    );
     assert_eq!(fs::read(&sentinel_path).unwrap(), sentinel);
-    assert!(!fixture
-        .compatibility_fixture
-        .request
-        .cmake_build_root
-        .exists());
+    assert!(
+        !fixture
+            .compatibility_fixture
+            .request
+            .cmake_build_root
+            .exists()
+    );
     assert!(!fixture.compatibility_fixture.request.reports_root.exists());
     assert!(!fixture.package_output.exists());
 }
@@ -1483,11 +1494,13 @@ fn refresh_static_helper_binding(request: &mut NativeCompatibilityRequest, bindi
 fn assert_preexecution_outputs_absent(fixture: &GenerationFixture) {
     assert!(!fixture.request.record_path.exists());
     assert!(!fixture.package_output.exists());
-    assert!(!fixture
-        .compatibility_fixture
-        .request
-        .cmake_build_root
-        .exists());
+    assert!(
+        !fixture
+            .compatibility_fixture
+            .request
+            .cmake_build_root
+            .exists()
+    );
     assert!(!fixture.compatibility_fixture.request.reports_root.exists());
 }
 

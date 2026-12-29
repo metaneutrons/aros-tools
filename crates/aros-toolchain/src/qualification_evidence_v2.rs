@@ -10,18 +10,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use aros_common::{sha256_bytes, ArosCompilerIdentity, Sha256Digest};
+use aros_common::{ArosCompilerIdentity, Sha256Digest, sha256_bytes};
 use serde::{Deserialize, Serialize};
 
+use crate::ContractError;
 use crate::qualification_evidence::{
-    canonical_https_url, canonical_repository, safe_segment, safe_signer, safe_workflow_path,
-    validate_policy, EvidenceCoverage, EvidencePolicy,
+    EvidenceCoverage, EvidencePolicy, canonical_https_url, canonical_repository, safe_segment,
+    safe_signer, safe_workflow_path, validate_policy,
 };
 use crate::qualification_sdk_v2::QualificationSdkGenerationV2;
 use crate::recipe::GitObjectId;
 use crate::release_index_v2::NativeReleaseIndexV2;
 use crate::release_inputs::ReleaseInputs;
-use crate::ContractError;
 
 /// Closed compiler-family evidence schema; never accepted by the v1 parser.
 pub const QUALIFICATION_EVIDENCE_V2_SCHEMA: &str = "aros-toolchain-qualification-evidence-v2";

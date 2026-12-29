@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use aros_common::{sha256_bytes, validate_gnu_compiler_versions, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes, validate_gnu_compiler_versions};
 use serde::{Deserialize, Deserializer};
 use url::Url;
 

@@ -5,9 +5,9 @@ use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 
 use aros_common::{
-    render_diagnostics, requested_diagnostic_format as shared_requested_diagnostic_format,
     Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticFailure, DiagnosticSet,
-    DiagnosticStage, Logger as SharedLogger, ObservabilityPolicy,
+    DiagnosticStage, Logger as SharedLogger, ObservabilityPolicy, render_diagnostics,
+    requested_diagnostic_format as shared_requested_diagnostic_format,
 };
 pub use aros_common::{DiagnosticFormat, LogFormat, LogLevel};
 
@@ -130,21 +130,15 @@ impl RuntimeOptions {
             index += 1;
         }
 
-        if !diagnostic_set {
-            if let Some(value) = environment("AROS_COLLECT_DIAGNOSTIC_FORMAT") {
-                options.diagnostic_format = parse_diagnostic_format(&value, 0)?;
-            }
+        if !diagnostic_set && let Some(value) = environment("AROS_COLLECT_DIAGNOSTIC_FORMAT") {
+            options.diagnostic_format = parse_diagnostic_format(&value, 0)?;
         }
-        if !level_set {
-            if let Some(value) = environment("AROS_COLLECT_LOG_LEVEL") {
-                options.log_level = parse_log_level(&value, 0)?;
-                level_set = true;
-            }
+        if !level_set && let Some(value) = environment("AROS_COLLECT_LOG_LEVEL") {
+            options.log_level = parse_log_level(&value, 0)?;
+            level_set = true;
         }
-        if !format_set {
-            if let Some(value) = environment("AROS_COLLECT_LOG_FORMAT") {
-                options.log_format = parse_log_format(&value, 0)?;
-            }
+        if !format_set && let Some(value) = environment("AROS_COLLECT_LOG_FORMAT") {
+            options.log_format = parse_log_format(&value, 0)?;
         }
         if !file_set {
             options.log_file = environment("AROS_COLLECT_LOG_FILE").map(PathBuf::from);

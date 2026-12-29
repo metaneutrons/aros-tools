@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use serde::Deserialize;
 
 use crate::toolchain_manifest::ArosCompilerIdentity;
-use crate::{sha256_bytes, Sha256Digest};
+use crate::{Sha256Digest, sha256_bytes};
 
 /// File embedded at the root of a GNU toolchain payload tree.
 pub const TOOLCHAIN_TOOLS_FILE: &str = "toolchain-tools.json";
@@ -467,8 +467,8 @@ fn is_executable(_metadata: &fs::Metadata) -> bool {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use serde_json::{json, Value};
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use serde_json::{Value, json};
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     fn compiler(abi: &str) -> ArosCompilerIdentity {
         let (isa, architecture) = if abi.starts_with("lp64") {
@@ -857,20 +857,16 @@ mod tests {
             .join("/");
         let mut tool_paths = paths("flat");
         tool_paths["c"] = json!(too_many_segments);
-        assert!(ToolchainToolLayout::parse(&document(
-            &identity,
-            "riscv64-unknown-aros",
-            &tool_paths
-        ))
-        .is_err());
+        assert!(
+            ToolchainToolLayout::parse(&document(&identity, "riscv64-unknown-aros", &tool_paths))
+                .is_err()
+        );
         tool_paths = paths("flat");
         tool_paths["c"] = json!(format!("{}gcc", "a".repeat(MAX_TOOL_PATH_LENGTH)));
-        assert!(ToolchainToolLayout::parse(&document(
-            &identity,
-            "riscv64-unknown-aros",
-            &tool_paths
-        ))
-        .is_err());
+        assert!(
+            ToolchainToolLayout::parse(&document(&identity, "riscv64-unknown-aros", &tool_paths))
+                .is_err()
+        );
 
         assert!(
             ToolchainToolLayout::parse(&vec![b' '; MAX_TOOLCHAIN_TOOLS_BYTES as usize + 1])
@@ -890,31 +886,37 @@ mod tests {
         layout
             .validate_binding(&identity, "riscv64-unknown-aros")
             .unwrap();
-        assert!(layout
-            .validate_binding(&identity, "riscv64-vendor-aros")
-            .is_err());
+        assert!(
+            layout
+                .validate_binding(&identity, "riscv64-vendor-aros")
+                .is_err()
+        );
         let mut changed_identity = compiler("lp64d");
         if let ArosCompilerIdentity::Gnu { gcc_version, .. } = &mut changed_identity {
             *gcc_version = "16.2.1".into();
         }
-        assert!(layout
-            .validate_binding(&changed_identity, "riscv64-unknown-aros")
-            .is_err());
-        assert!(layout
-            .validate_binding(&compiler("lp64f"), "riscv64-unknown-aros")
-            .is_err());
-        assert!(ToolchainToolLayout::parse(&document(
-            &identity,
-            "riscv-unknown-aros",
-            &paths("flat"),
-        ))
-        .is_err());
+        assert!(
+            layout
+                .validate_binding(&changed_identity, "riscv64-unknown-aros")
+                .is_err()
+        );
+        assert!(
+            layout
+                .validate_binding(&compiler("lp64f"), "riscv64-unknown-aros")
+                .is_err()
+        );
+        assert!(
+            ToolchainToolLayout::parse(&document(&identity, "riscv-unknown-aros", &paths("flat"),))
+                .is_err()
+        );
         let llvm = ArosCompilerIdentity::Llvm {
             version: "20.1.0".into(),
         };
-        assert!(layout
-            .validate_binding(&llvm, "riscv64-unknown-aros")
-            .is_err());
+        assert!(
+            layout
+                .validate_binding(&llvm, "riscv64-unknown-aros")
+                .is_err()
+        );
     }
 
     #[test]

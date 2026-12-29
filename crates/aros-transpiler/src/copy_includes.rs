@@ -1566,10 +1566,10 @@ fn parse_script_output(
             if !is_object_dependency {
                 continue;
             }
-            if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
-                if !consumer_source_stems.iter().any(|known| known == stem) {
-                    consumer_source_stems.push(stem.to_owned());
-                }
+            if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str())
+                && !consumer_source_stems.iter().any(|known| known == stem)
+            {
+                consumer_source_stems.push(stem.to_owned());
             }
         }
     }

@@ -1,12 +1,12 @@
 //! `%build_prog` declarations.
 
 use super::declaration_context::{
-    host_compiler_options, host_link_options, DeclarationInputs, DeclarationOutputs,
+    DeclarationInputs, DeclarationOutputs, host_compiler_options, host_link_options,
 };
 use super::{
-    declaration_global_link_options, evaluate_name, evaluate_output_directory, expand_file_list,
-    macro_arg, record_partial_source_lists, resolve_no_argument, resolve_yes_argument,
-    sanitize_ident, MakeExprContext, ModuleType, TargetDefinition,
+    MakeExprContext, ModuleType, TargetDefinition, declaration_global_link_options, evaluate_name,
+    evaluate_output_directory, expand_file_list, macro_arg, record_partial_source_lists,
+    resolve_no_argument, resolve_yes_argument, sanitize_ident,
 };
 
 pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: DeclarationOutputs<'_>) {

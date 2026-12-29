@@ -6,14 +6,14 @@ mod transaction;
 mod varargs;
 
 use aros_common::{
-    canonical_source_file, casefold_path_key, effective_log_level, measure_regular_file,
-    render_diagnostics, requested_diagnostic_format, write_stdout, Diagnostic, DiagnosticCode,
-    DiagnosticContext, DiagnosticFormat, DiagnosticSet, DiagnosticStage, LogFormat, LogLevel,
-    Logger, ObservabilityPolicy, PortableOutputName, PublicationFailureClass, RecoveryOutcome,
-    SourceLocation,
+    Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet,
+    DiagnosticStage, LogFormat, LogLevel, Logger, ObservabilityPolicy, PortableOutputName,
+    PublicationFailureClass, RecoveryOutcome, SourceLocation, canonical_source_file,
+    casefold_path_key, effective_log_level, measure_regular_file, render_diagnostics,
+    requested_diagnostic_format, write_stdout,
 };
 use clap::{
-    error::ErrorKind as ClapErrorKind, parser::ValueSource, CommandFactory, FromArgMatches, Parser,
+    CommandFactory, FromArgMatches, Parser, error::ErrorKind as ClapErrorKind, parser::ValueSource,
 };
 use rayon::prelude::*;
 use std::ffi::OsString;
@@ -438,25 +438,25 @@ fn read_module_declarations(
                 .as_deref()
                 .is_some_and(|module_name| module_name == stem);
         let matches_override = resolved_override.as_ref() == Some(&canonical_conf);
-        if matches_explicit_config || matches_default_config || matches_override {
-            if let (Some(name), Some(mod_type)) = (name, mod_type) {
-                let base_config = matches_override.then_some(resolved_config).flatten();
-                declarations.push(ModuleDeclaration {
-                    name,
-                    mod_type,
-                    base_config,
-                });
-            }
-        }
-    }
-    if declarations.is_empty() {
-        if let Some(mod_type) = fallback_type {
+        if (matches_explicit_config || matches_default_config || matches_override)
+            && let (Some(name), Some(mod_type)) = (name, mod_type)
+        {
+            let base_config = matches_override.then_some(resolved_config).flatten();
             declarations.push(ModuleDeclaration {
-                name: stem.to_owned(),
+                name,
                 mod_type,
-                base_config: None,
+                base_config,
             });
         }
+    }
+    if declarations.is_empty()
+        && let Some(mod_type) = fallback_type
+    {
+        declarations.push(ModuleDeclaration {
+            name: stem.to_owned(),
+            mod_type,
+            base_config: None,
+        });
     }
     declarations.sort_by(|left, right| {
         left.name
@@ -818,10 +818,10 @@ fn parse_conf_variant(
             let is_comment = trimmed.starts_with('#');
             if code_line.is_empty() && !is_comment {
                 lvo = lvo.saturating_add(1);
-            } else if let Some(rest) = code_line.strip_prefix(".skip") {
-                if let Ok(n) = rest.split_whitespace().next().unwrap_or("").parse::<u32>() {
-                    lvo = lvo.saturating_add(n);
-                }
+            } else if let Some(rest) = code_line.strip_prefix(".skip")
+                && let Ok(n) = rest.split_whitespace().next().unwrap_or("").parse::<u32>()
+            {
+                lvo = lvo.saturating_add(n);
             }
 
             // `.private` and `.novararg` modify the preceding declaration.
@@ -843,35 +843,34 @@ fn parse_conf_variant(
                 }
             } else if let Some(rest) = code_line.strip_prefix(".alias") {
                 let alias = rest.trim();
-                if !alias.is_empty() {
-                    if let Some(f) = module.functions.last_mut() {
-                        f.aliases.push(alias.to_owned());
-                    }
+                if !alias.is_empty()
+                    && let Some(f) = module.functions.last_mut()
+                {
+                    f.aliases.push(alias.to_owned());
                 }
             } else if !code_line.is_empty()
                 && !code_line.starts_with('.')
                 && !code_line.starts_with('#')
+                && let Some(mut f) = varargs::parse_function_line(code_line)
             {
-                if let Some(mut f) = varargs::parse_function_line(code_line) {
-                    f.lvo = lvo;
-                    f.declared_version = pending_version;
-                    lvo = lvo.saturating_add(1);
-                    // The four standard library vectors are supplied by the
-                    // module skeleton, not declared in the public header.
-                    let is_standard_vector = matches!(
-                        f.name.as_str(),
-                        "open"
-                            | "close"
-                            | "expunge"
-                            | "extFunc"
-                            | "OpenLib"
-                            | "CloseLib"
-                            | "ExpungeLib"
-                            | "ExtFuncLib"
-                    );
-                    if !is_standard_vector {
-                        module.functions.push(f);
-                    }
+                f.lvo = lvo;
+                f.declared_version = pending_version;
+                lvo = lvo.saturating_add(1);
+                // The four standard library vectors are supplied by the
+                // module skeleton, not declared in the public header.
+                let is_standard_vector = matches!(
+                    f.name.as_str(),
+                    "open"
+                        | "close"
+                        | "expunge"
+                        | "extFunc"
+                        | "OpenLib"
+                        | "CloseLib"
+                        | "ExpungeLib"
+                        | "ExtFuncLib"
+                );
+                if !is_standard_vector {
+                    module.functions.push(f);
                 }
             }
         }
@@ -1412,8 +1411,8 @@ fn execute(
         DiagnosticSet::single(diagnostic)
     })?;
     let recovery = transaction.recovery_outcome();
-    if recovery.recovered() {
-        if let Err(error) = logger.event(
+    if recovery.recovered()
+        && let Err(error) = logger.event(
             LogLevel::Warn,
             "publication.recovery",
             &format!(
@@ -1421,14 +1420,14 @@ fn execute(
                 recovery.as_str()
             ),
             context,
-        ) {
-            let mut stderr = std::io::stderr().lock();
-            let _ = writeln!(
-                stderr,
-                "warning: publication recovery completed ({}) but recovery logging failed: {error}",
-                recovery.as_str()
-            );
-        }
+        )
+    {
+        let mut stderr = std::io::stderr().lock();
+        let _ = writeln!(
+            stderr,
+            "warning: publication recovery completed ({}) but recovery logging failed: {error}",
+            recovery.as_str()
+        );
     }
     for entry in WalkDir::new(&args.scan_dir).into_iter().filter_entry(|e| {
         !e.file_type().is_dir()
@@ -1628,38 +1627,37 @@ fn execute(
     for module in &modules {
         let conflicting =
             colliding_names.contains(&public_include_name(module).to_ascii_lowercase());
-        if conflicting {
-            if let Err(error) =
+        if conflicting
+            && let Err(error) =
                 remove_colliding_public_headers(module, &args.output_inc, &mut transaction)
-            {
-                diagnostics.push(publication_diagnostic(
-                    &format!(
-                        "remove ambiguous public headers for {}",
-                        module.rel_dir.display()
-                    ),
-                    &args.output_inc,
-                    &error,
-                ));
-            }
+        {
+            diagnostics.push(publication_diagnostic(
+                &format!(
+                    "remove ambiguous public headers for {}",
+                    module.rel_dir.display()
+                ),
+                &args.output_inc,
+                &error,
+            ));
         }
     }
-    if clashes.is_empty() {
-        if let Some(diagnostic) = remove_report(
+    if clashes.is_empty()
+        && let Some(diagnostic) = remove_report(
             &collision_report,
             "remove stale collision report",
             &mut transaction,
-        ) {
-            diagnostics.push(diagnostic);
-        }
+        )
+    {
+        diagnostics.push(diagnostic);
     }
-    if unsupported_varargs.is_empty() {
-        if let Some(diagnostic) = remove_report(
+    if unsupported_varargs.is_empty()
+        && let Some(diagnostic) = remove_report(
             &unsupported_report,
             "remove stale unsupported-varargs report",
             &mut transaction,
-        ) {
-            diagnostics.push(diagnostic);
-        }
+        )
+    {
+        diagnostics.push(diagnostic);
     }
     if !diagnostics.is_empty() {
         return Err(DiagnosticSet::new(diagnostics));
@@ -1739,15 +1737,15 @@ fn print_summary(args: &Args, summary: &GenerationSummary) {
             summary.recovery.as_str()
         );
     }
-    if summary.stale_libdefs > 0 {
-        if let Some(root) = args.output_gen.as_deref() {
-            let _ = writeln!(
-                report,
-                "🧹 aros-genmodule: removed {} stale private libdefs header(s) from {}",
-                summary.stale_libdefs,
-                root.display()
-            );
-        }
+    if summary.stale_libdefs > 0
+        && let Some(root) = args.output_gen.as_deref()
+    {
+        let _ = writeln!(
+            report,
+            "🧹 aros-genmodule: removed {} stale private libdefs header(s) from {}",
+            summary.stale_libdefs,
+            root.display()
+        );
     }
     if !summary.ambiguous_libdefs.is_empty() {
         let _ = writeln!(

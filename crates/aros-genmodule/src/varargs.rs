@@ -218,10 +218,10 @@ pub fn vararg_form(f: &Function) -> Option<(String, VarargKind)> {
     let t = t.strip_prefix("const").map_or(t, str::trim_start);
     if let Some(rest) = t.strip_prefix("struct") {
         let rest = rest.trim_start();
-        if let Some(rest) = rest.strip_prefix("TagItem") {
-            if rest.trim_start().starts_with('*') {
-                return Some((format!("{name}Tags"), VarargKind::TagList));
-            }
+        if let Some(rest) = rest.strip_prefix("TagItem")
+            && rest.trim_start().starts_with('*')
+        {
+            return Some((format!("{name}Tags"), VarargKind::TagList));
         }
     }
 

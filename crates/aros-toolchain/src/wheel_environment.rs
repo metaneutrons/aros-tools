@@ -17,12 +17,12 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use aros_common::{
+    CancellationToken, PortableOutputName, Sha256Digest, TreeContentCas, TreeTraversalLimits,
     create_unique_directory_nofollow, measure_regular_file_bounded,
     measure_tree_content_cas_bounded, run_output_with_input_and_control, sha256_bytes,
-    validate_private_directory_nofollow, CancellationToken, PortableOutputName, Sha256Digest,
-    TreeContentCas, TreeTraversalLimits,
+    validate_private_directory_nofollow,
 };
-use aros_fetch::engine::cache::{snapshot_verified_cache_payload, VerifiedCachePayload};
+use aros_fetch::engine::cache::{VerifiedCachePayload, snapshot_verified_cache_payload};
 use serde::{Deserialize, Serialize};
 
 use crate::ContractError;
@@ -1053,10 +1053,11 @@ mod tests {
         check(&value).unwrap();
         value["install"][0]["download_info"]["url"] = "https://example.com/pip.whl".into();
         assert!(check(&value).is_err());
-        value["install"][0]["download_info"]["url"] =
-            serde_json::json!(url::Url::from_file_path(wheelhouse.join(&wheel.filename))
+        value["install"][0]["download_info"]["url"] = serde_json::json!(
+            url::Url::from_file_path(wheelhouse.join(&wheel.filename))
                 .unwrap()
-                .to_string());
+                .to_string()
+        );
         value["install"][0]["download_info"]["archive_info"]["hashes"]["sha256"] =
             "4".repeat(64).into();
         assert!(check(&value).is_err());
@@ -1096,17 +1097,19 @@ mod tests {
         assert!(!environment.contains_key("PIP_INDEX_URL"));
         let mut receipts = Vec::new();
         let arguments = vec!["-c".into(), "printf preserved; exit 7".into()];
-        assert!(run_phase(
-            &root,
-            "failure",
-            Path::new("/bin/sh"),
-            &arguments,
-            &environment,
-            Instant::now() + Duration::from_secs(5),
-            &token,
-            &mut receipts
-        )
-        .is_err());
+        assert!(
+            run_phase(
+                &root,
+                "failure",
+                Path::new("/bin/sh"),
+                &arguments,
+                &environment,
+                Instant::now() + Duration::from_secs(5),
+                &token,
+                &mut receipts
+            )
+            .is_err()
+        );
         assert_eq!(receipts[0].exit_code, Some(7));
         assert_eq!(receipts[0].arguments, arguments);
         assert_eq!(
@@ -1114,17 +1117,19 @@ mod tests {
             b"preserved"
         );
         assert!(root.join("logs/failure.receipt.json").is_file());
-        assert!(run_phase(
-            &root,
-            "timeout",
-            Path::new("/bin/sh"),
-            &["-c".into(), "sleep 5".into()],
-            &environment,
-            Instant::now() + Duration::from_millis(100),
-            &token,
-            &mut receipts
-        )
-        .is_err());
+        assert!(
+            run_phase(
+                &root,
+                "timeout",
+                Path::new("/bin/sh"),
+                &["-c".into(), "sleep 5".into()],
+                &environment,
+                Instant::now() + Duration::from_millis(100),
+                &token,
+                &mut receipts
+            )
+            .is_err()
+        );
         assert!(receipts[1].timed_out);
         assert!(root.join("logs/timeout.receipt.json").is_file());
     }

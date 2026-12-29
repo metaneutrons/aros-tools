@@ -7,8 +7,8 @@
 //! is not interpreted as a producer.
 
 use crate::dirs::DirVars;
-use crate::make_expr::{evaluate_make_expr, evaluate_make_list, MakeExprContext};
-use crate::make_vars::{strip_make_comment, variable_assignment, ConditionalTruth, VarScope};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
+use crate::make_vars::{ConditionalTruth, VarScope, strip_make_comment, variable_assignment};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Component, Path};
@@ -50,7 +50,7 @@ pub struct Rejection {
     pub reason: String,
 }
 
-use crate::make_lines::{logical_lines, LogicalLine};
+use crate::make_lines::{LogicalLine, logical_lines};
 
 #[derive(Debug, Clone)]
 struct Recipe {
@@ -1202,15 +1202,15 @@ fn parse_rules(lines: &[LogicalLine]) -> Vec<Rule> {
     let mut current: Option<Rule> = None;
     for line in lines {
         if line.text.starts_with('\t') {
-            if let Some(rule) = current.as_mut() {
-                if line.state != ConditionalTruth::False {
-                    rule.recipes.push(Recipe {
-                        text: line.text.trim().to_owned(),
-                        state: line.state,
-                        conditional_syntax: line.conditional_syntax,
-                    });
-                    rule.conditional_syntax |= line.conditional_syntax;
-                }
+            if let Some(rule) = current.as_mut()
+                && line.state != ConditionalTruth::False
+            {
+                rule.recipes.push(Recipe {
+                    text: line.text.trim().to_owned(),
+                    state: line.state,
+                    conditional_syntax: line.conditional_syntax,
+                });
+                rule.conditional_syntax |= line.conditional_syntax;
             }
             continue;
         }
@@ -1268,7 +1268,7 @@ fn is_conditional_directive(line: &str) -> bool {
 mod tests {
     use super::*;
     use crate::make_vars::collect_vars;
-    use crate::testing::{root as source_tree, TempTree};
+    use crate::testing::{TempTree, root as source_tree};
     use std::path::PathBuf;
 
     const CONFIG: &str = "AROS_DIR_DEVELOPER := Developer\n\
@@ -1542,8 +1542,10 @@ $(HOSTGENDIR)/tools/genapi: $(SRCDIR)/$(CURDIR)/genapi.c\n\
             1,
             "only the source-declared mirror is captured: {declarations:#?}"
         );
-        assert!(declarations
-            .iter()
-            .all(|declaration| declaration.tool_source.ends_with("/gencall.c")));
+        assert!(
+            declarations
+                .iter()
+                .all(|declaration| declaration.tool_source.ends_with("/gencall.c"))
+        );
     }
 }

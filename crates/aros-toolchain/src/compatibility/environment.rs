@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use aros_common::{sha256_bytes, Sha256Digest};
+use aros_common::{Sha256Digest, sha256_bytes};
 use serde::{Deserialize, Serialize};
 
 use super::HostToolClosure;

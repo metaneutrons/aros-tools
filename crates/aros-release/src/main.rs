@@ -2,18 +2,18 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 use aros_common::{
-    effective_log_level, write_stdout, CommitState, Diagnostic, DiagnosticCode, DiagnosticContext,
-    DiagnosticSet, DiagnosticStage,
+    CommitState, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSet, DiagnosticStage,
+    effective_log_level, write_stdout,
 };
+use aros_release::ReleaseFailure;
 use aros_release::archive;
 use aros_release::contract::{Cli, Command};
 use aros_release::ecosystem;
 use aros_release::install;
 use aros_release::observability::{
-    render, requested_diagnostic_format, DiagnosticFormat, LogLevel, Logger,
+    DiagnosticFormat, LogLevel, Logger, render, requested_diagnostic_format,
 };
-use aros_release::ReleaseFailure;
-use clap::{error::ErrorKind, parser::ValueSource, CommandFactory, FromArgMatches, ValueEnum};
+use clap::{CommandFactory, FromArgMatches, ValueEnum, error::ErrorKind, parser::ValueSource};
 
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = std::env::args_os().collect();

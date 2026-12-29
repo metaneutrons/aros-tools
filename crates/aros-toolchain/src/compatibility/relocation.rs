@@ -2,13 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::ContractError;
 use crate::filesystem::open_directory;
 use crate::package::PackageFormat;
 use crate::package_extract::{
-    checked_absent_root, verify_and_extract_with_format, ExtractedPackage, PackageExtractionRequest,
+    ExtractedPackage, PackageExtractionRequest, checked_absent_root, verify_and_extract_with_format,
 };
 use crate::package_verify::PackageVerificationRequest;
-use crate::ContractError;
 
 /// Inputs for the two independent roots required by a relocation probe.
 ///

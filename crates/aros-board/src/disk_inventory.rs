@@ -94,8 +94,7 @@ pub mod diskutil_field {
 #[cfg(target_os = "linux")]
 pub const LSBLK_PATH: &str = "/usr/bin/lsblk";
 #[cfg(target_os = "linux")]
-pub const LSBLK_FIELDS: &str =
-    "NAME,KNAME,PKNAME,PATH,TYPE,SIZE,RM,RO,MOUNTPOINTS,TRAN,SERIAL,WWN,MODEL,VENDOR,HOTPLUG,MAJ:MIN";
+pub const LSBLK_FIELDS: &str = "NAME,KNAME,PKNAME,PATH,TYPE,SIZE,RM,RO,MOUNTPOINTS,TRAN,SERIAL,WWN,MODEL,VENDOR,HOTPLUG,MAJ:MIN";
 
 /// Host inventory implementation used to establish a disk identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

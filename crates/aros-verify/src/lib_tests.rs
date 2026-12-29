@@ -108,16 +108,18 @@ fn architecture_cli_requires_a_complete_pair_and_validates_profile() {
     assert_eq!(ok.platform.as_deref(), Some("pc"));
     assert_eq!(ok.profile, Some(Profile::Architecture));
 
-    assert!(Args::try_parse_from([
-        "aros-verify",
-        "--generated",
-        "generated.cmake",
-        "--work",
-        "verify",
-        "--cpu",
-        "x86_64",
-    ])
-    .is_err());
+    assert!(
+        Args::try_parse_from([
+            "aros-verify",
+            "--generated",
+            "generated.cmake",
+            "--work",
+            "verify",
+            "--cpu",
+            "x86_64",
+        ])
+        .is_err()
+    );
     let incomplete_profile = Args::try_parse_from([
         "aros-verify",
         "--generated",
@@ -131,20 +133,22 @@ fn architecture_cli_requires_a_complete_pair_and_validates_profile() {
     ])
     .unwrap();
     assert!(validate_profile_arguments(&incomplete_profile).is_err());
-    assert!(Args::try_parse_from([
-        "aros-verify",
-        "--generated",
-        "generated.cmake",
-        "--work",
-        "verify",
-        "--cpu",
-        "x86_64",
-        "--platform",
-        "pc",
-        "--profile",
-        "core",
-    ])
-    .is_err());
+    assert!(
+        Args::try_parse_from([
+            "aros-verify",
+            "--generated",
+            "generated.cmake",
+            "--work",
+            "verify",
+            "--cpu",
+            "x86_64",
+            "--platform",
+            "pc",
+            "--profile",
+            "core",
+        ])
+        .is_err()
+    );
 }
 
 #[test]
@@ -197,9 +201,11 @@ fn manual_hiddstubs_contract_is_admitted_and_drift_fails_closed() {
         source.replace("%mklib_q from=$^", "%mklib_q from=$^ extra=yes"),
     )
     .unwrap();
-    assert!(collect_manual_aggregate_declarations(&dir)
-        .unwrap()
-        .is_empty());
+    assert!(
+        collect_manual_aggregate_declarations(&dir)
+            .unwrap()
+            .is_empty()
+    );
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -728,9 +734,11 @@ fn source_walk_dir_entry_failure_is_not_discarded() {
 
     assert_eq!(error.phase, CoverageReadPhase::DirectoryEntryRead);
     assert_eq!(error.path, root.path());
-    assert!(error
-        .to_string()
-        .contains("injected directory entry failure"));
+    assert!(
+        error
+            .to_string()
+            .contains("injected directory entry failure")
+    );
 }
 
 #[cfg(unix)]
@@ -879,12 +887,16 @@ fn records_a_failed_genmf_expansion_instead_of_dropping_it() {
     assert!(result.expanded.is_empty());
     assert_eq!(result.failures.len(), 1);
     assert_eq!(result.failures[0].file, "mmakefile");
-    assert!(result.failures[0]
-        .message
-        .starts_with("mmakefile: genmf exited with"));
-    assert!(result.failures[0]
-        .message
-        .contains("intentional genmf failure"));
+    assert!(
+        result.failures[0]
+            .message
+            .starts_with("mmakefile: genmf exited with")
+    );
+    assert!(
+        result.failures[0]
+            .message
+            .contains("intentional genmf failure")
+    );
     assert!(!cache.join("mmakefile.mk").exists());
     fs::remove_dir_all(dir).unwrap();
 }
@@ -1071,9 +1083,11 @@ fn genmf_expansion_has_a_hard_process_group_deadline() {
     assert_eq!(result.failures.len(), 1);
     assert!(result.failures[0].timed_out);
     assert_eq!(result.failures[0].timeout_ms, Some(1000));
-    assert!(result.failures[0]
-        .message
-        .contains("timed out after 1000 ms"));
+    assert!(
+        result.failures[0]
+            .message
+            .contains("timed out after 1000 ms")
+    );
     assert!(python.with_extension("started").is_file());
     assert!(!cache.join("genmf/v1").join(generation).exists());
 }

@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
-use aros_common::publication::PortableOutputName;
 use aros_common::Sha256Digest;
+use aros_common::publication::PortableOutputName;
 use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
@@ -428,11 +428,11 @@ mod tests {
     use std::collections::BTreeMap;
 
     use aros_common::sha256_bytes;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     use super::{
-        parse, require_sdk_generation_lanes, require_sdk_package_ids, MAX_SELECTION_BYTES,
-        SELECTION_SCHEMA,
+        MAX_SELECTION_BYTES, SELECTION_SCHEMA, parse, require_sdk_generation_lanes,
+        require_sdk_package_ids,
     };
 
     fn valid_selection() -> Value {

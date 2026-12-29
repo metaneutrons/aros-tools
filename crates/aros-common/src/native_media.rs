@@ -9,10 +9,10 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::esp_partition::{encode_revalidated_partition_table, NativePartitionArtifact};
-use crate::flash_plan::{validate_layout, FlashLayout, FlashRange, FlashSlot};
-use crate::native_build_contract::{load_bound_native_build_contract, NativeBuildContract};
-use crate::{open_regular_file_nofollow, sha256_bytes, Sha256Digest, TargetProfile};
+use crate::esp_partition::{NativePartitionArtifact, encode_revalidated_partition_table};
+use crate::flash_plan::{FlashLayout, FlashRange, FlashSlot, validate_layout};
+use crate::native_build_contract::{NativeBuildContract, load_bound_native_build_contract};
+use crate::{Sha256Digest, TargetProfile, open_regular_file_nofollow, sha256_bytes};
 
 /// A closed, source-owned export of board and locked-vendor numeric facts.
 /// No numbers are inferred from a board/chip name or host configuration.

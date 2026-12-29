@@ -1,7 +1,7 @@
-use super::{collect_with_native_configuration, SdkObjectSnapshot};
+use super::{SdkObjectSnapshot, collect_with_native_configuration};
 use crate::dirs::DirVars;
 use crate::make_vars::collect_vars_impl;
-use crate::parser::{join_continuations, macro_invocations, TargetContext};
+use crate::parser::{TargetContext, join_continuations, macro_invocations};
 use std::fs;
 use std::path::PathBuf;
 
@@ -294,9 +294,11 @@ fn invalid_native_scope_remaps_legacy_fragment_owner_to_physical_source() {
     assert_eq!(rejected.len(), 1, "{rejected:#?}");
     assert_eq!(rejected[0].owner, "startup-objects");
     assert_eq!(rejected[0].line, 3);
-    assert!(rejected[0]
-        .reason
-        .contains("native SDK configuration is not proved"));
+    assert!(
+        rejected[0]
+            .reason
+            .contains("native SDK configuration is not proved")
+    );
 }
 
 #[test]
@@ -502,7 +504,9 @@ fn native_aros_lib32_stages_and_prerequisite_roots_remain_unsupported() {
         }),
         "AROS_LIB32 prerequisite root must remain unsupported: {rejected:#?}"
     );
-    assert!(groups
-        .iter()
-        .all(|group| group.owner != "unsupported-32-root"));
+    assert!(
+        groups
+            .iter()
+            .all(|group| group.owner != "unsupported-32-root")
+    );
 }

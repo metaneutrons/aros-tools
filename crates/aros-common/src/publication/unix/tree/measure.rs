@@ -440,7 +440,7 @@ pub(super) fn measure_source_tree_contents_at(
                         "source tree contains an unsupported filesystem object at '{}'",
                         child_display.display()
                     ),
-                ))
+                ));
             }
         };
         if nodes

@@ -1,7 +1,7 @@
 //! A bounded numeric conversion. No shell, host tools or command evaluation.
+use crate::TargetContext;
 use crate::make_vars::{collect_vars_impl_with_forward_locals, is_scoped_variable_name};
 use crate::parser::join_continuations;
-use crate::TargetContext;
 use std::fmt::Write;
 
 pub(super) struct Assignment<'a> {

@@ -1,7 +1,7 @@
 use super::{
-    assignment, issue, logical_lines, parse_include_directive, starts_directive,
-    strip_make_comment, unsafe_make_function, BTreeSet, FragmentSafety, LocalMakeIncludeIssue,
-    LocalMakeIncludeIssueKind, Path,
+    BTreeSet, FragmentSafety, LocalMakeIncludeIssue, LocalMakeIncludeIssueKind, Path, assignment,
+    issue, logical_lines, parse_include_directive, starts_directive, strip_make_comment,
+    unsafe_make_function,
 };
 
 /// Validates the one recipe-bearing local fragment shape which can be

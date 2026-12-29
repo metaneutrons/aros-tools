@@ -15,20 +15,20 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aros_common::{
-    directory_entry_names_nofollow_bounded, ensure_directory_nofollow,
+    AdvisoryFileLock, AtomicFilePolicy, FileIdentity, Sha256Digest, TreeContentCas,
+    TreeTraversalLimits, directory_entry_names_nofollow_bounded, ensure_directory_nofollow,
     is_publication_journal_lock_name, measure_regular_file_bounded,
     measure_tree_content_cas_bounded, publish_atomic_file, remove_tree_from_snapshot_nofollow,
-    sha256_bytes, validate_private_directory_nofollow, AdvisoryFileLock, AtomicFilePolicy,
-    FileIdentity, Sha256Digest, TreeContentCas, TreeTraversalLimits,
+    sha256_bytes, validate_private_directory_nofollow,
 };
 use rustix::fs::{self as rfs, AtFlags, Mode, OFlags};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
-    resolve_default_compiler_cache_root, resolve_explicit_root, CacheEnvironment, CompilerBackend,
-    CompilerBackendChoice, CompilerCacheResolutionError, CompilerCacheSelection,
-    RootResolutionError,
+    CacheEnvironment, CompilerBackend, CompilerBackendChoice, CompilerCacheResolutionError,
+    CompilerCacheSelection, RootResolutionError, resolve_default_compiler_cache_root,
+    resolve_explicit_root,
 };
 
 const OWNERSHIP_SCHEMA: &str = "aros-managed-compiler-cache-v1";
@@ -1477,10 +1477,10 @@ struct OwnershipRecord {
 #[cfg(test)]
 mod tests {
     use super::{
+        CompilerCacheLifecycleError, CompilerCacheMutationOperation, CompilerCacheMutationRequest,
         acquire_compiler_cache_build, begin_compiler_cache_mutation, compiler_cache_environment,
         load_managed_compiler_cache, prepare_managed_compiler_cache, preview_compiler_cache_clear,
         preview_compiler_cache_reset_stats, resolve_managed_compiler_cache_for_build,
-        CompilerCacheLifecycleError, CompilerCacheMutationOperation, CompilerCacheMutationRequest,
     };
     use crate::{CompilerBackend, CompilerBackendChoice};
 
@@ -1502,9 +1502,11 @@ mod tests {
             environment.values().get("SCCACHE_CONF"),
             Some(&managed.configuration_path().display().to_string())
         );
-        assert!(std::fs::read_to_string(managed.configuration_path())
-            .unwrap()
-            .contains("[cache.disk]"));
+        assert!(
+            std::fs::read_to_string(managed.configuration_path())
+                .unwrap()
+                .contains("[cache.disk]")
+        );
     }
 
     #[test]
@@ -1633,10 +1635,12 @@ mod tests {
         let result = mutation.finish().unwrap();
         assert_eq!(result.outcome, "managed_cache_cleared");
         assert!(root.join("data").is_dir());
-        assert!(std::fs::read_dir(root.join("data"))
-            .unwrap()
-            .next()
-            .is_none());
+        assert!(
+            std::fs::read_dir(root.join("data"))
+                .unwrap()
+                .next()
+                .is_none()
+        );
         assert!(root.join("configuration.toml").is_file());
     }
 

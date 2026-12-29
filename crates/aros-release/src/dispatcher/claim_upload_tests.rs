@@ -5,11 +5,11 @@
     reason = "one flat probe table per phase keeps the counter-probes readable"
 )]
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::claim::{sha256_hex, CLAIM_NAME};
-use super::claim_upload::{upload_claim, Request};
-use super::testing::{World, API_PATH};
+use super::claim::{CLAIM_NAME, sha256_hex};
+use super::claim_upload::{Request, upload_claim};
+use super::testing::{API_PATH, World};
 use super::zip_reader::{BUNDLE_BASENAME, RECORD_BASENAME};
 
 fn release_path() -> String {

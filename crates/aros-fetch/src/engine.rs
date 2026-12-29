@@ -7,10 +7,10 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use aros_common::{
-    exchange_prepared_source_tree_if_unchanged, measure_regular_file, measure_tree_content_cas,
-    publication_failure_class, publish_atomic_file, publish_flat_tree_noclobber, run_status,
-    sha256_bytes, AtomicFilePolicy, CommitState, DiagnosticContext, LogLevel, PortableOutputName,
-    PublicationFailureClass, Sha256Digest,
+    AtomicFilePolicy, CommitState, DiagnosticContext, LogLevel, PortableOutputName,
+    PublicationFailureClass, Sha256Digest, exchange_prepared_source_tree_if_unchanged,
+    measure_regular_file, measure_tree_content_cas, publication_failure_class, publish_atomic_file,
+    publish_flat_tree_noclobber, run_status, sha256_bytes,
 };
 use bzip2::read::BzDecoder;
 use flate2::read::GzDecoder;
@@ -20,9 +20,9 @@ use serde::{Deserialize, Serialize};
 use tempfile::Builder;
 use xz2::read::XzDecoder;
 
+use crate::FetchResult;
 use crate::contract::{ArchivePayloadOptions, FetchRequest, PatchSpec};
 use crate::observability::Logger;
-use crate::FetchResult;
 
 mod budget;
 use budget::{ExtractionBudget, MAX_ARCHIVE_ENTRIES};
@@ -35,9 +35,9 @@ pub mod source_receipt;
 mod tar_links;
 mod zip_links;
 use diagnostics::{
-    cache_failure, context, contract_failure, error_chain, extraction_failure, integrity_failure,
-    network_failure, patch_failure, publication_failure, publication_failure_with_state,
-    FailureHint,
+    FailureHint, cache_failure, context, contract_failure, error_chain, extraction_failure,
+    integrity_failure, network_failure, patch_failure, publication_failure,
+    publication_failure_with_state,
 };
 mod patch_directory;
 mod payload;
@@ -45,7 +45,7 @@ mod receipt_reuse;
 mod shared_destination;
 mod tree_staging;
 use payload::PreparedPayload;
-use receipt_reuse::{published_payload_still_present, source_receipt_matches, ReceiptMatch};
+use receipt_reuse::{ReceiptMatch, published_payload_still_present, source_receipt_matches};
 use shared_destination::{already_applied, earlier_patches};
 use tree_staging::{copy_tree_contents, merge_staged_archive};
 mod locking;
@@ -279,7 +279,7 @@ async fn fetch_patch(
             return Err(cache_failure(format!(
                 "cannot publish declaration-bound patch cache '{}': {error}",
                 payload_root.display()
-            )))
+            )));
         }
     }
     let prepared_payload = PreparedPayload::import(
@@ -459,7 +459,7 @@ async fn fetch_candidates(
                             return Err(cache_failure(format!(
                                 "cannot inspect local payload '{}': {error}",
                                 path.display()
-                            )))
+                            )));
                         }
                     }
                 }
@@ -510,16 +510,16 @@ async fn fetch_candidates(
                         // reach the cache; the next declared source may
                         // still have the real archive.
                         let mut rejection = foreign_archive_payload(candidate, &payload.path)?;
-                        if rejection.is_none() {
-                            if let Err(error) = verify(
+                        if rejection.is_none()
+                            && let Err(error) = verify(
                                 candidate,
                                 &payload,
                                 request.checksums.get(candidate),
                                 logger,
-                            ) {
-                                rejection = Some(error.diagnostic().message.clone());
-                                integrity.get_or_insert(error);
-                            }
+                            )
+                        {
+                            rejection = Some(error.diagnostic().message.clone());
+                            integrity.get_or_insert(error);
                         }
                         if let Some(reason) = rejection {
                             drop(payload);
@@ -963,7 +963,7 @@ fn foreign_archive_payload(candidate: &str, payload: &Path) -> FetchResult<Optio
             Err(error) => {
                 return Err(cache_failure(format!(
                     "cannot read payload snapshot: {error}"
-                )))
+                )));
             }
         }
     }
@@ -1356,7 +1356,7 @@ fn create_real_directory_chain(root: &Path, target: &Path, name: &str) -> FetchR
                         current.display()
                     ),
                 )
-                .with_hint("remove the conflicting .aros-fetch object and retry"))
+                .with_hint("remove the conflicting .aros-fetch object and retry"));
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 fs::create_dir(&current).map_err(|error| {
@@ -1376,7 +1376,7 @@ fn create_real_directory_chain(root: &Path, target: &Path, name: &str) -> FetchR
                         "cannot inspect receipt directory '{}': {error}",
                         current.display()
                     ),
-                ))
+                ));
             }
         }
     }
@@ -1786,9 +1786,8 @@ fn apply_patch_to(patch: &PatchSpec, input_path: &Path, destination: &Path) -> F
 
 #[cfg(debug_assertions)]
 fn fetch_test_pause(point: &str) {
-    if std::env::var("AROS_FETCH_TEST_PAUSE_AT").as_deref() == Ok(point) {
-        let millis = std::env::var("AROS_FETCH_TEST_PAUSE_MS")
-            .ok()
+    if aros_common::test_fault::var("AROS_FETCH_TEST_PAUSE_AT").as_deref() == Some(point) {
+        let millis = aros_common::test_fault::var("AROS_FETCH_TEST_PAUSE_MS")
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(250);
         std::thread::sleep(Duration::from_millis(millis));

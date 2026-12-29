@@ -4,7 +4,7 @@
 #[path = "../../aros-common/tests/support/producer.rs"]
 mod producer;
 use aros_transpiler::{
-    generate_cmake, parse_mmakefile_with_context, DependencyGraph, TargetContext,
+    DependencyGraph, TargetContext, generate_cmake, parse_mmakefile_with_context,
 };
 use std::{
     collections::BTreeMap,
@@ -54,9 +54,11 @@ fn softfloat_header_matches_make_with_native_sdk_bindings() {
     )
     .unwrap()
     .contract;
-    assert!(contract
-        .make_include_bindings
-        .contains_key("config/aros.cfg"));
+    assert!(
+        contract
+            .make_include_bindings
+            .contains_key("config/aros.cfg")
+    );
     check_endian_variants(
         &source,
         &TargetContext {
@@ -126,9 +128,11 @@ fn check_endian_variants(source: &Path, bindings: &TargetContext) {
         let [declaration] = parsed.source_literal_text_rules.as_slice() else {
             panic!("{:#?}", parsed.native_graph_errors);
         };
-        assert!(declaration
-            .text
-            .ends_with(&format!("#define LITTLEENDIAN {endian}\n")));
+        assert!(
+            declaration
+                .text
+                .ends_with(&format!("#define LITTLEENDIAN {endian}\n"))
+        );
         let mut graph = DependencyGraph::default();
         graph.source_literal_text_rules = vec![declaration.clone()];
         let generated = generate_cmake(&graph);

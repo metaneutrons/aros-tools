@@ -174,13 +174,15 @@ fn admitted_target_role_is_explicit_and_cannot_be_rebound() {
     assert!(driver_binding_issue(&lines, &controls, None, &dirs).is_none());
     let changed = format!("{source}NATIVE_TARGET_CC := wrapper\n");
     let changed_lines = changed.lines().collect::<Vec<_>>();
-    assert!(driver_binding_issue(
-        &changed_lines,
-        &scan_source_controls(&changed_lines),
-        None,
-        &dirs
-    )
-    .is_some());
+    assert!(
+        driver_binding_issue(
+            &changed_lines,
+            &scan_source_controls(&changed_lines),
+            None,
+            &dirs
+        )
+        .is_some()
+    );
     let states = [ConditionalTruth::Unknown];
     assert!(driver_binding_issue(&lines, &controls, Some(&states), &dirs).is_some());
 }
@@ -208,9 +210,11 @@ fn rejects_source_symlink_components() {
     #[cfg(unix)]
     {
         assert!(groups.is_empty());
-        assert!(rejections
-            .iter()
-            .any(|item| item.reason.contains("symlink component")));
+        assert!(
+            rejections
+                .iter()
+                .any(|item| item.reason.contains("symlink component"))
+        );
     }
     #[cfg(not(unix))]
     {
@@ -228,9 +232,11 @@ fn rejects_duplicate_output_and_conflicting_aggregate_owner() {
     );
     let (groups, rejections) = fixture(&duplicate, false);
     assert!(groups.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("more than one literal producer")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("more than one literal producer"))
+    );
 
     let conflicting = source("@$(TARGET_CC) -c $< -o $@").replace(
         "entry-owner :",
@@ -238,9 +244,11 @@ fn rejects_duplicate_output_and_conflicting_aggregate_owner() {
     );
     let (groups, rejections) = fixture(&conflicting, false);
     assert!(groups.is_empty());
-    assert!(rejections
-        .iter()
-        .any(|item| item.reason.contains("conflicting aggregate owners")));
+    assert!(
+        rejections
+            .iter()
+            .any(|item| item.reason.contains("conflicting aggregate owners"))
+    );
 }
 
 #[test]

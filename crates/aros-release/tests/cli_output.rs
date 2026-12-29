@@ -49,9 +49,11 @@ fn logging_precedence_distinguishes_file_only_from_explicit_off() {
     let file_only = directory.path().join("file-only.jsonl");
     assert!(!run(&file_only, None, false).status.success());
     assert!(file_only.is_file());
-    assert!(fs::read_to_string(&file_only)
-        .unwrap()
-        .contains("invocation.start"));
+    assert!(
+        fs::read_to_string(&file_only)
+            .unwrap()
+            .contains("invocation.start")
+    );
 
     let explicit_off = directory.path().join("explicit-off.jsonl");
     assert!(!run(&explicit_off, Some("off"), false).status.success());

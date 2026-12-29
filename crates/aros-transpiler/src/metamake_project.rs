@@ -594,9 +594,11 @@ mod tests {
     #[test]
     fn discovery_preserves_the_build_tree_add_obligation() {
         let project = ConfiguredProject::parse("[probe]\nadd custom/rules.src\n", "probe").unwrap();
-        assert!(plan_source_inputs(&project, &BTreeMap::new())
-            .unwrap_err()
-            .contains("build-tree"));
+        assert!(
+            plan_source_inputs(&project, &BTreeMap::new())
+                .unwrap_err()
+                .contains("build-tree")
+        );
     }
 
     #[test]

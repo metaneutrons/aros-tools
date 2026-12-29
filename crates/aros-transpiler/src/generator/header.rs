@@ -164,7 +164,7 @@ pub fn native_release_options(
     dirs: &crate::dirs::DirVars,
 ) -> aros_common::Result<String> {
     use crate::local_make_includes::{
-        inline_native_make_configuration_for_context, LocalMakeIncludeLimits,
+        LocalMakeIncludeLimits, inline_native_make_configuration_for_context,
     };
     let Some(contract) = &target.native_link_contract else {
         return Ok(String::new());

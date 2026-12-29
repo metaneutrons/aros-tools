@@ -10,13 +10,13 @@ mod publication;
 
 use anyhow::Context;
 use aros_common::{
-    effective_log_level, render_diagnostics, requested_diagnostic_format, write_stdout, Diagnostic,
-    DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet, DiagnosticStage, LogFormat,
-    LogLevel, Logger, ObservabilityPolicy, PublicationFailureClass, RecoveryOutcome, Sha256Digest,
-    SourceLocation,
+    Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticFormat, DiagnosticSet,
+    DiagnosticStage, LogFormat, LogLevel, Logger, ObservabilityPolicy, PublicationFailureClass,
+    RecoveryOutcome, Sha256Digest, SourceLocation, effective_log_level, render_diagnostics,
+    requested_diagnostic_format, write_stdout,
 };
 use clap::{
-    error::ErrorKind, parser::ValueSource, CommandFactory, FromArgMatches, Parser, Subcommand,
+    CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind, parser::ValueSource,
 };
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -301,8 +301,8 @@ fn main() -> ExitCode {
 
     match result {
         Ok(outcome) => {
-            if outcome.recovery.recovered() {
-                if let Err(error) = logger.event(
+            if outcome.recovery.recovered()
+                && let Err(error) = logger.event(
                     LogLevel::Warn,
                     "publication.recovery",
                     &format!(
@@ -310,14 +310,14 @@ fn main() -> ExitCode {
                         outcome.recovery.as_str()
                     ),
                     &context,
-                ) {
-                    let mut stderr = std::io::stderr().lock();
-                    let _ = writeln!(
-                        stderr,
-                        "warning: publication recovery completed ({}) but recovery logging failed: {error}",
-                        outcome.recovery.as_str()
-                    );
-                }
+                )
+            {
+                let mut stderr = std::io::stderr().lock();
+                let _ = writeln!(
+                    stderr,
+                    "warning: publication recovery completed ({}) but recovery logging failed: {error}",
+                    outcome.recovery.as_str()
+                );
             }
             if let Err(error) = logger.event(
                 LogLevel::Info,

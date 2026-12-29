@@ -2,8 +2,8 @@ mod common;
 
 use aros_transpiler::dirs::DirVars;
 use aros_transpiler::{
-    generate_cmake, parse_mmakefile_with_dirs_and_context, AhiBuildDecl, DependencyGraph,
-    TargetContext,
+    AhiBuildDecl, DependencyGraph, TargetContext, generate_cmake,
+    parse_mmakefile_with_dirs_and_context,
 };
 use std::path::PathBuf;
 

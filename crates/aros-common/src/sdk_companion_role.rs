@@ -4,9 +4,9 @@
 //! invocation. This contract records those facts without selecting a compiler
 //! executable or claiming that a compiler package actually supports them.
 
+use crate::TargetProfile;
 use crate::arch::Architecture;
 use crate::sdk_manifest::{SdkAbiValue, SdkTarget};
-use crate::TargetProfile;
 use std::collections::BTreeSet;
 
 /// Maximum number of explicit companion roles in one SDK consumer contract.

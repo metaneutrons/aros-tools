@@ -12,7 +12,7 @@ use super::json::{is_hex, positive, provider_id};
 use super::provider::Provider;
 use super::start::WORKFLOW as START_WORKFLOW;
 use super::{
-    fail, integrity, require, require_integrity, Result, MAIN_REF, MAX_PAGES, PAGE_SIZE, REPOSITORY,
+    MAIN_REF, MAX_PAGES, PAGE_SIZE, REPOSITORY, Result, fail, integrity, require, require_integrity,
 };
 
 pub const DISPATCHER_SCHEMA: &str = "aros-toolchains-dispatcher-identity-v2";

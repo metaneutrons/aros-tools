@@ -210,13 +210,15 @@ mod tests {
     fn archive_resolution_rejects_symlink_loops_and_physical_root_escape() {
         let mut loop_entries = base_entries();
         loop_entries.push(entry("bin/role", "symlink", "0777", Some("role")));
-        assert!(validate_archive(
-            &contract("bin/role"),
-            &compiler(),
-            "riscv64-aros",
-            &loop_entries
-        )
-        .is_err());
+        assert!(
+            validate_archive(
+                &contract("bin/role"),
+                &compiler(),
+                "riscv64-aros",
+                &loop_entries
+            )
+            .is_err()
+        );
 
         let mut escape_entries = base_entries();
         escape_entries.extend([
@@ -229,12 +231,14 @@ mod tests {
             entry("bin/hop", "symlink", "0777", Some("../share")),
             entry("outside-tool", "file", "0755", None),
         ]);
-        assert!(validate_archive(
-            &contract("bin/role"),
-            &compiler(),
-            "riscv64-aros",
-            &escape_entries
-        )
-        .is_err());
+        assert!(
+            validate_archive(
+                &contract("bin/role"),
+                &compiler(),
+                "riscv64-aros",
+                &escape_entries
+            )
+            .is_err()
+        );
     }
 }

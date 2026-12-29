@@ -7,22 +7,22 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use aros_common::{sha256_bytes, ArosCompilerIdentity, ArosToolchainManifest, Sha256Digest};
-use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
+use aros_common::{ArosCompilerIdentity, ArosToolchainManifest, Sha256Digest, sha256_bytes};
 use serde::Deserializer;
+use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
 
 use super::{
     CompatibilityReceiptArtifact, CompatibilityReceiptDocument, CompatibilityReceiptPortsSource,
 };
+use crate::ContractError;
 use crate::compatibility::{
     CompatibilityHelperReport, CompatibilityHostToolReport, CompatibilityPhase,
     CompatibilityProbeReport, StandaloneArtifactIdentity, StandaloneOutputReport,
 };
 use crate::compatibility_ports::{safe_fetch_marker_path, safe_relative_path};
-use crate::profiles::{identifier, Profile, Profiles};
+use crate::profiles::{Profile, Profiles, identifier};
 use crate::recipe::GitObjectId;
 use crate::source_lock::CompilerFamily;
-use crate::ContractError;
 
 const MAX_RECEIPT_READBACK_COMMANDS: usize = 9;
 const MAX_RECEIPT_READBACK_LOG_BYTES: usize =

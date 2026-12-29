@@ -8,17 +8,16 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use aros_common::{
-    native_build_contract::NativeBuildInput,
+    CancellationToken, Sha256Digest, TargetProfile, native_build_contract::NativeBuildInput,
     native_consumer_contract::load_bound_native_consumer_contract,
-    sdk_consumer_contract::load_bound_sdk_consumer_contract, sha256_bytes, CancellationToken,
-    Sha256Digest, TargetProfile,
+    sdk_consumer_contract::load_bound_sdk_consumer_contract, sha256_bytes,
 };
 use serde::Serialize;
 
+use crate::ContractError;
 use crate::compatibility_source::CommittedSourceIdentity;
 use crate::inspection::{self, Checkout};
 use crate::source_audit::{self, Budget};
-use crate::ContractError;
 
 const SOURCE_POLICY_TIMEOUT: Duration = Duration::from_mins(5);
 const SOURCE_PROFILE_FILE: &str = "aros-targets.toml";
@@ -250,7 +249,7 @@ fn measure_consumer_contract(
 mod tests {
     use super::*;
     use crate::recipe::GitObjectId;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
     use std::fs;
     use std::os::unix::fs::symlink;
     use std::process::Command;
@@ -653,13 +652,15 @@ mod tests {
         let mut unsealed = Fixture::new(Some("aros-native-consumer-contract-v2"));
         let path = unsealed.root.join(CONTRACT_PATH);
         let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        contract["inputs"] = json!(contract["inputs"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|input| input["path"] != "probe.c")
-            .cloned()
-            .collect::<Vec<_>>());
+        contract["inputs"] = json!(
+            contract["inputs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|input| input["path"] != "probe.c")
+                .cloned()
+                .collect::<Vec<_>>()
+        );
         fs::write(&path, serde_json::to_vec(&contract).unwrap()).unwrap();
         unsealed.recommit();
         assert!(inspect_native_source_policy(&unsealed.request()).is_err());

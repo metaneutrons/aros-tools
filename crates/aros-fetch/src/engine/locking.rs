@@ -12,7 +12,7 @@ use fs2::FileExt as _;
 
 #[cfg(debug_assertions)]
 use super::fetch_test_pause;
-use super::{cache_failure, FetchResult, LOCK_TIMEOUT};
+use super::{FetchResult, LOCK_TIMEOUT, cache_failure};
 
 #[cfg(unix)]
 use rustix::fs::{self as rfs, Mode, OFlags};
@@ -122,7 +122,7 @@ impl FetchLock {
                     return Err(cache_failure(format!(
                         "cannot acquire fetch lock '{}': {error}",
                         path.display()
-                    )))
+                    )));
                 }
             }
         }
