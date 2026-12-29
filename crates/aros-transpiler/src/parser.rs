@@ -654,7 +654,13 @@ impl TargetContext {
             "AROS_TARGET_CPU32" => self.cpu32.clone(),
             "USE_MMU" => self.use_mmu.clone(),
             "GCC_CONFIG_FLOAT_ABI" => self.float_abi.clone(),
-            "OPT_MESAGL" => self.mesa_version.clone(),
+            // An empty selection keeps the default that configure passes on.
+            "OPT_MESAGL" => self
+                .mesa_version
+                .clone()
+                .filter(|version| !version.is_empty())
+                .or_else(|| self.make_variables.get(name).cloned())
+                .or_else(|| self.mesa_version.clone()),
             "TARGET_LLVM_VER" => self.target_llvm_ver.clone(),
             "TARGET_LLVM_RUNTIMES_STYLE" => self.target_llvm_runtimes_style.clone(),
             "TARGET_RUST" => self.target_rust.clone(),

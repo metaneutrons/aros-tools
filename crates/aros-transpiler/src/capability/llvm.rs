@@ -33,6 +33,18 @@ const HOST_TOOL_OPTIONS: [&str; 14] = [
     "-DLLVM_ENABLE_ZSTD=OFF",
 ];
 
+impl TargetContext {
+    /// Without a requested version the target libraries use the supported
+    /// release. Every recipe that builds against them has to see the same one.
+    pub fn select_default_llvm_version(&mut self) {
+        if self.toolchain.as_deref() == Some("llvm")
+            && self.target_llvm_ver.as_deref().is_none_or(str::is_empty)
+        {
+            self.target_llvm_ver = Some(LLVM_VERSION.to_owned());
+        }
+    }
+}
+
 pub(crate) fn require_supported_version(target: &TargetContext) -> Result<(), String> {
     match target.target_llvm_ver.as_deref() {
         None | Some("" | LLVM_VERSION) => Ok(()),
