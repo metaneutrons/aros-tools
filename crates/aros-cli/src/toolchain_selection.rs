@@ -547,7 +547,7 @@ mod tests {
     #[cfg(unix)]
     impl Drop for PublicationFaultGuard {
         fn drop(&mut self) {
-            std::env::remove_var("AROS_PUBLICATION_TEST_FAIL_PATH");
+            aros_common::test_fault::clear("AROS_PUBLICATION_TEST_FAIL_PATH");
         }
     }
 
@@ -556,7 +556,7 @@ mod tests {
         let lock = PUBLICATION_FAULT_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        std::env::remove_var("AROS_PUBLICATION_TEST_FAIL_PATH");
+        aros_common::test_fault::clear("AROS_PUBLICATION_TEST_FAIL_PATH");
         PublicationFaultGuard { _lock: lock }
     }
 
@@ -733,7 +733,7 @@ mod tests {
         checkout(&project);
         write_lock(&candidate, &lock("new-release"));
         let plan = inspect_selection(&project, &candidate, &store).unwrap();
-        std::env::set_var("AROS_PUBLICATION_TEST_FAIL_PATH", &plan.project_reference);
+        aros_common::test_fault::set("AROS_PUBLICATION_TEST_FAIL_PATH", &plan.project_reference);
 
         assert!(commit_plan(&plan).is_err());
         assert_eq!(

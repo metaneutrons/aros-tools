@@ -79,15 +79,15 @@ fn fetch_lock_rejects_symlink_swap_before_nofollow_open() {
     let lock = root.path().join("candidate.lock");
     let outside = root.path().join("outside");
     std::fs::write(&outside, b"outside").unwrap();
-    std::env::set_var("AROS_FETCH_TEST_PAUSE_AT", "lock-before-open");
-    std::env::set_var("AROS_FETCH_TEST_PAUSE_MS", "300");
+    aros_common::test_fault::set("AROS_FETCH_TEST_PAUSE_AT", "lock-before-open");
+    aros_common::test_fault::set("AROS_FETCH_TEST_PAUSE_MS", "300");
     let attempted = lock.clone();
     let worker = std::thread::spawn(move || FetchLock::acquire_path(&attempted));
     std::thread::sleep(std::time::Duration::from_millis(100));
     symlink(&outside, &lock).unwrap();
     let result = worker.join().unwrap();
-    std::env::remove_var("AROS_FETCH_TEST_PAUSE_AT");
-    std::env::remove_var("AROS_FETCH_TEST_PAUSE_MS");
+    aros_common::test_fault::clear("AROS_FETCH_TEST_PAUSE_AT");
+    aros_common::test_fault::clear("AROS_FETCH_TEST_PAUSE_MS");
     assert!(result.is_err());
     assert_eq!(std::fs::read(outside).unwrap(), b"outside");
 }

@@ -277,7 +277,7 @@ async fn fetch_patch(
             return Err(cache_failure(format!(
                 "cannot publish declaration-bound patch cache '{}': {error}",
                 payload_root.display()
-            )))
+            )));
         }
     }
     let prepared_payload = PreparedPayload::import(
@@ -457,7 +457,7 @@ async fn fetch_candidates(
                             return Err(cache_failure(format!(
                                 "cannot inspect local payload '{}': {error}",
                                 path.display()
-                            )))
+                            )));
                         }
                     }
                 }
@@ -961,7 +961,7 @@ fn foreign_archive_payload(candidate: &str, payload: &Path) -> FetchResult<Optio
             Err(error) => {
                 return Err(cache_failure(format!(
                     "cannot read payload snapshot: {error}"
-                )))
+                )));
             }
         }
     }
@@ -1354,7 +1354,7 @@ fn create_real_directory_chain(root: &Path, target: &Path, name: &str) -> FetchR
                         current.display()
                     ),
                 )
-                .with_hint("remove the conflicting .aros-fetch object and retry"))
+                .with_hint("remove the conflicting .aros-fetch object and retry"));
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 fs::create_dir(&current).map_err(|error| {
@@ -1374,7 +1374,7 @@ fn create_real_directory_chain(root: &Path, target: &Path, name: &str) -> FetchR
                         "cannot inspect receipt directory '{}': {error}",
                         current.display()
                     ),
-                ))
+                ));
             }
         }
     }
@@ -1784,9 +1784,8 @@ fn apply_patch_to(patch: &PatchSpec, input_path: &Path, destination: &Path) -> F
 
 #[cfg(debug_assertions)]
 fn fetch_test_pause(point: &str) {
-    if std::env::var("AROS_FETCH_TEST_PAUSE_AT").as_deref() == Ok(point) {
-        let millis = std::env::var("AROS_FETCH_TEST_PAUSE_MS")
-            .ok()
+    if aros_common::test_fault::var("AROS_FETCH_TEST_PAUSE_AT").as_deref() == Some(point) {
+        let millis = aros_common::test_fault::var("AROS_FETCH_TEST_PAUSE_MS")
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(250);
         std::thread::sleep(Duration::from_millis(millis));

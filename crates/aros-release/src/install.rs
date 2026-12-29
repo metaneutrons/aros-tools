@@ -399,9 +399,9 @@ mod tests {
         let prefix = root.path().join("prefix");
         fs::create_dir(&prefix).unwrap();
         let point = format!("after-apply-2@{}", std::thread::current().name().unwrap());
-        std::env::set_var("AROS_PUBLICATION_TEST_FAIL_AT", point);
+        aros_common::test_fault::set("AROS_PUBLICATION_TEST_FAIL_AT", point);
         let result = install(&args(source.clone(), prefix.clone()));
-        std::env::remove_var("AROS_PUBLICATION_TEST_FAIL_AT");
+        aros_common::test_fault::clear("AROS_PUBLICATION_TEST_FAIL_AT");
         assert!(result.is_err());
         for name in BINARIES {
             assert!(!prefix.join("bin").join(name).exists());

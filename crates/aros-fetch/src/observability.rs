@@ -52,7 +52,7 @@ impl Logger {
         context: &DiagnosticContext,
     ) -> FetchResult<()> {
         #[cfg(debug_assertions)]
-        if std::env::var("AROS_FETCH_TEST_LOG_FAIL_AT").as_deref() == Ok(event) {
+        if aros_common::test_fault::var("AROS_FETCH_TEST_LOG_FAIL_AT").as_deref() == Some(event) {
             return Err(FetchFailure::new(
                 Diagnostic::error(
                     DiagnosticCode::FetchObservability,

@@ -51,6 +51,8 @@ pub mod sdk_consumer_contract;
 pub mod sdk_manifest;
 pub mod sdk_release_lock;
 pub mod target;
+#[doc(hidden)]
+pub mod test_fault;
 pub mod text;
 pub mod toolchain;
 pub mod toolchain_inventory;
