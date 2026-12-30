@@ -12,6 +12,7 @@ use std::fs::{File, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 const CMAKE_LEVEL: &str = "CMAKE_BUILD_PARALLEL_LEVEL";
 /// Read by `NestedJobs.cmake`.
@@ -19,6 +20,7 @@ const JOBS: &str = "AROS_BUILD_JOBS";
 const JOBSERVER: &str = "AROS_BUILD_JOBSERVER";
 /// The tokens have to fit into the buffer of a named pipe.
 const MAX_JOBS: usize = 4096;
+const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, PartialEq, Eq)]
 enum Request {
@@ -48,7 +50,7 @@ pub(super) struct JobBudget {
 impl JobBudget {
     /// Select the budget for the configured tree in `build_dir`.
     pub(super) fn open(explicit: Option<usize>, build_dir: &Path) -> Result<Self> {
-        let level = std::env::var_os(CMAKE_LEVEL);
+        let level = std::env::var_os("CMAKE_BUILD_PARALLEL_LEVEL");
         let request = select(
             explicit,
             level.as_deref(),
@@ -176,9 +178,15 @@ fn ninja_shares_jobs(build_dir: &Path) -> bool {
             })
         });
     program
-        .and_then(|program| Command::new(program).arg("--version").output().ok())
-        .filter(|output| output.status.success())
-        .is_some_and(|output| version_shares_jobs(&String::from_utf8_lossy(&output.stdout)))
+        .and_then(|program| {
+            crate::observability::capture_stdout_with_timeout(
+                Command::new(program).arg("--version"),
+                "Ninja version check",
+                PROBE_TIMEOUT,
+            )
+            .ok()
+        })
+        .is_some_and(|version| version_shares_jobs(&version))
 }
 
 fn version_shares_jobs(version: &str) -> bool {
@@ -204,15 +212,11 @@ fn create_pool(jobs: usize) -> Result<Option<(PathBuf, Pool)>> {
         .into_diagnostic()
         .wrap_err("cannot create the directory of the job budget")?;
     let fifo = directory.path().join("tokens");
-    let status = Command::new("mkfifo")
-        .args(["-m", "600"])
-        .arg(&fifo)
-        .status()
-        .into_diagnostic()
-        .wrap_err("cannot run mkfifo for the job budget")?;
-    if !status.success() {
-        miette::bail!("mkfifo failed for the job budget: {status}");
-    }
+    crate::observability::capture_stdout_with_timeout(
+        Command::new("mkfifo").args(["-m", "600"]).arg(&fifo),
+        "creation of the named pipe for the job budget",
+        PROBE_TIMEOUT,
+    )?;
     let mut tokens = OpenOptions::new()
         .read(true)
         .write(true)
