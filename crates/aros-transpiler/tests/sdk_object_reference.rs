@@ -5,7 +5,7 @@ use std::{fs, process::Command};
 
 #[path = "common/gnu_make.rs"]
 mod gnu_make;
-use gnu_make::gnu_make;
+use gnu_make::{gnu_make, gnu_make_version};
 
 #[test]
 fn sdk_output_lane_ignores_unrequested_mixed_prerequisite() {
@@ -101,7 +101,16 @@ fn sdk_output_lane_ignores_unrequested_mixed_prerequisite() {
         "alt-stage" => "local/alt/foo.o",
         _ => panic!("unexpected Make output {actual}"),
     };
-    assert_eq!(selected, lane);
+    // The alternative lane exists only because `unrequested` names its object.
+    // GNU Make 4.4 no longer lets that decide; older releases still do. The
+    // transpiler follows 4.4 on every host.
+    assert_eq!(selected, "local/foo.o");
+    let expected = if gnu_make_version() >= (4, 4) {
+        selected
+    } else {
+        "local/alt/foo.o"
+    };
+    assert_eq!(lane, expected);
     assert_eq!(
         fs::read_to_string(lib.join("foo.o.source")).unwrap(),
         root.join("build/gen").join(lane).to_string_lossy()
