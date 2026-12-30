@@ -177,7 +177,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Revalidate the immutable source release before requesting APT
+      # The hub checks attestation, version and digests, but not immutability.
+      - name: Revalidate the immutable source release before the request
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -194,24 +195,14 @@ jobs:
           jq -e --arg tag "$TAG" \
             '.tag_name == $tag and .draft == false and .prerelease == false and .immutable == true' \
             <<<"$state" >/dev/null
-      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        id: archive-token
+      - uses: metaneutrons/release-hub/request@48769503007b51b280c39249257088f2564033ef # main
         with:
+          channel: apt
+          project: aros-tools
+          tag: ${{ inputs.tag }}
           client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
           private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}
-          owner: metaneutrons
-          repositories: release-hub
-          permission-actions: write
-          permission-contents: read
-      - name: Dispatch and follow only the exact central publication run
-        env:
-          GH_TOKEN: ${{ steps.archive-token.outputs.token }}
-        run: |
-          set -euo pipefail
-          cleanup() { unset GH_TOKEN; }
-          trap cleanup EXIT
-          trap 'exit 130' HUP INT TERM
-          scripts/release/request-central-apt.sh dispatch
+
   apt-verify:
     name: Verify the public signed APT repository without credentials
     needs: apt
@@ -339,23 +330,17 @@ jobs:
           done
 
   homebrew:
-    name: Publish and qualify Homebrew formula
+    name: Publish the Homebrew formula through release-hub
     needs: apt-install
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    environment: homebrew-publication
-    env:
-      VERSION: ${{ inputs.version }}
-      TAG: ${{ inputs.tag }}
-      TAG_OBJECT: ${{ inputs.tag_object }}
-      SOURCE_COMMIT: ${{ inputs.source_commit }}
-      TAG_DATE_EPOCH: ${{ inputs.tag_date_epoch }}
+    timeout-minutes: 120
+    environment: apt-archive-publication
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Revalidate immutable tag and protected source branch
-        shell: bash
+      # The hub checks attestation, version and digests, but not immutability.
+      - name: Revalidate the immutable source release before the request
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -365,286 +350,33 @@ jobs:
         run: |
           set -euo pipefail
           scripts/release/verify-release-ref.sh --mode identity \
-            --repository "$GITHUB_REPOSITORY" \
-            --tag "$TAG" \
-            --tag-object "$TAG_OBJECT" \
-            --source-commit "$SOURCE_COMMIT" \
+            --repository "$GITHUB_REPOSITORY" --tag "$TAG" \
+            --tag-object "$TAG_OBJECT" --source-commit "$SOURCE_COMMIT" \
             --tag-date-epoch "$TAG_DATE_EPOCH" >/dev/null
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+          state=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}")
+          jq -e --arg tag "$TAG" \
+            '.tag_name == $tag and .draft == false and .prerelease == false and .immutable == true' \
+            <<<"$state" >/dev/null
+      - uses: metaneutrons/release-hub/request@48769503007b51b280c39249257088f2564033ef # main
         with:
-          name: qualified-release-staging
-          path: candidate
-      - name: Verify closed immutable staging inventory
-        run: scripts/release/verify-candidate-inventory.sh --directory candidate --version "$VERSION" --signed true
-      - name: Issue and verify isolated Homebrew App token
-        id: homebrew-token
-        uses: ./.github/actions/homebrew-token
-        with:
-          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-      - name: Open an exact formula update
-        id: update
-        timeout-minutes: 10
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.homebrew-token.outputs.token }}
-          SOURCE_REPOSITORY_TOKEN: ${{ github.token }}
-          BOT_NAME: ${{ steps.homebrew-token.outputs.bot-name }}
-          BOT_EMAIL: ${{ steps.homebrew-token.outputs.bot-email }}
-        run: |
-          set -euo pipefail
-          cleanup() {
-            trap - EXIT
-            gpgconf --kill gpg-agent >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
-          trap 'exit 130' HUP INT TERM
-          source_formula="$GITHUB_WORKSPACE/candidate/aros-tools.rb"
-          ruby -c "$source_formula"
-          if [[ $(grep -Fc "/releases/download/${TAG}/" "$source_formula") != 3 ]]; then
-            echo "::error::AP7301 formula does not reference three exact staged-release URLs"
-            exit 1
-          fi
-          git -c http.followRedirects=false clone --no-tags --single-branch --branch main \
-            https://github.com/metaneutrons/homebrew-tap.git \
-            "$RUNNER_TEMP/homebrew-tap"
-          verify_tap_governance() {
-            local protected_tip cloned_tip
-            protected_tip=$("$GITHUB_WORKSPACE/scripts/release/verify-branch-protection.sh" \
-              --repository metaneutrons/homebrew-tap)
-            cloned_tip=$(git -C "$RUNNER_TEMP/homebrew-tap" \
-              rev-parse refs/remotes/origin/main)
-            [[ "$protected_tip" == "$cloned_tip" ]] || {
-              echo '::error::AP7300 protected tap main changed after its exact clone'; exit 1;
-            }
-          }
-          verify_tap_governance
-          cd "$RUNNER_TEMP/homebrew-tap"
-          if find . -path ./.git -prune -o -type l -print -quit | grep -q .; then
-            echo '::error::AP7300 tap checkout contains a symbolic link'
-            exit 1
-          fi
-          if [[ -f Formula/aros-tools.rb ]] && cmp -s "$source_formula" Formula/aros-tools.rb; then
-            echo 'pr=' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [[ -f Formula/aros-tools.rb ]]; then
-            current_tag=$(grep -Eo '/releases/download/v[0-9]+\.[0-9]+\.[0-9]+/' \
-              Formula/aros-tools.rb | sed -E 's#^.*/(v[0-9]+\.[0-9]+\.[0-9]+)/$#\1#' | \
-              sort -u || true)
-            if [[ ! "$current_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::AP7302 existing Homebrew formula has no singular stable version identity"
-              exit 1
-            fi
-            current_version=${current_tag#v}
-            if [[ "$current_version" == "$VERSION" ]]; then
-              echo "::error::AP7303 Homebrew version $VERSION already exists with different bytes"
-              exit 1
-            fi
-            if [[ $(printf '%s\n' "$current_version" "$VERSION" | sort -V | tail -1) != "$VERSION" ]]; then
-              echo "::error::AP7304 refusing to replace Homebrew $current_version with older $VERSION"
-              exit 1
-            fi
-          fi
-          branch="release/aros-tools-${VERSION}"
-          remote_branch=$(git ls-remote --heads origin "refs/heads/${branch}" | awk '{ print $1 }')
-          if [[ -n "$remote_branch" ]]; then
-            git fetch --no-tags origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
-            git switch --create "$branch" --track "origin/$branch"
-            if ! cmp -s "$source_formula" Formula/aros-tools.rb; then
-              echo "::error::AP7305 existing release branch has different formula bytes"
-              exit 1
-            fi
-            "$GITHUB_WORKSPACE/scripts/release/generate-homebrew-readme.sh" "$PWD"
-            if [[ -n $(git status --short) ]]; then
-              echo "::error::AP7306 existing release branch has stale generated metadata"
-              exit 1
-            fi
-            branch_changes=$(git diff --name-only origin/main...HEAD | sort -u)
-            if ! grep -Fxq 'Formula/aros-tools.rb' <<<"$branch_changes" || \
-               grep -Evq '^(Formula/aros-tools\.rb|README\.md)$' \
-                 <<<"$branch_changes"; then
-              echo "::error::AP7306 existing release branch contains changes outside the exact formula update"
-              printf '%s\n' "$branch_changes"
-              exit 1
-            fi
-            pr_state=$(gh pr list --repo metaneutrons/homebrew-tap \
-              --state all --head "$branch" \
-              --json headRefOid,state,url --limit 2)
-            pr_count=$(jq 'length' <<<"$pr_state")
-            if ((pr_count > 1)); then
-              echo "::error::AP7307 release branch has multiple pull requests"
-              exit 1
-            fi
-            if ((pr_count == 0)); then
-              GH_TOKEN="$SOURCE_REPOSITORY_TOKEN" \
-                "$GITHUB_WORKSPACE/scripts/release/verify-release-ref.sh" --mode identity \
-                --repository "$GITHUB_REPOSITORY" \
-                --tag "$TAG" --tag-object "$TAG_OBJECT" \
-                --source-commit "$SOURCE_COMMIT" \
-                --tag-date-epoch "$TAG_DATE_EPOCH" >/dev/null
-              GH_TOKEN="$SOURCE_REPOSITORY_TOKEN" \
-                "$GITHUB_WORKSPACE/scripts/release/verify-release-assets.sh" \
-                  --repository "$GITHUB_REPOSITORY" \
-                  --tag "$TAG" --candidate-dir "$GITHUB_WORKSPACE/candidate" >/dev/null
-              verify_tap_governance
-              pr=$(gh pr create --repo metaneutrons/homebrew-tap \
-                --base main --head "$branch" \
-                --title "aros-tools ${VERSION}" \
-                --body "Automated roll-forward from the verified immutable ${TAG} release. The exact formula bytes were qualified in the release workflow before publication.")
-              echo "pr=$pr" >> "$GITHUB_OUTPUT"
-              echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            expected_head=$(git rev-parse HEAD)
-            if [[ $(jq -r '.[0].headRefOid' <<<"$pr_state") != "$expected_head" ]]; then
-              echo '::error::AP7307 release PR head differs from the validated branch commit'
-              exit 1
-            fi
-            state=$(jq -r '.[0].state' <<<"$pr_state")
-            if [[ "$state" == MERGED ]]; then
-              echo 'pr=' >> "$GITHUB_OUTPUT"
-            elif [[ "$state" == OPEN ]]; then
-              echo "pr=$(jq -r '.[0].url' <<<"$pr_state")" >> "$GITHUB_OUTPUT"
-              echo "head_sha=$expected_head" >> "$GITHUB_OUTPUT"
-            else
-              echo "::error::AP7308 exact Homebrew release PR is closed without merge"
-              exit 1
-            fi
-            exit 0
-          fi
-          git switch -c "$branch"
-          install -m 0644 "$source_formula" Formula/aros-tools.rb
-          "$GITHUB_WORKSPACE/scripts/release/generate-homebrew-readme.sh" "$PWD"
-          pending_changes=$(git status --short | awk '{ print $2 }' | sort -u)
-          if ! grep -Fxq 'Formula/aros-tools.rb' <<<"$pending_changes" || \
-             grep -Evq '^(Formula/aros-tools\.rb|README\.md)$' \
-               <<<"$pending_changes"; then
-            echo "::error::AP7309 generated Homebrew update changed an unexpected path"
-            printf '%s\n' "$pending_changes"
-            exit 1
-          fi
-          git config user.name "$BOT_NAME"
-          git config user.email "$BOT_EMAIL"
-          git add Formula/aros-tools.rb README.md
-          git commit -m "aros-tools ${VERSION}"
-          GH_TOKEN="$SOURCE_REPOSITORY_TOKEN" \
-            "$GITHUB_WORKSPACE/scripts/release/verify-release-ref.sh" --mode identity \
-            --repository "$GITHUB_REPOSITORY" \
-            --tag "$TAG" --tag-object "$TAG_OBJECT" \
-            --source-commit "$SOURCE_COMMIT" \
-            --tag-date-epoch "$TAG_DATE_EPOCH" >/dev/null
-          GH_TOKEN="$SOURCE_REPOSITORY_TOKEN" \
-            "$GITHUB_WORKSPACE/scripts/release/verify-release-assets.sh" \
-              --repository "$GITHUB_REPOSITORY" \
-              --tag "$TAG" --candidate-dir "$GITHUB_WORKSPACE/candidate" >/dev/null
-          verify_tap_governance
-          gh auth setup-git
-          git push -u origin "$branch"
-          GH_TOKEN="$SOURCE_REPOSITORY_TOKEN" \
-            "$GITHUB_WORKSPACE/scripts/release/verify-release-ref.sh" --mode identity \
-            --repository "$GITHUB_REPOSITORY" \
-            --tag "$TAG" --tag-object "$TAG_OBJECT" \
-            --source-commit "$SOURCE_COMMIT" \
-            --tag-date-epoch "$TAG_DATE_EPOCH" >/dev/null
-          GH_TOKEN="$SOURCE_REPOSITORY_TOKEN" \
-            "$GITHUB_WORKSPACE/scripts/release/verify-release-assets.sh" \
-              --repository "$GITHUB_REPOSITORY" \
-              --tag "$TAG" --candidate-dir "$GITHUB_WORKSPACE/candidate" >/dev/null
-          verify_tap_governance
-          pr=$(gh pr create --repo metaneutrons/homebrew-tap \
-            --base main --head "$branch" \
-            --title "aros-tools ${VERSION}" \
-            --body "Automated roll-forward from the verified immutable ${TAG} release. The exact formula bytes were qualified in the release workflow before publication.")
-          echo "pr=$pr" >> "$GITHUB_OUTPUT"
-          echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          cleanup
-          trap - EXIT HUP INT TERM
-      - name: Wait for tap qualification
-        if: steps.update.outputs.pr != ''
-        timeout-minutes: 35
-        env:
-          GH_TOKEN: ${{ steps.homebrew-token.outputs.token }}
-          PR: ${{ steps.update.outputs.pr }}
-          EXPECTED_HEAD: ${{ steps.update.outputs.head_sha }}
-        run: |
-          set -euo pipefail
-          python3 scripts/release/wait-homebrew-checks.py
-          gh pr checks "$PR" --repo metaneutrons/homebrew-tap \
-            --watch --fail-fast --interval 20
-      # A token lasts one hour. Late mutations must not reuse the pre-wait token.
-      - name: Renew and verify Homebrew App token after qualification
-        id: homebrew-merge-token
-        uses: ./.github/actions/homebrew-token
-        with:
-          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-      - name: Revalidate tap qualification and merge
-        if: steps.update.outputs.pr != ''
-        timeout-minutes: 10
-        env:
-          GH_TOKEN: ${{ steps.homebrew-merge-token.outputs.token }}
-          PR: ${{ steps.update.outputs.pr }}
-          EXPECTED_HEAD: ${{ steps.update.outputs.head_sha }}
-        run: |
-          set -euo pipefail
-          cleanup() {
-            trap - EXIT
-            gpgconf --kill gpg-agent >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
-          trap 'exit 130' HUP INT TERM
-          gh pr checks "$PR" --repo metaneutrons/homebrew-tap
-          measured_head=$(gh pr view "$PR" --repo metaneutrons/homebrew-tap \
-            --json headRefOid --jq .headRefOid)
-          if [[ ! "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ || \
-                "$measured_head" != "$EXPECTED_HEAD" ]]; then
-            echo '::error::AP7310 Homebrew PR head changed after qualification'
-            exit 1
-          fi
-          GH_TOKEN="${{ github.token }}" scripts/release/verify-release-ref.sh --mode identity \
-            --repository "$GITHUB_REPOSITORY" \
-            --tag "$TAG" --tag-object "$TAG_OBJECT" \
-            --source-commit "$SOURCE_COMMIT" \
-            --tag-date-epoch "$TAG_DATE_EPOCH" >/dev/null
-          GH_TOKEN="${{ github.token }}" scripts/release/verify-release-assets.sh \
-            --repository "$GITHUB_REPOSITORY" \
-            --tag "$TAG" --candidate-dir candidate >/dev/null
-          scripts/release/verify-branch-protection.sh \
-            --repository metaneutrons/homebrew-tap >/dev/null
-          gh pr merge "$PR" --repo metaneutrons/homebrew-tap \
-            --squash --delete-branch --match-head-commit "$EXPECTED_HEAD"
-          cleanup
-          trap - EXIT HUP INT TERM
-      - name: Verify the formula now on protected main
-        env:
-          GH_TOKEN: ${{ steps.homebrew-merge-token.outputs.token }}
-        run: |
-          set -euo pipefail
-          encoded=$(gh api \
-            "repos/metaneutrons/homebrew-tap/contents/Formula/aros-tools.rb?ref=main" \
-            --jq .content)
-          printf '%s' "$encoded" | base64 --decode > "$RUNNER_TEMP/published-formula.rb"
-          cmp "$RUNNER_TEMP/published-formula.rb" candidate/aros-tools.rb
+          channel: homebrew
+          project: aros-tools
+          tag: ${{ inputs.tag }}
+          client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
+          private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}
 
-  aur-publish:
-    name: Publish exact AUR package
+  aur:
+    name: Publish the AUR package through release-hub
     needs: homebrew
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    environment: aur-publication
-    env:
-      VERSION: ${{ inputs.version }}
-      TAG: ${{ inputs.tag }}
-      TAG_OBJECT: ${{ inputs.tag_object }}
-      SOURCE_COMMIT: ${{ inputs.source_commit }}
-      TAG_DATE_EPOCH: ${{ inputs.tag_date_epoch }}
+    timeout-minutes: 60
+    environment: apt-archive-publication
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Revalidate immutable tag and protected source branch
-        shell: bash
+      # The hub checks attestation, version and digests, but not immutability.
+      - name: Revalidate the immutable source release before the request
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -654,169 +386,17 @@ jobs:
         run: |
           set -euo pipefail
           scripts/release/verify-release-ref.sh --mode identity \
-            --repository "$GITHUB_REPOSITORY" \
-            --tag "$TAG" \
-            --tag-object "$TAG_OBJECT" \
-            --source-commit "$SOURCE_COMMIT" \
+            --repository "$GITHUB_REPOSITORY" --tag "$TAG" \
+            --tag-object "$TAG_OBJECT" --source-commit "$SOURCE_COMMIT" \
             --tag-date-epoch "$TAG_DATE_EPOCH" >/dev/null
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+          state=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}")
+          jq -e --arg tag "$TAG" \
+            '.tag_name == $tag and .draft == false and .prerelease == false and .immutable == true' \
+            <<<"$state" >/dev/null
+      - uses: metaneutrons/release-hub/request@48769503007b51b280c39249257088f2564033ef # main
         with:
-          name: qualified-release-staging
-          path: candidate
-      - name: Verify closed immutable staging inventory
-        run: scripts/release/verify-candidate-inventory.sh --directory candidate --version "$VERSION" --signed true
-      - name: Publish exact PKGBUILD and generated SRCINFO
-        shell: bash
-        env:
-          SOURCE_REPOSITORY_TOKEN: ${{ github.token }}
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          AUR_SSH_KNOWN_HOSTS: ${{ vars.AUR_SSH_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          cleanup() {
-            trap - EXIT
-            gpgconf --kill gpg-agent >/dev/null 2>&1 || true
-            rm -rf -- "$RUNNER_TEMP/ssh"
-          }
-          trap cleanup EXIT
-          trap 'exit 130' HUP INT TERM
-          [[ -n "$AUR_SSH_PRIVATE_KEY" && -n "$AUR_SSH_KNOWN_HOSTS" ]] || {
-            echo '::error::AP7400 AUR publication identity is incomplete'; exit 1;
-          }
-          install -d -m 0700 "$RUNNER_TEMP/ssh"
-          install -m 0600 /dev/null "$RUNNER_TEMP/ssh/aur"
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/ssh/aur"
-          printf '%s\n' "$AUR_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
-          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/ssh/aur -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/ssh/known_hosts"
-          git -c init.defaultBranch=master clone \
-            ssh://aur@aur.archlinux.org/aros-tools-bin.git "$RUNNER_TEMP/aur-package"
-          cd "$RUNNER_TEMP/aur-package"
-          source_pkgbuild="$GITHUB_WORKSPACE/candidate/PKGBUILD"
-          same_pkgbuild=false
-          if [[ -f PKGBUILD ]] && cmp -s "$source_pkgbuild" PKGBUILD; then
-            same_pkgbuild=true
-          elif [[ -f PKGBUILD ]]; then
-            current_version=$(sed -n -E \
-              "s/^pkgver=['\"]?([0-9]+\.[0-9]+\.[0-9]+)['\"]?$/\\1/p" PKGBUILD)
-            if [[ ! "$current_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::AP7401 existing AUR package has no stable version identity"
-              exit 1
-            fi
-            if [[ "$current_version" == "$VERSION" ]]; then
-              echo "::error::AP7402 AUR version $VERSION already exists with different bytes"
-              exit 1
-            fi
-            if [[ $(printf '%s\n' "$current_version" "$VERSION" | sort -V | tail -1) != "$VERSION" ]]; then
-              echo "::error::AP7403 refusing to replace AUR $current_version with older $VERSION"
-              exit 1
-            fi
-          fi
-          install -m 0644 "$source_pkgbuild" PKGBUILD
-          generated_srcinfo="$RUNNER_TEMP/aros-tools.SRCINFO"
-          docker run --rm \
-            --user "$(id -u):$(id -g)" \
-            --env HOME=/tmp \
-            --volume "$PWD:/pkg" \
-            --workdir /pkg \
-            archlinux:base-devel@sha256:a26046b7363dad8e2614858f4313949ae9b05c9c5f31de343a54864b9e20806f \
-            makepkg --printsrcinfo > "$generated_srcinfo"
-          if [[ "$same_pkgbuild" == true ]]; then
-            if [[ ! -f .SRCINFO ]] || ! cmp -s "$generated_srcinfo" .SRCINFO; then
-              echo "::error::AP7404 AUR version $VERSION already exists with different SRCINFO bytes"
-              exit 1
-            fi
-          else
-            install -m 0644 "$generated_srcinfo" .SRCINFO
-            if [[ -n $(git status --short) ]]; then
-              git config user.name 'AROS release automation'
-              git config user.email 'aros-release@users.noreply.github.com'
-              git add PKGBUILD .SRCINFO
-              git commit -m "aros-tools-bin ${VERSION}-1"
-              GH_TOKEN="$SOURCE_REPOSITORY_TOKEN" \
-                "$GITHUB_WORKSPACE/scripts/release/verify-release-ref.sh" --mode identity \
-                  --repository "$GITHUB_REPOSITORY" \
-                  --tag "$TAG" --tag-object "$TAG_OBJECT" \
-                  --source-commit "$SOURCE_COMMIT" \
-                  --tag-date-epoch "$TAG_DATE_EPOCH" >/dev/null
-              GH_TOKEN="$SOURCE_REPOSITORY_TOKEN" \
-                "$GITHUB_WORKSPACE/scripts/release/verify-release-assets.sh" \
-                  --repository "$GITHUB_REPOSITORY" \
-                  --tag "$TAG" --candidate-dir "$GITHUB_WORKSPACE/candidate" >/dev/null
-              git push origin HEAD:master
-            fi
-          fi
-          cleanup
-          trap - EXIT HUP INT TERM
-      - name: Seal public AUR verification evidence
-        shell: bash
-        run: |
-          set -euo pipefail
-          handoff="$RUNNER_TEMP/aur-publication"
-          install -d "$handoff"
-          install -m 0644 "$RUNNER_TEMP/aur-package/PKGBUILD" "$handoff/PKGBUILD"
-          install -m 0644 "$RUNNER_TEMP/aur-package/.SRCINFO" "$handoff/SRCINFO"
-          git -C "$RUNNER_TEMP/aur-package" rev-parse HEAD > "$handoff/commit"
-          if find "$handoff" -mindepth 1 -maxdepth 1 ! -type f \
-              -print -quit | grep -q .; then
-            echo '::error::AP7405 AUR verification handoff contains a non-regular entry'
-            exit 1
-          fi
-          [[ $(find "$handoff" -mindepth 1 -maxdepth 1 -type f | wc -l | tr -d ' ') == 3 &&
-             $(cat "$handoff/commit") =~ ^[0-9a-f]{40}$ ]] || {
-            echo '::error::AP7405 AUR verification handoff is not closed'; exit 1;
-          }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: aur-publication-evidence
-          path: ${{ runner.temp }}/aur-publication/
-          if-no-files-found: error
-          retention-days: 1
-
-  aur-verify:
-    name: Verify public AUR package
-    needs: aur-publish
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      VERSION: ${{ inputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: qualified-release-staging
-          path: candidate
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: aur-publication-evidence
-          path: ${{ runner.temp }}/aur-publication
-      - name: Verify closed handoff, AUR Git and public package metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          evidence="$RUNNER_TEMP/aur-publication"
-          if find "$evidence" -mindepth 1 -maxdepth 1 ! -type f \
-              -print -quit | grep -q .; then
-            echo '::error::AP7410 AUR verification handoff contains a non-regular entry'
-            exit 1
-          fi
-          expected_names=$'PKGBUILD\nSRCINFO\ncommit'
-          actual_names=$(find "$evidence" -mindepth 1 -maxdepth 1 -type f \
-            -exec basename {} \; | sort)
-          [[ "$actual_names" == "$expected_names" &&
-             $(cat "$evidence/commit") =~ ^[0-9a-f]{40}$ ]] || {
-            echo '::error::AP7410 AUR verification handoff is not closed'; exit 1;
-          }
-          git -c http.followRedirects=false clone --branch master --single-branch \
-            https://aur.archlinux.org/aros-tools-bin.git "$RUNNER_TEMP/aur-public"
-          published="$RUNNER_TEMP/aur-public"
-          if [[ $(cat "$evidence/commit") != \
-                $(git -C "$published" rev-parse HEAD) ]]; then
-            echo "::error::AP7410 AUR master does not point to the published commit"
-            exit 1
-          fi
-          cmp "$GITHUB_WORKSPACE/candidate/PKGBUILD" "$published/PKGBUILD"
-          cmp "$evidence/PKGBUILD" "$published/PKGBUILD"
-          cmp "$evidence/SRCINFO" "$published/.SRCINFO"
-          python3 scripts/release/wait-aur-index.py "$VERSION"
+          channel: aur
+          project: aros-tools
+          tag: ${{ inputs.tag }}
+          client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
+          private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}

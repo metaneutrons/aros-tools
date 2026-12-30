@@ -557,7 +557,7 @@ for invalid_protection in non-strict admin-bypass nonlinear force-push deletion;
         "${verify_fixture_ref[@]}"
 done
 
-# Published release assets are accepted only as the exact three-host, 40-file
+# Published release assets are accepted only as the exact three-host, 42-file
 # signed inventory with API-bound IDs, states, type caps, sizes and streaming
 # SHA-256.  Keep this assertion independent of the metadata helper's internal
 # length guard so a future host addition cannot silently broaden the release
@@ -565,6 +565,9 @@ done
 mkdir "$work/assets"
 python3 "$root/scripts/release/release-asset-metadata.py" contract \
     --version 1.2.3 > "$work/asset-contract.json"
+# The checkout-free recovery job repeats the count and must not drift from it.
+grep -Fq "or len(expected) != $(jq '.assets | length' "$work/asset-contract.json")" \
+    "$root/.github/workflows/release.yml"
 python3 - "$work/asset-contract.json" <<'PY'
 import json
 import pathlib
@@ -572,8 +575,8 @@ import sys
 
 contract = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))
 assets = contract['assets']
-if len(assets) != 40:
-    raise SystemExit(f'expected exactly 40 public release assets, got {len(assets)}')
+if len(assets) != 42:
+    raise SystemExit(f'expected exactly 42 public release assets, got {len(assets)}')
 if any('x86_64-apple-darwin' in name for name in assets):
     raise SystemExit('macOS Intel artifact leaked into the public release contract')
 for target in (
@@ -889,7 +892,7 @@ for arch in amd64 arm64; do
     printf '%s\n' "aros-tools_1.2.3_${arch}.deb" \
         "aros-tools_1.2.3_${arch}.spdx.json" >> "$inventory_names"
 done
-printf '%s\n' PKGBUILD aros-tools.rb >> "$inventory_names"
+printf '%s\n' PKGBUILD aros-tools.SRCINFO aros-tools.rb >> "$inventory_names"
 while IFS= read -r name; do
     : > "$work/closed-inventory/$name"
     printf '%064d  ./%s\n' 0 "$name"
@@ -1018,7 +1021,7 @@ expect_failure "${verify[@]}" --sbom "$work/bad-ambiguous-digest.spdx.json"
 # APT is centrally produced. Exercise the consumer's signature, exact-byte,
 # retained-version and adversarial input cases, then reuse only public fixtures.
 python3 "$root/scripts/release/test-central-apt.py" -q
-python3 "$root/scripts/release/test-central-apt-request.py" -q
+python3 "$root/scripts/release/test-release-hub.py" -q
 python3 "$root/scripts/release/test-central-apt.py" --fixture-output "$work/central-apt"
 
 # Public-state preflight and final verification cover GitHub, signed APT,
@@ -1050,7 +1053,7 @@ PKGBUILD
 cp "$work/channel-candidate/aros-tools.rb" \
     "$work/channels/homebrew/Formula/aros-tools.rb"
 cp "$work/channel-candidate/PKGBUILD" "$work/channels/aur/PKGBUILD"
-cat > "$work/channels/aur/.SRCINFO" <<'SRCINFO'
+cat > "$work/channel-candidate/aros-tools.SRCINFO" <<'SRCINFO'
 pkgbase = aros-tools-bin
 	pkgver = 1.2.3
 	pkgrel = 1
@@ -1058,6 +1061,7 @@ pkgbase = aros-tools-bin
 	arch = aarch64
 pkgname = aros-tools-bin
 SRCINFO
+cp "$work/channel-candidate/aros-tools.SRCINFO" "$work/channels/aur/.SRCINFO"
 cat > "$work/channels/aur-rpc.json" <<'JSON'
 {"resultcount":1,"results":[{"Name":"aros-tools-bin","Version":"1.2.3-1"}]}
 JSON
@@ -1068,12 +1072,6 @@ jq -n --rawfile body "$work/channel-candidate/RELEASE_NOTES.md" \
         name:"aros-tools v1.2.2",body:"earlier stable release"}]]' \
     > "$work/channels/github-releases.json"
 cp "$work/channel-candidate"/* "$work/channels/github-assets/"
-cat > "$work/mock-bin/docker" <<'MOCK'
-#!/usr/bin/env bash
-set -euo pipefail
-cat "${MOCK_SRCINFO:?}"
-MOCK
-chmod 0755 "$work/mock-bin/docker"
 channel_verify=(
     "$root/scripts/release/verify-publication-channels.sh"
     --repository example/project --tag v1.2.3
@@ -1082,7 +1080,7 @@ channel_verify=(
 )
 for verify_mode in preflight exact; do
     AROS_RELEASE_POLICY_FIXTURE=1 AROS_RELEASE_NOW_EPOCH=1704067200 \
-      MOCK_SRCINFO="$work/channels/aur/.SRCINFO" GH_TOKEN=fixture \
+      GH_TOKEN=fixture \
       PATH="$work/mock-bin:$PATH" \
       "${channel_verify[@]}" --mode "$verify_mode" >/dev/null
 done
@@ -1095,7 +1093,7 @@ cp "$work/github-releases-newer.json" "$work/channels/github-releases.json"
 for verify_mode in preflight exact; do
     expect_failure_matching 'GitHub already exposes newer version 1.2.4' \
         env AROS_RELEASE_POLICY_FIXTURE=1 AROS_RELEASE_NOW_EPOCH=1704067200 \
-        MOCK_SRCINFO="$work/channels/aur/.SRCINFO" GH_TOKEN=fixture \
+        GH_TOKEN=fixture \
         PATH="$work/mock-bin:$PATH" \
         "${channel_verify[@]}" --mode "$verify_mode"
 done
@@ -1106,7 +1104,7 @@ cp "$work/channels/apt/dists/rolling/main/binary-amd64/Packages" \
     "$work/Packages.amd64.saved"
 printf '\n' >> "$work/channels/apt/dists/rolling/main/binary-amd64/Packages"
 expect_failure env AROS_RELEASE_POLICY_FIXTURE=1 AROS_RELEASE_NOW_EPOCH=1704067200 \
-    MOCK_SRCINFO="$work/channels/aur/.SRCINFO" GH_TOKEN=fixture \
+    GH_TOKEN=fixture \
     PATH="$work/mock-bin:$PATH" \
     "${channel_verify[@]}" --mode exact
 mv "$work/Packages.amd64.saved" \
@@ -1114,7 +1112,7 @@ mv "$work/Packages.amd64.saved" \
 cp "$work/channels/apt/dists/rolling/Release" "$work/Release.saved"
 printf '\n' >> "$work/channels/apt/dists/rolling/Release"
 expect_failure env AROS_RELEASE_POLICY_FIXTURE=1 AROS_RELEASE_NOW_EPOCH=1704067200 \
-    MOCK_SRCINFO="$work/channels/aur/.SRCINFO" GH_TOKEN=fixture \
+    GH_TOKEN=fixture \
     PATH="$work/mock-bin:$PATH" \
     "${channel_verify[@]}" --mode exact
 mv "$work/Release.saved" "$work/channels/apt/dists/rolling/Release"
@@ -1122,7 +1120,7 @@ printf '%s\n' \
     '{"resultcount":1,"results":[{"Name":"aros-tools-bin","Version":"9.0.0-1"}]}' \
     > "$work/channels/aur-rpc.json"
 expect_failure env AROS_RELEASE_POLICY_FIXTURE=1 AROS_RELEASE_NOW_EPOCH=1704067200 \
-    MOCK_SRCINFO="$work/channels/aur/.SRCINFO" GH_TOKEN=fixture \
+    GH_TOKEN=fixture \
     PATH="$work/mock-bin:$PATH" \
     "${channel_verify[@]}" --mode preflight
 printf '%s\n' \
@@ -1130,20 +1128,26 @@ printf '%s\n' \
     > "$work/channels/aur-rpc.json"
 printf '%s\n' '{"resultcount":0,"results":[]}' > "$work/channels/aur-rpc.json"
 AROS_RELEASE_POLICY_FIXTURE=1 AROS_RELEASE_NOW_EPOCH=1704067200 \
-  MOCK_SRCINFO="$work/channels/aur/.SRCINFO" GH_TOKEN=fixture \
+  GH_TOKEN=fixture \
   PATH="$work/mock-bin:$PATH" \
   "${channel_verify[@]}" --mode preflight >/dev/null
 expect_failure env AROS_RELEASE_POLICY_FIXTURE=1 AROS_RELEASE_NOW_EPOCH=1704067200 \
-    MOCK_SRCINFO="$work/channels/aur/.SRCINFO" GH_TOKEN=fixture \
+    GH_TOKEN=fixture \
     PATH="$work/mock-bin:$PATH" \
     "${channel_verify[@]}" --mode exact
 printf '%s\n' \
     '{"resultcount":1,"results":[{"Name":"aros-tools-bin","Version":"1.2.3-1"}]}' \
     > "$work/channels/aur-rpc.json"
+printf '\tdepends = other\n' >> "$work/channels/aur/.SRCINFO"
+expect_failure_matching 'same-version AUR SRCINFO bytes differ' \
+    env AROS_RELEASE_POLICY_FIXTURE=1 AROS_RELEASE_NOW_EPOCH=1704067200 \
+    GH_TOKEN=fixture PATH="$work/mock-bin:$PATH" \
+    "${channel_verify[@]}" --mode exact
+cp "$work/channel-candidate/aros-tools.SRCINFO" "$work/channels/aur/.SRCINFO"
 printf '%s\n' '# divergent same-version bytes' \
     >> "$work/channels/homebrew/Formula/aros-tools.rb"
 expect_failure env AROS_RELEASE_POLICY_FIXTURE=1 AROS_RELEASE_NOW_EPOCH=1704067200 \
-    MOCK_SRCINFO="$work/channels/aur/.SRCINFO" GH_TOKEN=fixture \
+    GH_TOKEN=fixture \
     PATH="$work/mock-bin:$PATH" \
     "${channel_verify[@]}" --mode preflight
 unset GNUPGHOME
@@ -1164,7 +1168,7 @@ expect_failure "$root/scripts/release/verify-apt-workflow-contract.sh" "$work/ap
 cp "$root/.github/workflows/publish-ecosystem.yml" \
     "$work/apt-workflow-contract/.github/workflows/publish-ecosystem.yml"
 sed -i.bak 's/repositories: release-hub/repositories: another-repository/' \
-    "$work/apt-workflow-contract/.github/workflows/publish-ecosystem.yml"
+    "$work/apt-workflow-contract/.github/workflows/release.yml"
 expect_failure "$root/scripts/release/verify-apt-workflow-contract.sh" "$work/apt-workflow-contract"
 
 # The workflow trust policy itself must reject mutable external actions.
@@ -1268,21 +1272,6 @@ jobs:
           trap cleanup EXIT
           trap 'exit 130' HUP INT TERM
           gpgconf --kill gpg-agent
-  aur-publish:
-    runs-on: ubuntu-24.04
-    env:
-      AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-    steps:
-      - name: aur-publication-evidence
-        run: |
-          trap cleanup EXIT
-          trap 'exit 130' HUP INT TERM
-          gpgconf --kill gpg-agent
-  aur-verify:
-    runs-on: ubuntu-24.04
-    steps:
-      - name: aur-publication-evidence
-        run: true
 YAML
 expect_failure_matching 'combines private credential domains' \
     "$root/scripts/release/check-actions-policy.sh" "$work/policy"
@@ -1296,7 +1285,6 @@ cp "$root/.github/workflows/release.yml" \
 cp "$root/.github/workflows/publish-ecosystem.yml" \
     "$work/policy/.github/workflows/publish-ecosystem.yml"
 mkdir -p "$work/policy/.github/actions"
-cp -R "$root/.github/actions/homebrew-token" "$work/policy/.github/actions/"
 cp -R "$root/.github/actions/install-verified-cosign" "$work/policy/.github/actions/"
 mkdir -p "$work/policy/scripts/release"
 cp "$root/scripts/release/homebrew-qualification.json" "$work/policy/scripts/release/"
@@ -1348,7 +1336,7 @@ expect_failure_matching 'ecosystem reusable-workflow token ceiling lacks attesta
 cp "$root/.github/workflows/publish-ecosystem.yml" \
     "$work/policy/.github/workflows/publish-ecosystem.yml"
 sed -i.bak \
-    '/^  homebrew-credential-preflight:/,/^  r2-credential-preflight:/ s/environment: homebrew-publication/environment: release/' \
+    '/^  archive-credential-preflight:/,/^  publication-preflight:/ s/environment: apt-archive-publication/environment: release/' \
     "$work/policy/.github/workflows/release.yml"
 rm "$work/policy/.github/workflows/release.yml.bak"
 expect_failure "$root/scripts/release/check-actions-policy.sh" "$work/policy"
@@ -1385,7 +1373,6 @@ path.write_text(
 PY
 expect_failure "$root/scripts/release/check-actions-policy.sh" "$work/policy"
 
-python3 "$root/scripts/release/test-wait-aur-index.py"
 python3 "$root/scripts/release/test-release-job-graph.py"
 printf '%s\n' 'release policy fixtures passed'
 bash "$root/scripts/release/test-prepare-homebrew-openssl.sh"
