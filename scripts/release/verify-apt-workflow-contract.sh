@@ -33,27 +33,30 @@ def block(text, name):
     match = re.search(rf'(?ms)^  {re.escape(name)}:\n.*?(?=^  [a-z][a-z0-9-]*:\n|\Z)', text)
     return match.group() if match else ''
 
-for workflow, name, mode in (
-    ('release.yml', 'archive-credential-preflight', 'preflight'),
-    ('publish-ecosystem.yml', 'apt', 'dispatch'),
+preflight = block(texts.get('release.yml', ''), 'archive-credential-preflight')
+for marker in (
+    'environment: apt-archive-publication',
+    'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e',
+    'client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}',
+    'private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}',
+    'owner: metaneutrons', 'repositories: release-hub',
+    'permission-actions: write', 'permission-contents: read',
+    'python3 scripts/release/verify-release-hub.py',
 ):
-    text = block(texts.get(workflow, ''), name)
-    for marker in (
-        'environment: apt-archive-publication',
-        'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e',
-        'client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}',
-        'private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}',
-        'owner: metaneutrons', 'repositories: release-hub',
-        'permission-actions: write', 'permission-contents: read',
-        f'scripts/release/request-central-apt.sh {mode}',
-    ):
-        if marker not in text:
-            errors.append(f'{workflow}/{name}: missing scoped request contract: {marker}')
-    permissions = re.findall(r'^          permission-([a-z-]+): ([a-z]+)$', text, re.M)
-    if sorted(permissions) != [('actions', 'write'), ('contents', 'read')]:
-        errors.append(f'{workflow}/{name}: archive App token has excess permissions')
-    if 'skip-token-revoke' in text:
-        errors.append(f'{workflow}/{name}: ephemeral archive token revocation may not be disabled')
+    if marker not in preflight:
+        errors.append(f'release.yml/archive-credential-preflight: missing scoped request contract: {marker}')
+permissions = re.findall(r'^          permission-([a-z-]+): ([a-z]+)$', preflight, re.M)
+if sorted(permissions) != [('actions', 'write'), ('contents', 'read')]:
+    errors.append('release.yml/archive-credential-preflight: archive App token has excess permissions')
+if 'skip-token-revoke' in preflight:
+    errors.append('release.yml/archive-credential-preflight: ephemeral token revocation may not be disabled')
+request = block(texts.get('publish-ecosystem.yml', ''), 'apt')
+for marker in (
+    'environment: apt-archive-publication', 'uses: metaneutrons/release-hub/request@',
+    'channel: apt\n', 'project: aros-tools\n',
+):
+    if marker not in request:
+        errors.append(f'publish-ecosystem.yml/apt: missing scoped request contract: {marker.strip()}')
 
 publication = texts.get('publish-ecosystem.yml', '')
 for name, dependency in (('apt-verify', 'apt'), ('apt-install', 'apt-verify')):

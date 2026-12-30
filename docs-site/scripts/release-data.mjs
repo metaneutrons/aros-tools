@@ -57,7 +57,9 @@ function toolAssetNames(tag) {
   }
   for (const base of ['aros-tools.rb', `aros-tools_${version}_amd64.deb`,
     `aros-tools_${version}_arm64.deb`, `aros-tools_${version}_amd64.spdx.json`,
-    `aros-tools_${version}_arm64.spdx.json`, 'PKGBUILD', 'RELEASE_NOTES.md', 'SHA256SUMS']) {
+    `aros-tools_${version}_arm64.spdx.json`, 'PKGBUILD', 'RELEASE_NOTES.md', 'SHA256SUMS',
+    // v0.6.29 is the last release without the AUR package description.
+    ...(tag === 'v0.6.29' ? [] : ['aros-tools.SRCINFO'])]) {
     names.add(base);
     names.add(`${base}.sigstore.json`);
   }

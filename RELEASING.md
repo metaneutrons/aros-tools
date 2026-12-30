@@ -137,14 +137,14 @@ partial-release claim.
 
 ## 4. Protected publication
 
-Stable package promotion is globally serialized. Four protected environments
-isolate the Administration-read immutable-release check (`release`), the
-central archive request (`apt-archive-publication`), Homebrew
-(`homebrew-publication`) and AUR (`aur-publication`). No runner may combine
-credential domains. The archive request uses a short-lived GitHub App token
-restricted to `metaneutrons/release-hub`, with Actions write and Contents read.
-Its private-key action revokes the installation token at job completion; no
-archive signing key or storage credential belongs in this repository.
+Stable package promotion is globally serialized. Two protected environments
+isolate the Administration-read immutable-release check (`release`) and the
+requests to `metaneutrons/release-hub` (`apt-archive-publication`). The hub
+publishes APT, Homebrew and AUR and alone holds their credentials. This
+repository can only ask: each request uses a short-lived GitHub App token
+restricted to `metaneutrons/release-hub`, with Actions write. The preflight
+token additionally has Contents read. The token is revoked at job completion.
+No signing key, storage credential, tap token or AUR key belongs here.
 
 `RELEASE_ADMIN_READ_TOKEN` remains a repository-only Administration-read
 credential used by release qualification's tag-governance job and the separate
@@ -156,8 +156,10 @@ qualification jobs receive neither OIDC nor publication permissions.
 
 The archive's public contract is in `contracts/apt-archive-v1.toml`: primary
 and domain-subkey fingerprints, keyring, origin, suite, architectures, validity
-and retention. Preflight reads the protected archive main manifest as inert
-data and requires an exact contract match. It does not execute archive code,
+and retention. Preflight (`scripts/release/verify-release-hub.py`) reads the
+manifests on the hub's protected main as inert data. It requires an exact match
+with that contract, a Homebrew and an AUR entry for exactly what this repository
+releases, and three active publication workflows. It does not execute hub code,
 sign anything or request publication.
 
 An OIDC-free, checkout-free `contents:write` recovery job lists every release
@@ -178,10 +180,11 @@ never attempts one.
 For a stable release, package channels roll forward from the same sealed
 staging bytes. The central archive fetches the public, attested `.deb` files
 and exclusively owns rendering, signing, retention, refresh and storage writes.
-The tools dispatch its `publish.yml` for the fixed domain/project and follow
-only the numeric run ID returned by GitHub, bound to the validated protected
-archive commit. Missing or ambiguous dispatch responses fail closed; never
-guess a run by selecting the latest one.
+The tools ask for it with the commit-pinned `metaneutrons/release-hub/request`
+action, which follows only the run ID that GitHub returns for the dispatch.
+The action does not bind that run to a hub commit: the hub's protected main is
+part of the trust base. Every request job first proves the tag identity and
+that the release is immutable, because the hub does not check immutability.
 
 A separate credential-free job verifies what clients receive: the exact
 primary and domain signing subkey, active key status, both Release signatures,
@@ -192,24 +195,28 @@ architecture versions or changed same-version bytes fail. Both native Linux
 architectures install via an isolated signed APT source and compare all eight
 installed binaries with the release candidate.
 
-Homebrew merges only the exact checked PR head. An AUR-key-only runner
-publishes the measured `PKGBUILD`/`.SRCINFO`, followed by independent public
-verification. No destination repository helper runs with a write PAT present.
-Every shell step that materializes a private key removes its temporary
-credential files before another step can run.
+Homebrew and AUR are requested the same way, one after the other, and only
+after the public APT package installed on both architectures. The hub accepts
+the released `aros-tools.rb`, `PKGBUILD` and `aros-tools.SRCINFO` only with an
+attestation of this release workflow at the tagged commit, compares every
+archive digest, refuses downgrades and changed same-version bytes, and reads
+the public result back. `aros-tools.SRCINFO` is generated from the `PKGBUILD`
+in the pinned Arch image before signing, because the hub never runs one.
 
 Merging the reviewed Release Please pull request is the single human promotion
 gate. The release-start workflow creates the immutable annotated tag only after
 the exact main commit passes both required workflows and admission checks.
 Homebrew adds no redundant self-review ceremony:
 the protected `Formula qualification` check must pass on every maintained
-release host (Linux x86-64, Linux ARM64 and macOS Apple silicon), the
-publication job remeasures the exact final head and revalidates both repositories,
-then merges only that recorded SHA through GitHub's `match-head-commit`
-precondition. Do not push a follow-up commit or merge the PR manually. If
+release host (Linux x86-64, Linux ARM64 and macOS Apple silicon). The hub
+requires that check to be mandatory on the tap and merges only the qualified SHA
+through GitHub's `match-head-commit` precondition. It does not compare the
+tap's complete branch protection with `contracts/repository-governance-v1.toml`;
+`scripts/release/verify-branch-protection.sh --repository
+metaneutrons/homebrew-tap` does that on request. Do not push a follow-up commit or merge the PR manually. If
 qualification or publication stops after tag creation, use an explicit dispatch
-at the unchanged tag only after reviewing the recorded state. Recovery must
-reuse the same version branch, pull request, and byte-identical head.
+at the unchanged tag only after reviewing the recorded state. Recovery
+requests the same release again; the hub renews its own branch and pull request.
 
 Before stable exposure, a credential-free gate examines GitHub, signed APT
 (including by-hash), Homebrew and AUR. A newer public version rejects the run;
@@ -227,8 +234,11 @@ consumed; do not invoke it again to recover. Existing
 keyless Sigstore bundles are copied only after their certificate identity and
 subject verify and the freshly reproduced subject is byte-identical. A missing
 bundle in an immutable release is fatal; it is never regenerated or replaced.
-Homebrew uses one deterministic version branch/PR and exact head SHA, while AUR
-accepts an already identical `PKGBUILD`/`.SRCINFO`.
+Repeating a channel request is harmless: the hub changes nothing once a channel
+carries the released files.
+
+Releases up to v0.6.29 have no `aros-tools.SRCINFO`. The channel recovery on
+main rejects them; they can only be recovered by their own tagged workflow.
 
 The seven-day tag window protects creation and publication of the GitHub
 Release. Once that canonical immutable release exists, package-channel recovery
@@ -243,7 +253,7 @@ rewrite successful immutable state and do not describe it as rolled back.
 Rerun the exact tag to roll the remaining stages forward, record an incident if
 convergence is delayed, and publish a new fixed version for a payload defect.
 
-APT refresh and damaged-index recovery belong to `metaneutrons/release-hub`.
+Channel recovery, APT refresh and damaged-index recovery belong to `metaneutrons/release-hub`.
 There is no project-owned scheduled refresh or second signing key. If its
 publication fails after the immutable GitHub release is public, diagnose the
 exact archive run and recover there; rerunning the unchanged tools tag can

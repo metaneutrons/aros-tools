@@ -48,7 +48,7 @@ for arch in amd64 arm64; do
         [[ "$signed" == true ]] && printf '%s.sigstore.json\n' "$name" >> "$expected"
     done
 done
-for name in PKGBUILD aros-tools.rb; do
+for name in PKGBUILD aros-tools.SRCINFO aros-tools.rb; do
     printf '%s\n' "$name" >> "$expected"
     [[ "$signed" == true ]] && printf '%s.sigstore.json\n' "$name" >> "$expected"
 done

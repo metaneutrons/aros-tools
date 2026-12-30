@@ -216,13 +216,7 @@ if [[ -n "$aur_version" ]]; then
             fail 'same-version AUR SRCINFO is missing or unsafe'
         cmp "$candidate_dir/PKGBUILD" "$work/aur/PKGBUILD" || \
             fail 'same-version AUR PKGBUILD bytes differ'
-        install -d "$work/srcinfo"
-        install -m 0644 "$candidate_dir/PKGBUILD" "$work/srcinfo/PKGBUILD"
-        docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
-            --volume "$work/srcinfo:/pkg" --workdir /pkg \
-            archlinux:base-devel@sha256:a26046b7363dad8e2614858f4313949ae9b05c9c5f31de343a54864b9e20806f \
-            makepkg --printsrcinfo > "$work/generated.SRCINFO"
-        cmp "$work/generated.SRCINFO" "$work/aur/.SRCINFO" || \
+        cmp "$candidate_dir/aros-tools.SRCINFO" "$work/aur/.SRCINFO" || \
             fail 'same-version AUR SRCINFO bytes differ'
     fi
 fi

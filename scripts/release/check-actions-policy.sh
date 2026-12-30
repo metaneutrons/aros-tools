@@ -34,6 +34,7 @@ trusted_actions = {
     'github/codeql-action/analyze',
     'github/codeql-action/init',
     'googleapis/release-please-action',
+    'metaneutrons/release-hub/request',
     'pnpm/action-setup',
     'sigstore/cosign-installer',
 }
@@ -183,11 +184,9 @@ for path in sorted((*root.glob('*.yml'), *root.glob('*.yaml'),
             )
 
         secret_domains = {
-            'homebrew': ('secrets.HOMEBREW_APP_PRIVATE_KEY',),
             'archive': ('secrets.ARCHIVE_DISPATCH_PRIVATE_KEY',),
             'r2': ('secrets.R2_ACCESS_KEY_ID', 'secrets.R2_SECRET_ACCESS_KEY'),
             'apt': ('secrets.APT_GPG_PRIVATE_KEY', 'secrets.APT_GPG_PASSPHRASE'),
-            'aur': ('secrets.AUR_SSH_PRIVATE_KEY',),
             'admin': ('secrets.RELEASE_ADMIN_READ_TOKEN',),
         }
         for job_name, block in jobs.items():
@@ -207,9 +206,7 @@ for path in sorted((*root.glob('*.yml'), *root.glob('*.yaml'),
 
         expected_environments = {
             'release-config-preflight': 'release',
-            'homebrew-credential-preflight': 'homebrew-publication',
             'archive-credential-preflight': 'apt-archive-publication',
-            'aur-credential-preflight': 'aur-publication',
         }
         for job_name, environment in expected_environments.items():
             block = jobs.get(job_name, '')
@@ -230,7 +227,6 @@ for path in sorted((*root.glob('*.yml'), *root.glob('*.yaml'),
                 errors.append(
                     f'{path}: secret preflight {job_name} can run before validated configuration'
                 )
-        homebrew_preflight = jobs.get('homebrew-credential-preflight', '')
         homebrew_install = jobs.get('homebrew', '')
         metadata = jobs.get('metadata', '')
         for required in (
@@ -277,13 +273,8 @@ for path in sorted((*root.glob('*.yml'), *root.glob('*.yaml'),
         ):
             if required not in homebrew_install:
                 errors.append(f'{path}: Homebrew install qualification omits {required}')
-        if (
-            'verify-branch-protection.sh' not in homebrew_preflight
-            or '--repository metaneutrons/homebrew-tap' not in homebrew_preflight
-        ):
-            errors.append(
-                f'{path}: Homebrew credential preflight does not enforce the tap governance SSOT'
-            )
+        if 'python3 scripts/release/verify-release-hub.py' not in jobs.get('archive-credential-preflight', ''):
+            errors.append(f'{path}: release-hub contracts are not verified before publication')
         for job_name in ('channel-preflight', 'publication-preflight'):
             block = jobs.get(job_name, '')
             if re.search(r'^    environment:', block, re.MULTILINE):
@@ -334,8 +325,6 @@ secret_patterns = {
     'apt-archive-publication': re.compile(r"\$\{\{\s*secrets\.ARCHIVE_DISPATCH_PRIVATE_KEY"),
     'apt-signing': re.compile(r"\$\{\{\s*secrets\.APT_GPG_"),
     'r2-publication': re.compile(r"\$\{\{\s*secrets\.R2_"),
-    'aur-publication': re.compile(r"\$\{\{\s*secrets\.AUR_"),
-    'homebrew-publication': re.compile(r"\$\{\{\s*secrets\.HOMEBREW_APP_PRIVATE_KEY"),
     'docs-publication': re.compile(r"\$\{\{\s*secrets\.VERCEL_TOKEN"),
 }
 
@@ -408,20 +397,11 @@ for workflow_name in ('publish-ecosystem.yml',):
                             if pattern.search(step)}
             if not step_domains:
                 continue
-            # The pinned token action revokes its short-lived installation token
-            # in its post step. There is no plaintext key file or shell cleanup.
+            # The pinned hub action issues a token for release-hub alone, which
+            # may only start workflows and is revoked at job end.
             if (step_domains == {'apt-archive-publication'} and
-                'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e' in step and
-                'repositories: release-hub' in step and
-                'permission-actions: write' in step and
-                'permission-contents: read' in step and
-                'skip-token-revoke' not in step):
-                continue
-            if (step_domains == {'homebrew-publication'} and
-                'uses: ./.github/actions/homebrew-token' in step and
-                'client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}' in step and
-                'private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}' in step):
-                # This local composite is checked below, including post-revocation.
+                'uses: metaneutrons/release-hub/request@' in step and
+                '\n        run:' not in step):
                 continue
             for required in (
                 'trap cleanup EXIT',
@@ -627,53 +607,6 @@ if rp_path.exists():
         if 'workflow_dispatch:' not in release_trigger:
             errors.append(f'{release_path}: explicit recovery dispatch is missing')
 
-# The local composite is the sole Homebrew credential factory. Its underlying
-# pinned action revokes every token at job end (including failure/cancellation).
-homebrew_action = local_actions / 'homebrew-token' / 'action.yml'
-homebrew_users = [
-    job for jobs in (publish_jobs, release_jobs) for job in jobs.values()
-    if 'HOMEBREW_APP_PRIVATE_KEY' in job or './.github/actions/homebrew-token' in job
-]
-if homebrew_users:
-    factory = homebrew_action.read_text() if homebrew_action.is_file() else ''
-    required_factory = (
-        'using: composite',
-        'uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e',
-        'client-id: ${{ inputs.client-id }}', 'private-key: ${{ inputs.private-key }}',
-        'owner: metaneutrons', 'repositories: homebrew-tap',
-        'permission-contents: write', 'permission-pull-requests: write',
-        'permission-actions: read', 'permission-checks: read',
-        'permission-statuses: read', 'permission-administration: read',
-        'GH_TOKEN: ${{ steps.app.outputs.token }}',
-        'HOMEBREW_APP_SLUG: ${{ steps.app.outputs.app-slug }}',
-        'HOMEBREW_INSTALLATION_ID: ${{ steps.app.outputs.installation-id }}',
-        'scripts/release/verify-homebrew-app.sh',
-    )
-    for required in required_factory:
-        if required not in factory:
-            errors.append(f'{homebrew_action}: missing isolated App contract: {required}')
-    for field, value in (('owner', 'metaneutrons'), ('repositories', 'homebrew-tap')):
-        if re.findall(rf'^\s+{field}:\s*([^\n]+)', factory, re.MULTILINE) != [value]:
-            errors.append(f'{homebrew_action}: credential factory target must be exactly {field}: {value}')
-    permissions = re.findall(r'^\s+(permission-[\w-]+):\s*(\S+)', factory, re.MULTILINE)
-    if dict(permissions) != {
-        'permission-contents': 'write', 'permission-pull-requests': 'write',
-        'permission-actions': 'read', 'permission-checks': 'read',
-        'permission-statuses': 'read', 'permission-administration': 'read',
-    } or len(permissions) != 6:
-        errors.append(f'{homebrew_action}: unexpected or duplicate permission grant')
-    for forbidden in ('skip-token-revoke', 'permission-workflows', 'github-api-url:'):
-        if forbidden in factory:
-            errors.append(f'{homebrew_action}: forbidden credential-factory override: {forbidden}')
-    for job in homebrew_users:
-        if '    environment: homebrew-publication' not in job:
-            errors.append('Homebrew App key must stay inside homebrew-publication')
-        for step in job_steps(job):
-            if 'HOMEBREW_APP_PRIVATE_KEY' in step and (
-                'uses: ./.github/actions/homebrew-token' not in step or '\n        run:' in step
-            ):
-                errors.append('Homebrew private key must only reach the verified token factory')
-
 # Every release-reference verification states its mode. Identity is re-proved at
 # each stage with the workflow token; governance reads the Administration-scoped
 # contract and must happen exactly once, before anything is signed. An
@@ -703,9 +636,10 @@ if verifies_release_ref and governance_modes != 1:
     )
 
 for path in (*root.glob('*.yml'), *root.glob('*.yaml')):
-    for legacy in ('HOMEBREW_TAP_TOKEN', 'PACKAGE_PUBLISH_TOKEN'):
-        if legacy in path.read_text():
-            errors.append(f'{path}: legacy Homebrew PAT binding is forbidden: {legacy}')
+    for foreign in ('HOMEBREW_TAP_TOKEN', 'PACKAGE_PUBLISH_TOKEN',
+                    'secrets.HOMEBREW_APP_', 'secrets.AUR_'):
+        if foreign in path.read_text():
+            errors.append(f'{path}: channel credentials belong to release-hub: {foreign}')
 
 docs_jobs = workflow_jobs(root / 'docs.yml')
 docs_build = docs_jobs.get('build', '')
@@ -729,71 +663,31 @@ if docs_jobs:
     for forbidden in ('contents: write', 'id-token: write', 'secrets.R2_'):
         if forbidden in docs_deploy:
             errors.append(f'{root / "docs.yml"}: deploy must not contain {forbidden}')
-homebrew_job = publish_jobs.get('homebrew', '')
-if (root / 'publish-ecosystem.yml').exists() and (
-    'verify_tap_governance()' not in homebrew_job
-    or homebrew_job.count('verify_tap_governance') < 4
-    or 'scripts/release/verify-branch-protection.sh' not in homebrew_job
-    or '--repository metaneutrons/homebrew-tap' not in homebrew_job
-):
-    errors.append(
-        f'{root / "publish-ecosystem.yml"}: Homebrew mutation and merge do not revalidate the governance SSOT'
-    )
-if homebrew_job:
-    steps = job_steps(homebrew_job)
-    wait = next((i for i, step in enumerate(steps) if '--watch --fail-fast' in step), -1)
-    renew = next((i for i, step in enumerate(steps) if 'id: homebrew-merge-token' in step), -1)
-    merge_step = next((i for i, step in enumerate(steps) if 'gh pr merge' in step), -1)
-    if not 0 <= wait < renew < merge_step:
-        errors.append('Homebrew must renew its App token between qualification wait and merge')
-    else:
-        if ('timeout-minutes: 35' not in steps[wait]
-                or 'python3 scripts/release/wait-homebrew-checks.py' not in steps[wait]
-                or 'EXPECTED_HEAD: ${{ steps.update.outputs.head_sha }}' not in steps[wait]
-                or 'timeout-minutes: 10' not in steps[merge_step]
-                or 'gh pr checks' not in steps[merge_step]
-                or 'GH_TOKEN: ${{ steps.homebrew-merge-token.outputs.token }}' not in steps[merge_step]
-                or 'uses: ./.github/actions/homebrew-token' not in steps[renew]):
-            errors.append('Homebrew wait/merge must be bounded and use a newly verified App token')
-    update = next((step for step in steps if 'id: update' in step), '')
-    if ('timeout-minutes: 10' not in update
-            or 'GH_TOKEN: ${{ steps.homebrew-token.outputs.token }}' not in update
-            or 'git config user.name "$BOT_NAME"' not in update
-            or 'git config user.email "$BOT_EMAIL"' not in update
-            or 'gh api user ' in update):
-        errors.append('Homebrew update must use the fresh App token and verified bot identity')
-    if 'GH_TOKEN: ${{ steps.homebrew-merge-token.outputs.token }}' not in steps[-1]:
-        errors.append('Homebrew final read-back must use the renewed tap App token')
-    if 'reviewDecision' in homebrew_job or 'independent approval' in homebrew_job:
-        errors.append(
-            f'{root / "publish-ecosystem.yml"}: solo-maintainer Homebrew publication must not wait for a self-review'
-        )
-    if '--match-head-commit "$EXPECTED_HEAD"' not in homebrew_job:
-        errors.append(
-            f'{root / "publish-ecosystem.yml"}: Homebrew merge lacks the exact-head precondition'
-        )
-    for mutation in ('git push ', 'gh pr create'):
-        for match in re.finditer(re.escape(mutation), homebrew_job):
-            verifier = homebrew_job.rfind('verify_tap_governance', 0, match.start())
-            if verifier < 0 or match.start() - verifier > 1400:
-                errors.append(
-                    f'{root / "publish-ecosystem.yml"}: {mutation.strip()} is not immediately guarded by tap governance'
-                )
-    merge = homebrew_job.find('gh pr merge')
-    direct_verifier = homebrew_job.rfind(
-        'scripts/release/verify-branch-protection.sh', 0, merge
-    )
-    if merge < 0 or direct_verifier < 0 or merge - direct_verifier > 400:
-        errors.append(
-            f'{root / "publish-ecosystem.yml"}: Homebrew merge is not directly guarded by tap governance'
-        )
+# Each channel is one request, in this order: a package that does not install
+# must stop the later channels.
+if (root / 'publish-ecosystem.yml').exists():
+    source_path = root / 'publish-ecosystem.yml'
+    for job_name, dependency in (('apt', 'recovery'), ('homebrew', 'apt-install'), ('aur', 'homebrew')):
+        job = publish_jobs.get(job_name, '')
+        if re.findall(r'^    needs: (.+)$', job, re.MULTILINE) != [dependency]:
+            errors.append(f'{source_path}: job {job_name} must wait for exactly {dependency}')
+        if re.search(r'^    if:|continue-on-error:', job, re.MULTILINE):
+            errors.append(f'{source_path}: job {job_name} must not bypass an earlier channel')
+        request = job.find('uses: metaneutrons/release-hub/request@')
+        for required in ('scripts/release/verify-release-ref.sh --mode identity', '.immutable == true'):
+            if not 0 <= job.find(required) < request:
+                errors.append(f'{source_path}: job {job_name} requests without first checking {required}')
+        for required in (f'          channel: {job_name}\n', '          project: aros-tools\n',
+                         '          tag: ${{ inputs.tag }}\n',
+                         '          client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}\n'):
+            if required not in job[max(request, 0):] + '\n':
+                errors.append(f'{source_path}: job {job_name} request omits {required.strip()}')
 expected_domains = {
     ('docs.yml', 'build'): set(),
     ('docs.yml', 'deploy'): {'docs-publication'},
     ('publish-ecosystem.yml', 'apt'): {'apt-archive-publication'},
-    ('publish-ecosystem.yml', 'homebrew'): {'homebrew-publication'},
-    ('publish-ecosystem.yml', 'aur-publish'): {'aur-publication'},
-    ('publish-ecosystem.yml', 'aur-verify'): set(),
+    ('publish-ecosystem.yml', 'homebrew'): {'apt-archive-publication'},
+    ('publish-ecosystem.yml', 'aur'): {'apt-archive-publication'},
 }
 for (workflow_name, job_name), expected in expected_domains.items():
     workflow_path = root / workflow_name
@@ -817,8 +711,8 @@ for (workflow_name, job_name), expected in expected_domains.items():
 expected_environments = {
     ('docs.yml', 'deploy'): 'docs-publication',
     ('publish-ecosystem.yml', 'apt'): 'apt-archive-publication',
-    ('publish-ecosystem.yml', 'homebrew'): 'homebrew-publication',
-    ('publish-ecosystem.yml', 'aur-publish'): 'aur-publication',
+    ('publish-ecosystem.yml', 'homebrew'): 'apt-archive-publication',
+    ('publish-ecosystem.yml', 'aur'): 'apt-archive-publication',
 }
 for (workflow_name, job_name), environment in expected_environments.items():
     workflow_path = root / workflow_name
@@ -838,7 +732,6 @@ credential_free_jobs = {
     ('docs.yml', 'build'),
     ('publish-ecosystem.yml', 'apt-verify'),
     ('publish-ecosystem.yml', 'apt-install'),
-    ('publish-ecosystem.yml', 'aur-verify'),
 }
 for workflow_name, job_name in credential_free_jobs:
     workflow_path = root / workflow_name
@@ -854,12 +747,6 @@ for workflow_name, job_name in credential_free_jobs:
             f'{workflow_path}: credential-free job {job_name} must not enter an environment'
         )
 
-handoff_contracts: list[tuple[str, str]] = []
-if (root / 'publish-ecosystem.yml').exists():
-    handoff_contracts.extend((
-        (publish_jobs.get('aur-publish', ''), 'name: aur-publication-evidence'),
-        (publish_jobs.get('aur-verify', ''), 'name: aur-publication-evidence'),
-    ))
 # Project publication must never regain the central archive's private keys or
 # storage permissions, even if a new job happens to isolate those credentials.
 for path in sorted(root.glob('*.yml')):
@@ -869,9 +756,6 @@ for path in sorted(root.glob('*.yml')):
             errors.append(f'{path}: central archive credential is forbidden here: {forbidden}')
 if (root / 'refresh-apt-metadata.yml').exists():
     errors.append('tools-owned APT refresh must not coexist with the central archive')
-for job, marker in handoff_contracts:
-    if marker not in job:
-        errors.append(f'{root}: isolated publication handoff is missing marker {marker}')
 
 if errors:
     for error in errors:

@@ -20,7 +20,7 @@ function fixture() {
   }
   for (const name of ['aros-tools.rb', 'aros-tools_1.2.3_amd64.deb',
     'aros-tools_1.2.3_arm64.deb', 'aros-tools_1.2.3_amd64.spdx.json',
-    'aros-tools_1.2.3_arm64.spdx.json', 'PKGBUILD', 'RELEASE_NOTES.md', 'SHA256SUMS']) {
+    'aros-tools_1.2.3_arm64.spdx.json', 'PKGBUILD', 'aros-tools.SRCINFO', 'RELEASE_NOTES.md', 'SHA256SUMS']) {
     toolAssets.push(asset(name), asset(`${name}.sigstore.json`));
   }
   const measured = archive => ({ archive, bytes: Buffer.byteLength(archive), sha256: sha(archive) });
@@ -80,7 +80,13 @@ for (const field of ['draft', 'prerelease', 'immutable']) {
 test('missing native archive rejects release', () => {
   const { tools, toolchains, indexBytes } = fixture();
   tools.assets = tools.assets.filter(item => !item.name.endsWith('aarch64-apple-darwin.tar.gz'));
-  assert.throws(() => buildReleaseStatus(tools, toolchains, indexBytes), /expected 40 assets/);
+  assert.throws(() => buildReleaseStatus(tools, toolchains, indexBytes), /expected 42 assets/);
+});
+
+test('missing AUR package description rejects release', () => {
+  const { tools, toolchains, indexBytes } = fixture();
+  tools.assets = tools.assets.filter(item => !item.name.startsWith('aros-tools.SRCINFO'));
+  assert.throws(() => buildReleaseStatus(tools, toolchains, indexBytes), /expected 42 assets/);
 });
 
 for (const [title, change, message] of [

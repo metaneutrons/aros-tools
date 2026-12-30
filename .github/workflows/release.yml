@@ -351,7 +351,7 @@ jobs:
               contract.get('schema_version') != 1
               or contract.get('version') != os.environ['VERSION']
               or not isinstance(expected, dict)
-              or len(expected) != 40
+              or len(expected) != 42
               or not isinstance(total_limit, int)
               or total_limit <= 0
               or not isinstance(assets, list)
@@ -1015,6 +1015,22 @@ jobs:
             --output release/PKGBUILD
           ruby -c release/aros-tools.rb
           bash -n release/PKGBUILD
+      # release-hub never runs a PKGBUILD, so the .SRCINFO is a release file.
+      - name: Generate the AUR package description
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="$RUNNER_TEMP/aur-package"
+          install -d "$package"
+          install -m 0644 release/PKGBUILD "$package/PKGBUILD"
+          docker run --rm --network none \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
+            --volume "$package:/pkg" \
+            --workdir /pkg \
+            archlinux:base-devel@sha256:a26046b7363dad8e2614858f4313949ae9b05c9c5f31de343a54864b9e20806f \
+            makepkg --printsrcinfo > release/aros-tools.SRCINFO
+          grep -qx 'pkgbase = aros-tools-bin' release/aros-tools.SRCINFO
       - name: Render the deterministic signed release body
         if: needs.metadata.outputs.is_release == 'true'
         shell: bash
@@ -1146,6 +1162,8 @@ jobs:
             release/aros-tools.rb.sigstore.json
             release/PKGBUILD
             release/PKGBUILD.sigstore.json
+            release/aros-tools.SRCINFO
+            release/aros-tools.SRCINFO.sigstore.json
             release/RELEASE_NOTES.md
             release/RELEASE_NOTES.md.sigstore.json
       - name: Write complete checksum inventory
@@ -1404,8 +1422,6 @@ jobs:
           # Fine-grained token: this repository only, Administration read-only.
           # It is deliberately absent from checkout, build, signing and publish.
           GH_TOKEN: ${{ secrets.RELEASE_ADMIN_READ_TOKEN }}
-          IS_STABLE: ${{ needs.metadata.outputs.is_stable }}
-          AUR_SSH_KNOWN_HOSTS: ${{ vars.AUR_SSH_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           cleanup() { unset GH_TOKEN; }
@@ -1421,9 +1437,6 @@ jobs:
           fi
           # metaneutrons is a user account, so owner enforcement is unavailable;
           # the repository-level enabled bit is the strongest supported policy.
-          if [[ "$IS_STABLE" == true && -z "$AUR_SSH_KNOWN_HOSTS" ]]; then
-            echo '::error::AP7101 AUR host-key identity is missing'; exit 1
-          fi
 
   channel-preflight:
     name: Refuse downgrade or divergent public channel state
@@ -1462,48 +1475,8 @@ jobs:
             --mode preflight --repository "$GITHUB_REPOSITORY" \
             --tag "$TAG" --candidate-dir candidate
 
-  homebrew-credential-preflight:
-    name: Verify the isolated Homebrew credential
-    if: >-
-      always() &&
-      needs.metadata.outputs.is_release == 'true' &&
-      needs.metadata.outputs.is_stable == 'true' &&
-      needs.channel-preflight.result == 'success' &&
-      needs.release-config-preflight.result == 'success'
-    needs: [metadata, channel-preflight, release-config-preflight]
-    environment: homebrew-publication
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Issue and verify isolated Homebrew App token
-        id: homebrew-token
-        uses: ./.github/actions/homebrew-token
-        with:
-          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-      - name: Verify dedicated tap access
-        env:
-          GH_TOKEN: ${{ steps.homebrew-token.outputs.token }}
-        run: |
-          set -euo pipefail
-          cleanup() { unset GH_TOKEN; }
-          trap cleanup EXIT
-          trap 'exit 130' HUP INT TERM
-          [[ -n "$GH_TOKEN" ]] || { echo '::error::AP7110 Homebrew credential is missing'; exit 1; }
-          # Write permissions are required during App token issuance, not
-          # inferred from GET /repos user-role flags.
-          scripts/release/verify-branch-protection.sh \
-            --repository metaneutrons/homebrew-tap >/dev/null || {
-              echo '::error::AP7110 Homebrew tap differs from the governance contract'; exit 1;
-            }
-
   archive-credential-preflight:
-    name: Verify the isolated central archive dispatch identity
+    name: Verify the release-hub request identity and channel contracts
     if: >-
       always() &&
       needs.metadata.outputs.is_release == 'true' &&
@@ -1529,7 +1502,7 @@ jobs:
           repositories: release-hub
           permission-actions: write
           permission-contents: read
-      - name: Validate protected archive input without publishing
+      - name: Validate the protected hub without publishing
         env:
           GH_TOKEN: ${{ steps.archive-token.outputs.token }}
         run: |
@@ -1537,52 +1510,7 @@ jobs:
           cleanup() { unset GH_TOKEN; }
           trap cleanup EXIT
           trap 'exit 130' HUP INT TERM
-          scripts/release/request-central-apt.sh preflight
-
-  aur-credential-preflight:
-    name: Verify the isolated AUR SSH credential
-    if: >-
-      always() &&
-      needs.metadata.outputs.is_release == 'true' &&
-      needs.metadata.outputs.is_stable == 'true' &&
-      needs.channel-preflight.result == 'success' &&
-      needs.release-config-preflight.result == 'success'
-    needs: [metadata, channel-preflight, release-config-preflight]
-    environment: aur-publication
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Verify the pinned host and dedicated identity
-        env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          AUR_SSH_KNOWN_HOSTS: ${{ vars.AUR_SSH_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          secret_root="$RUNNER_TEMP/aur-preflight"
-          cleanup() {
-            rm -rf -- "$secret_root"
-            unset AUR_SSH_PRIVATE_KEY
-          }
-          trap cleanup EXIT
-          trap 'exit 130' HUP INT TERM
-          [[ -n "$AUR_SSH_PRIVATE_KEY" && -n "$AUR_SSH_KNOWN_HOSTS" ]] || {
-            echo '::error::AP7121 AUR identity or known-host policy is missing'; exit 1;
-          }
-          install -d -m 0700 "$secret_root"
-          install -m 0600 /dev/null "$secret_root/key"
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$secret_root/key"
-          printf '%s\n' "$AUR_SSH_KNOWN_HOSTS" > "$secret_root/known_hosts"
-          ssh-keygen -y -f "$secret_root/key" >/dev/null
-          ssh-keygen -F aur.archlinux.org -f "$secret_root/known_hosts" >/dev/null || {
-            echo '::error::AP7121 pinned AUR known_hosts entry is missing'; exit 1;
-          }
-          ssh -i "$secret_root/key" -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$secret_root/known_hosts" \
-            aur@aur.archlinux.org help >/dev/null || {
-              echo '::error::AP7122 AUR rejected the dedicated release key'; exit 1;
-            }
+          python3 scripts/release/verify-release-hub.py
 
   publication-preflight:
     name: Aggregate isolated publication preflights
@@ -1592,17 +1520,15 @@ jobs:
       needs.metadata.outputs.is_stable == 'true' &&
       needs.release-config-preflight.result == 'success' &&
       needs.channel-preflight.result == 'success' &&
-      needs.homebrew-credential-preflight.result == 'success' &&
-      needs.archive-credential-preflight.result == 'success' &&
-      needs.aur-credential-preflight.result == 'success'
-    needs: [metadata, release-config-preflight, channel-preflight, homebrew-credential-preflight, archive-credential-preflight, aur-credential-preflight]
+      needs.archive-credential-preflight.result == 'success'
+    needs: [metadata, release-config-preflight, channel-preflight, archive-credential-preflight]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
       contents: read
     steps:
       - name: Confirm every isolated fail-closed gate
-        run: printf '%s\n' 'release configuration, public state and isolated archive, Homebrew and AUR identities verified'
+        run: printf '%s\n' 'release configuration, public state and the release-hub request identity verified'
 
   publish:
     name: Publish the immutable GitHub release exactly once

@@ -67,13 +67,13 @@ def contract(version: str) -> dict[str, Any]:
         add_asset(assets, f"{package}.sigstore.json", 4 * MIB)
         add_asset(assets, sbom, 32 * MIB)
         add_asset(assets, f"{sbom}.sigstore.json", 4 * MIB)
-    for name in ("PKGBUILD", "aros-tools.rb", "RELEASE_NOTES.md"):
+    for name in ("PKGBUILD", "aros-tools.SRCINFO", "aros-tools.rb", "RELEASE_NOTES.md"):
         add_asset(assets, name, MIB)
         add_asset(assets, f"{name}.sigstore.json", 4 * MIB)
     add_asset(assets, "SHA256SUMS", MIB)
     add_asset(assets, "SHA256SUMS.sigstore.json", 4 * MIB)
-    if len(assets) != 40:
-        fail(f"internal signed asset contract has {len(assets)} entries instead of 40")
+    if len(assets) != 42:
+        fail(f"internal signed asset contract has {len(assets)} entries instead of 42")
     return {
         "schema_version": 1,
         "version": version,
