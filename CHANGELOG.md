@@ -4,6 +4,23 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.29](https://github.com/metaneutrons/aros-tools/compare/v0.6.28...v0.6.29) (2026-12-30)
+
+
+### Features
+
+* **release:** add third-party notices to every archive and package ([#685](https://github.com/metaneutrons/aros-tools/issues/685)) ([da24556](https://github.com/metaneutrons/aros-tools/commit/da245560ff1f1a92850301d64946120715994236))
+* **toolchain:** add the Rust standard library notices to GNU packages ([#684](https://github.com/metaneutrons/aros-tools/issues/684)) ([130b097](https://github.com/metaneutrons/aros-tools/commit/130b097eb53b436458919e4ebfa499d8b0a64433))
+
+
+### Bug Fixes
+
+* build the complete PC system and its boot ISO with the public commands ([#681](https://github.com/metaneutrons/aros-tools/issues/681)) ([974f12f](https://github.com/metaneutrons/aros-tools/commit/974f12f36725d33407cda491295ab243d3a48b1d))
+* **deps:** update minimatch in the release-please adapter ([#686](https://github.com/metaneutrons/aros-tools/issues/686)) ([e321d22](https://github.com/metaneutrons/aros-tools/commit/e321d22d3ada88f9442e6039b280dc521079d187))
+* **fetch:** send no Referer header after a redirect ([#678](https://github.com/metaneutrons/aros-tools/issues/678)) ([8b7df9b](https://github.com/metaneutrons/aros-tools/commit/8b7df9bad7edbda621ae49716b6e239e2232de7e))
+* refuse a changed patch on an unpacked archive and run the source tests in CI ([#683](https://github.com/metaneutrons/aros-tools/issues/683)) ([880107c](https://github.com/metaneutrons/aros-tools/commit/880107cb2b3dda4e91db28dc8d45f52c94b79417))
+* **release:** wait for a dispatched archive run that is not visible yet ([#682](https://github.com/metaneutrons/aros-tools/issues/682)) ([4b25d5f](https://github.com/metaneutrons/aros-tools/commit/4b25d5fce72d372dac6f2929f73685e2d877955d))
+
 ## [0.6.28](https://github.com/metaneutrons/aros-tools/compare/v0.6.27...v0.6.28) (2026-12-28)
 
 
