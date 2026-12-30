@@ -28,9 +28,10 @@ pub const HOST_TARGETS: [(&str, &str); 3] = [
 ];
 
 /// Exact runtime inventory: path, mode and whether it is a native executable.
-pub const EXPECTED_FILES: [(&str, &str, bool); 10] = [
+pub const EXPECTED_FILES: [(&str, &str, bool); 11] = [
     ("LICENSE", "0644", false),
     ("README.md", "0644", false),
+    ("THIRD-PARTY-NOTICES", "0644", false),
     ("bin/aros", "0755", true),
     ("bin/aros-ahi-runner", "0755", true),
     ("bin/aros-collect", "0755", true),

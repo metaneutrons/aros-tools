@@ -248,6 +248,7 @@ name = "aros-release"
 version = "0.6.28"
 dependencies = [
  "aros-common",
+ "aros-toolchain",
  "clap",
  "flate2",
  "rustix",

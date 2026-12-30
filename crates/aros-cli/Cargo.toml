@@ -33,6 +33,7 @@ assets = [
     ["target/release/aros-verify", "usr/bin/", "755"],
     ["../../README.md", "usr/share/doc/aros-tools/README.md", "644"],
     ["../../LICENSE", "usr/share/doc/aros-tools/LICENSE", "644"],
+    ["target/release/THIRD-PARTY-NOTICES", "usr/share/doc/aros-tools/THIRD-PARTY-NOTICES", "644"],
 ]
 
 [lints]

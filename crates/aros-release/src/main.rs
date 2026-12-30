@@ -10,6 +10,7 @@ use aros_release::archive;
 use aros_release::contract::{Cli, Command};
 use aros_release::ecosystem;
 use aros_release::install;
+use aros_release::notices;
 use aros_release::observability::{
     DiagnosticFormat, LogLevel, Logger, render, requested_diagnostic_format,
 };
@@ -94,6 +95,11 @@ fn main() -> ExitCode {
             output: Some(args.output_dir.display().to_string()),
             ..DiagnosticContext::default()
         },
+        Command::Notices(args) => DiagnosticContext {
+            mode: Some("notices".into()),
+            output: Some(args.bin_dir.display().to_string()),
+            ..DiagnosticContext::default()
+        },
         Command::Verify(args) => DiagnosticContext {
             mode: Some("verify".into()),
             target: Some(args.archive.display().to_string()),
@@ -137,6 +143,7 @@ fn main() -> ExitCode {
     }
     let operation = match &cli.command {
         Command::Package(args) => archive::package(args).map(|_| ()),
+        Command::Notices(args) => notices::write(args),
         Command::Verify(args) => archive::verify(args).map(|_| ()),
         Command::Generate(args) => ecosystem::generate(args),
         Command::Install(args) => install::install(args).map(|_| ()),

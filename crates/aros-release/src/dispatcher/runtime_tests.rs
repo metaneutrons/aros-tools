@@ -51,7 +51,7 @@ fn rewrite(path: &Path, mutate: impl Fn(&mut Value)) {
 fn accepts_the_exact_locked_closure() {
     let closure = Closure::new();
     let manifest = closure.verify().expect("exact closure must verify");
-    assert_eq!(manifest["files"].as_array().unwrap().len(), 10);
+    assert_eq!(manifest["files"].as_array().unwrap().len(), 11);
     assert_eq!(
         sha256_hex(&closure.manifest),
         closure.lock["hosts"]["linux-x86_64"]["manifest"]["sha256"]

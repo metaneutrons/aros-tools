@@ -5,6 +5,7 @@ pub mod contract;
 pub mod dispatcher;
 pub mod ecosystem;
 pub mod install;
+pub mod notices;
 pub mod observability;
 
 use std::fmt;
