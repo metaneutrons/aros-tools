@@ -28,6 +28,10 @@ app_id = 15368
 context = "build"
 app_id = 15368
 
+[[repositories."metaneutrons/aros-tools".required_status_checks]]
+context = "Tests against AROS source"
+app_id = 15368
+
 [repositories."metaneutrons/homebrew-tap"]
 branch = "main"
 required_approving_review_count = 0
