@@ -1,6 +1,7 @@
 # Upstream AROS as the only source
 
-Status: planned on 2026-12-07; U3, U4 and U5 done, U6 in progress (2026-12-29).
+Status: planned on 2026-12-07; U3 to U7 done, U1 measured except for two stages,
+U2 open (2026-12-31).
 The sections below describe the state measured on 2026-12-07.
 
 ## Outcome
@@ -73,6 +74,36 @@ and SDK builds follow once their third-party source archives are approved.
 
 Acceptance: a complete gap list per stage and profile, each entry with a
 class and owner; no guessed entries.
+
+#### Inventory of 2026-12-31
+
+Upstream `master` at `b75c35803a` (437 commits after the qualified
+`f3d8ad15e5`), `aros-tools` 0.6.29, macOS ARM64. The seven combinations are
+pc-x86_64, rpi-aarch64 and arm-raspi with GNU and LLVM, and rv32-esp32p4 with
+GNU. To see what follows a stop, a throwaway copy removed the known stops one
+after the other.
+
+| Stage | Result |
+| --- | --- |
+| `toolchain producer recipe` | passes for all five producer groups |
+| `toolchain plan` | passes for all seven combinations; reports only the open executor attestation and unset work directories |
+| Transpile | stops for all seven combinations, see gaps 1 to 4; nothing further once these are removed |
+| `aros build` before configuration | stops for all GNU combinations, see gaps 5 and 6 |
+| Configure with LLVM packages | not measured; needs the released LLVM packages |
+| Compiler and SDK build | not measured on this revision; release v0.4.0 has compilers for all seven combinations on all three hosts and their SDKs, built from `ffe26671f1` |
+
+| # | Combinations | Diagnostic | Cause | Class | Owner |
+| --- | --- | --- | --- | --- | --- |
+| 1 | all | AT0003, unsupported host data batch in `workbench/locale/charsets` | upstream `9c6b70d2b8` added a rule that fetches a missing ports file | source semantics | `aros-tools`, fixed with this inventory |
+| 2 | all | AT0004, option block of `datatypes-heic-linklibs-aom` | upstream `8dd1802e6c` added `-DENABLE_DOCS=OFF`; the block is compared as a whole | closed capability | `aros-tools` |
+| 3 | LLVM | AT0004, recipe drift in `workbench/libs/llvm/mmakefile.src` | the fingerprint covers a fork recipe with target RTTI and `llvm-version.cfg`; upstream has neither | closed capability; source semantics | `aros-tools`; the two recipe changes are prepared for upstream |
+| 4 | GNU | AT0004 for AOM, ADFlib, WirelessManager and AHI, on pc-x86_64 also for GRUB | these capabilities admit LLVM profiles only | closed capability | `aros-tools` |
+| 5 | GNU on pc-x86_64, rpi-aarch64, arm-raspi | AR0602, the target triple differs | the embedded targets name the LLVM family only | target metadata | `aros-tools` |
+| 6 | rv32-esp32p4 | AR0602, both a native build and a consumer contract | the embedded target names both; neither contract file exists in upstream | target metadata | `aros-tools` |
+
+The transpile and preset checks do not read the build host, so gaps 1 to 6 are
+expected on Linux too; this run did not repeat them there. The Linux hosts are
+covered by the v0.4.0 release for `ffe26671f1` only.
 
 ### U2: Source-independent engine data
 
