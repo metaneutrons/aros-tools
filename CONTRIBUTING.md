@@ -69,12 +69,14 @@ and the two host-planner Python files) use that Linux lane's source-independent
 `portable-test`. The Linux quality gate still executes the policy regressions,
 workflow lint and release contracts. Every other change — including an
 unknown path, contract, dependency, other script or Rust change — uses
-the active three native hosts. Linux x86-64 runs the source-coupled Rust suite;
-Linux ARM64 and macOS ARM64 run `portable-test`. The planner is fail-closed: an
-empty, malformed or unclassified change list selects all three active hosts.
+the active three native hosts, which run `portable-test`. A separate Linux job,
+`Tests against AROS source`, runs `test` for these changes: the full Rust suite
+and every compatible CMake fixture against the pinned AROS revision. It is a
+required check. Documentation and policy pull requests skip it, which GitHub
+counts as passed. The planner is fail-closed: an empty, malformed or
+unclassified change list selects all three active hosts and this job.
 
-On a push to `main`, the Linux source lane also runs all compatible CMake
-fixtures. **Workspace CI → Run workflow** defaults to the active Linux
+The source job also runs on every push to `main`. **Workspace CI → Run workflow** defaults to the active Linux
 x86-64/Linux ARM64/macOS ARM64 matrix and makes the cheaper Linux-only scope an
 explicit operator choice. A weekly three-host sweep detects runner and
 toolchain drift. macOS Intel is not an `aros-tools` native release target.
