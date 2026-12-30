@@ -15,7 +15,7 @@ use std::path::Path;
 use crate::ContractError;
 
 const DOCUMENTATION: &str = "share/doc/rust";
-const LIBRARY_NOTICE: &str = "COPYRIGHT-library.html";
+pub const LIBRARY_NOTICE: &str = "COPYRIGHT-library.html";
 const LICENSE_TEXTS: &str = "licenses";
 const MAX_NOTICE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_TEXTS: usize = 256;

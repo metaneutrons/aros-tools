@@ -116,6 +116,7 @@ pub mod source_overlay_builder;
 #[cfg(unix)]
 pub mod source_policy;
 pub mod source_usage;
+pub mod third_party_notices;
 #[cfg(unix)]
 pub mod wheel_environment;
 pub mod workspace;

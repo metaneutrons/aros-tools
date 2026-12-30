@@ -7,7 +7,7 @@ use std::path::Path;
 
 use aros_common::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticStage, Sha256Digest};
 
-use crate::archive::{MANIFEST_SCHEMA, ReleaseManifest, write_new_atomic};
+use crate::archive::{MANIFEST_SCHEMA, NOTICES, ReleaseManifest, write_new_atomic};
 use crate::contract::{EcosystemFormat, GenerateArgs, valid_version};
 use crate::{ReleaseFailure, ReleaseResult};
 
@@ -208,6 +208,7 @@ fn render_homebrew(release: &NativeRelease) -> ReleaseResult<String> {
         writeln!(output)?;
         writeln!(output, "  def install")?;
         writeln!(output, "    bin.install Dir[\"bin/*\"]")?;
+        writeln!(output, "    prefix.install \"{NOTICES}\"")?;
         writeln!(output, "  end")?;
         writeln!(output)?;
         writeln!(output, "  test do")?;
@@ -309,7 +310,7 @@ fn render_aur(release: &NativeRelease) -> ReleaseResult<String> {
         )?;
         writeln!(
             output,
-            "  install -Dm644 \"$root/LICENSE\" -t \"$pkgdir/usr/share/licenses/aros-tools\""
+            "  install -Dm644 \"$root/LICENSE\" \"$root/{NOTICES}\" -t \"$pkgdir/usr/share/licenses/aros-tools\""
         )?;
         writeln!(output, "}}")?;
         Ok(())
@@ -474,7 +475,7 @@ mod tests {
         }
         let pkgbuild = fs::read_to_string(root.path().join("PKGBUILD")).unwrap();
         assert!(
-            pkgbuild.contains("install -Dm644 \"$root/LICENSE\" -t"),
+            pkgbuild.contains("install -Dm644 \"$root/LICENSE\" \"$root/THIRD-PARTY-NOTICES\" -t"),
             "the PKGBUILD must install the single license file without a glob"
         );
     }

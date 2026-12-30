@@ -30,6 +30,8 @@ pub struct Cli {
 pub enum Command {
     /// Package one already-built native binary set
     Package(PackageArgs),
+    /// Write the third-party notices of the release programs
+    Notices(NoticesArgs),
     /// Verify an archive and its manifest without trusting filenames
     Verify(VerifyArgs),
     /// Generate package-manager metadata from four verified manifests
@@ -64,6 +66,22 @@ pub struct PackageArgs {
     /// Destination for archive, manifest and checksum sidecar
     #[arg(long)]
     pub output_dir: PathBuf,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct NoticesArgs {
+    /// aros-tools checkout whose Cargo.lock the programs were built from
+    #[arg(long)]
+    pub repository_root: PathBuf,
+    /// Tree written by `cargo vendor --locked --versioned-dirs`
+    #[arg(long)]
+    pub vendor_dir: PathBuf,
+    /// Sysroot of the rustc that built the programs
+    #[arg(long)]
+    pub rust_sysroot: PathBuf,
+    /// Directory containing the already-built release binaries
+    #[arg(long)]
+    pub bin_dir: PathBuf,
 }
 
 #[derive(Debug, Clone, Args)]
