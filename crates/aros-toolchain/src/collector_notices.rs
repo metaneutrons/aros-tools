@@ -1,10 +1,11 @@
-//! License notices of the Rust crates that `aros-collect` is built from.
+//! License notices of the Rust crates that programs of this repository use.
 //!
-//! The crates are the dependency closure of `aros-collect` in the locked
+//! The crates are the dependency closure of the programs in the locked
 //! `Cargo.lock`. That closure also names crates only another host or the
 //! build itself uses, but it is the same on every host. The texts come from
-//! the verified vendor tree the collector is built from. Many crates ship
-//! the same text, so each distinct text appears once.
+//! a vendor tree of that lock. A crate can contain further works with texts
+//! of their own, for example a bundled C library, so the whole crate is
+//! searched. Many crates ship the same text; each distinct text appears once.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -17,6 +18,7 @@ use crate::ContractError;
 use crate::cargo_vendor::read_cargo_lock;
 
 const COLLECTOR: &str = "aros-collect";
+const MAX_DEPTH: usize = 16;
 const MAX_TEXT_BYTES: u64 = 1024 * 1024;
 /// Case-insensitive beginnings of license file names in a crate's root.
 const LICENSE_NAMES: &[&str] = &[
@@ -59,6 +61,20 @@ struct ManifestPackage {
 /// Fails when the lock has no `aros-collect` or an unresolvable dependency,
 /// or when a vendored crate has neither a license text nor a declaration.
 pub fn collector_notices(cargo_lock: &Path, vendor: &Path) -> Result<String, ContractError> {
+    crate_notices(cargo_lock, vendor, &[COLLECTOR], COLLECTOR)
+}
+
+/// The notice document for the crates of `packages`, which `subject` names.
+///
+/// # Errors
+///
+/// As [`collector_notices`], for each of `packages`.
+pub fn crate_notices(
+    cargo_lock: &Path,
+    vendor: &Path,
+    packages: &[&str],
+    subject: &str,
+) -> Result<String, ContractError> {
     let lock = read_cargo_lock(cargo_lock)?;
     let lock: Lock = std::str::from_utf8(&lock)
         .ok()
@@ -67,7 +83,7 @@ pub fn collector_notices(cargo_lock: &Path, vendor: &Path) -> Result<String, Con
 
     let mut crates = String::new();
     let mut texts: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (name, version) in external_closure(&lock)? {
+    for (name, version) in external_closure(&lock, packages)? {
         let label = format!("{name} {version}");
         let root = vendor.join(format!("{name}-{version}"));
         let found = license_texts(&root)
@@ -92,10 +108,10 @@ pub fn collector_notices(cargo_lock: &Path, vendor: &Path) -> Result<String, Con
     }
 
     let mut notice = format!(
-        "Rust crates used by {COLLECTOR}\n\n\
-         {COLLECTOR} is built from the crates below. The list is the dependency\n\
-         closure in Cargo.lock and includes crates that only other hosts or the\n\
-         build itself use. The license expression is the crate's own statement.\n\n"
+        "Rust crates used by {subject}\n\n\
+         The list below is the dependency closure in Cargo.lock. It includes\n\
+         crates that only other hosts or the build itself use. The license\n\
+         expression is the crate's own statement.\n\n"
     );
     notice.push_str(if crates.is_empty() {
         "None.\n"
@@ -120,8 +136,11 @@ fn unreadable(label: &str, reason: &str) -> ContractError {
     ContractError::collector(format!("vendored crate `{label}`: {reason}"))
 }
 
-/// Registry packages reachable from the collector, sorted by name.
-fn external_closure(lock: &Lock) -> Result<BTreeSet<(&str, &str)>, ContractError> {
+/// Registry packages reachable from `packages`, sorted by name.
+fn external_closure<'a>(
+    lock: &'a Lock,
+    packages: &[&'a str],
+) -> Result<BTreeSet<(&'a str, &'a str)>, ContractError> {
     let find = |dependency: &str| {
         let mut parts = dependency.split(' ');
         let (name, version) = (parts.next(), parts.next());
@@ -132,7 +151,7 @@ fn external_closure(lock: &Lock) -> Result<BTreeSet<(&str, &str)>, ContractError
     };
     let mut seen = BTreeSet::new();
     let mut external = BTreeSet::new();
-    let mut pending = vec![COLLECTOR];
+    let mut pending = packages.to_vec();
     while let Some(dependency) = pending.pop() {
         let package = find(dependency).ok_or_else(|| {
             ContractError::environment(format!("selected Cargo.lock lacks `{dependency}`"))
@@ -148,20 +167,35 @@ fn external_closure(lock: &Lock) -> Result<BTreeSet<(&str, &str)>, ContractError
     Ok(external)
 }
 
-/// The distinct license texts in a crate's root, or `None` if unreadable.
+/// The distinct license texts of a crate, or `None` if unreadable.
 fn license_texts(root: &Path) -> Option<BTreeSet<String>> {
     let mut texts = BTreeSet::new();
-    for entry in fs::read_dir(root).ok()? {
-        let entry = entry.ok()?;
-        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-        let metadata = fs::symlink_metadata(entry.path()).ok()?;
-        if !metadata.is_file() || !LICENSE_NAMES.iter().any(|start| name.starts_with(start)) {
-            continue;
-        }
-        if metadata.len() > MAX_TEXT_BYTES {
+    let mut pending = vec![(root.to_path_buf(), 0)];
+    while let Some((directory, depth)) = pending.pop() {
+        if depth > MAX_DEPTH {
             return None;
         }
-        texts.insert(fs::read_to_string(entry.path()).ok()?);
+        for entry in fs::read_dir(directory).ok()? {
+            let entry = entry.ok()?;
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            let metadata = fs::symlink_metadata(entry.path()).ok()?;
+            if metadata.is_dir() {
+                pending.push((entry.path(), depth + 1));
+                continue;
+            }
+            // `license.rs` is code, not a text.
+            if !metadata.is_file()
+                || Path::new(&name).extension().is_some_and(|end| end == "rs")
+                || !LICENSE_NAMES.iter().any(|start| name.starts_with(start))
+            {
+                continue;
+            }
+            if metadata.len() > MAX_TEXT_BYTES {
+                return None;
+            }
+            let bytes = fs::read(entry.path()).ok()?;
+            texts.insert(String::from_utf8_lossy(&bytes).into_owned());
+        }
     }
     Some(texts)
 }
@@ -230,6 +264,10 @@ source = "registry+https://example.invalid"
             "license = \"MIT OR Zlib\"\n",
             &[("license.md", "shared text\n"), ("COPYING", "own text\n")],
         );
+        let bundled = root.join("twice-2.0.0/third_party/lib");
+        fs::create_dir_all(&bundled).unwrap();
+        fs::write(bundled.join("COPYING"), "bundled text\n").unwrap();
+        fs::write(bundled.join("license.rs"), "code").unwrap();
 
         let notice = collector_notices(&lock, &root).unwrap();
         assert!(notice.contains("- plain 1.0.0: MIT\n- twice 2.0.0: MIT OR Zlib\n"));
@@ -237,6 +275,7 @@ source = "registry+https://example.invalid"
         assert_eq!(notice.matches("shared text").count(), 1);
         assert!(notice.contains("License text from: plain 1.0.0, twice 2.0.0\n\nshared text\n"));
         assert!(notice.contains("License text from: twice 2.0.0\n\nown text\n"));
+        assert!(notice.contains("License text from: twice 2.0.0\n\nbundled text\n"));
         assert!(!notice.contains("code"));
     }
 

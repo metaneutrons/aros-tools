@@ -114,8 +114,10 @@ credential becomes available:
    provenance is rejected;
 6. Debian, Homebrew and AUR candidates derive from the same native payloads;
 7. the complete three-host candidate is sealed as the immutable, run-scoped
-   `qualified-release-staging` Actions artifact; and
-8. package installations pass on every claimed platform.
+   `qualified-release-staging` Actions artifact;
+8. package installations pass on every claimed platform; and
+9. every archive and package contains `THIRD-PARTY-NOTICES`, the license texts
+   of the linked crates and of the Rust standard library.
 
 Full A/B is mandatory for the first trusted stable baseline, every `X.Y.0`,
 every release/build-graph or dependency change, every path outside the closed

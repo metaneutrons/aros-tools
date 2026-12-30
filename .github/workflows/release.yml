@@ -554,6 +554,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir dist
+          scripts/release/write-third-party-notices.sh "target/${TARGET}/release"
           "target/${TARGET}/release/aros-release" package \
             --version "$VERSION" \
             --source-commit "$SOURCE_COMMIT" \
@@ -657,6 +658,8 @@ jobs:
           for binary in "$archive_root"/*/bin/*; do
             cmp "$binary" "$deb_root/usr/bin/$(basename "$binary")"
           done
+          cmp "$archive_root"/*/THIRD-PARTY-NOTICES \
+            "$deb_root/usr/share/doc/aros-tools/THIRD-PARTY-NOTICES"
           apt-get update
           apt-get install --yes --no-install-recommends \
             ca-certificates cmake curl git ninja-build patch python3
@@ -766,6 +769,7 @@ jobs:
           fi
           cargo build --release --locked --workspace --all-features --target "$TARGET"
           mkdir reproduced
+          scripts/release/write-third-party-notices.sh "target/${TARGET}/release"
           "target/${TARGET}/release/aros-release" package \
             --version "$VERSION" --source-commit "$SOURCE_COMMIT" \
             --source-date-epoch "$SOURCE_DATE_EPOCH" --target "$TARGET" \

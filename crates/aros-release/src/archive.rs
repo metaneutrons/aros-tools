@@ -28,6 +28,10 @@ pub const BINARIES: &[&str] = &[
     "aros-verify",
 ];
 const DOCUMENTS: &[&str] = &["LICENSE", "README.md"];
+/// Written into the binary directory by the `notices` command.
+pub const NOTICES: &str = "THIRD-PARTY-NOTICES";
+/// All files of an archive besides the programs.
+const EXTRA_FILES: usize = DOCUMENTS.len() + 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -85,7 +89,7 @@ pub fn package(args: &PackageArgs) -> ReleaseResult<PackageOutput> {
         }
     }
 
-    let mut inputs = Vec::with_capacity(BINARIES.len() + DOCUMENTS.len());
+    let mut inputs = Vec::with_capacity(BINARIES.len() + EXTRA_FILES);
     for name in BINARIES {
         let source = args.bin_dir.join(name);
         require_regular(&source, "release binary")?;
@@ -96,6 +100,9 @@ pub fn package(args: &PackageArgs) -> ReleaseResult<PackageOutput> {
         require_regular(&source, "release document")?;
         inputs.push(InputFile::new(source, (*name).to_string(), 0o644)?);
     }
+    let notices = args.bin_dir.join(NOTICES);
+    require_regular(&notices, "third-party notices")?;
+    inputs.push(InputFile::new(notices, NOTICES.to_string(), 0o644)?);
     inputs.sort_by(|left, right| left.path.cmp(&right.path));
 
     let root = format!("aros-tools-v{}-{}", args.version, args.target);
@@ -384,12 +391,13 @@ fn validate_manifest(manifest: &ReleaseManifest, archive: &Path) -> ReleaseResul
             ),
         ));
     }
-    if manifest.files.len() != BINARIES.len() + DOCUMENTS.len() {
+    if manifest.files.len() != BINARIES.len() + EXTRA_FILES {
         return Err(integrity_failure(
             archive,
             format!(
-                "manifest declares {} files; expected 11",
-                manifest.files.len()
+                "manifest declares {} files; expected {}",
+                manifest.files.len(),
+                BINARIES.len() + EXTRA_FILES
             ),
         ));
     }
@@ -418,6 +426,7 @@ fn validate_manifest(manifest: &ReleaseManifest, archive: &Path) -> ReleaseResul
         .iter()
         .map(|name| format!("bin/{name}"))
         .chain(DOCUMENTS.iter().map(|name| (*name).to_string()))
+        .chain([NOTICES.to_string()])
         .collect();
     if paths
         .into_iter()
@@ -591,6 +600,7 @@ mod tests {
         for name in DOCUMENTS {
             write_fixture(&root.join(name), format!("document:{name}\n").as_bytes());
         }
+        write_fixture(&bin.join(NOTICES), b"notices\n");
         PackageArgs {
             version: "1.2.3".into(),
             source_commit: "a".repeat(40),
@@ -622,6 +632,28 @@ mod tests {
             manifest: first_output.manifest,
         })
         .unwrap();
+    }
+
+    #[test]
+    fn an_archive_without_notices_is_not_produced() {
+        let output = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().unwrap();
+        let args = fixture(source.path(), output.path());
+        let produced = package(&args).unwrap();
+        let manifest: ReleaseManifest =
+            serde_json::from_slice(&fs::read(produced.manifest).unwrap()).unwrap();
+        assert!(
+            manifest
+                .files
+                .iter()
+                .any(|file| file.path == NOTICES && file.mode == "0644")
+        );
+
+        let output = tempfile::tempdir().unwrap();
+        let args = fixture(source.path(), output.path());
+        fs::remove_file(args.bin_dir.join(NOTICES)).unwrap();
+        let failure = package(&args).unwrap_err();
+        assert_eq!(failure.diagnostic().code, DiagnosticCode::ReleaseInput);
     }
 
     #[test]

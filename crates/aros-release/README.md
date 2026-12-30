@@ -5,6 +5,13 @@
 specific host, writes a normalized archive plus a machine-readable manifest and
 SHA-256 sidecar, and verifies the result by reading it back.
 
+An archive holds the eight programs in `bin/` and, beside that directory,
+`LICENSE`, `README.md` and `THIRD-PARTY-NOTICES`. The last one is written by
+`aros-release notices` before packaging. It lists every crate in the dependency
+closure of the programs with its license texts, including those of bundled
+works, and the notices of the Rust standard library that the building compiler
+ships. `scripts/release/write-third-party-notices.sh` collects both inputs.
+
 The tool is deliberately not part of the public installation. Release CI uses
 it so archive creation and validation have the same structured diagnostics and
 opt-in logging contract as the shipped AROS command-line tools.
