@@ -1,6 +1,7 @@
 # Configures, builds and installs one package for ConfigurePackage.cmake.
 cmake_minimum_required(VERSION 3.22)
 
+include("${CMAKE_CURRENT_LIST_DIR}/NestedJobs.cmake")
 include("${CONTRACT}")
 
 function(_run step)
@@ -51,7 +52,10 @@ endif()
 # The surrounding build is running other work at the same time.
 cmake_host_system_information(RESULT _jobs QUERY NUMBER_OF_LOGICAL_CORES)
 math(EXPR _jobs "(${_jobs} + 1) / 2")
-_run(build ${_environment} "${CP_MAKE}" "-j${_jobs}")
+aros_nested_make_jobs("${CP_MAKE}" "${_jobs}" _make_flags _jobs)
+set(ENV{MAKEFLAGS} "${_make_flags}")
+_run(build ${_environment} "${CP_MAKE}" ${_jobs})
+unset(ENV{MAKEFLAGS})
 if(NOT CP_INSTALL_TARGET)
     return()
 endif()

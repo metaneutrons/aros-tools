@@ -829,7 +829,7 @@ invocation.
 | --- | --- |
 | `--preset NAME`, `-p` | Target/build directory; default `pc-x86_64` |
 | `--target NAME`, `-t` | One CMake target instead of the default build |
-| `--jobs N`, `-j` | Positive parallel job count |
+| `--jobs N`, `-j` | Limit of parallel jobs for the complete build, nested builds included; default `CMAKE_BUILD_PARALLEL_LEVEL`, else one job per processor |
 | `--clean` | Delete this preset's build directory before configuring |
 | `--verbose`, `-v` | Verbose CMake configure messages |
 | `--compiler-cache MODE` | `auto` (default), `off`, `sccache`, or `ccache`; only prepared AROS-owned local namespaces are eligible |

@@ -13,6 +13,7 @@ use std::time::Instant;
 const MAX_LOCAL_TOOLCHAIN_DESCRIPTOR_BYTES: u64 = 16 * 1024 * 1024;
 
 mod host_inputs;
+mod jobs;
 mod local_identity;
 mod native_contract;
 
@@ -709,9 +710,8 @@ pub async fn run(repo_root: &Path, options: &BuildOptions) -> Result<()> {
     if let Some(target) = &options.target {
         build.args(["--target", target]);
     }
-    if let Some(jobs) = options.jobs {
-        build.args(["-j", &jobs.to_string()]);
-    }
+    let budget = jobs::JobBudget::open(options.jobs, &build_dir)?;
+    budget.apply_to(&mut build);
     crate::observability::run_command_at(
         &mut build,
         &format!("CMake build for preset '{}'", options.preset),

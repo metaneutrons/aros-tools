@@ -197,7 +197,8 @@ enum Commands {
         #[arg(short, long)]
         target: Option<String>,
 
-        /// Number of parallel jobs
+        /// Limit of parallel jobs for the complete build, nested builds included
+        /// (default: CMAKE_BUILD_PARALLEL_LEVEL, else one job per processor)
         #[arg(short, long, value_parser = parse_positive_usize)]
         jobs: Option<usize>,
 
