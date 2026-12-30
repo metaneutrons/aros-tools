@@ -59,9 +59,23 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
 fi
 # The App token lasts one hour; publication is bounded to 45 minutes centrally.
 # Leave time for a queued run while never waiting indefinitely.
+seen=false
 for ((attempt=1; attempt<=165; attempt++)); do
     phase="observe exact archive run $run_id"
-    run=$(gh api "repos/${repository}/actions/runs/${run_id}")
+    # The dispatch API can name a run before the runs API serves it. Only a 404
+    # for a run that was never seen is retried, and only for two minutes: any
+    # other error, or a run that disappears again, still fails at once.
+    if ! run=$(gh api "repos/${repository}/actions/runs/${run_id}" 2>"$work/observe.err"); then
+        cat "$work/observe.err" >&2
+        if [[ "$seen" == false && "$attempt" -le 6 ]] && \
+            grep -Fq '(HTTP 404)' "$work/observe.err"; then
+            printf 'archive run %s is not visible yet (attempt %d of 6)\n' "$run_id" "$attempt" >&2
+            sleep 20
+            continue
+        fi
+        fail "cannot observe the dispatched archive run; inspect $expected_url without dispatching again"
+    fi
+    seen=true
     jq -e --arg sha "$head" --argjson workflow "$workflow_id" \
         --argjson id "$run_id" --arg repo "$repository" \
         '.id == $id and .workflow_id == $workflow and .head_sha == $sha and
