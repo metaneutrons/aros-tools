@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 include("${CMAKE_CURRENT_LIST_DIR}/EngineTestTree.cmake")
 
+# The engine passes Clang target options, which a GCC host compiler rejects.
+find_program(_clang NAMES clang REQUIRED)
+find_program(_clangxx NAMES clang++ REQUIRED)
+list(APPEND AROS_TEST_TOOL_ARGS
+    "-DCMAKE_C_COMPILER=${_clang}" "-DCMAKE_CXX_COMPILER=${_clangxx}")
+
 string(RANDOM LENGTH 12 ALPHABET 0123456789abcdef _suffix)
 set(_root "$ENV{TMPDIR}/aros-full-genmodule-abi-${_suffix}")
 if(NOT "$ENV{TMPDIR}")
