@@ -37,7 +37,7 @@ set(_expected [=[before; preserved
 #endif
 after
 ]=])
-set(_output "${_root}/SDK/include/config.h")
+set(_output "${_root}/SYS/Developer/include/config.h")
 file(READ "${_output}" _actual)
 if(NOT "${_actual}" STREQUAL "${_expected}")
     message(FATAL_ERROR "whole-line helper lost multiline or semicolon/dollar bytes")

@@ -4,6 +4,10 @@ use aros_transpiler::{
 };
 use std::{fs, path::PathBuf, process::Command};
 
+#[path = "common/gnu_make.rs"]
+mod gnu_make;
+use gnu_make::gnu_make;
+
 fn checked(cmd: &mut Command) {
     let output = cmd.output().unwrap();
     assert!(
@@ -150,7 +154,7 @@ aros_write_sdk_literal_text(
         .0;
     fs::write(root.join("Makefile"),format!("AROS_LIB := lib\nIF := if\nTEST := test\nECHO := echo\nMKDIR := mkdir -p\nNOP := :\n{marker}{recipe}\n")).unwrap();
     checked(
-        Command::new("make")
+        Command::new(gnu_make())
             .current_dir(&root)
             .args(["-rR", "lib/pkgconfig/minizip.pc"]),
     );
@@ -228,7 +232,7 @@ fn version_header_matches_make() {
         .0;
     fs::write(root.join("Makefile"),format!("PORTSDIR := native\nECHO := echo\nlibssh-fetch:\nLIBSSH_VERSION :={vars}LIBSSH_VERSION_H :={rule}\n")).unwrap();
     checked(
-        Command::new("make")
+        Command::new(gnu_make())
             .current_dir(&root)
             .args(["-rR", "libssh-genversion"]),
     );

@@ -7,11 +7,44 @@ use super::{
 use crate::{TargetContext, make_expr::simple_make_variable_reference, make_vars::VarScope};
 use std::{io::Read, path::Path};
 
-fn sibling(prefix: &str, dir: &Path, target: &TargetContext, rel: &Path) -> Option<String> {
+/// The fragment's text and the text of the build macros called after it.
+struct Sibling {
+    body: String,
+    macros: String,
+}
+
+/// What a build macro of the source tree stands for in `dir`. It must be
+/// complete: an include of its own, or a macro without a template, could bind
+/// any name.
+fn macro_text(call: &str, dir: &Path, rel: &Path) -> Option<String> {
+    let root = dir.ancestors().nth(rel.components().count())?;
+    let expanded = crate::composite_macros::expand_call(call, dir, root).ok()?;
+    let mut text = String::new();
+    for line in &expanded.provenance {
+        // The templates append a closing block without a call of its own.
+        if line.top_level_source_invocation.is_some() {
+            text.push_str(&expanded.text[line.output_start_byte..line.output_end_byte]);
+        }
+    }
+    // A call without a template yields no text of its own.
+    let complete = !text.is_empty()
+        && crate::parser::macro_invocations(&text).is_empty()
+        && text
+            .lines()
+            .all(|line| parse_include_directive(line).is_none());
+    complete.then_some(text)
+}
+
+fn sibling(prefix: &str, dir: &Path, target: &TargetContext, rel: &Path) -> Option<Sibling> {
     let mut found = None;
+    let mut macros = String::new();
     for (pos, line) in prefix.lines().enumerate() {
         let text = strip_make_comment(line).trim();
         if text.is_empty() {
+            continue;
+        }
+        if found.is_some() && text.starts_with('%') {
+            macros.push_str(&macro_text(text, dir, rel)?);
             continue;
         }
         let Some(include) = parse_include_directive(line) else {
@@ -60,7 +93,7 @@ fn sibling(prefix: &str, dir: &Path, target: &TargetContext, rel: &Path) -> Opti
         validate_fragment(&body, path, false, None).ok()?;
         found = Some(crate::parser::join_continuations(&body));
     }
-    found
+    found.map(|body| Sibling { body, macros })
 }
 
 fn literal<'a>(text: &'a str, key: &str) -> Option<&'a str> {
@@ -104,13 +137,14 @@ pub fn resolve(
     if !target.native_configuration_inputs.is_empty() || !raw.contains('$') {
         return None;
     }
-    let body = sibling(prefix, dir, target, rel)?;
+    let Sibling { body, macros } = sibling(prefix, dir, target, rel)?;
     let mut files = Vec::new();
     for token in raw.split_whitespace() {
         let values = if let Some(name) = simple_make_variable_reference(token) {
             if scope.is_known_local(name)
                 || scope.conditionally_assigned_before(name, line)
                 || scope.raw_at(name, line).is_some()
+                || macros.contains(name)
             {
                 return None;
             }

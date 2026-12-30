@@ -2,7 +2,8 @@
 #include <stddef.h>
 #include <string.h>
 
-#include <hardware/smbios.h>
+/* The validator is private to the library, so compile its real source here. */
+#include <smbioslib.c>
 
 _Static_assert(offsetof(struct SMBIOSEntryPoint3, table_length) == 0x0c,
     "SMBIOS 3 table length has the specification offset");

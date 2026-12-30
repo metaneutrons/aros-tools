@@ -272,7 +272,7 @@ if name == "cmake" and (root / "fail-engine").exists():
         self.assert_ok(result)
         self.assertEqual(len(self.calls("cmake")), 3)
         self.assertIn("GrubBuildTest.cmake", json.dumps(self.calls("cmake")))
-        self.assertIn("3 executed, 0 host-qualified omission(s), 3 discovered", result.stdout)
+        self.assertIn("3 executed, 0 host-qualified omission(s), 0 without external inputs, 3 discovered", result.stdout)
         self.assertIn("package-qualified engine fixtures discovered: 1", result.stdout)
         self.assertNotIn("LiteralGnuCompilerRoleTest.cmake", json.dumps(self.calls("cmake")))
         self.assertFalse(self.calls("npm"))
@@ -344,7 +344,23 @@ if name == "cmake" and (root / "fail-engine").exists():
         self.assert_ok(result)
         self.assertEqual(len(self.calls("cmake")), 2)
         self.assertNotIn("GrubBuildTest.cmake", json.dumps(self.calls("cmake")))
-        self.assertIn("2 executed, 1 host-qualified omission(s), 3 discovered", result.stdout)
+        self.assertIn("2 executed, 1 host-qualified omission(s), 0 without external inputs, 3 discovered", result.stdout)
+
+    def test_a_fixture_without_its_external_inputs_is_named_and_not_counted(self):
+        (self.fixtures / "NewTest.cmake").write_text(
+            "# External inputs: AROS_TEST_FIXTURE_ONE AROS_TEST_FIXTURE_TWO\n")
+        result = self.run_gate("test", source=True)
+        self.assert_ok(result)
+        self.assertNotIn("NewTest.cmake", json.dumps(self.calls("cmake")))
+        self.assertIn("engine test not run: NewTest.cmake needs "
+                      "AROS_TEST_FIXTURE_ONE AROS_TEST_FIXTURE_TWO", result.stdout)
+        self.assertIn("2 executed, 0 host-qualified omission(s), 1 without external inputs, "
+                      "3 discovered", result.stdout)
+        # One selected input is a request to run it; the fixture checks the rest.
+        result = self.run_gate("test", source=True,
+                               extra_env={"AROS_TEST_FIXTURE_TWO": "selected"})
+        self.assert_ok(result)
+        self.assertIn("NewTest.cmake", json.dumps(self.calls("cmake")))
 
     def test_empty_engine_inventory_cannot_pass_integration(self):
         for fixture in self.fixtures.iterdir():
@@ -379,7 +395,10 @@ if name == "cmake" and (root / "fail-engine").exists():
         (self.root / "fail-rust").unlink()
         (self.root / "fail-engine").touch()
         result = self.run_gate("test", source=True)
-        self.assertEqual(result.returncode, 29)
+        self.assertNotEqual(result.returncode, 0)
+        # Every fixture runs, so one report names all failures.
+        for name in ("AhiBuildTest.cmake", "GrubBuildTest.cmake", "NewTest.cmake"):
+            self.assertIn("engine test FAILED: " + name, result.stderr)
         self.assertNotIn("engine tests passed", result.stdout)
 
     def test_ci_uses_a_fail_closed_host_planner_and_runs_portable_tests_on_every_lane(self):
@@ -401,15 +420,18 @@ if name == "cmake" and (root / "fail-engine").exists():
         self.assertIn('git diff --name-only --no-renames "$BEFORE_SHA" "$PUSH_SHA"', workflow)
         self.assertIn("documentation-only pull request", planner)
         self.assertIn("pull request changes executable or unclassified inputs", planner)
-        # No lane runs source-coupled tests against a source checkout until
-        # they are re-qualified against upstream AROS.
         portable = workflow.split("      - name: Run portable workspace tests\n", 1)[1]
-        portable = portable.split("      - name:", 1)[0]
+        portable = portable.split("\n\n", 1)[0]
         self.assertNotIn("if:", portable)
-        for retired in ("scripts/check-workspace.sh source-test",
-                        "scripts/check-workspace.sh test\n",
-                        "AROS_TEST_SOURCE_ROOT", "AROS_TEST_MESA20_SOURCE_ROOT",
-                        "metaneutrons/AROS-NX"):
+        # One Linux job runs the source-coupled Rust and engine tests against
+        # the pinned AROS checkout whenever the planner asks for it.
+        source = workflow.split("\n  source-test:\n", 1)[1]
+        self.assertIn("if: fromJSON(needs.platform-plan.outputs.matrix)"
+                      ".include[0].source_qualification", source)
+        self.assertIn("ref: ${{ steps.contract.outputs.integration_commit }}", source)
+        self.assertIn("submodules: recursive", source)
+        self.assertIn("run: scripts/check-workspace.sh test\n", source)
+        for retired in ("AROS_TEST_MESA20_SOURCE_ROOT", "metaneutrons/AROS-NX"):
             self.assertNotIn(retired, workflow)
         self.assertNotIn("continue-on-error", workflow)
 

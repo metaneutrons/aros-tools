@@ -3,6 +3,10 @@
 use aros_transpiler::{TargetContext, dirs::DirVars, parse_mmakefile_with_dirs_and_context};
 use std::{fs, process::Command};
 
+#[path = "common/gnu_make.rs"]
+mod gnu_make;
+use gnu_make::gnu_make;
+
 #[test]
 fn sdk_output_lane_ignores_unrequested_mixed_prerequisite() {
     let root = tempfile::tempdir().expect("private SDK object fixture");
@@ -49,18 +53,6 @@ fn sdk_output_lane_ignores_unrequested_mixed_prerequisite() {
             && diagnostic.message.contains("unsupported prerequisite")
     }));
 
-    let make = match Command::new("make").arg("--version").output() {
-        Ok(version)
-            if version.status.success()
-                && String::from_utf8_lossy(&version.stdout).contains("GNU Make") =>
-        {
-            "make"
-        }
-        _ => {
-            eprintln!("skipping GNU Make reference: GNU `make` is unavailable");
-            return;
-        }
-    };
     let lib = root.join("build/SYS/Developer/lib");
     let plain_gen = root.join("build/gen/local");
     fs::create_dir_all(&lib).expect("create fixture Developer library directory");
@@ -85,7 +77,7 @@ fn sdk_output_lane_ignores_unrequested_mixed_prerequisite() {
     );
     let makefile = root.join("GNUmakefile");
     fs::write(&makefile, reference_makefile).expect("write hand-expanded GNU Make reference");
-    let output = Command::new(make)
+    let output = Command::new(gnu_make())
         .args(["-rR", "-f"])
         .arg(&makefile)
         .arg("requested")

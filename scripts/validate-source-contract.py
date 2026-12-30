@@ -65,8 +65,8 @@ def main() -> None:
         default=Path("contracts/aros-source-v1.toml"),
     )
     parser.add_argument("--producer-workflow", type=Path)
-    parser.add_argument("--print-producer-outputs", action="store_true",
-                        help="Emit only validated producer fields for GitHub Actions")
+    parser.add_argument("--print-outputs", action="store_true",
+                        help="Emit only validated producer and integration fields for GitHub Actions")
     args = parser.parse_args()
 
     with args.contract.open("rb") as source_file:
@@ -136,10 +136,12 @@ def main() -> None:
                 f"contract={source_commit}, workflow={selected_commit}"
             )
 
-    if args.print_producer_outputs:
+    if args.print_outputs:
         print(f"producer_repository={producer_repository}")
         print(f"producer_commit={producer_commit}")
         print(f"producer_workflow={producer_workflow}")
+        print(f"integration_repository={integration_repository}")
+        print(f"integration_commit={integration_commit}")
         return
 
     print(

@@ -49,8 +49,8 @@ endif()
 
 set(_first_input "${_build}/inputs/first.h")
 set(_second_input "${_build}/inputs/second.h")
-set(_first_output "${_build}/SDK/include/devices/first.h")
-set(_second_output "${_build}/SDK/include/devices/second.h")
+set(_first_output "${_build}/SYS/Developer/include/devices/first.h")
+set(_second_output "${_build}/SYS/Developer/include/devices/second.h")
 foreach(_pair
         "${_first_output}|first header, line one\nfirst header, line two\n"
         "${_second_output}|second header, line one\nsecond header, line two\n")
@@ -76,7 +76,7 @@ foreach(_mirror
     endif()
 endforeach()
 file(GLOB_RECURSE _staged_headers LIST_DIRECTORIES FALSE
-    "${_build}/SDK/include/*" "${_build}/GENINCDIR/*")
+    "${_build}/SYS/Developer/include/*" "${_build}/GENINCDIR/*")
 list(SORT _staged_headers)
 set(_expected_headers "${_first_output}" "${_second_output}")
 list(SORT _expected_headers)

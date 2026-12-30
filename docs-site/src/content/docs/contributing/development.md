@@ -63,20 +63,17 @@ Use its `[integration]` pin, or `[source]` for an older contract without that
 table. The `[source]`/`[producer]` pair records the qualified toolchain producer;
 it is not changed merely to advance development tests.
 
-The source-coupled tests were qualified against a retired AROS fork and
-do not pass against upstream AROS yet; re-qualifying them is milestone U2 of the
-upstream-only plan. Until then CI runs `portable-test` on every lane. The Mesa 26
-input is the same checkout:
+CI runs `portable-test` on every lane and `test` once, on Linux x86-64, against
+that commit. To run the same tests locally:
 
 ```sh
 AROS_TEST_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
-AROS_TEST_MESA26_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
   scripts/check-workspace.sh all
 ```
 
 Do not substitute a moving branch. Tests use that source as input and create
 their own temporary work where needed. CMake-engine fixtures require clang,
-CMake and Ninja. Source-value parity tests additionally use GNU sed (`gsed`
+CMake and Ninja. Make reference tests need GNU Make 4. Source-value parity tests additionally use GNU sed (`gsed`
 from Homebrew on macOS) as an independent oracle, not a build dependency.
 Platform-specific omissions are reported explicitly.
 
@@ -84,8 +81,8 @@ Every PR has a stable Linux x86-64 check. A narrow documentation-only set
 (`README.md`, `CONTRIBUTING.md`, `docs/**` and `docs-site/**`)
 uses that lane's portable test; all other changes are fail-closed to the three
 active native hosts: Linux x86-64, Linux AArch64 and macOS AArch64. Intel macOS
-is not an `aros-tools` release target. The full Linux CMake sweep runs after integration into
-`main`. An explicit Workspace CI dispatch defaults to those three hosts, and a
+is not an `aros-tools` release target. The full Linux CMake sweep runs with those
+changes and again on `main`. An explicit Workspace CI dispatch defaults to those three hosts, and a
 weekly three-host sweep catches platform drift. Engine/source-boundary changes
 require a full check of their final candidate before merge; cross-cutting
 milestone acceptance and release candidates require Linux and Darwin/arm64
