@@ -27,7 +27,7 @@ class SourceContractTests(unittest.TestCase):
             return subprocess.run(
                 [sys.executable, str(ROOT / "scripts/validate-source-contract.py"),
                  "--contract", str(contract), "--producer-workflow", str(workflow)]
-                + (["--print-producer-outputs"] if outputs else []),
+                + (["--print-outputs"] if outputs else []),
                 capture_output=True, text=True, timeout=30,
             )
 
@@ -50,7 +50,7 @@ class SourceContractTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotEqual(self.validate(integration).returncode, 0)
 
-    def test_ci_exports_only_verified_producer_inputs(self):
+    def test_ci_exports_only_verified_inputs(self):
         fork = '[integration]\nrepository = "metaneutrons/AROS"\ncommit = "' + "c" * 40 + '"\n'
         result = self.validate(fork, repository="aros-development-team/AROS", outputs=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -58,6 +58,8 @@ class SourceContractTests(unittest.TestCase):
             "producer_repository=owner/producer",
             "producer_commit=" + "b" * 40,
             "producer_workflow=.github/workflows/build.yml",
+            "integration_repository=metaneutrons/AROS",
+            "integration_commit=" + "c" * 40,
         ])
         for rejected in (self.validate(fork, outputs=True),
                          self.validate(workflow_commit="d" * 40, outputs=True)):

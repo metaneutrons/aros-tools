@@ -126,6 +126,10 @@ pub fn root() -> PathBuf {
     root
 }
 
+#[path = "../tests/common/gnu_make.rs"]
+mod gnu_make;
+pub use gnu_make::gnu_make;
+
 /// A concrete target profile, the way CMake derives one for a preset.
 #[must_use]
 pub fn target_context(cpu: &str, platform: &str, float_abi: &str) -> TargetContext {

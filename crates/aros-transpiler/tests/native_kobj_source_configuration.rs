@@ -7,6 +7,10 @@ use aros_transpiler::{
 };
 use std::path::{Path, PathBuf};
 
+#[path = "common/gnu_make.rs"]
+mod gnu_make;
+use gnu_make::gnu_make;
+
 fn selected_source_context() -> (PathBuf, TargetContext) {
     let root =
         PathBuf::from(std::env::var_os("AROS_TEST_P4_SOURCE").expect("select isolated source"));
@@ -441,7 +445,7 @@ fn selected_p4_embedded_link() {
 fn selected_p4_module_definitions_match_native_board_rules() {
     let (root, target) = selected_source_context();
     let arch = root.join("arch/riscv-esp32p4");
-    let mut make = std::process::Command::new("make");
+    let mut make = std::process::Command::new(gnu_make());
     make.current_dir(&arch).args([
         "-s",
         "-f",

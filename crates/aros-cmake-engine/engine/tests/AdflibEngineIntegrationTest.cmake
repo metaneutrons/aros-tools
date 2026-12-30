@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
+# External inputs: AROS_TEST_ADFLIB_BUILD AROS_TEST_ADFLIB_TOOLCHAIN_ROOT AROS_TEST_ADFLIB_SDK
 include("${CMAKE_CURRENT_LIST_DIR}/EngineTestTree.cmake")
 
 # Use an actual configured pc-x86_64 engine build with host-adflib-fetch

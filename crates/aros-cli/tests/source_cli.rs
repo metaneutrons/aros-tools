@@ -1608,8 +1608,9 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
     );
 
     // The complete built-in catalog includes Guition. The unrestricted
-    // graph requests unsupported Nouveau archives on that profile. Reject
-    // the candidate without changing the branch, index or tracked files.
+    // graph requests ports that do not support that profile; which one is
+    // reported first depends on the source. Reject the candidate without
+    // changing the branch, index or tracked files.
     let before_head = git(&checkout, ["rev-parse", "HEAD"]);
     assert_eq!(before_head, qualified_commit);
     let before_status = git(
@@ -1646,7 +1647,9 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
     assert!(
         message.contains("esp32p4-guition")
             && message.contains("error[AT0004]")
-            && message.contains("Nouveau archive capability does not support target profile cpu=riscv32 platform=esp32p4"),
+            && message.contains(
+                "capability does not support target profile cpu=riscv32 platform=esp32p4"
+            ),
         "{message}"
     );
     assert_eq!(git(&checkout, ["rev-parse", "HEAD"]), before_head);
