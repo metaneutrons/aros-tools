@@ -87,6 +87,7 @@ pub mod repackage;
 #[cfg(unix)]
 pub mod repackage_v2;
 #[cfg(unix)]
+mod rust_library_notices;
 pub mod sdk_generation;
 pub mod sdk_generation_lanes;
 #[cfg(unix)]

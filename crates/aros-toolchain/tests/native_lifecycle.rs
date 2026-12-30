@@ -1069,6 +1069,11 @@ fn native_lifecycle_runs_configure_compiler_and_collector_with_receipt_chain() {
     );
     assert!(prefix.join("share/licenses/MODIFIED-SOURCES.md").is_file());
     assert!(
+        prefix
+            .join("share/licenses/rust-library/COPYRIGHT-library.html")
+            .is_file()
+    );
+    assert!(
         !fixture
             .root
             .join("output/.aros-native-toolchain-stage")
@@ -1360,6 +1365,11 @@ fn native_gnu_lifecycle_builds_locked_rv64_tools_and_binds_collector_layout() {
         crates.contains("- fixture-dependency 1.0.0: MIT"),
         "{crates}"
     );
+    let library = fs::read_to_string(licenses.join("rust-library/COPYRIGHT-library.html")).unwrap();
+    assert!(library.contains("The Rust Standard Library"));
+    for text in ["Apache-2.0.txt", "MIT.txt"] {
+        assert!(licenses.join("rust-library/licenses").join(text).is_file());
+    }
     let notice = fs::read_to_string(licenses.join("MODIFIED-SOURCES.md")).unwrap();
     let source = fixture.root.join("source");
     let commit = git(&source, &["rev-parse", "HEAD"]);

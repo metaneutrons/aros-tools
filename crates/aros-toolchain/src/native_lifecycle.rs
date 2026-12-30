@@ -406,6 +406,12 @@ fn run_owned(
         );
     run("compiler", &mut compiler)?;
     usage.verify_complete(bound.source_lock())?;
+    let mut rustc = Command::new(host_tool(&host, "rustc")?);
+    rustc.current_dir(cargo_working_directory.path());
+    environment.apply_to(&mut rustc);
+    rustc.env("HOME", &lifecycle.home);
+    select_rust_toolchain(&mut rustc, producer.root())?;
+    let rust_sysroot = rust_sysroot(&mut rustc, deadline, cancellation)?;
     let notices = PackageNotices {
         lock: bound.source_lock(),
         recipe,
@@ -414,6 +420,7 @@ fn run_owned(
         source_checkout: &request.source_dir,
         tools_root: tools.root(),
         vendor: cargo.vendor(),
+        rust_sysroot: &rust_sysroot,
         deadline,
         cancellation,
     };
@@ -461,15 +468,7 @@ fn run_owned(
         .env("TMPDIR", &lifecycle.tmp)
         .env("RUSTFLAGS", environment.collector_rustflags())
         .env("CARGO_BUILD_JOBS", request.jobs.to_string());
-    if let Some(rustup_home) = selected_rustup_home() {
-        // `cargo` may be the rustup proxy. Preserve only the pre-existing
-        // absolute toolchain store; Cargo's registry/configuration remains
-        // the private verified vendor environment above.
-        collector.env("RUSTUP_HOME", rustup_home);
-    }
-    if let Some(channel) = selected_rust_channel(producer.root())? {
-        collector.env("RUSTUP_TOOLCHAIN", channel);
-    }
+    select_rust_toolchain(&mut collector, producer.root())?;
     cargo_working_directory.revalidate()?;
     run("collector", &mut collector)?;
     cargo_working_directory.revalidate()?;
@@ -737,12 +736,7 @@ fn resume_after_compiler(
         .env("TMPDIR", &lifecycle.tmp)
         .env("RUSTFLAGS", environment.collector_rustflags())
         .env("CARGO_BUILD_JOBS", request.jobs.to_string());
-    if let Some(rustup_home) = selected_rustup_home() {
-        collector.env("RUSTUP_HOME", rustup_home);
-    }
-    if let Some(channel) = selected_rust_channel(&producer_root)? {
-        collector.env("RUSTUP_TOOLCHAIN", channel);
-    }
+    select_rust_toolchain(&mut collector, &producer_root)?;
     let log_name = lifecycle.next_resume_log_name("collector")?;
     cargo_working_directory.revalidate()?;
     run_phase_with_log(
@@ -1305,6 +1299,46 @@ fn selected_rust_channel(producer: &Path) -> Result<Option<String>, ContractErro
             "producer Rust toolchain file has no channel",
         )),
     }
+}
+
+/// Select the producer's Rust toolchain for a `cargo` or `rustc` command.
+///
+/// Both may be rustup proxies. Only the pre-existing absolute toolchain store
+/// is preserved; Cargo's registry and configuration stay private.
+fn select_rust_toolchain(command: &mut Command, producer: &Path) -> Result<(), ContractError> {
+    if let Some(rustup_home) = selected_rustup_home() {
+        command.env("RUSTUP_HOME", rustup_home);
+    }
+    if let Some(channel) = selected_rust_channel(producer)? {
+        command.env("RUSTUP_TOOLCHAIN", channel);
+    }
+    Ok(())
+}
+
+/// The sysroot of the compiler `rustc` selects.
+fn rust_sysroot(
+    rustc: &mut Command,
+    deadline: Instant,
+    cancellation: &CancellationToken,
+) -> Result<PathBuf, ContractError> {
+    let output = run_output_with_input_and_control(
+        rustc.args(["--print", "sysroot"]),
+        &[],
+        CAPTURE_LIMIT,
+        remaining(deadline)?,
+        cancellation,
+    )
+    .ok()
+    .filter(|output| output.status.success());
+    output
+        .as_ref()
+        .and_then(|output| output.stdout.exact_bytes())
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .map(|text| PathBuf::from(text.trim_end()))
+        .filter(|path| path.is_absolute())
+        .ok_or_else(|| {
+            ContractError::collector("the selected rustc does not state its sysroot directory")
+        })
 }
 
 fn fetch_bridge(request: &BuildRequest) -> Result<PathBuf, ContractError> {
