@@ -15,7 +15,9 @@
 //!
 //! `share/licenses/aros-tools/` holds this repository's license and the
 //! notices of the Rust crates in `aros-collect`; see
-//! [`crate::collector_notices`].
+//! [`crate::collector_notices`]. `share/licenses/rust-library/` holds the
+//! notices of the Rust standard library the program is linked with; see
+//! [`crate::rust_library_notices`].
 //!
 //! Every value is taken from the source lock, the recipe, the overlay and
 //! the archives, so two hosts write the same bytes.
@@ -36,6 +38,7 @@ use xz2::read::XzDecoder;
 
 use crate::collector_notices::collector_notices;
 use crate::package::rfc3339;
+use crate::rust_library_notices::rust_library_notices;
 use crate::source_lock::{SourceComponent, SourceLock, SourcePurpose};
 use crate::source_overlay::SourceOverlay;
 use crate::{ContractError, Recipe, inspection};
@@ -46,6 +49,8 @@ const CHANGE_NOTICE: &str = "MODIFIED-SOURCES.md";
 /// License directory of this repository's own `aros-collect`.
 const TOOLS_COMPONENT: &str = "aros-tools";
 const CRATE_NOTICES: &str = "RUST-CRATES.txt";
+/// License directory of the Rust standard library inside `aros-collect`.
+const RUST_LIBRARY: &str = "rust-library";
 const MAX_LICENSE_BYTES: u64 = 1024 * 1024;
 const MAX_ENTRIES: usize = 1_000_000;
 
@@ -121,6 +126,8 @@ pub struct PackageNotices<'a> {
     pub tools_root: &'a Path,
     /// Verified vendor tree `aros-collect` is built from.
     pub vendor: &'a Path,
+    /// Sysroot of the `rustc` that builds `aros-collect`.
+    pub rust_sysroot: &'a Path,
     pub deadline: Instant,
     pub cancellation: &'a CancellationToken,
 }
@@ -144,6 +151,9 @@ impl PackageNotices<'_> {
         write_file(&tools.join("LICENSE"), &own)?;
         let crates = collector_notices(&self.tools_root.join("Cargo.lock"), self.vendor)?;
         write_file(&tools.join(CRATE_NOTICES), crates.as_bytes())?;
+        for (name, content) in rust_library_notices(self.rust_sysroot)? {
+            write_file(&licenses.join(RUST_LIBRARY).join(name), &content)?;
+        }
 
         let overlay = self.overlay.map(SourceOverlay::parse).transpose()?;
         let sources = packaged.iter().map(|(source, _)| *source);
