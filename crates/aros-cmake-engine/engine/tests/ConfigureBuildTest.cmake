@@ -64,8 +64,8 @@ endif()
 if(NOT _contract MATCHES "CB_LINKER")
     message(FATAL_ERROR "WirelessManager contract omitted its linker")
 endif()
-if(NOT _contract MATCHES "SDK/include/aros/posixc" OR
-   NOT _contract MATCHES "SDK/include/aros/stdc")
+if(NOT _contract MATCHES "SYS/Developer/include/aros/posixc" OR
+   NOT _contract MATCHES "SYS/Developer/include/aros/stdc")
     message(FATAL_ERROR
         "WirelessManager C-only configure contract lost SDK namespace defaults:\n${_contract}")
 endif()

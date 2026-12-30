@@ -200,9 +200,9 @@ checkout, documentation build or real product builds. Run `docs` for the locked
 Astro build and link checks; it requires Node.js 24 or newer and npm.
 
 `source-test` adds the full source-coupled Rust suite with an explicit, exact
-qualified AROS checkout. The expensive CMake-engine sweep is reserved for
-explicit `test`/`all` integration checkpoints and the integrated `main` CI lane,
-not every PR iteration. `all` also includes quality and documentation.
+qualified AROS checkout, and `test` adds the CMake-engine sweep. CI runs `test`
+once on Linux x86-64 for every PR that changes more than documentation or
+workflow policy. `all` also includes quality and documentation.
 The real GRUB fixture runs only on Darwin/arm64; Linux reports that omission
 rather than claiming full host coverage. PRs always receive the stable Linux
 gate; a tested documentation/workflow-policy allowlist avoids the additional
@@ -226,13 +226,11 @@ moving branch. Full integration is explicit:
 
 ```sh
 AROS_TEST_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
-AROS_TEST_MESA26_SOURCE_ROOT=/absolute/path/to/upstream/AROS \
   scripts/check-workspace.sh all
 ```
 
 The source checkout must be clean and at the contract commit, with initialized
-submodules. Its source-coupled tests are still being re-qualified against
-upstream AROS; see CONTRIBUTING for the current state.
+submodules. The tests need GNU Make 4 as `gmake` or `make`.
 
 The architecture gate protects the long-term shape of the workspace: it
 enforces one-way crate dependencies, keeps production modules bounded, requires

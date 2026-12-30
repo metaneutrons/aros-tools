@@ -1051,7 +1051,7 @@ USER_CFLAGS := -I$(SRCDIR)/later\n";
         let joined = crate::parser::join_continuations(&kernel.replace(include, &board));
         for panel in ["v1", "v2"] {
             let name = format!("jc1060p470c-{panel}");
-            let output = std::process::Command::new("make")
+            let output = std::process::Command::new(crate::testing::gnu_make())
                 .current_dir(&arch)
                 .args([
                     "-s",

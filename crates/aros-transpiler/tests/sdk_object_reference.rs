@@ -3,6 +3,10 @@
 use aros_transpiler::{TargetContext, dirs::DirVars, parse_mmakefile_with_dirs_and_context};
 use std::{fs, process::Command};
 
+#[path = "common/gnu_make.rs"]
+mod gnu_make;
+use gnu_make::{gnu_make, gnu_make_version};
+
 #[test]
 fn sdk_output_lane_ignores_unrequested_mixed_prerequisite() {
     let root = tempfile::tempdir().expect("private SDK object fixture");
@@ -49,18 +53,6 @@ fn sdk_output_lane_ignores_unrequested_mixed_prerequisite() {
             && diagnostic.message.contains("unsupported prerequisite")
     }));
 
-    let make = match Command::new("make").arg("--version").output() {
-        Ok(version)
-            if version.status.success()
-                && String::from_utf8_lossy(&version.stdout).contains("GNU Make") =>
-        {
-            "make"
-        }
-        _ => {
-            eprintln!("skipping GNU Make reference: GNU `make` is unavailable");
-            return;
-        }
-    };
     let lib = root.join("build/SYS/Developer/lib");
     let plain_gen = root.join("build/gen/local");
     fs::create_dir_all(&lib).expect("create fixture Developer library directory");
@@ -85,7 +77,7 @@ fn sdk_output_lane_ignores_unrequested_mixed_prerequisite() {
     );
     let makefile = root.join("GNUmakefile");
     fs::write(&makefile, reference_makefile).expect("write hand-expanded GNU Make reference");
-    let output = Command::new(make)
+    let output = Command::new(gnu_make())
         .args(["-rR", "-f"])
         .arg(&makefile)
         .arg("requested")
@@ -109,7 +101,16 @@ fn sdk_output_lane_ignores_unrequested_mixed_prerequisite() {
         "alt-stage" => "local/alt/foo.o",
         _ => panic!("unexpected Make output {actual}"),
     };
-    assert_eq!(selected, lane);
+    // The alternative lane exists only because `unrequested` names its object.
+    // GNU Make 4.4 no longer lets that decide; older releases still do. The
+    // transpiler follows 4.4 on every host.
+    assert_eq!(selected, "local/foo.o");
+    let expected = if gnu_make_version() >= (4, 4) {
+        selected
+    } else {
+        "local/alt/foo.o"
+    };
+    assert_eq!(lane, expected);
     assert_eq!(
         fs::read_to_string(lib.join("foo.o.source")).unwrap(),
         root.join("build/gen").join(lane).to_string_lossy()

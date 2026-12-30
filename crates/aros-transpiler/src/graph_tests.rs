@@ -2201,8 +2201,12 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
             .iter()
             .map(|package| package.resolved.len())
             .sum::<usize>(),
-        // The upstream SBI tree and the port-series tree have different BSPs.
-        usize::from(resident_bfs) + if sbi { if p4 { 381 } else { 376 } } else { 407 }
+        packages
+            .iter()
+            .map(|package| package.members.len())
+            .sum::<usize>()
+            - unresolved.len(),
+        "every declared member but the reported one has a runtime file"
     );
     if root.join("rom/hidds/dwspi/mmakefile.src").is_file() {
         let pkg = packages

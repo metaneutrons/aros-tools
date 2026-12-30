@@ -70,6 +70,19 @@ pub(super) fn already_applied(earlier: &[EarlierPatch], patch: &PreparedPatch) -
     })
 }
 
+/// Whether a declared patch is an edited version of one the tree already
+/// contains. The new text describes the unpatched source, so applying it on
+/// top of the old version would fail or silently keep the old changes.
+pub(super) fn replaces_earlier_patch(earlier: &[EarlierPatch], patches: &[PreparedPatch]) -> bool {
+    patches.iter().any(|patch| {
+        earlier.iter().any(|known| {
+            known.spec.name == patch.spec.name
+                && known.spec.subdirectory == patch.spec.subdirectory
+                && known.payload.digest != patch.payload.digest
+        })
+    })
+}
+
 /// Read a patch back from the content-addressed cache. The receipt is a local,
 /// editable file, so its fields pass the same checks as a command-line patch.
 fn load_patch(patch_base: &Path, declaration: PatchReceiptDeclaration) -> Option<EarlierPatch> {

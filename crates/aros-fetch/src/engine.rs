@@ -46,7 +46,7 @@ mod shared_destination;
 mod tree_staging;
 use payload::PreparedPayload;
 use receipt_reuse::{ReceiptMatch, published_payload_still_present, source_receipt_matches};
-use shared_destination::{already_applied, earlier_patches};
+use shared_destination::{already_applied, earlier_patches, replaces_earlier_patch};
 use tree_staging::{copy_tree_contents, merge_staged_archive};
 mod locking;
 use locking::FetchLock;
@@ -1146,14 +1146,15 @@ fn publish_source_transaction_inner(
             }
             ReceiptMatch::Absent => {
                 unpacked_before = earlier.filter(|earlier| {
-                    published_payload_still_present(
-                        archive,
-                        extracts_archive,
-                        earlier,
-                        &[],
-                        &destination,
-                        &destination_before,
-                    )
+                    !replaces_earlier_patch(earlier, patches)
+                        && published_payload_still_present(
+                            archive,
+                            extracts_archive,
+                            earlier,
+                            &[],
+                            &destination,
+                            &destination_before,
+                        )
                 });
             }
             ReceiptMatch::ChangedSincePublication => {}

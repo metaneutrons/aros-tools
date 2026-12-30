@@ -4135,6 +4135,26 @@ fn sibling_constants_require_a_unique_unconditional_materialized_source() {
             "{bad}"
         );
     }
+    // A build macro between the include and its use is read from the source
+    // tree's templates. It must neither name the constant nor include a file.
+    fs::create_dir(tree.0.join("config")).unwrap();
+    fs::write(
+        tree.0.join("config/make.tmpl"),
+        "%define copy_headers name=HEADERS\n%(name) := include\n%end\n\n\
+         %define read_more file=more.mk\ninclude %(file)\n%end\n",
+    )
+    .unwrap();
+    let ready = parse(&format!("{include}\n%copy_headers"), valid);
+    assert!(ready.partial_source_lists.is_empty());
+    assert_eq!(ready.targets[0].source_files, ["common", "setup"]);
+    for call in ["%copy_headers name=UNIT", "%read_more", "%unknown_macro"] {
+        assert!(
+            !parse(&format!("{include}\n{call}"), valid)
+                .partial_source_lists
+                .is_empty(),
+            "{call}"
+        );
+    }
     for bad in [
         format!("-{include}"),
         format!("ifeq ($(UNKNOWN),yes)\n{include}\nendif"),

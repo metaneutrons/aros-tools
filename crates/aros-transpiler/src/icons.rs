@@ -830,7 +830,6 @@ mod tests {
     use crate::make_vars::collect_vars;
     use crate::parser::join_continuations;
     use aros_common::read_source;
-    use std::collections::HashSet;
     use std::path::{Path, PathBuf};
     use walkdir::WalkDir;
 
@@ -1068,6 +1067,7 @@ ICONS := A
         let mut targets = Vec::new();
         let mut sets = Vec::new();
         let mut skipped = Vec::new();
+        let mut declared = Vec::new();
 
         for entry in WalkDir::new(&root).into_iter().filter_map(Result::ok) {
             if !entry.file_type().is_file() || entry.file_name() != "mmakefile.src" {
@@ -1078,6 +1078,14 @@ ICONS := A
                 continue;
             }
             let joined = join_continuations(&text);
+            // Read independently of the collector under test.
+            declared.extend(joined.lines().filter_map(|line| {
+                let call = line.trim_start().strip_prefix("%build_icons")?;
+                let name = call
+                    .split_whitespace()
+                    .find_map(|word| word.strip_prefix("mmake="))?;
+                Some(name.to_owned())
+            }));
             let rel_dir = entry.path().parent().unwrap().strip_prefix(&root).unwrap();
             let scan = collect_icons_all(&joined, &dirs, rel_dir);
             targets.extend(scan.targets);
@@ -1096,14 +1104,17 @@ ICONS := A
                 .count(),
             touchscreen
         );
-        assert_eq!(targets.len(), 182 + touchscreen);
-        let ids: HashSet<_> = targets.iter().map(|target| target.mmake.as_str()).collect();
-        assert_eq!(ids.len(), 179 + touchscreen);
+        assert!(declared.len() > 150, "{}", declared.len());
+        // Every declaration keeps its target, also one whose path is unknown.
+        let mut found: Vec<_> = targets.iter().map(|item| item.mmake.as_str()).collect();
+        found.sort_unstable();
+        declared.sort_unstable();
+        assert_eq!(found, declared);
         assert_eq!(skipped.len(), 1, "{skipped:#?}");
         assert!(skipped[0].contains("AROS_DIR__TOOLS"));
-        // 181 resolvable declarations plus ten conditional variants across
-        // the Medium and Small monitor and raspi WiFi preference files.
-        assert_eq!(sets.len(), 191 + touchscreen);
+        // Conditional variants of the Medium and Small monitor and raspi WiFi
+        // preference files add nine sets to the one of each declaration.
+        assert_eq!(sets.len(), targets.len() + 9);
 
         // `srcdir=$(SRCDIR)/$(CURDIR)/icons` binds CURDIR to the declaring
         // directory rather than dropping the declaration.
