@@ -27,9 +27,10 @@ Run the canonical aros-tools workspace gate from any directory.
            only in the exact-source `source-test` and `test` gates.
 
 The source-test, test and all gates require AROS_TEST_SOURCE_ROOT to name the
-exact upstream AROS checkout used by the versioned source contract. Their
-source-coupled tests were qualified against a retired AROS fork and are
-being re-qualified against upstream; CI runs portable-test until then.
+exact upstream AROS checkout used by the versioned source contract, with its
+submodules. CI runs portable-test on every host and test on Linux x86-64.
+An engine fixture with an "External inputs" line runs only when at least one
+of the variables it names is set; otherwise the gate reports it as not run.
 check and portable-test reject that variable rather than silently ignore it.
 Use test/all at the integration checkpoints documented in CONTRIBUTING.md;
 a successful check/source-test is not complete engine qualification.
@@ -253,16 +254,13 @@ PY
         printf '%s\n' "$submodule_status" | grep -E '^[-+U]' | head -n 8 >&2
         return 1
     fi
-    if [[ -z "${AROS_TEST_MESA26_SOURCE_ROOT:-}" || ! -d "$AROS_TEST_MESA26_SOURCE_ROOT" ]]; then
-        printf '%s\n' 'error: AROS_TEST_MESA26_SOURCE_ROOT must name the current qualified source checkout' >&2
-        return 1
-    fi
     local mesa26_root
-    mesa26_root=$(unset CDPATH; cd -- "$AROS_TEST_MESA26_SOURCE_ROOT" && pwd -P)
+    mesa26_root=$(unset CDPATH; cd -- "${AROS_TEST_MESA26_SOURCE_ROOT:-$source_root}" && pwd -P)
     if [[ "$mesa26_root" != "$source_root" ]]; then
         printf '%s\n' 'error: Mesa 26 source must be the current source-contract checkout' >&2
         return 1
     fi
+    local -x AROS_TEST_MESA26_SOURCE_ROOT="$source_root"
     local -x AROS_TEST_SOURCE_ROOT="$source_root"
     # A host with ld.lld makes the engine require aros-collect. Tests that
     # configure it find the suite this run just built instead of an installed one.
@@ -276,6 +274,21 @@ PY
     printf '%s\n' 'source Rust tests passed; CMake engine fixtures require the explicit test/all gate'
 }
 
+# Runs one engine fixture. Fixtures that drive the embedded engine take its
+# directory and a fresh binary root as parameters; the others ignore both.
+run_engine_test() {
+    local engine_directory=$1 scratch=$2 test_case=$3 name log
+    name=${test_case##*/}
+    log="$scratch/$name.log"
+    if cmake -DENGINE_DIR="$engine_directory" -DTEST_BINARY_DIR="$scratch/$name" \
+        -P "$test_case" > "$log" 2>&1; then
+        printf 'engine test passed: %s\n' "$name"
+    else
+        printf 'engine test FAILED: %s\n%s\n' "$name" "$(cat "$log")" >&2
+        return 1
+    fi
+}
+
 run_tests() {
     run_source_tests
     # The engine's CMake fixtures are product-contract tests, not Rust unit
@@ -285,8 +298,7 @@ run_tests() {
     # fixture from existing only as a manually remembered test.
     local command_name discovered_count executed_count host_machine host_system
     local skipped_count test_case test_name tools_directory
-    local engine_directory fixture_scratch
-    local -a fixture_args
+    local engine_directory fixture_scratch external_count external_inputs input selected jobs
     for command_name in clang cmake ninja; do
         if ! command -v "$command_name" >/dev/null 2>&1; then
             printf 'error: %s is required by the exact-source engine tests; see CONTRIBUTING.md\n' \
@@ -303,6 +315,7 @@ run_tests() {
     discovered_count=0
     executed_count=0
     skipped_count=0
+    external_count=0
     while IFS= read -r test_case; do
         discovered_count=$((discovered_count + 1))
         test_name=${test_case##*/}
@@ -313,32 +326,36 @@ run_tests() {
                 "$test_name" "$host_system" "$host_machine"
             continue
         fi
-        executed_count=$((executed_count + 1))
-        printf 'engine test %d: %s\n' "$executed_count" "$test_name"
-        # Fixtures that drive the embedded engine take its directory and a
-        # fresh binary root as parameters; the others ignore both.
-        fixture_args=()
-        if [[ "$test_name" == GuitionMediaTest.cmake ]]; then
-            fixture_args+=(
-                "-DAROS_SOURCE_DIR=$AROS_TEST_SOURCE_ROOT"
-                "-DAROS_TARGET_PROFILE=esp32p4-${AROS_TEST_P4_BOARD:-guition}"
-                "-DAROS_NATIVE_PRODUCER=${AROS_TEST_NATIVE_PRODUCER:?missing native producer}"
-                "-DAROS_NATIVE_BUILD_CONTRACT_SHA256=${AROS_TEST_NATIVE_CONTRACT_SHA256:?missing native contract digest}"
-                "-DAROS_TRANSPILER_BIN=$tools_directory/aros-transpiler"
-            )
+        external_inputs=$(sed -n 's/^# External inputs: //p' "$test_case")
+        if [[ -n "$external_inputs" ]]; then
+            selected=false
+            for input in $external_inputs; do
+                [[ -z "${!input:-}" ]] || selected=true
+            done
+            if [[ "$selected" == false ]]; then
+                external_count=$((external_count + 1))
+                printf 'engine test not run: %s needs %s\n' "$test_name" "$external_inputs"
+                continue
+            fi
         fi
-        PATH="$tools_directory:$PATH" AROS_TEST_TOOLS_DIR="$tools_directory" \
-            cmake -DENGINE_DIR="$engine_directory" \
-                -DTEST_BINARY_DIR="$fixture_scratch/$test_name" \
-                ${fixture_args[@]+"${fixture_args[@]}"} -P "$test_case"
+        executed_count=$((executed_count + 1))
+        printf '%s\0' "$test_case" >> "$fixture_scratch/selected"
     done < <(find "$repository_root/crates/aros-cmake-engine/engine/tests" \
         -maxdepth 1 -type f -name '*Test.cmake' -print | sort)
-    if [[ "$discovered_count" -eq 0 ]]; then
+    if [[ "$executed_count" -eq 0 ]]; then
         printf '%s\n' 'error: no CMake engine contract tests were discovered' >&2
         return 1
     fi
-    printf 'engine tests passed: %d executed, %d host-qualified omission(s), %d discovered\n' \
-        "$executed_count" "$skipped_count" "$discovered_count"
+    # The fixtures are independent and mostly wait for small nested builds.
+    jobs=$(($(getconf _NPROCESSORS_ONLN) / 2))
+    [[ "$jobs" -ge 2 ]] || jobs=2
+    [[ "$jobs" -le 6 ]] || jobs=6
+    export -f run_engine_test
+    PATH="$tools_directory:$PATH" AROS_TEST_TOOLS_DIR="$tools_directory" \
+        xargs -0 -n 1 -P "$jobs" bash -c 'run_engine_test "$@"' engine-test \
+        "$engine_directory" "$fixture_scratch" < "$fixture_scratch/selected"
+    printf 'engine tests passed: %d executed, %d host-qualified omission(s), %d without external inputs, %d discovered\n' \
+        "$executed_count" "$skipped_count" "$external_count" "$discovered_count"
     local package_fixture_directory package_fixture_count
     package_fixture_directory="$repository_root/crates/aros-cmake-engine/engine/tests/package-qualified"
     if [[ -d "$package_fixture_directory" ]]; then

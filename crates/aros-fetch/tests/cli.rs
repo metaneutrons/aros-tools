@@ -930,6 +930,27 @@ fn declarations_of_one_archive_add_their_patches_to_the_shared_tree() {
     }
     assert_eq!(read("cxx/a.txt"), "cxx\n");
 
+    // An edited patch does not go on top of its old version, not even where
+    // both would apply: the old change would stay in the tree unnoticed.
+    let original = fs::read_to_string(origin.join("rt.diff")).unwrap();
+    fs::write(
+        origin.join("rt.diff"),
+        original.replace("rt/a.txt", "unwind/a.txt"),
+    )
+    .unwrap();
+    let result = run(first);
+    assert!(!result.0);
+    assert!(
+        result
+            .1
+            .contains("refusing to replace existing destination"),
+        "{}",
+        result.1
+    );
+    assert_eq!(read("rt/a.txt"), "rt\n");
+    assert_eq!(read("unwind/a.txt"), "base\n");
+    fs::write(origin.join("rt.diff"), original).unwrap();
+
     // An edited tree is still refused, for known and for new declarations.
     fs::write(destination.join("fixture-src/rt/a.txt"), "edited\n").unwrap();
     for patches in [first, second, "unwind.diff:fixture-src:-p1"] {

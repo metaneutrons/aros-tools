@@ -272,7 +272,7 @@ jobs:
           set -euo pipefail
           python3 aros-tools/scripts/validate-source-contract.py \
             --contract aros-tools/contracts/aros-source-v1.toml \
-            --print-producer-outputs >> "$GITHUB_OUTPUT"
+            --print-outputs >> "$GITHUB_OUTPUT"
       - name: Retrieve the exact producer workflow as bounded inert data
         if: matrix.source_qualification
         shell: bash
@@ -349,10 +349,53 @@ jobs:
           toolchain=$(scripts/release/read-rust-toolchain.sh)
           rustup toolchain install "$toolchain" --profile minimal
           rustup show active-toolchain
-      # The source-coupled Rust tests and the source-dependent CMake engine
-      # fixtures were qualified against a retired AROS fork. Until they
-      # are re-qualified against upstream AROS, every lane compiles them and
-      # runs only the source-independent suite.
+      # Every lane compiles the source-coupled tests; the source-test job
+      # runs them once, on Linux, against the pinned AROS checkout.
       - name: Run portable workspace tests
         working-directory: aros-tools
         run: scripts/check-workspace.sh portable-test
+
+  source-test:
+    name: Tests against AROS source
+    needs: platform-plan
+    if: fromJSON(needs.platform-plan.outputs.matrix).include[0].source_qualification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout aros-tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: aros-tools
+          persist-credentials: false
+      - name: Read the versioned source contract
+        id: contract
+        run: |
+          set -euo pipefail
+          python3 aros-tools/scripts/validate-source-contract.py \
+            --contract aros-tools/contracts/aros-source-v1.toml \
+            --print-outputs >> "$GITHUB_OUTPUT"
+      - name: Checkout the pinned AROS source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ steps.contract.outputs.integration_repository }}
+          ref: ${{ steps.contract.outputs.integration_commit }}
+          path: aros-source
+          submodules: recursive
+          persist-credentials: false
+      - name: Install native test prerequisites
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xorriso make bison flex patch pkg-config ninja-build lld llvm clang gobjc
+      - name: Activate pinned Rust toolchain
+        working-directory: aros-tools
+        run: |
+          set -euo pipefail
+          toolchain=$(scripts/release/read-rust-toolchain.sh)
+          rustup toolchain install "$toolchain" --profile minimal
+          rustup show active-toolchain
+      - name: Run source-coupled Rust and engine tests
+        working-directory: aros-tools
+        env:
+          AROS_TEST_SOURCE_ROOT: ${{ github.workspace }}/aros-source
+        run: scripts/check-workspace.sh test

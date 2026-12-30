@@ -727,18 +727,7 @@ fn rejects_quadratic_filter_comparisons_before_matching() {
 
 #[test]
 fn pure_function_corpus_is_differentially_checked_against_gnu_make() {
-    let executable = ["gmake", "make"].into_iter().find(|candidate| {
-        Command::new(candidate)
-            .arg("--version")
-            .output()
-            .is_ok_and(|output| {
-                output.status.success()
-                    && String::from_utf8_lossy(&output.stdout).contains("GNU Make")
-            })
-    });
-    let Some(executable) = executable else {
-        return;
-    };
+    let executable = crate::testing::gnu_make();
 
     let source = "LIST := gamma alpha beta alpha\n\
                   OTHER := 1 2\n\

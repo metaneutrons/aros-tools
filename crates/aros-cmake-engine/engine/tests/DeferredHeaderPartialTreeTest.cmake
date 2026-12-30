@@ -44,7 +44,7 @@ foreach(_pass RANGE 1 2)
     endif()
     execute_process(COMMAND "${_build}/hosttools/sample-check"
         COMMAND_ERROR_IS_FATAL ANY)
-    foreach(_root IN ITEMS Ports/fixture SDK/include GENINCDIR)
+    foreach(_root IN ITEMS Ports/fixture SYS/Developer/include GENINCDIR)
         file(READ "${_build}/${_root}/generated.h" _generated)
         if(NOT _generated STREQUAL "#define FIXTURE_HEADER_VALUE 42\n")
             message(FATAL_ERROR "generated header missing or stale in ${_root}")
@@ -52,11 +52,11 @@ foreach(_pass RANGE 1 2)
     endforeach()
 endforeach()
 
-file(READ "${_build}/SDK/include/zlib.h" _staged)
+file(READ "${_build}/SYS/Developer/include/zlib.h" _staged)
 if(NOT _staged STREQUAL "#define FIXTURE_HEADER_VALUE 42\n")
     message(FATAL_ERROR "staged header does not match the completed fetch")
 endif()
-foreach(_include_root IN ITEMS "${_build}/SDK/include" "${_build}/GENINCDIR")
+foreach(_include_root IN ITEMS "${_build}/SYS/Developer/include" "${_build}/GENINCDIR")
     if(NOT EXISTS "${_include_root}/optional-present.h" OR
        EXISTS "${_include_root}/optional-absent.h")
         message(FATAL_ERROR "optional headers do not match the completed fetch")
@@ -64,7 +64,7 @@ foreach(_include_root IN ITEMS "${_build}/SDK/include" "${_build}/GENINCDIR")
 endforeach()
 # An SDK header reached through -idirafter must trigger a rebuild, and a
 # blanket warning suppression in host flags must not override strict mode.
-file(APPEND "${_build}/SDK/include/generated.h" "#warning changed_host_dependency\n")
+file(APPEND "${_build}/SYS/Developer/include/generated.h" "#warning changed_host_dependency\n")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target native-program
     RESULT_VARIABLE _warning_result

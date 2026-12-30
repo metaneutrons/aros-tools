@@ -85,6 +85,16 @@ def fake_gh() -> None:
             raise SystemExit(1)
         response = scenario.get("dispatch_response", {"workflow_run_id": RUN_ID, "html_url": RUN_URL})
     elif endpoint == base + f"/actions/runs/{RUN_ID}":
+        # One scripted HTTP status per observation; 200 and the end of the list answer normally.
+        seen = (root / "observations").read_text().count("\n") if (root / "observations").exists() else 0
+        with (root / "observations").open("a") as stream:
+            stream.write("observed\n")
+        statuses = scenario.get("observe_statuses", [])
+        status = statuses[seen] if seen < len(statuses) else 200
+        if status != 200:
+            print(json.dumps({"message": "simulated", "status": str(status)}))
+            print(f"gh: simulated (HTTP {status})", file=sys.stderr)
+            raise SystemExit(1)
         response = {"id": RUN_ID, "workflow_id": WORKFLOW_ID, "head_sha": SHA, "head_branch": "main",
                     "event": "workflow_dispatch", "repository": {"full_name": REPOSITORY},
                     "status": "completed", "conclusion": "success"}
@@ -147,6 +157,37 @@ class ArchiveRequestTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         observed = [call for call in self.calls() if f"repos/{REPOSITORY}/actions/runs/{RUN_ID}" in call]
         self.assertEqual(len(observed), 2)
+
+    def observations(self):
+        return sum(f"repos/{REPOSITORY}/actions/runs/{RUN_ID}" in call for call in self.calls())
+
+    def test_run_that_is_not_visible_yet_is_awaited(self):
+        result = self.request(observe_statuses=[404, 404])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), str(RUN_ID))
+        self.assertEqual(self.observations(), 3)
+        self.assertEqual(sum("POST" in call for call in self.calls()), 1)
+        self.assertNotIn("::error::", result.stderr)
+
+    def test_run_that_never_becomes_visible_is_reported(self):
+        result = self.request(observe_statuses=[404] * 200)
+        self.assert_failed(result, dispatches=1)
+        self.assertEqual(self.observations(), 7)
+        self.assertIn(RUN_URL, result.stderr)
+
+    def test_other_observation_errors_are_not_retried(self):
+        for status in (401, 403, 500):
+            with self.subTest(status=status):
+                for name in ("calls.jsonl", "observations"):
+                    (self.root / name).unlink(missing_ok=True)
+                result = self.request(observe_statuses=[status])
+                self.assert_failed(result, dispatches=1)
+                self.assertEqual(self.observations(), 1)
+                self.assertIn(f"(HTTP {status})", result.stderr)
+
+    def test_a_run_that_disappears_is_reported(self):
+        self.assert_failed(self.request(observe_statuses=[200, 404], run={"status": "queued"}), dispatches=1)
+        self.assertEqual(self.observations(), 2)
 
     def test_unprotected_branch_is_rejected(self):
         self.assert_failed(self.request(protected=False), dispatches=0)

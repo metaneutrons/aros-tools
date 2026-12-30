@@ -312,15 +312,69 @@ fn eligible_ids(
         .collect()
 }
 
-// The inventory counts and the provisioning split used to be one test, with
-// the provisioning fingerprint asserted first. That made the fingerprint a
-// gate in front of a gate: while it was stale the eight counts behind it
-// were never evaluated, and they had been wrong by 71 or 72 the whole time
-// without anything saying so. These counts do not depend on the
-// classification, so they are their own test now, and a stale pin costs the
-// two tests that really depend on it. OPEN-POINTS 7.
+/// Every declaration of the tree as `(file, macro, mmake)`, read without the
+/// collector under test: with a walk of its own and plain word splitting.
+fn declarations_read_independently(root: &Path) -> BTreeSet<(String, String, String)> {
+    let mut directories = vec![root.to_path_buf()];
+    let mut found = BTreeSet::new();
+    while let Some(directory) = directories.pop() {
+        for entry in fs::read_dir(directory).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if entry.file_type().unwrap().is_dir() {
+                directories.push(path);
+            } else if entry.file_name() == "mmakefile.src" {
+                let file = path.strip_prefix(root).unwrap().to_str().unwrap();
+                let text = String::from_utf8_lossy(&fs::read(&path).unwrap()).replace("\\\n", "");
+                for line in text.lines() {
+                    let mut words = line.split_whitespace();
+                    let Some(name) = words.next().and_then(|word| word.strip_prefix('%')) else {
+                        continue;
+                    };
+                    if !name.starts_with("build_")
+                        && !matches!(name, "make_package" | "link_kickstart")
+                    {
+                        continue;
+                    }
+                    if let Some(id) = words.find_map(|word| word.strip_prefix("mmake=")) {
+                        found.insert((file.to_owned(), name.to_owned(), id.to_owned()));
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The IDs a target may build: everything outside `arch/` and the named
+/// `arch/` directories, whose packages count only for `packages`.
+fn ids_in_directories(
+    declarations: &BTreeSet<(String, String, String)>,
+    sources: &[&str],
+    packages: &[&str],
+) -> BTreeSet<String> {
+    declarations
+        .iter()
+        .filter(|(file, name, _)| {
+            let Some(below) = file.strip_prefix("arch/") else {
+                return true;
+            };
+            let directory = below.split('/').next().unwrap();
+            if name == "make_package" || name == "link_kickstart" {
+                packages.contains(&directory)
+            } else {
+                sources.contains(&directory)
+            }
+        })
+        .map(|(_, _, id)| id.clone())
+        .collect()
+}
+
+// These inventories do not depend on the provisioning classification, so they
+// are a test of their own. They are compared with an independent reading of
+// the same tree, which keeps the check exact when the tree changes.
 #[test]
-fn current_architecture_denominators_are_pinned() {
+fn architecture_denominators_match_an_independent_reading() {
     let root = source_root();
     require_translation_submodules(&root);
     let files = find_mmakefiles(&root).unwrap();
@@ -337,7 +391,81 @@ fn current_architecture_denominators_are_pinned() {
         .map(|declaration| declaration.mmake)
         .collect();
 
-    // Build trees are excluded; these are source-owned IDs, not provisioning counts.
+    let declared = declarations_read_independently(&root);
+    assert!(declared.len() > 1000, "{}", declared.len());
+    assert_eq!(
+        global,
+        declared.iter().map(|(_, _, id)| id.clone()).collect()
+    );
+    for (scope, sources, packages) in [
+        (
+            &x86,
+            &[
+                "all-native",
+                "all-pc",
+                "i386-all",
+                "i386-native",
+                "i386-pc",
+                "x86_64-all",
+                "x86_64-native",
+                "x86_64-pc",
+            ][..],
+            &[
+                "all-native",
+                "all-pc",
+                "x86_64-all",
+                "x86_64-native",
+                "x86_64-pc",
+            ][..],
+        ),
+        (
+            &arm,
+            &[
+                "all-native",
+                "all-raspi",
+                "arm-all",
+                "arm-native",
+                "arm-raspi",
+            ],
+            &[
+                "all-native",
+                "all-raspi",
+                "arm-all",
+                "arm-native",
+                "arm-raspi",
+            ],
+        ),
+        (
+            &aarch64,
+            &[
+                "aarch64-all",
+                "aarch64-native",
+                "aarch64-raspi",
+                "all-native",
+                "all-raspi",
+                "arm-all",
+                "arm-native",
+                "arm-raspi",
+            ],
+            &[
+                "aarch64-all",
+                "aarch64-native",
+                "aarch64-raspi",
+                "all-native",
+                "all-raspi",
+            ],
+        ),
+    ] {
+        assert_eq!(
+            ids(scope, false),
+            ids_in_directories(&declared, sources, packages)
+        );
+    }
+
+    let x86_removed: BTreeSet<String> = ids(&x86, false)
+        .difference(&ids(&x86, true))
+        .cloned()
+        .collect();
     let arm_removed: BTreeSet<String> = ids(&arm, false)
         .difference(&ids(&arm, true))
         .cloned()
@@ -351,10 +479,6 @@ fn current_architecture_denominators_are_pinned() {
     for scope in [&x86, &arm, &aarch64] {
         assert!(ids(scope, true).contains("workbench-tools-aremotes"));
     }
-    assert_eq!(global.len(), 1510);
-    assert_eq!(ids(&x86, true).len(), 1356);
-    assert_eq!(ids(&arm, true).len(), 1369);
-    assert_eq!(ids(&aarch64, true).len(), 1375);
     assert!(global.contains("test-library-dummytest_auto"));
     assert!(global.contains("mesa3d-linklib-galliumvm"));
     assert!(ids(&x86, true).contains("kernel-hidd-pci-pcivmd"));
@@ -375,6 +499,11 @@ fn current_architecture_denominators_are_pinned() {
         ])
     );
     assert_eq!(aarch64_removed, arm_removed);
+    // The 32-bit companions belong to x86-64; the ESP32-P4 tool to no PC.
+    assert_eq!(
+        x86_removed,
+        BTreeSet::from(["tools-nvs-esp32p4-riscv".to_owned()])
+    );
 }
 
 // The other half: what the provisioning classification takes out of the
@@ -427,10 +556,15 @@ fn toolchain_provisioning_splits_the_target_obligations() {
         assert!(global_target.contains(id));
     }
     assert!(global_target.contains("workbench-tools-aremotes"));
-    assert_eq!(global_target.len(), 1505);
-    assert_eq!(target_ids(&x86).len(), 1351);
-    assert_eq!(target_ids(&arm).len(), 1365);
-    assert_eq!(target_ids(&aarch64).len(), 1371);
+    // The classification only splits the inventory; no ID is lost or doubled.
+    for scope in [&x86, &arm, &aarch64] {
+        let (target, provisioning) = (target_ids(scope), provisioning_ids(scope));
+        assert!(target.is_disjoint(&provisioning));
+        assert_eq!(
+            &target | &provisioning,
+            eligible_ids(&root, &files, scope, true)
+        );
+    }
     assert!(global_target.contains("mesa3d-linklib-galliumvm"));
     let common_provisioning = BTreeSet::from([
         "crosstools-compiler-rt".to_owned(),

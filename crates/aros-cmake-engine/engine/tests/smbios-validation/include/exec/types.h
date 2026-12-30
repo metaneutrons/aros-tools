@@ -9,6 +9,7 @@ typedef uint32_t ULONG;
 typedef uint64_t UQUAD;
 typedef uintptr_t IPTR;
 typedef int BOOL;
+typedef void *APTR;
 
 #define FALSE 0
 #define TRUE 1

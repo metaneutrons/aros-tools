@@ -12,7 +12,8 @@ set(_runtime_id runtime-owner)
 
 # Source-owned ABI headers follow MetaMake's architecture selection: Make never
 # reads another architecture's mmakefiles, so such a module keeps the bootstrap
-# headers and stays out of the public-includes barrier.
+# headers and stays out of the public-includes barrier. It may generate its
+# headers for itself, but must not publish them.
 if(TEST_ABI_ARCH_PROBE)
     foreach(_probe IN ITEMS foreign selected)
         if(_probe STREQUAL "foreign")
@@ -28,7 +29,15 @@ if(TEST_ABI_ARCH_PROBE)
             MMAKE_ID ${_probe}-probe
             DIRECTORY "${_probe_dir}")
     endforeach()
-    if(TARGET foreign-probe-includes-generated)
+    foreach(_header IN ITEMS clib/version_protos.h defines/version.h
+            defines/version_LVO.h inline/version.h proto/version.h)
+        string(SHA256 _key "${AROS_SDK_INCLUDE_DIR}/${_header}")
+        get_property(_owner GLOBAL PROPERTY "AROS_GENMODULE_PUBLISHED_HEADER_${_key}")
+        if(NOT _owner STREQUAL "selected-probe-includes-generated")
+            message(FATAL_ERROR "${_header} belongs to '${_owner}', not to the selected architecture")
+        endif()
+    endforeach()
+    if(TARGET foreign-probe-includes)
         message(FATAL_ERROR "a foreign-architecture module took ownership of its ABI headers")
     endif()
     if(NOT TARGET selected-probe-includes-generated)
