@@ -29,6 +29,14 @@ _expect("LLVM flags" "${_flags}" --target=x86_64-unknown-aros
 # clang knows no code model for the 32-bit companion CPU.
 aros_llvm_target_flags(_flags x86_64)
 _expect("LLVM language flags" "${_flags}" "-Xarch_x86_64 -mcmodel=large -mno-red-zone")
+# A compiler that ignores -Xarch_ must not lose the code model.
+find_program(_true NAMES true REQUIRED)
+find_program(_false NAMES false REQUIRED)
+aros_llvm_target_flags(_flags x86_64 "${_true}")
+_expect("LLVM language flags, -Xarch_ known" "${_flags}"
+    "-Xarch_x86_64 -mcmodel=large -mno-red-zone")
+aros_llvm_target_flags(_flags x86_64 "${_false}")
+_expect("LLVM language flags, -Xarch_ ignored" "${_flags}" "-mcmodel=large -mno-red-zone")
 aros_target_32bit_isa_flags(_flags_32)
 _expect("LLVM 32-bit flags" "${_flags_32}"
     --target=i386-unknown-aros -Wno-unused-command-line-argument)
