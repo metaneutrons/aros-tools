@@ -155,6 +155,24 @@ int port_sdk;
 add_library(port-sdk OBJECT "${AROS_SOURCE_DIR}/port-sdk.c")
 aros_apply_includes(port-sdk INCLUDES "${_port}" "${AROS_SDK_INCLUDE_DIR}")
 
+# Architecture objects are linked in the order of their names, whatever the
+# recipe says and whatever directory they come from.
+file(MAKE_DIRECTORY "${AROS_SOURCE_DIR}/arch/order-a" "${AROS_SOURCE_DIR}/arch/order-b")
+foreach(_file IN ITEMS order-a/zz order-a/mm order-b/aa)
+    file(WRITE "${AROS_SOURCE_DIR}/arch/${_file}.c" "int order;\n")
+endforeach()
+aros_resolve_arch_sources(_ordered _unused "${AROS_SOURCE_DIR}"
+    ARCH_SOURCES "pc|arch/order-a|zz,mm" "pc|arch/order-b|aa")
+list(REMOVE_ITEM _ordered "")
+set(_names "")
+foreach(_file IN LISTS _ordered)
+    get_filename_component(_name "${_file}" NAME_WE)
+    list(APPEND _names "${_name}")
+endforeach()
+if(NOT "${_names}" STREQUAL "aa;mm;zz")
+    message(FATAL_ERROR "architecture sources are not sorted by name: ${_names}")
+endif()
+
 # A directory that a recipe names with -iquote only serves "..." and not <...>.
 set(_quoted "${AROS_PORTS_DIR}/port/quoted")
 file(MAKE_DIRECTORY "${_quoted}")

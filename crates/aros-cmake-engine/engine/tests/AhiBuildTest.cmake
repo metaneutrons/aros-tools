@@ -88,8 +88,13 @@ foreach(_mode IN ITEMS x86_64 arm aarch64)
     endif()
     file(READ "${_build}/gen/configure/workbench/devs/AHI/${_mode}/ahi-cc"
         _wrapper_content)
+    # Only aarch64 lets the first of several definitions win.
+    set(_link_options "")
+    if(_mode STREQUAL "aarch64")
+        set(_link_options "'--allow-multiple-definition' ")
+    endif()
     string(FIND "${_wrapper_content}"
-        "/mock-collect.sh' '--ld' '${_build}/fixture-tools/ld.lld' '--' '-r' '-m' '" _at)
+        "/mock-collect.sh' '--ld' '${_build}/fixture-tools/ld.lld' '--' '-r' ${_link_options}'-m' '" _at)
     if(_at EQUAL -1)
         message(FATAL_ERROR "AHI ${_mode} wrapper bypasses the collector")
     endif()

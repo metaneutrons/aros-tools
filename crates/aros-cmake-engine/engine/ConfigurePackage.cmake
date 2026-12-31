@@ -51,11 +51,17 @@ function(_aros_configure_package_tools out_dependencies)
             -fno-strict-aliasing -fno-common -fno-stack-protector)
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_FLAGS ${_flags})
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_COMPILER "${CMAKE_C_COMPILER}")
+        _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_LINKER "${AROS_CONFIGURE_LD}")
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_LINK ${_link})
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_LIBRARIES
             "${_AROS_CONFIGURE_TOOLS}/libraries")
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_LIBRARY_DIR
             "${AROS_DEVELOPER_LIB_DIR}")
+        if(AROS_TOOLCHAIN STREQUAL "gnu")
+            set(_AROS_CONFIGURE_FAMILY gnu)
+        else()
+            set(_AROS_CONFIGURE_FAMILY llvm)
+        endif()
         configure_file("${_AROS_CONFIGURE_PACKAGE_DIR}/configure-package-cc.sh.in"
             "${AROS_CONFIGURE_CC}" @ONLY)
         file(CHMOD "${AROS_CONFIGURE_CC}" PERMISSIONS

@@ -53,6 +53,17 @@ _expect("GNU standalone link" "${_link}" /tools/x86_64-aros-ld -static
 aros_find_target_tool(_nm nm)
 _expect("GNU nm" "${_nm}" /tools/target-nm)
 
+# LDFLAGS of config/make.cfg.in: only aarch64 lets the first definition win.
+set(AROS_TARGET_CPU aarch64)
+aros_target_link_command(_link ignore)
+_expect("aarch64 GNU link" "${_link}" /tools/collect -Ur --allow-multiple-definition)
+set(AROS_TOOLCHAIN llvm)
+aros_target_link_command(_link error)
+_expect("aarch64 LLVM link" "${_link}" /tools/collect --ld /tools/ld.lld
+    --undefined-symbols error -- -r --allow-multiple-definition)
+set(AROS_TOOLCHAIN gnu)
+set(AROS_TARGET_CPU x86_64)
+
 # An option without a known linker spelling must stop the configuration.
 if(PROBE)
     aros_standalone_link_command(_link -mcmodel=kernel)
