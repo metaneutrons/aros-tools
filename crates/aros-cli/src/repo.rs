@@ -129,6 +129,10 @@ mod tests {
                 "rpi-aarch64",
                 "arm-raspi",
                 "opensbi-riscv64",
+                "pc-x86_64-gnu",
+                "rpi-aarch64-gnu",
+                "arm-raspi-gnu",
+                "esp32p4",
                 "esp32p4-guition",
                 "esp32p4-jc1060p470c-v1",
                 "esp32p4-jc1060p470c-v2"

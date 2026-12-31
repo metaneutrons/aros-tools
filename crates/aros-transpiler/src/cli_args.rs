@@ -123,6 +123,14 @@ pub struct Args {
     #[arg(long = "target-rust-ver")]
     pub target_rust_ver: Option<String>,
 
+    /// Version of the target GCC (MetaMake TARGET_GCC_VER)
+    #[arg(long = "target-gcc-ver")]
+    pub target_gcc_ver: Option<String>,
+
+    /// Version of the target binutils (MetaMake TARGET_BINUTILS_VER)
+    #[arg(long = "target-binutils-ver")]
+    pub target_binutils_ver: Option<String>,
+
     /// The build directory of the calling engine. A native invocation excludes
     /// it from MetaMake discovery by exact path when it lies inside the source
     /// tree, because its generated files are not source recipes.

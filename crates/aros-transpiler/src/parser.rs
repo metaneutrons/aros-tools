@@ -620,6 +620,17 @@ impl TargetContext {
         )
     }
 
+    /// Bind the versions of a GNU toolchain. An empty value means that the
+    /// selected toolchain has none.
+    pub fn bind_gnu_versions(&mut self, gcc: Option<&str>, binutils: Option<&str>) {
+        for (name, version) in [("TARGET_GCC_VER", gcc), ("TARGET_BINUTILS_VER", binutils)] {
+            if let Some(version) = version.filter(|version| !version.is_empty()) {
+                self.make_variables
+                    .insert(name.to_owned(), version.to_owned());
+            }
+        }
+    }
+
     /// The value of one target parameter, for callers outside this module that
     /// have to decide a Make conditional on it.
     #[must_use]

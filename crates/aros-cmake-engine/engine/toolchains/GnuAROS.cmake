@@ -671,6 +671,10 @@ if(NOT _aros_gnu_riscv_target)
     set(_manifest_target_atomic_abi "")
     set(_manifest_target_x3_reg_usage "")
 endif()
+set(AROS_GNU_GCC_VERSION "${_manifest_compiler_gcc_version}" CACHE INTERNAL
+    "GCC version of the toolchain manifest" FORCE)
+set(AROS_GNU_BINUTILS_VERSION "${_manifest_compiler_binutils_version}" CACHE INTERNAL
+    "Binutils version of the toolchain manifest" FORCE)
 set(AROS_GNU_TARGET_ARCHITECTURE "${_manifest_target_architecture}" CACHE INTERNAL
     "Source-pinned GNU RISC-V architecture attribute" FORCE)
 set(AROS_GNU_TARGET_ATOMIC_ABI "${_manifest_target_atomic_abi}" CACHE INTERNAL

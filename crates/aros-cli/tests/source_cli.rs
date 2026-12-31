@@ -708,7 +708,7 @@ fn sync_qualifies_a_pristine_upstream_candidate_with_built_in_profiles() {
             .targets
             .len()
     );
-    assert!(String::from_utf8_lossy(&output.stdout).contains("7 declared target profile(s)"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("11 declared target profile(s)"));
 }
 
 #[test]

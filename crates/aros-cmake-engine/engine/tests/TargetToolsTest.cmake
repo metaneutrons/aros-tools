@@ -16,7 +16,7 @@ set(AROS_LINKER_BIN /tools/x86_64-aros-ld)
 set(AROS_GNU_TARGET_COMPILE_OPTIONS -m64)
 set(AROS_TARGET_CPU x86_64)
 set(AROS_TARGET_TRIPLE x86_64-unknown-aros)
-set(_driver -m32 -nostdlib "-Wl,-T,/boot.lds" "-Wl,-Map,/boot.map" -L/lib32)
+set(_driver -m32 -nostdlib "-Wl,-T,/boot.lds" "-Wl,-Map,/boot.map" -L/lib32 -static-libgcc)
 
 set(AROS_TOOLCHAIN llvm)
 aros_target_isa_flags(_flags)

@@ -267,6 +267,13 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         target_rust: args.target_rust.clone(),
         target_rust_ver: args.target_rust_ver.clone(),
     });
+    // Configure substitutes both into target.cfg. Recipes compare them.
+    if let Some(target) = &mut target {
+        target.bind_gnu_versions(
+            args.target_gcc_ver.as_deref(),
+            args.target_binutils_ver.as_deref(),
+        );
+    }
     let native_contract =
         load_native_selection(args, target.as_ref()).map_err(native_selection_input_error)?;
     if native_contract.is_none() {

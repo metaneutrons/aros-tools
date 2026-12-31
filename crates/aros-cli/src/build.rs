@@ -1072,7 +1072,7 @@ mod tests {
                 profile_cache_variables(&profile, BuildType::Release)
                     .into_iter()
                     .collect();
-            let family = if profile.platform == "esp32p4" {
+            let family = if profile.platform == "esp32p4" || profile.name.ends_with("-gnu") {
                 "gnu"
             } else {
                 "llvm"

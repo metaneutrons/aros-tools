@@ -221,6 +221,8 @@ fn transpiler_invocations_carry_explicit_upstream_selectors() {
         "--target-llvm-runtimes-style",
         "--target-rust",
         "--target-rust-ver",
+        "--target-gcc-ver",
+        "--target-binutils-ver",
     ] {
         assert_eq!(
             cmake.matches(&format!("\"{flag}\"")).count(),
