@@ -47,7 +47,7 @@ $CC --version || exit 1
 cat >Makefile <<EOF
 all: hello boot.o
 hello: ; $CC $CFLAGS -o hello "$(dirname "$0")/hello.c" -lextra
-boot.o: ; $CC --target=i386-pc-linux-gnu -c boot.c -o boot.o
+boot.o: ; $CC --target=i386-pc-linux-gnu -Wa,--32 -c boot.c -o boot.o
 install:
 	mkdir -p "\$(DESTDIR)\$(bindir)"
 	cp hello boot.o "\$(DESTDIR)\$(bindir)"
