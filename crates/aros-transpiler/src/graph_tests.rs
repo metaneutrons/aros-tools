@@ -2175,7 +2175,7 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
         skipped_packages
             .iter()
             .any(|reason| reason.contains("kernel-package-esp32p4-riscv")
-                && reason.contains("is guarded by an unresolved Make conditional"))
+                && reason.contains("output $(P4_BSP_PACKAGE)"))
     );
     let sbi = root.join("arch/riscv64-sbi/boot/mmakefile.src").is_file();
     assert_eq!(packages.len(), if sbi { 14 } else { 15 });

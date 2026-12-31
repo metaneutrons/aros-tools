@@ -70,7 +70,7 @@ pub(super) fn parse_mmakefile_impl(
     let content = if target.is_some_and(|t| !t.native_configuration_inputs.is_empty()) {
         content
     } else {
-        crate::local_make_includes::inline_settings_files(&content, root)
+        crate::local_make_includes::inline_settings_files(&content, path, root)
             .into_owned()
             .into()
     };

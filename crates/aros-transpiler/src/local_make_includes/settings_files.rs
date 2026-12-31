@@ -12,15 +12,18 @@ use std::path::{Component, Path};
 
 /// Replaces the includes of literal `$(SRCDIR)/<path>.mk` files.
 ///
+/// A file beside the recipe belongs to that recipe alone. It keeps its own
+/// reader, which takes constants only and reports everything else.
+///
 /// A file that needs more than assignments, conditionals and `$(error)`
 /// guards stays an include.
-pub fn inline_settings_files<'a>(content: &'a str, root: &Path) -> Cow<'a, str> {
+pub fn inline_settings_files<'a>(content: &'a str, recipe: &Path, root: &Path) -> Cow<'a, str> {
     if !content.contains(".mk") {
         return Cow::Borrowed(content);
     }
     let mut output = String::with_capacity(content.len());
     for chunk in content.split_inclusive('\n') {
-        if let Some(text) = settings_text(chunk, root) {
+        if let Some(text) = settings_text(chunk, recipe, root) {
             output.push_str(&text);
             if !output.ends_with('\n') {
                 output.push('\n');
@@ -32,8 +35,11 @@ pub fn inline_settings_files<'a>(content: &'a str, root: &Path) -> Cow<'a, str> 
     Cow::Owned(output)
 }
 
-fn settings_text(line: &str, root: &Path) -> Option<String> {
+fn settings_text(line: &str, recipe: &Path, root: &Path) -> Option<String> {
     let file = settings_path(parse_include_directive(line.trim_end())?.path)?;
+    if root.join(file).parent() == recipe.parent() {
+        return None;
+    }
     let root = std::fs::canonicalize(root).ok()?;
     let path = std::fs::canonicalize(root.join(file)).ok()?;
     if !path.starts_with(&root) {
@@ -114,6 +120,7 @@ fn guard_of(lines: &[&str], at: usize, name: &str) -> Option<std::ops::RangeIncl
 mod tests {
     use super::inline_settings_files;
     use crate::make_vars::collect_vars_impl;
+    use std::path::Path;
 
     const SETTINGS: &str = "\
 BOARD ?= first
@@ -137,12 +144,16 @@ endif
         tree
     }
 
+    fn inline<'a>(recipe: &'a str, root: &Path) -> std::borrow::Cow<'a, str> {
+        inline_settings_files(recipe, &root.join("arch/boot/mmakefile.src"), root)
+    }
+
     const RECIPE: &str = "include $(SRCDIR)/arch/board/board.mk\nFLAGS := $(BOARD_CPPFLAGS)\n";
 
     #[test]
     fn a_recipe_sees_the_settings_of_a_shared_file() {
         let tree = tree(SETTINGS);
-        let text = inline_settings_files(RECIPE, tree.path());
+        let text = inline(RECIPE, tree.path());
         let context = crate::testing::target_context("riscv32", "board", "");
         let (scope, states) = collect_vars_impl(&text, Some(&context));
         let last = text.lines().count() - 1;
@@ -169,7 +180,7 @@ endif
             "include $(SRCDIR)/other.mk\n",
         ] {
             let tree = tree(settings);
-            assert_eq!(inline_settings_files(RECIPE, tree.path()), RECIPE);
+            assert_eq!(inline(RECIPE, tree.path()), RECIPE);
         }
     }
 
@@ -183,7 +194,14 @@ endif
             "$(SRCDIR)/arch/board/missing.mk",
         ] {
             let recipe = format!("include {path}\n");
-            assert_eq!(inline_settings_files(&recipe, tree.path()), recipe);
+            assert_eq!(inline(&recipe, tree.path()), recipe);
         }
+    }
+
+    #[test]
+    fn a_file_beside_the_recipe_keeps_its_own_reader() {
+        let tree = tree(SETTINGS);
+        let recipe = tree.path().join("arch/board/mmakefile.src");
+        assert_eq!(inline_settings_files(RECIPE, &recipe, tree.path()), RECIPE);
     }
 }
