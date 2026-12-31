@@ -246,6 +246,9 @@ pub struct TargetDefinition {
     /// Include directories from the mmakefile's `USER_INCLUDES`, already
     /// rendered as CMake paths.
     pub include_dirs: Vec<String>,
+    /// The entries of `include_dirs` that the recipe names with `-iquote` only.
+    #[serde(default)]
+    pub quote_include_dirs: Vec<String>,
     /// `modname` keys whose `%set_archincludes` declarations this target needs,
     /// requested via `%get_archincludes`.
     pub arch_modules: Vec<String>,

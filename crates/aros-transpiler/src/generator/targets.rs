@@ -90,6 +90,15 @@ pub(super) fn emit_concrete_targets(
             writeln!(out, ")\n").unwrap();
             continue;
         }
+        // Read by aros_apply_includes() for every object this macro adds.
+        if !target.quote_include_dirs.is_empty() {
+            let dirs: Vec<String> = target
+                .quote_include_dirs
+                .iter()
+                .map(|dir| cmake_arg(dir))
+                .collect();
+            writeln!(out, "set(AROS_QUOTE_INCLUDES {})", dirs.join(" ")).unwrap();
+        }
         writeln!(out, "{macro_name}(").unwrap();
         writeln!(out, "    TARGET {}", target.target_name).unwrap();
         writeln!(out, "    MMAKE_ID {}", target.mmake_name).unwrap();
@@ -386,6 +395,9 @@ pub(super) fn emit_concrete_targets(
         }
 
         writeln!(out, ")").unwrap();
+        if !target.quote_include_dirs.is_empty() {
+            writeln!(out, "unset(AROS_QUOTE_INCLUDES)").unwrap();
+        }
         if target.resident_entry {
             writeln!(
                 out,

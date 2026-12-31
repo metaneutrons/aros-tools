@@ -764,6 +764,12 @@ pub(super) fn collect_modules(inputs: DeclarationInputs<'_>, outputs: Declaratio
                 d.extend(opts_include_dirs.iter().cloned());
                 d
             },
+            quote_include_dirs: declaration_includes
+                .quote_only
+                .iter()
+                .filter(|dir| !opts_include_dirs.contains(dir))
+                .cloned()
+                .collect(),
             arch_modules: declaration_includes.arch_modules,
             arch_includes: opts_arch_includes.clone(),
             defines: declaration_flags.defines,

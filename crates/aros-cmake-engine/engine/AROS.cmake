@@ -2054,6 +2054,12 @@ function(aros_apply_includes target_name)
     # when the runtime namespace is correctly marked SYSTEM. Explicit source
     # INCLUDES and ARCH_INCLUDES retain their ordinary angle-header lookup.
     set(DIRS ${ARCH_DIRS} ${GENERIC_DIRS})
+    # What a recipe names with -iquote only stays out of the <...> lookup. BFS
+    # keeps a <stdint.h> of its own in such a directory.
+    if(AROS_QUOTE_INCLUDES)
+        list(REMOVE_ITEM DIRS ${AROS_QUOTE_INCLUDES})
+        list(REMOVE_ITEM _port_includes ${AROS_QUOTE_INCLUDES})
+    endif()
 
     if(DIRS)
         list(REMOVE_DUPLICATES DIRS)
@@ -2108,7 +2114,8 @@ function(aros_apply_includes target_name)
         ${GEN_DIRS} ${ARCH_DIRS} ${NAMESPACE_DIRS}
         ${GENERIC_DIRS} ${FALLBACK_DIRS})
     if(_port_includes)
-        set(QUOTE_DIRS ${GEN_DIRS} ${ARCH_DIRS} ${NAMESPACE_DIRS} ${FALLBACK_DIRS})
+        set(QUOTE_DIRS ${GEN_DIRS} ${ARCH_DIRS} ${NAMESPACE_DIRS}
+            ${AROS_QUOTE_INCLUDES} ${FALLBACK_DIRS})
         list(REMOVE_ITEM QUOTE_DIRS ${_port_includes})
     endif()
     if(QUOTE_DIRS)
