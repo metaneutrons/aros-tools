@@ -343,6 +343,43 @@ fn host_program_compiler_role_and_dependencies_survive_cmake_generation() {
 }
 
 #[test]
+fn quote_only_directories_surround_the_builder_call() {
+    let tree = TempTree::new();
+    let module = tree.0.join("fixture");
+    fs::create_dir_all(&module).unwrap();
+    fs::write(module.join("demo.c"), "int main(void) { return 0; }\n").unwrap();
+    let file = module.join("mmakefile.src");
+    let generate = |includes: &str| {
+        fs::write(
+            &file,
+            format!(
+                "USER_INCLUDES := {includes}\n\
+                 %build_prog mmake=fixture-demo progname=Demo files=demo\n"
+            ),
+        )
+        .unwrap();
+        let parsed = parse_mmakefile_with_dirs(&file, &tree.0, &DirVars::load(&tree.0)).unwrap();
+        let mut graph = DependencyGraph::new();
+        for target in parsed.targets {
+            graph.add_target(target);
+        }
+        generate_cmake(&graph)
+    };
+
+    let cmake = generate("-I$(SRCDIR)/include -iquote $(SRCDIR)/private");
+    let call = cmake
+        .split("set(AROS_QUOTE_INCLUDES \"${AROS_SOURCE_DIR}/private\")\naros_add_program(")
+        .nth(1)
+        .and_then(|rest| rest.split("\n)\nunset(AROS_QUOTE_INCLUDES)\n").next())
+        .unwrap_or_else(|| panic!("the call is not enclosed:\n{cmake}"));
+    assert!(
+        call.contains("INCLUDES \"${AROS_SOURCE_DIR}/include\" \"${AROS_SOURCE_DIR}/private\""),
+        "{call}"
+    );
+    assert!(!generate("-I$(SRCDIR)/include").contains("AROS_QUOTE_INCLUDES"));
+}
+
+#[test]
 fn module_macro_metadata_precedes_each_concrete_builder_without_inference() {
     let tree = TempTree::new();
     let module = tree.0.join("arch/all-pc/module-forms");

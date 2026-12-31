@@ -56,6 +56,7 @@ impl Plan {
             name.clone_into(&mut provider.target_name);
             provider.source_files.clear();
             provider.include_dirs.clear();
+            provider.quote_include_dirs.clear();
             provider.defines.clear();
             provider.compile_options.clear();
             provider.linklib_output_dir = Some(dir.to_owned());

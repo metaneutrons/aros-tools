@@ -97,7 +97,7 @@ impl<'a> ImportedPaths<'a> {
         &self,
         line: usize,
         rel_dir: &Path,
-    ) -> Option<(&VarScope, usize, Vec<String>)> {
+    ) -> Option<(&VarScope, usize, super::IncludeSet)> {
         let owner = self.compiler_owner.as_ref()?;
         let at = *self.lines.get(&line)?;
         let includes = super::collect_includes_at(&self.joined, &self.scope, at, rel_dir);
@@ -120,7 +120,7 @@ impl<'a> ImportedPaths<'a> {
         (providers.next().is_none()
             && fetch.dir == *owner
             && ports.iter().all(|path| owns(path, fetch)))
-        .then_some((&self.scope, at, includes.dirs))
+        .then_some((&self.scope, at, includes))
     }
 
     /// The aligned declaration with its complete recipe text and line states.
