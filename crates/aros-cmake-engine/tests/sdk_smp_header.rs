@@ -75,8 +75,10 @@ fn bootstrap_target(
          set(AROS_GENINC_DIR \"${CMAKE_BINARY_DIR}/GENINCDIR\")\n\
          set(AROS_ABI_FLAVOUR \"${FLAVOUR}\")\n\
          set(AROS_ABI_PLATFORM_SMP \"${PLATFORM_SMP}\")\n\
-         set(AROS_NATIVE_BUILD_EXEC_SMP OFF)\n\
-         set(AROS_NATIVE_CONSUMER_EXEC_SMP \"${EXEC_SMP}\")\n\
+         if(NOT EXEC_SMP STREQUAL \"\")\n\
+           set(AROS_NATIVE_BUILD_EXEC_SMP OFF)\n\
+           set(AROS_NATIVE_CONSUMER_EXEC_SMP \"${EXEC_SMP}\")\n\
+         endif()\n\
          set(AROS_GENMODULE_BIN \"${ROOT}/genmodule-mock\")\n\
          include(\"${ENGINE}/BootstrapSDK.cmake\")\n\
          aros_bootstrap_sdk_includes()\n\
@@ -251,6 +253,25 @@ fn bootstrap_rejects_unknown_abi_selectors_before_success_publication() {
             "{}",
             cmake_output(&probe.output)
         );
+    }
+}
+
+#[test]
+#[ignore = "requires the AROS_TEST_SOURCE_ROOT configure inputs"]
+fn exec_smp_follows_the_configure_arm_without_a_contract() {
+    let source = PathBuf::from(std::env::var_os("AROS_TEST_SOURCE_ROOT").unwrap());
+    for (cpu, platform, exec_smp) in [
+        ("riscv", "esp32p4", true),
+        // These set it for one variant only, or not at all.
+        ("x86_64", "pc", false),
+        ("aarch64", "raspi", false),
+        ("riscv", "virt", false),
+    ] {
+        let probe = bootstrap_target(cpu, platform, "standalone", "ON", "", Some(&source));
+        assert_header_flags(&probe, true, exec_smp);
+        // A contract that says otherwise wins.
+        let probe = bootstrap_target(cpu, platform, "standalone", "ON", "OFF", Some(&source));
+        assert_header_flags(&probe, true, false);
     }
 }
 

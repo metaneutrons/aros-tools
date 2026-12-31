@@ -78,6 +78,40 @@ function(aros_riscv_privilege_config cpu platform output)
     set(${output} "${_define}" PARENT_SCOPE)
 endfunction()
 
+# Whether Exec runs on several CPUs. A native contract states it. Otherwise it
+# is what configure.in sets for the platform without a condition: only such an
+# assignment stands at the first indentation level of the platform's case arm.
+# One inside a nested case depends on a variant that this build does not select.
+function(aros_exec_smp_config platform output)
+    set(_define "#define __AROSEXEC_SMP__")
+    set(_smp OFF)
+    if(AROS_NATIVE_BUILD_EXEC_SMP OR AROS_NATIVE_CONSUMER_EXEC_SMP)
+        set(_smp ON)
+    elseif(NOT DEFINED AROS_NATIVE_BUILD_EXEC_SMP AND
+           NOT DEFINED AROS_NATIVE_CONSUMER_EXEC_SMP AND
+           EXISTS "${AROS_SOURCE_DIR}/configure.in")
+        set(_in_arm OFF)
+        file(STRINGS "${AROS_SOURCE_DIR}/configure.in" _lines
+            REGEX "^    [a-z0-9|-]+\\)$|^        ENABLE_EXECSMP=")
+        foreach(_line IN LISTS _lines)
+            if(_line MATCHES "^    ([a-z0-9|-]+)\\)$")
+                string(REPLACE "|" ";" _names "${CMAKE_MATCH_1}")
+                set(_in_arm OFF)
+                if(platform IN_LIST _names)
+                    set(_in_arm ON)
+                endif()
+            elseif(_in_arm AND _line STREQUAL "        ENABLE_EXECSMP=\"${_define}\"")
+                set(_smp ON)
+            endif()
+        endforeach()
+    endif()
+    if(_smp)
+        set(${output} "${_define}" PARENT_SCOPE)
+    else()
+        set(${output} "" PARENT_SCOPE)
+    endif()
+endfunction()
+
 # aros_generate_asm_header(<sdk_inc> <geninc>)
 #
 # Compiles compiler/include/asm.c to assembly and turns the .ascii strings it
@@ -264,13 +298,15 @@ function(aros_bootstrap_sdk_includes)
         "${AROS_SOURCE_DIR}/compiler/include/asm/cpu.h"
         "${GEN_INC}/asm/cpu.h"
         ONLY_IF_DIFFERENT)
+    # The SMP execution path is a separate switch from the ABI padding below.
+    aros_exec_smp_config("${AROS_TARGET_PLATFORM}" _aros_exec_smp)
     if(EXISTS "${SDK_INC}/exec/execbase.inc")
         file(COPY_FILE "${SDK_INC}/exec/execbase.inc"
             "${SDK_INC}/exec/execbase.h" ONLY_IF_DIFFERENT)
         # compiler/include/mmakefile.src removes the fields an SMP Exec does
         # not keep, line by line, when it stages execbase.h. asm.c, which is
         # compiled below against this copy, must see the same layout.
-        if(AROS_NATIVE_BUILD_EXEC_SMP OR AROS_NATIVE_CONSUMER_EXEC_SMP)
+        if(_aros_exec_smp)
             file(READ "${SDK_INC}/exec/execbase.h" _execbase)
             string(ASCII 10 _nl)
             set(_smp_fields ThisTask Quantum Elapsed IDNestCnt TDNestCnt)
@@ -398,12 +434,6 @@ function(aros_bootstrap_sdk_includes)
         _aros_platform_abi)
     aros_riscv_privilege_config("${AROS_TARGET_CPU}" "${AROS_TARGET_PLATFORM}"
         _aros_riscv_privilege)
-    # The SMP execution path is a separate switch from the ABI padding above.
-    # Only a native contract declares it, through ENABLE_EXECSMP.
-    set(_aros_exec_smp "")
-    if(AROS_NATIVE_BUILD_EXEC_SMP OR AROS_NATIVE_CONSUMER_EXEC_SMP)
-        set(_aros_exec_smp "#define __AROSEXEC_SMP__")
-    endif()
 
     set(CONFIG_H "${SDK_INC}/aros/config.h")
     # This header is consumed below, during the same configure pass, by
