@@ -41,6 +41,11 @@ fn both_compiler_families_get_their_own_tool_switches() {
 }
 
 #[test]
+fn generated_sources_are_no_configure_inputs() {
+    run_embedded_kobj_contract_test("GeneratedSourceReconfigureTest.cmake");
+}
+
+#[test]
 fn literal_objects_bind_independent_source_dependencies_and_incremental_headers() {
     run_embedded_kobj_contract_test("LiteralDependencyBindingsTest.cmake");
 }

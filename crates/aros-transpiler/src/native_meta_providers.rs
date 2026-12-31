@@ -423,6 +423,7 @@ mod tests {
             canonical_linklib_eligible: false,
             compiler_flags: Vec::new(),
             include_dirs: Vec::new(),
+            quote_include_dirs: Vec::new(),
             arch_modules: Vec::new(),
             arch_includes: Vec::new(),
             defines: Vec::new(),

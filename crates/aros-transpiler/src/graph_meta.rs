@@ -196,6 +196,40 @@ impl DependencyGraph {
         }
     }
 
+    /// Gives the include flags of a lane to the lane that pulls them in.
+    ///
+    /// The flags have a metatarget of their own. The rule
+    /// `<mainmmake>-<b>-set-archincludes : <mainmmake>-<a>-set-archincludes`
+    /// is for them what `resolve_arch_lane_attachments` follows for sources.
+    fn attach_arch_includes(&mut self) {
+        const SUFFIX: &str = "-set-archincludes";
+        for decls in self.arch_decls.values_mut() {
+            let mut attached: Vec<ArchIncludeDecl> = Vec::new();
+            for decl in decls.iter() {
+                let lane = format!("{}-{}{SUFFIX}", decl.mainmmake, decl.tag);
+                for (consumer, dependencies) in &self.meta_targets {
+                    let puller = consumer.strip_suffix(SUFFIX).and_then(|name| {
+                        name.strip_prefix(decl.mainmmake.as_str())?
+                            .strip_prefix('-')
+                    });
+                    let Some(puller) = puller.filter(|puller| *puller != decl.tag) else {
+                        continue;
+                    };
+                    let known = decls.iter().any(|other| {
+                        other.mainmmake == decl.mainmmake && super::names_lane(puller, &other.tag)
+                    });
+                    if known && dependencies.contains(&lane) {
+                        attached.push(ArchIncludeDecl {
+                            tag: puller.to_owned(),
+                            ..decl.clone()
+                        });
+                    }
+                }
+            }
+            decls.extend(attached);
+        }
+    }
+
     /// Resolves each target's `%get_archincludes` requests against the
     /// declarations collected from the whole tree.
     ///
@@ -204,8 +238,14 @@ impl DependencyGraph {
     /// under different `mainmmake` values. Results are ordered by `pri`, which
     /// is the order the Make build's wildcard glob produces.
     pub fn resolve_arch_includes(&mut self) {
+        self.attach_arch_includes();
         for decls in self.arch_decls.values_mut() {
-            decls.sort_by(|a, b| a.pri.cmp(&b.pri).then_with(|| a.dir.cmp(&b.dir)));
+            decls.sort_by(|a, b| {
+                a.pri
+                    .cmp(&b.pri)
+                    .then_with(|| a.dir.cmp(&b.dir))
+                    .then_with(|| a.tag.cmp(&b.tag))
+            });
         }
 
         for target in self.targets.values_mut() {

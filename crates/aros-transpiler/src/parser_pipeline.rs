@@ -66,6 +66,14 @@ pub(super) fn parse_mmakefile_impl(
 ) -> Result<ParsedMmakefile> {
     let (content, source_sha256) = aros_common::text::read_source_with_sha256(path)?;
     let content = crate::composite_macros::inline(&content, path, root);
+    // A build contract seals its configuration files and binds them itself.
+    let content = if target.is_some_and(|t| !t.native_configuration_inputs.is_empty()) {
+        content
+    } else {
+        crate::local_make_includes::inline_settings_files(&content, path, root)
+            .into_owned()
+            .into()
+    };
     let disabled_meta_owners = crate::native_meta_providers::disabled_owners(&content);
     let parent_dir = path.parent().unwrap_or_else(|| Path::new("."));
     let rel_dir = parent_dir

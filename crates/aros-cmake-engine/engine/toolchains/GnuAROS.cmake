@@ -662,9 +662,12 @@ elseif(AROS_TARGET_CPU STREQUAL "aarch64")
     # ISA_AARCH64_FLAGS of configure.in, for the same reason.
     set(AROS_GNU_TARGET_COMPILE_OPTIONS "-mabi=lp64;-mcmodel=large;-mno-outline-atomics")
 else()
-    # The same ARMv7 hard-float selection the LLVM build uses for arm-raspi.
+    # The same ARMv7 hard-float selection the LLVM build uses for arm-raspi,
+    # with -marm and the byte order from ISA_ARM_FLAGS of configure.in. GCC
+    # selects a runtime by those two as well: without them it answers with the
+    # default libgcc, which passes floating-point arguments in core registers.
     set(AROS_GNU_TARGET_COMPILE_OPTIONS
-        "-mcpu=cortex-a7;-mfpu=neon-vfpv4;-mfloat-abi=hard")
+        "-marm;-mlittle-endian;-mcpu=cortex-a7;-mfpu=neon-vfpv4;-mfloat-abi=hard")
 endif()
 if(NOT _aros_gnu_riscv_target)
     set(_manifest_target_architecture "")

@@ -571,8 +571,14 @@ include("${CMAKE_CURRENT_LIST_DIR}/BuildTimestamp.cmake")
 
 # Native GNU target.cfg leaves GCC's builtin selection to the recipe.
 # A global -ffreestanding also disables builtins, even without -fno-builtin.
+#
+# Only C is freestanding, as in upstream's configure. C++ code uses the C++
+# library. The one of GCC refuses a freestanding compiler, Clang then mangles
+# main and reports standard features such as _Complex as extensions.
+set(AROS_FREESTANDING_C_OPTION
+    "$<$<NOT:$<COMPILE_LANGUAGE:CXX>>:-ffreestanding>")
 if(NOT (AROS_NATIVE_BUILD_CONTRACT_VALIDATED AND AROS_TOOLCHAIN STREQUAL "gnu"))
-    add_compile_options(-ffreestanding -fno-builtin -fno-strict-aliasing)
+    add_compile_options("${AROS_FREESTANDING_C_OPTION}" -fno-builtin -fno-strict-aliasing)
 else()
     # Make records source and generated diagnostics relative to SRCDIR and TOP.
     add_compile_options("-fmacro-prefix-map=${AROS_SOURCE_DIR}/="
@@ -1528,8 +1534,13 @@ function(_aros_attach_source_header_dependencies)
             cmake_path(NORMAL_PATH _source_path)
             if(EXISTS "${_source_path}" AND NOT IS_DIRECTORY "${_source_path}")
                 list(APPEND _scan_sources "${_source_path}")
-                set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-                    "${_source_path}")
+                # A source that the build writes would start a new
+                # configuration each time, and that one the next build step.
+                get_source_file_property(_generated "${_source_path}" GENERATED)
+                if(NOT _generated)
+                    set_property(DIRECTORY APPEND PROPERTY
+                        CMAKE_CONFIGURE_DEPENDS "${_source_path}")
+                endif()
             endif()
         endforeach()
         if(NOT _scan_sources)
@@ -1976,6 +1987,7 @@ function(aros_apply_includes target_name)
         cmake_path(NORMAL_PATH _ports_root)
     endif()
 
+    set(_port_includes "")
     foreach(d IN LISTS INC_INCLUDES)
         if(d IN_LIST NAMESPACE_DIRS)
             continue()
@@ -1991,6 +2003,9 @@ function(aros_apply_includes target_name)
         set(_in_ports FALSE)
         if(_ports_root)
             cmake_path(IS_PREFIX _ports_root "${d}" NORMALIZE _in_ports)
+        endif()
+        if(_in_ports)
+            list(APPEND _port_includes "${d}")
         endif()
         if(_in_build)
             if(NOT _in_ports)
@@ -2039,6 +2054,12 @@ function(aros_apply_includes target_name)
     # when the runtime namespace is correctly marked SYSTEM. Explicit source
     # INCLUDES and ARCH_INCLUDES retain their ordinary angle-header lookup.
     set(DIRS ${ARCH_DIRS} ${GENERIC_DIRS})
+    # What a recipe names with -iquote only stays out of the <...> lookup. BFS
+    # keeps a <stdint.h> of its own in such a directory.
+    if(AROS_QUOTE_INCLUDES)
+        list(REMOVE_ITEM DIRS ${AROS_QUOTE_INCLUDES})
+        list(REMOVE_ITEM _port_includes ${AROS_QUOTE_INCLUDES})
+    endif()
 
     if(DIRS)
         list(REMOVE_DUPLICATES DIRS)
@@ -2053,7 +2074,18 @@ function(aros_apply_includes target_name)
                 list(REMOVE_ITEM DIRS ${ARCH_DIRS} "${_first_include}")
             endif()
         endif()
-        if(DIRS)
+        if(DIRS AND _port_includes)
+            # The SDK roots keep their place behind the C and POSIX namespaces.
+            # A recipe that names $(AROS_INCLUDES) would otherwise get the plain
+            # C <errno.h> and <time.h> of the root instead of the POSIX ones.
+            set(_sdk_roots ${DIRS})
+            list(REMOVE_ITEM DIRS "${AROS_SDK_INCLUDE_DIR}" "${AROS_GENINC_DIR}")
+            if(DIRS)
+                list(REMOVE_ITEM _sdk_roots ${DIRS})
+                target_include_directories(${target_name} BEFORE PRIVATE ${DIRS})
+            endif()
+            target_include_directories(${target_name} PRIVATE ${_sdk_roots})
+        elseif(DIRS)
             target_include_directories(${target_name} PRIVATE ${DIRS})
         endif()
     endif()
@@ -2072,9 +2104,20 @@ function(aros_apply_includes target_name)
     # out put every -iquote path ahead of every architecture path, so
     # `#include "kernel_debug.h"` in arch/x86_64-pc/kernel resolved to
     # rom/kernel's header instead of arch/all-pc's, and __cli went missing.
+    #
+    # A port can wrap a system header and reach the real one with
+    # #include_next. That continues behind the directory of the wrapper, so a
+    # directory in both lists finds the wrapper again and never the system
+    # header. The directories of a recipe that builds a port are therefore only
+    # in the -I list, as in the historic build, and lead it instead.
     set(QUOTE_DIRS
         ${GEN_DIRS} ${ARCH_DIRS} ${NAMESPACE_DIRS}
         ${GENERIC_DIRS} ${FALLBACK_DIRS})
+    if(_port_includes)
+        set(QUOTE_DIRS ${GEN_DIRS} ${ARCH_DIRS} ${NAMESPACE_DIRS}
+            ${AROS_QUOTE_INCLUDES} ${FALLBACK_DIRS})
+        list(REMOVE_ITEM QUOTE_DIRS ${_port_includes})
+    endif()
     if(QUOTE_DIRS)
         list(REMOVE_DUPLICATES QUOTE_DIRS)
         set(_quote_options "")
@@ -2473,14 +2516,6 @@ function(aros_attach_program_startup target_name no_startup)
     if(NOT TARGET "${target_name}" OR
        NOT TARGET "${AROS_C_STARTUP_TARGET}")
         message(FATAL_ERROR "${target_name}: AROS program startup producer is missing")
-    endif()
-    # Clang mangles main in freestanding C++. startup.o requires the C
-    # entry point. Narrow the inherited default before applying recipe flags.
-    get_target_property(_options "${target_name}" COMPILE_OPTIONS)
-    if("-ffreestanding" IN_LIST _options)
-        list(TRANSFORM _options REPLACE "^-ffreestanding$"
-            "$<$<NOT:$<COMPILE_LANGUAGE:CXX>>:-ffreestanding>")
-        set_property(TARGET "${target_name}" PROPERTY COMPILE_OPTIONS "${_options}")
     endif()
     add_dependencies("${target_name}" "${AROS_C_STARTUP_TARGET}")
     target_link_libraries("${target_name}" PRIVATE "${_aros_c_startup_output}")
@@ -3491,6 +3526,10 @@ function(aros_build_external_cmake)
             # explicit libc++ include root.
             continue()
         endif()
+        if(_option STREQUAL AROS_FREESTANDING_C_OPTION)
+            # Left out of the nested C++ flags below.
+            set(_option "-ffreestanding")
+        endif()
         if(_option MATCHES "[;\r\n]" OR _option MATCHES "^\\$<")
             message(FATAL_ERROR
                 "${EC_MMAKE_ID}: unsupported parent compile option '${_option}'")
@@ -3537,10 +3576,7 @@ function(aros_build_external_cmake)
         endif()
     endforeach()
     string(JOIN " " _target_flags_string ${_target_flags})
-    # Nested C++ projects are hosted programs and libraries built against
-    # libc++, as aros_attach_program_startup() treats program C++ sources.
-    # -ffreestanding would make Clang report standard C++ features such as
-    # _Complex as freestanding extensions and set __STDC_HOSTED__ to 0.
+    # C++ is hosted here as well, see AROS_FREESTANDING_C_OPTION.
     # -fno-builtin stays, so builtin selection is unchanged.
     set(_cxx_target_flags ${_target_flags})
     list(REMOVE_ITEM _cxx_target_flags "-ffreestanding")

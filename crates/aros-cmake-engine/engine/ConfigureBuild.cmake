@@ -430,6 +430,10 @@ function(aros_build_configure)
             # ConfigureBuild's audited capabilities compile C only.
             continue()
         endif()
+        if(DEFINED AROS_FREESTANDING_C_OPTION AND
+           _option STREQUAL AROS_FREESTANDING_C_OPTION)
+            set(_option "-ffreestanding")
+        endif()
         if(_option MATCHES "[;\r\n]" OR _option MATCHES "^\\$<")
             message(FATAL_ERROR
                 "${CB_MMAKE_ID}: unsupported parent compile option '${_option}'")

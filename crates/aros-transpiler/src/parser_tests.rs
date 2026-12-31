@@ -2529,6 +2529,21 @@ fn literal_define_header_rejects_duplicate_active_macro_names() {
 }
 
 #[test]
+fn only_m68k_limits_the_size_of_rom_code() {
+    let name = "ROM_OPTIMIZATION_CFLAGS";
+    for cpu in ["x86_64", "arm", "aarch64", "riscv32"] {
+        let context = target_context(cpu, "board", "");
+        assert_eq!(context.value_of(name).as_deref(), Some(""), "{cpu}");
+    }
+    let mut context = target_context("m68k", "amiga", "");
+    assert_eq!(context.value_of(name), None);
+    context
+        .make_variables
+        .insert(name.to_owned(), "-Os".to_owned());
+    assert_eq!(context.value_of(name).as_deref(), Some("-Os"));
+}
+
+#[test]
 fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
     let root = root();
     let dirs = dirs();
@@ -2538,12 +2553,12 @@ fn zlib_port_scope_is_declaration_owned_and_profile_exact() {
         ("arm", "raspi", "hard", 15),
         ("aarch64", "raspi", "", 20),
     ] {
-        let parsed = super::parse_mmakefile_with_dirs_and_context(&file, &root, &dirs, &{
-            let mut c = target_context(cpu, platform, float_abi);
-            c.make_variables
-                .insert("ROM_OPTIMIZATION_CFLAGS".to_owned(), String::new());
-            c
-        })
+        let parsed = super::parse_mmakefile_with_dirs_and_context(
+            &file,
+            &root,
+            &dirs,
+            &target_context(cpu, platform, float_abi),
+        )
         .unwrap();
         let targets: BTreeMap<_, _> = parsed
             .targets

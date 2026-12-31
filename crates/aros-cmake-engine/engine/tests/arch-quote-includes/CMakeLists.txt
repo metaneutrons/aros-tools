@@ -92,6 +92,30 @@ foreach(_lane IN ITEMS a b)
     endif()
 endforeach()
 
+# A port wraps a system header and reaches the real one with #include_next,
+# from a quoted and from an angled include.
+set(AROS_PORTS_DIR "${CMAKE_BINARY_DIR}/Ports")
+set(_port "${AROS_PORTS_DIR}/port/include")
+set(_port_other "${AROS_PORTS_DIR}/port/src")
+set(_system "${AROS_SOURCE_DIR}/system")
+file(MAKE_DIRECTORY "${_port}" "${_port_other}" "${_system}")
+file(WRITE "${_port}/wrapped.h"
+    "#ifndef WRAPPER\n#define WRAPPER\n#include_next <wrapped.h>\n#endif\n")
+file(WRITE "${_system}/wrapped.h" "#define REAL_HEADER 1\n")
+foreach(_form IN ITEMS "\"wrapped.h\"" "<wrapped.h>")
+    string(MD5 _name "${_form}")
+    set(_source "${AROS_SOURCE_DIR}/port-${_name}.c")
+    file(WRITE "${_source}" "#include ${_form}
+#if !defined(WRAPPER) || !defined(REAL_HEADER)
+#error the wrapper did not reach the system header
+#endif
+int port;
+")
+    add_library("port-${_name}" OBJECT "${_source}")
+    target_compile_options("port-${_name}" PRIVATE -isystem "${_system}")
+    aros_apply_includes("port-${_name}" INCLUDES "${_port}" "${_port_other}")
+endforeach()
+
 # A missed candidate must neither erase a later match nor count as a
 # missing input when a concrete generic provider is selected.
 aros_resolve_arch_sources(_selected _unused "${AROS_SOURCE_DIR}"
@@ -115,3 +139,45 @@ if(NOT _strict STREQUAL "regular" OR
    NOT "|${AROS_SOURCE_DIR}|unavailable" IN_LIST _missing)
     message(FATAL_ERROR "Missing providers escaped the audit: ${_strict}, ${_missing}")
 endif()
+
+# A port recipe that names the SDK root still gets the POSIX header, although
+# the root has a plain C header of the same name.
+file(MAKE_DIRECTORY "${AROS_SDK_INCLUDE_DIR}/aros/posixc")
+file(WRITE "${AROS_SDK_INCLUDE_DIR}/both.h" "#define BOTH 1\n")
+file(WRITE "${AROS_SDK_INCLUDE_DIR}/aros/posixc/both.h" "#define BOTH 2\n")
+file(WRITE "${AROS_SOURCE_DIR}/port-sdk.c" [=[
+#include <both.h>
+#if BOTH != 2
+#error the SDK root shadows the POSIX namespace
+#endif
+int port_sdk;
+]=])
+add_library(port-sdk OBJECT "${AROS_SOURCE_DIR}/port-sdk.c")
+aros_apply_includes(port-sdk INCLUDES "${_port}" "${AROS_SDK_INCLUDE_DIR}")
+
+# A directory that a recipe names with -iquote only serves "..." and not <...>.
+set(_quoted "${AROS_PORTS_DIR}/port/quoted")
+file(MAKE_DIRECTORY "${_quoted}")
+file(WRITE "${_quoted}/both.h" "#define BOTH 3\n")
+foreach(_case IN ITEMS port plain)
+    file(WRITE "${AROS_SOURCE_DIR}/quoted-${_case}.c" [=[
+#include <both.h>
+#if BOTH != 2
+#error a quote-only directory took part in the angle lookup
+#endif
+#undef BOTH
+#include "both.h"
+#if BOTH != 3
+#error a quote-only directory is missing from the quote lookup
+#endif
+int quoted;
+]=])
+    add_library(quoted-${_case} OBJECT "${AROS_SOURCE_DIR}/quoted-${_case}.c")
+    set(AROS_QUOTE_INCLUDES "${_quoted}")
+    if(_case STREQUAL port)
+        aros_apply_includes(quoted-${_case} INCLUDES "${_port}" "${_quoted}")
+    else()
+        aros_apply_includes(quoted-${_case} INCLUDES "${_quoted}")
+    endif()
+    unset(AROS_QUOTE_INCLUDES)
+endforeach()

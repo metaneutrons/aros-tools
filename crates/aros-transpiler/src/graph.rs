@@ -263,6 +263,14 @@ pub fn private_meta_copy_action(owner: &str) -> String {
     )
 }
 
+/// Whether a rule for `puller` speaks for the lane `known`: by its own tag, or
+/// by the platform of a `<platform>-<cpu>` tag.
+fn names_lane(puller: &str, known: &str) -> bool {
+    known
+        .strip_prefix(puller)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+}
+
 /// Splits an `arch/<cpu>-<platform>/...` path into its two components.
 fn arch_of(dir: &std::path::Path) -> Option<(String, String)> {
     let s = dir.to_string_lossy().replace('\\', "/");

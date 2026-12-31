@@ -173,8 +173,9 @@ _aros_bind_link_libraries(standard-headers header-provider)
 foreach(_header_target IN ITEMS default-headers standard-headers explicit-headers)
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/${_header_target}.includes"
         CONTENT "$<TARGET_GENEX_EVAL:${_header_target},$<TARGET_PROPERTY:${_header_target},INCLUDE_DIRECTORIES>>")
-    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/${_header_target}.options"
-        CONTENT "$<TARGET_GENEX_EVAL:${_header_target},$<TARGET_PROPERTY:${_header_target},COMPILE_OPTIONS>>")
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/${_header_target}-$<COMPILE_LANGUAGE>.options"
+        CONTENT "$<TARGET_GENEX_EVAL:${_header_target},$<TARGET_PROPERTY:${_header_target},COMPILE_OPTIONS>>"
+        TARGET ${_header_target})
 endforeach()
 
 if(TEST_UNSUPPORTED_DETACH)

@@ -144,7 +144,8 @@ impl<'a> DeclarationInputs<'a> {
             .imported_paths
             .and_then(|paths| paths.owner_compiler_scope(line, rel_dir))
             .map(|(scope, at, directories)| {
-                includes.dirs = directories;
+                includes.dirs = directories.dirs;
+                includes.quote_only = directories.quote_only;
                 includes.unresolved.clear();
                 (scope, at)
             });
