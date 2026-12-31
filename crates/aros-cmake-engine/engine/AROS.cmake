@@ -2065,7 +2065,16 @@ function(aros_apply_includes target_name)
             endif()
         endif()
         if(DIRS AND _port_includes)
-            target_include_directories(${target_name} BEFORE PRIVATE ${DIRS})
+            # The SDK roots keep their place behind the C and POSIX namespaces.
+            # A recipe that names $(AROS_INCLUDES) would otherwise get the plain
+            # C <errno.h> and <time.h> of the root instead of the POSIX ones.
+            set(_sdk_roots ${DIRS})
+            list(REMOVE_ITEM DIRS "${AROS_SDK_INCLUDE_DIR}" "${AROS_GENINC_DIR}")
+            if(DIRS)
+                list(REMOVE_ITEM _sdk_roots ${DIRS})
+                target_include_directories(${target_name} BEFORE PRIVATE ${DIRS})
+            endif()
+            target_include_directories(${target_name} PRIVATE ${_sdk_roots})
         elseif(DIRS)
             target_include_directories(${target_name} PRIVATE ${DIRS})
         endif()

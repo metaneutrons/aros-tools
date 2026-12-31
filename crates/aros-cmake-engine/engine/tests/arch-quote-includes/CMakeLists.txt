@@ -139,3 +139,18 @@ if(NOT _strict STREQUAL "regular" OR
    NOT "|${AROS_SOURCE_DIR}|unavailable" IN_LIST _missing)
     message(FATAL_ERROR "Missing providers escaped the audit: ${_strict}, ${_missing}")
 endif()
+
+# A port recipe that names the SDK root still gets the POSIX header, although
+# the root has a plain C header of the same name.
+file(MAKE_DIRECTORY "${AROS_SDK_INCLUDE_DIR}/aros/posixc")
+file(WRITE "${AROS_SDK_INCLUDE_DIR}/both.h" "#define BOTH 1\n")
+file(WRITE "${AROS_SDK_INCLUDE_DIR}/aros/posixc/both.h" "#define BOTH 2\n")
+file(WRITE "${AROS_SOURCE_DIR}/port-sdk.c" [=[
+#include <both.h>
+#if BOTH != 2
+#error the SDK root shadows the POSIX namespace
+#endif
+int port_sdk;
+]=])
+add_library(port-sdk OBJECT "${AROS_SOURCE_DIR}/port-sdk.c")
+aros_apply_includes(port-sdk INCLUDES "${_port}" "${AROS_SDK_INCLUDE_DIR}")
