@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 # Check the linked product, not merely the intermediate rewritten archive.
 foreach(_required IN ITEMS GCA_PRODUCT GCA_KIND GCA_NM GCA_NM_SHA256
-        GCA_MAP GCA_MAP_SHA256)
+        GCA_MAP)
     if(NOT DEFINED ${_required} OR "${${_required}}" STREQUAL "")
         message(FATAL_ERROR "Mesa 26 GCA verification lacks ${_required}")
     endif()
@@ -17,10 +17,8 @@ foreach(_input IN ITEMS "${GCA_PRODUCT}" "${GCA_NM}" "${GCA_MAP}")
     endif()
 endforeach()
 file(SHA256 "${GCA_NM}" _nm_sha)
-file(SHA256 "${GCA_MAP}" _map_sha)
-if(NOT _nm_sha STREQUAL GCA_NM_SHA256 OR
-   NOT _map_sha STREQUAL GCA_MAP_SHA256)
-    message(FATAL_ERROR "Mesa 26 GCA verifier tool or import map changed")
+if(NOT _nm_sha STREQUAL GCA_NM_SHA256)
+    message(FATAL_ERROR "Mesa 26 GCA verifier tool changed")
 endif()
 execute_process(COMMAND "${GCA_NM}" -g --defined-only "${GCA_PRODUCT}"
     RESULT_VARIABLE _defined_status OUTPUT_VARIABLE _defined ERROR_VARIABLE _defined_error)

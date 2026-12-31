@@ -73,8 +73,11 @@ function(aros_build_mesa26_gallium_core_api)
        "3dfe0d28d5b60437e84dd93643d73444f39f8fe23af895d04c3e58d5f0197f98")
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI generator changed without review")
     endif()
-    # The patch is not pinned: --abi-files hashes it into the generated ABI, and
-    # the import map below stays bound.
+    # The patch is not pinned: --abi-files hashes it into the generated ABI.
+    # Neither is the import map: a compiler decides whether a builtin such as
+    # ffs() becomes a call, so it differs between GCC and LLVM. The generator
+    # refuses data imports it was not told about, and the linked products are
+    # checked against every entry of the map below.
 
     _aros_mesa26_gca_abi_flags(_abi_flags "${CMAKE_C_COMPILER_TARGET}"
         "${CMAKE_C_FLAGS}" "${_vc4_defines}")
@@ -205,12 +208,6 @@ function(aros_build_mesa26_gallium_core_api)
     if(AROS_TARGET_CPU STREQUAL "aarch64")
         list(APPEND _archive_outputs "${_v3d_output}")
         set(_v3d_archive "$<TARGET_FILE:linklibs-gallium_v3d>")
-        set(_expected_map_sha
-            "14e53322da6dcd184474a1b7377a8c1f6a5aecd1bcce3386594c2c2c1558fc05")
-    else()
-        # The ARM32 VC4-only import set is a separate target-ABI contract.
-        set(_expected_map_sha
-            "c08571eca9781d256f496588aef15add77c6565e4591db2d20147408848277ed")
     endif()
     add_custom_command(
         OUTPUT ${_archive_outputs}
@@ -221,7 +218,6 @@ function(aros_build_mesa26_gallium_core_api)
             "-DGCA_AR_SHA256=${_CMAKE_AR_sha}"
             "-DGCA_OBJCOPY_SHA256=${_CMAKE_OBJCOPY_sha}"
             "-DGCA_NM_SHA256=${_CMAKE_NM_sha}"
-            "-DGCA_EXPECTED_MAP_SHA256=${_expected_map_sha}"
             "-DGCA_GENERATED=${_generated}"
             "-DGCA_RAW_VC4=$<TARGET_FILE:linklibs-gallium_vc4>"
             "-DGCA_RAW_V3D=${_v3d_archive}"
@@ -266,7 +262,7 @@ function(aros_build_mesa26_gallium_core_api)
 
     # The successful archive rewrite is not proof that the final modules
     # contain the table, bind entry point and every trampoline. Check the
-    # linked products with the same verified target nm and pinned import map.
+    # linked products with the same verified target nm and generated import map.
     foreach(_product IN ITEMS hidd-vc4gallium mesa3dgl-library)
         if(_product STREQUAL "hidd-vc4gallium")
             set(_kind vc4)
@@ -280,7 +276,6 @@ function(aros_build_mesa26_gallium_core_api)
                 "-DGCA_NM=${CMAKE_NM}"
                 "-DGCA_NM_SHA256=${_CMAKE_NM_sha}"
                 "-DGCA_MAP=${_generated}/gca_redefs.txt"
-                "-DGCA_MAP_SHA256=${_expected_map_sha}"
                 -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/VerifyMesa26GalliumCoreAPI.cmake"
             VERBATIM)
     endforeach()
@@ -292,7 +287,6 @@ function(aros_build_mesa26_gallium_core_api)
                 "-DGCA_NM=${CMAKE_NM}"
                 "-DGCA_NM_SHA256=${_CMAKE_NM_sha}"
                 "-DGCA_MAP=${_generated}/gca_redefs.txt"
-                "-DGCA_MAP_SHA256=${_expected_map_sha}"
                 -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/VerifyMesa26GalliumCoreAPI.cmake"
             VERBATIM)
     endif()

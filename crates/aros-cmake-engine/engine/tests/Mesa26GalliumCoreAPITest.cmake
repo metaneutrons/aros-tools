@@ -15,14 +15,13 @@ file(WRITE "${_nm}" "#!/bin/sh\n"
     "if [ \"$1\" = \"-u\" ]; then exit 0; fi\n"
     "printf '00000000 T __gca_alpha\\n00000000 T __gca_beta\\n00000000 T gca_bind\\n00000000 T vc4_screen_create\\n'\n")
 file(CHMOD "${_nm}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
-file(SHA256 "${_map}" _map_sha)
 file(SHA256 "${_nm}" _nm_sha)
 
-function(_gca_probe expected pattern map_sha nm_sha)
+function(_gca_probe expected pattern nm_sha)
     execute_process(COMMAND "${CMAKE_COMMAND}"
         "-DGCA_PRODUCT=${_product}" "-DGCA_KIND=vc4"
         "-DGCA_NM=${_nm}" "-DGCA_NM_SHA256=${nm_sha}"
-        "-DGCA_MAP=${_map}" "-DGCA_MAP_SHA256=${map_sha}"
+        "-DGCA_MAP=${_map}"
         -P "${_verify}"
         RESULT_VARIABLE _status OUTPUT_VARIABLE _stdout ERROR_VARIABLE _stderr)
     if(expected STREQUAL "success")
@@ -36,25 +35,23 @@ function(_gca_probe expected pattern map_sha nm_sha)
     endif()
 endfunction()
 
-_gca_probe(success "" "${_map_sha}" "${_nm_sha}")
-_gca_probe(failure "import map changed" "0000000000000000000000000000000000000000000000000000000000000000" "${_nm_sha}")
+_gca_probe(success "" "${_nm_sha}")
+file(WRITE "${_map}" "")
+_gca_probe(failure "import map is empty" "${_nm_sha}")
+file(WRITE "${_map}" "alpha\n")
+_gca_probe(failure "import map has an invalid entry" "${_nm_sha}")
+file(WRITE "${_map}" "alpha __gca_beta\n")
+_gca_probe(failure "import map renames the wrong symbol" "${_nm_sha}")
+# One more entry than the product has trampolines for.
+file(WRITE "${_map}" "alpha __gca_alpha\nbeta __gca_beta\nffs __gca_ffs\n")
+_gca_probe(failure "trampoline is missing: ffs" "${_nm_sha}")
+file(WRITE "${_map}" "alpha __gca_alpha\nbeta __gca_beta\n")
 file(WRITE "${_nm}" "#!/bin/sh\n"
     "if [ \"$1\" = \"-u\" ]; then exit 0; fi\n"
     "printf '00000000 T __gca_alpha\\n00000000 T gca_bind\\n00000000 T vc4_screen_create\\n'\n")
 file(SHA256 "${_nm}" _missing_nm_sha)
-_gca_probe(failure "trampoline is missing: beta" "${_map_sha}" "${_missing_nm_sha}")
-_gca_probe(failure "verifier tool or import map changed" "${_map_sha}" "${_nm_sha}")
-execute_process(COMMAND "${CMAKE_COMMAND}"
-    "-DGCA_AR=${_nm}" "-DGCA_OBJCOPY=${_nm}" "-DGCA_NM=${_nm}"
-    "-DGCA_GENERATED=${_root}" "-DGCA_RAW_VC4=${_product}"
-    "-DGCA_VC4_OUTPUT=${_root}/archive" "-DGCA_BIND_OBJECTS=${_product}"
-    "-DGCA_VC4_DRM_OBJECTS=${_product}"
-    -P "${CMAKE_CURRENT_LIST_DIR}/../RunMesa26GalliumCoreAPI.cmake"
-    RESULT_VARIABLE _missing_map_status ERROR_VARIABLE _missing_map_error)
-if("${_missing_map_status}" STREQUAL "0" OR
-   NOT _missing_map_error MATCHES "lacks GCA_EXPECTED_MAP_SHA256")
-    message(FATAL_ERROR "Mesa 26 GCA archive rewrite accepted an unpinned import map")
-endif()
+_gca_probe(failure "trampoline is missing: beta" "${_missing_nm_sha}")
+_gca_probe(failure "verifier tool changed" "${_nm_sha}")
 
 # The ABI hash input is the consumer's own target, ISA flags and defines, in
 # declared order. It has to be stable for equal input and move with any of it.
@@ -64,7 +61,6 @@ foreach(_required IN ITEMS
     "mesa-26.3.0-aros.diff"
     "--abi-files \"[$]{_source_patch}\""
     "3dfe0d28d5b60437e84dd93643d73444f39f8fe23af895d04c3e58d5f0197f98"
-    "14e53322da6dcd184474a1b7377a8c1f6a5aecd1bcce3386594c2c2c1558fc05"
     "gen/workbench/libs/mesa/26.3.0/galliumglue"
     "gen/lib/mesa26.3.0"
     "--mesa-version 26.3.0")
@@ -81,9 +77,6 @@ foreach(_retired IN ITEMS
 endforeach()
 if(_gca_module MATCHES "mesa-26\\.0\\.0-aros\\.diff")
     message(FATAL_ERROR "Mesa 26 GCA module still names the retired 26.3.0 patch")
-endif()
-if(_gca_module MATCHES "67734c63c3f9ddcfade036eb14dbf981c0db0f158855f6f0b3b1ab3332c705c8")
-    message(FATAL_ERROR "Mesa 26 GCA module still accepts the pre-LLVM-header import map")
 endif()
 set(_defines GALLIUM_VC4 HAVE_STRUCT_TIMESPEC GCA_CONSUMER_MODULE AROS_MESA_MAJOR=26)
 _aros_mesa26_gca_abi_flags(_aarch64 "aarch64-unknown-aros" "" "${_defines}")

@@ -3,8 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # Package the two ARM pipe-driver archives with one generated ABI table.
 # Only closed paths and a verified target llvm-ar/objcopy may reach here.
 foreach(_required IN ITEMS GCA_AR GCA_OBJCOPY GCA_NM GCA_GENERATED
-        GCA_RAW_VC4 GCA_VC4_OUTPUT GCA_BIND_OBJECTS GCA_VC4_DRM_OBJECTS
-        GCA_EXPECTED_MAP_SHA256)
+        GCA_RAW_VC4 GCA_VC4_OUTPUT GCA_BIND_OBJECTS GCA_VC4_DRM_OBJECTS)
     if(NOT DEFINED ${_required} OR "${${_required}}" STREQUAL "")
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI lacks ${_required}")
     endif()
@@ -25,10 +24,6 @@ foreach(_tool IN ITEMS AR OBJCOPY NM)
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI target ${_tool} changed after configuration")
     endif()
 endforeach()
-file(SHA256 "${GCA_GENERATED}/gca_redefs.txt" _actual_map_sha)
-if(NOT _actual_map_sha STREQUAL GCA_EXPECTED_MAP_SHA256)
-    message(FATAL_ERROR "Mesa 26 GalliumCoreAPI import set changed without review")
-endif()
 if(GCA_RAW_V3D AND
    (NOT EXISTS "${GCA_RAW_V3D}" OR IS_DIRECTORY "${GCA_RAW_V3D}" OR
     IS_SYMLINK "${GCA_RAW_V3D}"))
