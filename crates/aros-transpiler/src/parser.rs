@@ -204,6 +204,17 @@ fn declaration_global_link_options(
         .collect()
 }
 
+/// Whether the recipe selects the 32-bit companion CPU for its declarations.
+///
+/// `target.cfg` derives the compiler and linker switches of a declaration from
+/// `ISA_FLAGS`, so a recipe selects another CPU by assigning it. `ISA_32_FLAGS`
+/// is a copy of `ISA_X86_FLAGS` where a target has a 32-bit companion.
+fn selects_companion_isa(scope: &VarScope, line: usize) -> bool {
+    scope
+        .raw_at("ISA_FLAGS", line)
+        .is_some_and(|raw| matches!(raw.trim(), "$(ISA_32_FLAGS)" | "$(ISA_X86_FLAGS)"))
+}
+
 fn merge_named_link_flags(
     rel_dir: &Path,
     flags: &mut FlagSet,

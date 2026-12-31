@@ -5227,12 +5227,7 @@ function(aros_apply_32bit_isa target)
             "${target}: unsupported 32-bit companion ${AROS_TARGET_CPU32} "
             "for ${AROS_TARGET_CPU}")
     endif()
-    # The value of ISA_X86_FLAGS in configure.in, which becomes ISA_32_FLAGS.
-    # The GNU compiler has both word sizes in one driver. It keeps the 64-bit
-    # code model of the target switches unless that is replaced as well.
-    if(AROS_TOOLCHAIN STREQUAL "gnu")
-        set(_isa_32 -m32 -march=i486 -mcmodel=32)
-    else()
+    if(NOT AROS_TOOLCHAIN STREQUAL "gnu")
         # The locked x86_64 release contract validates that the same prefix also
         # contains libclang_rt.builtins-i386.a, so a release toolchain is
         # explicitly dual-target here rather than single-triple.
@@ -5243,10 +5238,8 @@ function(aros_apply_32bit_isa target)
                 "${target}: locked toolchain does not declare the required "
                 "companion triple ${_companion_triple}")
         endif()
-        # The single-argument form: `-target <triple>` as two list items is split
-        # by CMake and clang then reads the triple as a file name.
-        set(_isa_32 "--target=${_companion_triple}")
     endif()
+    aros_target_32bit_isa_flags(_isa_32)
     target_compile_options("${target}" PRIVATE ${_isa_32})
     set_property(TARGET "${target}" PROPERTY AROS_VARIANT_32BIT TRUE)
     set_property(GLOBAL APPEND PROPERTY AROS_32BIT_TARGETS "${target}")
@@ -7497,7 +7490,7 @@ endfunction()
 
 # Macro: aros_add_program
 function(aros_add_program)
-    set(options ALWAYS_CXX_LINK NO_STARTUP DETACH HOST_COMPILER)
+    set(options ALWAYS_CXX_LINK NO_STARTUP DETACH HOST_COMPILER VARIANT_32BIT)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
         LIBS USELIBS EXTERNAL_USELIBS HOST_LIBS INCLUDES ARCH_INCLUDES
@@ -7564,7 +7557,11 @@ function(aros_add_program)
             __AROS_PROGNAME__=${ARG_TARGET}
             __AROS_MODNAME__=${ARG_TARGET})
         # The ISA options belong to the compilation as well: this declaration
-        # builds for a different architecture than the rest of the tree.
+        # builds for a different architecture than the rest of the tree. A
+        # recipe that names none inherits those of the CPU it selects.
+        if(ARG_VARIANT_32BIT AND AROS_TARGET_CPU32 AND NOT ARG_ISA_LINK_OPTIONS)
+            aros_target_32bit_isa_flags(ARG_ISA_LINK_OPTIONS)
+        endif()
         if(ARG_ISA_LINK_OPTIONS)
             target_compile_options("${_objects}" PRIVATE
                 ${ARG_ISA_LINK_OPTIONS})

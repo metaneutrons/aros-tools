@@ -25,6 +25,20 @@ function(aros_target_isa_flags output)
     set(${output} "${_flags}" PARENT_SCOPE)
 endfunction()
 
+# The switches for the 32-bit companion CPU of the PC, which are ISA_X86_FLAGS
+# in configure.in. The GNU compiler has both word sizes in one driver. It keeps
+# the 64-bit code model of the target switches unless that is replaced as well.
+function(aros_target_32bit_isa_flags output)
+    if(AROS_TOOLCHAIN STREQUAL "gnu")
+        set(_flags -m32 -march=i486 -mcmodel=32)
+    else()
+        # The single-argument form: `-target <triple>` as two list items is split
+        # by CMake and clang then reads the triple as a file name.
+        set(_flags "--target=i386-unknown-aros")
+    endif()
+    set(${output} "${_flags}" PARENT_SCOPE)
+endfunction()
+
 # The linker of the selected family.
 function(aros_target_linker output)
     if(AROS_TOOLCHAIN STREQUAL "gnu")
@@ -96,7 +110,7 @@ function(aros_standalone_link_command output)
             list(APPEND _command -m elf_i386)
         elseif(_option MATCHES "^-(L|l|T)")
             list(APPEND _command "${_option}")
-        elseif(NOT _option MATCHES "^-(static|static-libgcc|nostdlib|nostartfiles|nodefaultlibs|no-pie|m(arch|tune|abi)=.*|m64)$")
+        elseif(NOT _option MATCHES "^-(static|static-libgcc|nostdlib|nostartfiles|nodefaultlibs|no-pie|mcmodel=32|m(arch|tune|abi)=.*|m64)$")
             message(FATAL_ERROR "standalone link: no linker switch for '${_option}'")
         endif()
     endforeach()
