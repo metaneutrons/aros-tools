@@ -28,8 +28,9 @@ cross-toolchain for the target.
 
 ## What a preset selects
 
-The four built-in target profiles are `pc-x86_64`, `arm-raspi`,
-`rpi-aarch64` and `opensbi-riscv64`. An `aros-targets.toml` in the selected
+The built-in target profiles for LLVM are `pc-x86_64`, `arm-raspi`,
+`rpi-aarch64` and `opensbi-riscv64`. The first three also exist for GCC, with
+the ending `-gnu`, and `esp32p4` always uses GCC. An `aros-targets.toml` in the selected
 checkout replaces that default configuration in full.
 
 A profile describes target selectors; it does not prove that a release archive,
