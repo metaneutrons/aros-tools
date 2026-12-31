@@ -24,7 +24,7 @@ set(AROS_COLLECT_BIN "${_tools}/aros-collect")
 if(FIXTURE_CASE STREQUAL "gnu")
     set(AROS_TOOLCHAIN gnu)
     set(AROS_LINKER_BIN "${_tools}/x86_64-aros-ld")
-    set(AROS_GNU_TARGET_COMPILE_OPTIONS -m64)
+    set(AROS_GNU_TARGET_COMPILE_OPTIONS -m64 -mcmodel=large)
 else()
     set(AROS_LLD_BIN "${_tools}/ld.lld")
 endif()
@@ -45,12 +45,15 @@ command -v x86_64-aros-ar || { echo "no archiver for the target"; exit 1; }
 test "$1" != --broken || { echo "a needed tool is missing"; exit 1; }
 $CC --version || exit 1
 cat >Makefile <<EOF
-all: hello boot.o
+all: hello boot.o boot.img list32 list64
 hello: ; $CC $CFLAGS -o hello "$(dirname "$0")/hello.c" -lextra
 boot.o: ; $CC --target=i386-pc-linux-gnu -Wa,--32 -c boot.c -o boot.o
+boot.img: ; $CC --target=i386-pc-linux-gnu -m32 boot.o -o boot.img
+list32: ; $CC -m32 -E list.h -o list32
+list64: ; $CC -E list.h -o list64
 install:
 	mkdir -p "\$(DESTDIR)\$(bindir)"
-	cp hello boot.o "\$(DESTDIR)\$(bindir)"
+	cp hello boot.o boot.img list32 list64 "\$(DESTDIR)\$(bindir)"
 	echo "\$(PROGDIR)" >"\$(DESTDIR)\$(bindir)/progdir"
 EOF
 ]==])
