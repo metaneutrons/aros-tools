@@ -145,11 +145,30 @@ fn parse(source: &str, root: &Path, directory: String, dirs: &DirVars) -> Result
         .filter(|s| s.starts_with("$(GENDIR)/"))
         .ok_or(err)?;
     let staged = destination(dirs, staging)?;
-    if lines.next() != Some("%mkdirs_q $@")
-        || lines.next()
-            != Some(&format!(
-                "{stage}/%{ext} : $(PORTSSOURCEDIR)/%{ext} | {stage}"
-            ))
+    if lines.next() != Some("%mkdirs_q $@") {
+        return Err(err.into());
+    }
+    // The recipe may ask the tool's Makefile for a missing ports file. The
+    // engine loads it from the address in that Makefile, see `download_url`.
+    let fetch_pattern = format!("$(PORTSSOURCEDIR)/%{ext}");
+    let fetching_tool = if lines
+        .next_if_eq(&format!("{fetch_pattern} :").as_str())
+        .is_some()
+    {
+        let tool = lines
+            .next()
+            .and_then(|l| l.strip_prefix("@$(MAKE) -C $(SRCDIR)/tools/"))
+            .and_then(|l| l.strip_suffix(" SRCDIR=$(SRCDIR) TOP=$(TOP) $@"))
+            .ok_or(err)?;
+        lines.next_if_eq(&format!(".PRECIOUS : {fetch_pattern}").as_str());
+        Some(tool)
+    } else {
+        None
+    };
+    if lines.next()
+        != Some(&format!(
+            "{stage}/%{ext} : $(PORTSSOURCEDIR)/%{ext} | {stage}"
+        ))
         || lines.next() != Some("@$(CP) $< $@")
     {
         return Err(err.into());
@@ -165,6 +184,9 @@ fn parse(source: &str, root: &Path, directory: String, dirs: &DirVars) -> Result
         .filter(|v| safe_target_name(v))
         .ok_or(err)?;
     let tool = variable.to_ascii_lowercase();
+    if fetching_tool.is_some_and(|name| name != tool) {
+        return Err(err.into());
+    }
     let cache = data
         .strip_prefix(&format!("{stage}/"))
         .filter(|v| safe_token(v) && v.ends_with(ext))
@@ -332,6 +354,26 @@ mod tests {
             batch.products[2].output,
             "${AROS_BUILD_DIR}/SYS/Prefs/Env-Archive/SYS/charsets.prefs"
         );
+        // Upstream added the fetching rule in 9c6b70d2b8. Both forms are valid.
+        let staging = "$(UCD)/%.txt : $(PORTSSOURCEDIR)/%.txt | $(UCD)";
+        let fetching = "$(PORTSSOURCEDIR)/%.txt :\n\
+            \t@$(MAKE) -C $(SRCDIR)/tools/genctbl SRCDIR=$(SRCDIR) TOP=$(TOP) $@\n";
+        let precious = ".PRECIOUS : $(PORTSSOURCEDIR)/%.txt\n";
+        let plain = source.replace(fetching, "").replace(precious, "");
+        let emitted = |s: &str| {
+            let mut out = String::new();
+            check(s).unwrap().emit(&mut out);
+            out
+        };
+        let extended = plain.replace(staging, &format!("{fetching}{precious}{staging}"));
+        assert_ne!(extended, plain);
+        assert_eq!(emitted(&plain), emitted(&extended));
+        for (from, to) in [
+            ("tools/genctbl", "tools/other"),
+            ("$(TOP) $@", "$(TOP) all"),
+        ] {
+            assert!(check(&extended.replacen(from, to, 1)).is_err(), "{from}");
+        }
         for (from, to) in [
             ("$(CP) $< $@", "$(CP) other $@"),
             ("$(GENDIR)/ucd", "$(GENDIR)/../bad"),
