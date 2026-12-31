@@ -80,9 +80,9 @@ foreach(_mode IN ITEMS development-no-lld development-lld locked locked-gnu lock
             if(NOT _command MATCHES "-fno-builtin")
                 message(FATAL_ERROR "${_case}: missing compile command or builtin policy: ${_command}")
             endif()
-            if(_case MATCHES "^cxx-program")
+            if(_case MATCHES "cxx")
                 if(_command MATCHES "-ffreestanding")
-                    message(FATAL_ERROR "${_case}: freestanding C++ mangles the entry point")
+                    message(FATAL_ERROR "${_case}: C++ must be hosted")
                 endif()
             elseif(NOT _command MATCHES "-ffreestanding")
                 message(FATAL_ERROR "${_case}: lost the freestanding default")
@@ -99,7 +99,14 @@ foreach(_mode IN ITEMS development-no-lld development-lld locked locked-gnu lock
     endforeach()
     foreach(_header_target IN ITEMS default-headers standard-headers explicit-headers)
         file(READ "${_build}-${_mode}/${_header_target}.includes" _includes)
-        file(READ "${_build}-${_mode}/${_header_target}.options" _options)
+        file(READ "${_build}-${_mode}/${_header_target}-C.options" _options)
+        file(READ "${_build}-${_mode}/${_header_target}-CXX.options" _cxx_options)
+        # A native GNU build contract leaves the switch to the recipes.
+        if((NOT _mode MATCHES "native-gnu" AND NOT "-ffreestanding" IN_LIST _options) OR
+           "-ffreestanding" IN_LIST _cxx_options)
+            message(FATAL_ERROR
+                "${_header_target}: only C is freestanding: ${_options} / ${_cxx_options}")
+        endif()
         if(NOT _includes MATCHES "/aros/stdc")
             message(FATAL_ERROR "${_header_target} lost standard-C headers: ${_includes}")
         endif()

@@ -571,8 +571,14 @@ include("${CMAKE_CURRENT_LIST_DIR}/BuildTimestamp.cmake")
 
 # Native GNU target.cfg leaves GCC's builtin selection to the recipe.
 # A global -ffreestanding also disables builtins, even without -fno-builtin.
+#
+# Only C is freestanding, as in upstream's configure. C++ code uses the C++
+# library. The one of GCC refuses a freestanding compiler, Clang then mangles
+# main and reports standard features such as _Complex as extensions.
+set(AROS_FREESTANDING_C_OPTION
+    "$<$<NOT:$<COMPILE_LANGUAGE:CXX>>:-ffreestanding>")
 if(NOT (AROS_NATIVE_BUILD_CONTRACT_VALIDATED AND AROS_TOOLCHAIN STREQUAL "gnu"))
-    add_compile_options(-ffreestanding -fno-builtin -fno-strict-aliasing)
+    add_compile_options("${AROS_FREESTANDING_C_OPTION}" -fno-builtin -fno-strict-aliasing)
 else()
     # Make records source and generated diagnostics relative to SRCDIR and TOP.
     add_compile_options("-fmacro-prefix-map=${AROS_SOURCE_DIR}/="
@@ -2490,14 +2496,6 @@ function(aros_attach_program_startup target_name no_startup)
        NOT TARGET "${AROS_C_STARTUP_TARGET}")
         message(FATAL_ERROR "${target_name}: AROS program startup producer is missing")
     endif()
-    # Clang mangles main in freestanding C++. startup.o requires the C
-    # entry point. Narrow the inherited default before applying recipe flags.
-    get_target_property(_options "${target_name}" COMPILE_OPTIONS)
-    if("-ffreestanding" IN_LIST _options)
-        list(TRANSFORM _options REPLACE "^-ffreestanding$"
-            "$<$<NOT:$<COMPILE_LANGUAGE:CXX>>:-ffreestanding>")
-        set_property(TARGET "${target_name}" PROPERTY COMPILE_OPTIONS "${_options}")
-    endif()
     add_dependencies("${target_name}" "${AROS_C_STARTUP_TARGET}")
     target_link_libraries("${target_name}" PRIVATE "${_aros_c_startup_output}")
     if(ARGN)
@@ -3507,6 +3505,10 @@ function(aros_build_external_cmake)
             # explicit libc++ include root.
             continue()
         endif()
+        if(_option STREQUAL AROS_FREESTANDING_C_OPTION)
+            # Left out of the nested C++ flags below.
+            set(_option "-ffreestanding")
+        endif()
         if(_option MATCHES "[;\r\n]" OR _option MATCHES "^\\$<")
             message(FATAL_ERROR
                 "${EC_MMAKE_ID}: unsupported parent compile option '${_option}'")
@@ -3553,10 +3555,7 @@ function(aros_build_external_cmake)
         endif()
     endforeach()
     string(JOIN " " _target_flags_string ${_target_flags})
-    # Nested C++ projects are hosted programs and libraries built against
-    # libc++, as aros_attach_program_startup() treats program C++ sources.
-    # -ffreestanding would make Clang report standard C++ features such as
-    # _Complex as freestanding extensions and set __STDC_HOSTED__ to 0.
+    # C++ is hosted here as well, see AROS_FREESTANDING_C_OPTION.
     # -fno-builtin stays, so builtin selection is unchanged.
     set(_cxx_target_flags ${_target_flags})
     list(REMOVE_ITEM _cxx_target_flags "-ffreestanding")
