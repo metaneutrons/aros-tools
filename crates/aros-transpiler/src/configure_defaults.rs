@@ -69,6 +69,8 @@ pub fn configure_defaults(
     let mut values = version_defaults(source);
     // AROS_PROG(ECHO,[echo])
     values.insert("ECHO".to_owned(), "echo".to_owned());
+    // AC_PATH_PROGS(NASM,[nasm],[]). The build requires no NASM.
+    values.insert("NASM".to_owned(), String::new());
     // --with-aros-prefs: empty, or `classic` for the weaker systems.
     let classic = variant == Some("classic") || (platform, cpu) == (Some("amiga"), Some("m68k"));
     values.insert(
@@ -102,6 +104,20 @@ pub fn configure_defaults(
         }
         _ => None,
     };
+    // llvm_target_cpu, the LLVM back end of the CPU
+    let backend = match cpu {
+        Some("i386" | "x86_64") => Some("X86"),
+        Some("arm" | "armeb") => Some("ARM"),
+        Some("aarch64") => Some("AArch64"),
+        Some("riscv" | "riscv32" | "riscv64") => Some("RISCV"),
+        Some("ppc") => Some("PowerPC"),
+        Some("m68k") => Some("M68k"),
+        Some("sparc") => Some("SPARC"),
+        _ => None,
+    };
+    if let Some(backend) = backend {
+        set("LLVM_TARGET_CPU", backend);
+    }
     // aros_host_arch names the build machine.
     let host = match std::env::consts::OS {
         "macos" => "darwin",
@@ -184,5 +200,35 @@ mod tests {
         assert_eq!(flavour("x86_64", "pc").as_deref(), Some("standalone"));
         assert_eq!(flavour("m68k", "amiga").as_deref(), Some("standcompat"));
         assert_eq!(flavour("x86_64", "linux"), None);
+    }
+
+    /// `configure.in` states the back end next to every CPU it selects.
+    #[test]
+    fn llvm_back_ends_match_configure() {
+        let source = crate::testing::root();
+        let configure = aros_common::read_source(&source.join("configure.in")).unwrap();
+        let mut cpu = None;
+        let mut compared = 0;
+        for line in configure.lines().map(str::trim) {
+            if let Some(value) = line.strip_prefix("aros_target_cpu=\"") {
+                cpu = value.strip_suffix('"');
+            }
+            let Some(backend) = line
+                .strip_prefix("llvm_target_cpu=\"")
+                .and_then(|value| value.strip_suffix('"'))
+            else {
+                continue;
+            };
+            // Some platforms choose the CPU only after the back end.
+            let Some(cpu) = cpu.take() else { continue };
+            let values = configure_defaults(Some(cpu), None, None, None, Path::new(""));
+            assert_eq!(
+                values.get("LLVM_TARGET_CPU").map(String::as_str),
+                Some(backend),
+                "{cpu}"
+            );
+            compared += 1;
+        }
+        assert!(compared > 20, "{compared}");
     }
 }

@@ -5,3 +5,4 @@
 # listed is fetched as the recipe says, so a new version needs no entry here.
 mesa-26.3.0.tar.xz = 91d729aa68bb89e4ec857841300bbe922bcb3e52b1f97566ca83930d3b28343a
 grub-2.16.tar.xz = f0db0104927df0b9a48bc41b735c702936190d17eb2d73d3018fa77474a0cabe
+llvm-project-23.1.0.src.tar.xz = ab1f0e3ec52448c33e8782eaf0422504b87c7b016b22514653ee0d8fcee479ff

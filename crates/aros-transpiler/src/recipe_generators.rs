@@ -28,13 +28,14 @@ const SOURCE: &str = "${AROS_SOURCE_DIR}/";
 /// Marks a path the driver redirects into its private staging directory.
 const PRODUCT: &str = "@PRODUCT@/";
 
-const GENERATOR_PROGRAMS: [&str; 9] = [
+const GENERATOR_PROGRAMS: [&str; 10] = [
     "$(PYTHON)",
     "@PYTHON@",
     "python3",
     "$(SHELL) ",
     "$(HOST_CBINDGEN)",
     "$(LEX)",
+    "$(FLEX)",
     "$(BISON)",
     "printf '",
     "printf \"",
@@ -708,6 +709,12 @@ impl Group<'_, '_> {
         } = command;
         let mut words = words.into_iter().peekable();
         let program = words.next().ok_or("empty command")?;
+        if matches!(program.as_str(), "sed" | "@SED@") {
+            if stdout.is_some() || !environment.is_empty() {
+                return Err("unsupported sed redirection or environment".into());
+            }
+            return self.edit(&words.collect::<Vec<_>>());
+        }
         let mut job = Job {
             script: String::new(),
             outputs: Vec::new(),
@@ -810,6 +817,28 @@ impl Group<'_, '_> {
             return Err("missing generator input".into());
         }
         self.jobs.push(job);
+        Ok(())
+    }
+
+    /// `sed -i '/TEXT/i LINES' FILE` changes the file the previous command
+    /// wrote. The driver inserts the lines before it publishes the file.
+    fn edit(&mut self, words: &[String]) -> Result<(), String> {
+        let unsupported = || format!("unsupported sed command {}", words.join(" "));
+        let [option, script, file] = words else {
+            return Err(unsupported());
+        };
+        let inserted = (option == "-i")
+            .then(|| inserted_lines(script))
+            .flatten()
+            .ok_or_else(unsupported)?;
+        let job = self
+            .jobs
+            .last_mut()
+            .filter(|job| matches!(job.outputs.as_slice(), [only] if only == file))
+            .ok_or_else(|| {
+                format!("sed changes {file}, which the previous command did not make")
+            })?;
+        job.options.push(format!("--insert={inserted}"));
         Ok(())
     }
 
@@ -1130,7 +1159,8 @@ fn tool(key: &str) -> Option<String> {
         "RM" => "@RM@",
         "TEST" => "test",
         "AWK" => "@AWK@",
-        "LEX" => "@FLEX@",
+        "SED" => "@SED@",
+        "LEX" | "FLEX" => "@FLEX@",
         "BISON" => "@BISON@",
         "HOST_CBINDGEN" => "@CBINDGEN@",
         // Optional and empty unless a recipe sets it.
@@ -1161,6 +1191,34 @@ fn driver_format(format: &str) -> Option<String> {
                 'n' => result.push_str("%n"),
                 't' => result.push_str("%t"),
                 '"' => result.push('"'),
+                '\\' => result.push_str("%b"),
+                _ => return None,
+            },
+            _ => result.push(character),
+        }
+    }
+    Some(result)
+}
+
+/// Reads the sed script `/TEXT/i LINES` as `TEXT%nLINES`, with the escapes of
+/// [`driver_format`]. TEXT may start with `^` or end with `$`. Other regular
+/// expressions are refused, because the host's sed would decide their meaning.
+fn inserted_lines(script: &str) -> Option<String> {
+    let (pattern, lines) = script.strip_prefix('/')?.split_once("/i ")?;
+    let text = pattern.strip_prefix('^').unwrap_or(pattern);
+    let text = text.strip_suffix('$').unwrap_or(text);
+    if text.is_empty() || text.contains(['\\', '/', '.', '*', '[', ']', '^', '$', '\n']) {
+        return None;
+    }
+    let mut result = format!("{}%n", pattern.replace('%', "%%"));
+    let mut characters = lines.trim_start().chars();
+    while let Some(character) = characters.next() {
+        match character {
+            '%' => result.push_str("%%"),
+            '\n' => return None,
+            '\\' => match characters.next()? {
+                'n' => result.push_str("%n"),
+                't' => result.push_str("%t"),
                 '\\' => result.push_str("%b"),
                 _ => return None,
             },

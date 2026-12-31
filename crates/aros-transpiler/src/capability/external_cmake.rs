@@ -4,11 +4,11 @@
 //! Each declaration binds the evaluated source and prefix to its owning fetch
 //! and identifies the products available to the translated build graph.
 
-use super::normalized_make_capability_block;
+use super::shell_words;
 use crate::ast::ExternalCMakeDecl;
 use crate::fetch::FetchDecl;
-use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
-use crate::parser::{Invocation, TargetContext, evaluate_name, macro_arg, macro_argument_names};
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
+use crate::parser::{Invocation, evaluate_name, macro_arg, macro_argument_names};
 use std::path::Path;
 
 fn evaluate_path(
@@ -27,25 +27,39 @@ fn evaluate_path(
     Ok(value.to_owned())
 }
 
-fn evaluate_options(
+/// The settings of `make-cmake.tmpl` that the engine passes itself.
+const ENGINE_OPTIONS: [&str; 1] = ["-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY"];
+
+/// The CMake variable that a `-DNAME=value` or `-DNAME:TYPE=value` sets.
+pub(super) fn option_name(option: &str) -> Option<&str> {
+    let (name, _) = option.strip_prefix("-D")?.split_once('=')?;
+    name.split(':').next()
+}
+
+/// The options that the recipe passes to CMake, with the defaults of
+/// `make-cmake.tmpl`.
+pub(super) fn evaluate_options(
     invocation: &Invocation,
     expression_context: &MakeExprContext<'_>,
 ) -> Result<Vec<String>, String> {
-    let options_raw = macro_arg(&invocation.args, "extraoptions")
+    let raw = macro_arg(&invocation.args, "extraoptions")
         .ok_or_else(|| "missing required extraoptions= argument".to_owned())?;
-    evaluate_make_list(&options_raw, expression_context)
-        .map_err(|reason| format!("extraoptions={options_raw} cannot be evaluated: {reason}"))
-}
-
-fn option_sets_build_type(option: &str) -> bool {
-    option
-        .strip_prefix("-D")
-        .and_then(|definition| definition.split_once('='))
-        .is_some_and(|(name, _)| name.split(':').next() == Some("CMAKE_BUILD_TYPE"))
+    let text = evaluate_make_expr(&raw, expression_context)
+        .map_err(|reason| format!("extraoptions={raw} cannot be evaluated: {reason}"))?;
+    let mut options =
+        shell_words(&text).map_err(|reason| format!("extraoptions={raw} contains {reason}"))?;
+    options.retain(|option| !ENGINE_OPTIONS.contains(&option.as_str()));
+    if !options
+        .iter()
+        .any(|option| option_name(option) == Some("CMAKE_BUILD_TYPE"))
+    {
+        options.push("-DCMAKE_BUILD_TYPE=Release".to_owned());
+    }
+    Ok(options)
 }
 
 mod contracts;
-use contracts::{LIBRARIES, Library, Options, Patch};
+use contracts::{LIBRARIES, Library, Patch};
 
 pub(crate) fn owns_directory(dir: &Path) -> bool {
     LIBRARIES
@@ -58,8 +72,6 @@ pub(crate) fn parse(
     expression_context: &MakeExprContext<'_>,
     relative_dir: &Path,
     fetches: &[FetchDecl],
-    target: Option<&TargetContext>,
-    make_source: &str,
 ) -> Result<ExternalCMakeDecl, String> {
     let raw = macro_arg(&invocation.args, "mmake").ok_or("missing required mmake= argument")?;
     let mmake = evaluate_name(&raw, expression_context)
@@ -68,7 +80,7 @@ pub(crate) fn parse(
         .iter()
         .find(|c| relative_dir == Path::new(c.directory) && mmake == c.owner)
         .ok_or_else(|| format!("unsupported external-CMake capability for {mmake}"))?;
-    contract.bind(invocation, expression_context, fetches, target, make_source)
+    contract.bind(invocation, expression_context, fetches)
 }
 
 impl Library {
@@ -77,8 +89,6 @@ impl Library {
         invocation: &Invocation,
         ctx: &MakeExprContext<'_>,
         fetches: &[FetchDecl],
-        target: Option<&TargetContext>,
-        make_source: &str,
     ) -> Result<ExternalCMakeDecl, String> {
         let mut names = macro_argument_names(&invocation.args);
         names.sort();
@@ -103,6 +113,21 @@ impl Library {
             .filter(|_| matching.next().is_none())
             .ok_or_else(|| format!("requires exactly one %fetch mmake={}", self.fetch))?;
         let archive = &fetch.archive;
+        let version = archive
+            .strip_prefix(self.archive)
+            .and_then(|rest| rest.strip_prefix('-'))
+            .filter(|version| {
+                version.starts_with(|c: char| c.is_ascii_digit())
+                    && version
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '.')
+            })
+            .ok_or_else(|| {
+                format!(
+                    "%fetch {} archive is {archive}, expected a version of {}",
+                    self.fetch, self.archive
+                )
+            })?;
         let destination = format!("${{AROS_PORTS_DIR}}/{}", self.port);
         let origin = format!("${{AROS_SOURCE_DIR}}/{}", self.directory);
         let (patches, local_patch_files) = match self.patch {
@@ -113,7 +138,6 @@ impl Library {
             ),
         };
         for (key, value, expected) in [
-            ("archive", archive.as_str(), self.archive),
             ("suffixes", fetch.suffixes.as_str(), self.suffix),
             (
                 "location",
@@ -141,7 +165,6 @@ impl Library {
                 ));
             }
         }
-        let version = archive.rsplit_once('-').map_or("", |(_, version)| version);
         if !fetch.origins.split_whitespace().eq(self
             .origins
             .iter()
@@ -162,54 +185,7 @@ impl Library {
                 self.prefix
             ));
         }
-        let options = match self.options {
-            Options::Literal(expected) => {
-                let options = evaluate_options(invocation, ctx)?;
-                if options != expected {
-                    return Err(format!(
-                        "extraoptions resolve to {options:?}, expected {expected:?}"
-                    ));
-                }
-                options
-            }
-            Options::Profile {
-                first,
-                block,
-                resolve,
-                option_variable,
-            } => {
-                if macro_arg(&invocation.args, "extraoptions").as_deref() != Some(option_variable) {
-                    return Err("extraoptions uses unexpected profile variable".into());
-                }
-                let Some(declaration) =
-                    normalized_make_capability_block(make_source, first, "%build_with_cmake")
-                else {
-                    return Err(
-                        "option/linker declaration block differs from audited capability".into(),
-                    );
-                };
-                // Admit the entire audited block before forwarding any option.
-                // The first assignment is the sole list of common cache values.
-                if declaration != block {
-                    return Err(
-                        "option/linker declaration block differs from audited capability".into(),
-                    );
-                }
-                let mut common: Vec<_> = declaration
-                    .lines()
-                    .next()
-                    .and_then(|line| line.strip_prefix(first))
-                    .ok_or_else(|| "missing audited option assignment".to_owned())?
-                    .split_ascii_whitespace()
-                    .map(str::to_owned)
-                    .collect();
-                // make-cmake.tmpl applies this default before profile adjustments.
-                if !common.iter().any(|option| option_sets_build_type(option)) {
-                    common.push("-DCMAKE_BUILD_TYPE=Release".to_owned());
-                }
-                resolve(common, target)?
-            }
-        };
+        let options = evaluate_options(invocation, ctx)?;
 
         let lib = self.link_name;
         let owner = self.owner;
@@ -320,14 +296,6 @@ mod tests {
                 .iter()
                 .any(|option| option == "-DLLVM_TARGET_ARCH=x86_64")
         );
-        assert_eq!(
-            options
-                .iter()
-                .filter_map(|option| option.strip_prefix("-DLLVM_ENABLE_RTTI="))
-                .collect::<Vec<_>>(),
-            ["ON"],
-            "the target must receive exactly one explicit RTTI setting"
-        );
     }
 
     #[test]
@@ -343,15 +311,7 @@ mod tests {
             &root,
             relative_dir,
         );
-        let declaration = parse(
-            &invocation,
-            &expression_context,
-            relative_dir,
-            &fetches,
-            None,
-            "",
-        )
-        .unwrap();
+        let declaration = parse(&invocation, &expression_context, relative_dir, &fetches).unwrap();
 
         assert_eq!(declaration.mmake_name, "linklibs-yes-cunit");
         assert_eq!(
@@ -410,15 +370,7 @@ mod tests {
             relative_dir,
         );
         let parse = |invocation: &Invocation, fetches: &[crate::fetch::FetchDecl]| {
-            parse(
-                invocation,
-                &expression_context,
-                relative_dir,
-                fetches,
-                None,
-                "",
-            )
-            .unwrap_err()
+            parse(invocation, &expression_context, relative_dir, fetches).unwrap_err()
         };
 
         let mut changed = invocation.clone();
@@ -437,9 +389,9 @@ mod tests {
         let mut changed = invocation.clone();
         changed.args = changed.args.replace(
             "extraoptions=$(CUNIT_CMAKE_FLAGS)",
-            "extraoptions=-DUNAUDITED=yes",
+            "extraoptions=\"-DOPTION=a;b\"",
         );
-        assert!(parse(&changed, &fetches).contains("extraoptions resolve to"));
+        assert!(parse(&changed, &fetches).contains("contains a semicolon"));
 
         let mut changed = invocation.clone();
         changed.args.push_str(" compiler=host");
@@ -460,14 +412,14 @@ mod tests {
 
     #[test]
     fn library_binding_uses_the_declared_products_and_paths() {
-        use super::{Library, Options, Patch};
+        use super::{Library, Patch};
         let spec = Library {
             directory: "components/example",
             owner: "example-sdk",
             link_name: "demo",
             fetch: "download",
             port: "demo",
-            archive: "demo-1",
+            archive: "demo",
             suffix: "tar.gz",
             origins: &["cache://"],
             patch: Patch::None,
@@ -477,7 +429,6 @@ mod tests {
             headers: &["demo.h"],
             auxiliary: &["share/demo.txt"],
             arguments: &[],
-            options: Options::Literal(&["-DSAMPLE=1"]),
         };
         let dir = Path::new(spec.directory);
         let source="%fetch mmake=download archive=demo-1 destination=$(PORTSDIR)/demo location=$(PORTSSOURCEDIR) archive_origins=cache:// suffixes=tar.gz
@@ -493,9 +444,7 @@ mod tests {
         let base = root();
         let vars = dirs();
         let ctx = MakeExprContext::new(&scope, &vars, invocation.line, &base, dir);
-        let product = spec
-            .bind(&invocation, &ctx, &fetches, None, source)
-            .unwrap();
+        let product = spec.bind(&invocation, &ctx, &fetches).unwrap();
         assert_eq!(product.provider_target, "example-sdk-external-demo");
         assert_eq!(
             product.library_products,

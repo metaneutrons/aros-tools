@@ -3115,14 +3115,20 @@ function(aros_fetch_archive)
                 else()
                     set(_spec_subdir "")
                 endif()
-                if(_spec_name STREQUAL _patch_name AND
-                   _spec_subdir STREQUAL _source_relative)
+                # A project may live below the unpacked archive that the patch
+                # is rooted at, as LLVM does in its monorepo.
+                set(_spec_owns_source FALSE)
+                if(_spec_subdir)
+                    cmake_path(IS_PREFIX _spec_subdir "${_source_relative}"
+                        NORMALIZE _spec_owns_source)
+                endif()
+                if(_spec_name STREQUAL _patch_name AND _spec_owns_source)
                     math(EXPR _matching_spec_count "${_matching_spec_count} + 1")
                 endif()
             endforeach()
             if(NOT _matching_spec_count EQUAL 1)
                 message(FATAL_ERROR
-                    "${FA_NAME}: local patch ${_patch_name} must have exactly one spec rooted at ${_source_relative}")
+                    "${FA_NAME}: local patch ${_patch_name} must have exactly one spec rooted at or above ${_source_relative}")
             endif()
 
             list(APPEND _local_patch_inputs "${_patch}")

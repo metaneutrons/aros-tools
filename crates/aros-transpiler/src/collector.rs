@@ -373,10 +373,11 @@ pub(crate) fn declaration_owned_port_scope(
         let plain_includes =
             collect_includes_at(&plain_joined, &plain_scope, plain_invocation.line, rel_dir);
         for directory in &candidate_includes.dirs {
-            if directory.starts_with("${AROS_PORTS_DIR}/") {
-                if !owns_fetched_source(directory, fetches) {
-                    return None;
-                }
+            // A search path that no fetch fills holds no headers. Compilers
+            // skip it, so it proves nothing about the fragment either way.
+            if directory.starts_with("${AROS_PORTS_DIR}/")
+                && owns_fetched_source(directory, fetches)
+            {
                 newly_resolved |= !plain_includes.dirs.contains(directory);
             }
         }

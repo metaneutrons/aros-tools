@@ -81,8 +81,11 @@ set(_ports "${CMAKE_BINARY_DIR}/ports")
 set(_source "${_ports}/fixture-src")
 
 set(_ownership "")
+if(NOT TEST_PROJECT)
+    set(TEST_PROJECT fixture-src)
+endif()
 if(NOT TEST_ORDINARY)
-    set(_ownership SOURCE_DIR "${_source}" LOCAL_PATCH_FILES "${_patch}")
+    set(_ownership SOURCE_DIR "${_ports}/${TEST_PROJECT}" LOCAL_PATCH_FILES "${_patch}")
 endif()
 aros_fetch_archive(
     NAME fixture-fetch
@@ -149,6 +152,25 @@ function(_configure_fixture label)
             "${label} configure failed (${_result})\n${_stdout}\n${_stderr}")
     endif()
 endfunction()
+
+# The project may be the patched directory or lie below it, never beside it.
+foreach(_case IN ITEMS "fixture-src/value|0" "fixture-src-2|1" "other/fixture-src|1")
+    string(REPLACE "|" ";" _case "${_case}")
+    list(GET _case 0 _project)
+    list(GET _case 1 _refused)
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -S "${_source}" -B "${_root}/project"
+        "-DAROS_SOURCE_DIR=${_source}"
+        "-DAROS_RUST_TOOLS_DIR=${AROS_TEST_TOOLS_DIR}"
+        "-DTEST_PROJECT=${_project}"
+        ${AROS_TEST_TOOL_ARGS} -G Ninja
+        RESULT_VARIABLE _result OUTPUT_VARIABLE _stdout ERROR_VARIABLE _stderr)
+    if(_refused AND NOT _stderr MATCHES "must have exactly one spec" OR
+       NOT _refused AND NOT _result EQUAL 0)
+        message(FATAL_ERROR
+            "project ${_project}: unexpected result ${_result}\n${_stdout}\n${_stderr}")
+    endif()
+endforeach()
 
 function(_build_fixture label expect_success)
     execute_process(

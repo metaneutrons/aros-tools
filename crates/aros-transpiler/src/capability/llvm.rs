@@ -1,14 +1,15 @@
 //! Closed target-side LLVM MCJIT capabilities, distinct from host cross tools.
 //!
-//! No Make shell predicate or wildcard patch command is executed. The audited
-//! release layout uses the ordinary fetch engine and local AROS patch tracking.
+//! The source, its patches and the CMake options come from the recipe. The
+//! component libraries are the products of one LLVM release.
 
+use super::external_cmake::{evaluate_options, option_name};
 use super::profile::LlvmAbi;
-use super::require_file_fingerprint;
-use crate::{
-    ast::ExternalCMakeDecl, fetch::FetchDecl, fingerprints::fingerprint, parser::TargetContext,
-};
-use std::path::{Path, PathBuf};
+use crate::ast::ExternalCMakeDecl;
+use crate::fetch::FetchDecl;
+use crate::make_expr::{MakeExprContext, evaluate_make_expr};
+use crate::parser::{Invocation, TargetContext, macro_arg, macro_argument_names};
+use std::path::PathBuf;
 
 pub(crate) const OWNER: &str = "workbench-libs-llvm";
 pub(crate) const DIRECTORY: &str = "workbench/libs/llvm";
@@ -35,12 +36,19 @@ const HOST_TOOL_OPTIONS: [&str; 14] = [
 
 impl TargetContext {
     /// Without a requested version the target libraries use the supported
-    /// release. Every recipe that builds against them has to see the same one.
+    /// release. Every recipe that builds against them has to see the same one,
+    /// also a recipe that reads only `OPT_LLVM`.
     pub fn select_default_llvm_version(&mut self) {
-        if self.toolchain.as_deref() == Some("llvm")
-            && self.target_llvm_ver.as_deref().is_none_or(str::is_empty)
-        {
+        if self.toolchain.as_deref() != Some("llvm") {
+            return;
+        }
+        if self.target_llvm_ver.as_deref().is_none_or(str::is_empty) {
             self.target_llvm_ver = Some(LLVM_VERSION.to_owned());
+        }
+        if let Some(version) = &self.target_llvm_ver {
+            self.make_variables
+                .entry("OPT_LLVM".to_owned())
+                .or_insert_with(|| version.clone());
         }
     }
 }
@@ -54,153 +62,125 @@ pub(crate) fn require_supported_version(target: &TargetContext) -> Result<(), St
     }
 }
 
-pub(super) fn check_version_config(root: &Path) -> Result<(), String> {
-    require_file_fingerprint(
-        root,
-        "workbench/libs/llvm/llvm-version.cfg",
-        fingerprint("llvm-version-config")?,
-        "LLVM target version selection",
-    )
+/// The arguments of the target build. The engine replaces the commands with a
+/// build of the listed components.
+const ARGUMENTS: [&str; 10] = [
+    "cmakebuildcmd",
+    "cmakeinstallcmd",
+    "extracflags",
+    "extracxxflags",
+    "extraoptions",
+    "gendir",
+    "mmake",
+    "package",
+    "prefix",
+    "srcdir",
+];
+
+/// Whether this invocation builds the target libraries for a supported ABI.
+pub(crate) fn owns(
+    relative: &std::path::Path,
+    invocation: &Invocation,
+    target: Option<&TargetContext>,
+) -> bool {
+    relative == std::path::Path::new(DIRECTORY)
+        && macro_arg(&invocation.args, "mmake").as_deref() == Some(OWNER)
+        && target.is_some_and(|target| components(target).is_some())
 }
 
-pub(crate) fn admit(
-    root: &Path,
-    relative: &Path,
-    target: Option<&TargetContext>,
-) -> Result<Option<(FetchDecl, ExternalCMakeDecl)>, String> {
-    if relative != Path::new(DIRECTORY) {
-        return Ok(None);
+fn components(target: &TargetContext) -> Option<&'static str> {
+    if target.toolchain.as_deref() != Some("llvm") {
+        return None;
     }
-    let Some(target) = target else {
-        return Ok(None);
-    };
+    match LlvmAbi::selected(target)? {
+        LlvmAbi::Pc => Some(include_str!("../../llvm23-x86-static.components")),
+        LlvmAbi::ArmHard => Some(include_str!("../../llvm23-arm-static.components")),
+        LlvmAbi::Aarch64 => Some(include_str!("../../llvm23-aarch64-static.components")),
+        LlvmAbi::Riscv64 => None,
+    }
+}
 
-    let Some(abi) = LlvmAbi::selected(target) else {
-        return Ok(None);
-    };
-    let (backend, manifest) = match abi {
-        LlvmAbi::Pc => ("X86", include_str!("../../llvm23-x86-static.components")),
-        LlvmAbi::ArmHard => ("ARM", include_str!("../../llvm23-arm-static.components")),
-        LlvmAbi::Aarch64 => (
-            "AArch64",
-            include_str!("../../llvm23-aarch64-static.components"),
-        ),
-        LlvmAbi::Riscv64 => return Ok(None),
-    };
-    let triple = format!("{}-unknown-aros", abi.cpu());
-    let prefix = LLVM23_PREFIX;
-    require_file_fingerprint(
-        root,
-        "workbench/libs/llvm/mmakefile.src",
-        fingerprint("llvm-target-recipe")?,
-        "LLVM 23 static target MCJIT",
-    )?;
-    check_version_config(root)?;
-    let archive = format!("llvm-project-{LLVM_VERSION}.src");
-    let patch_name = format!("llvm-{LLVM_VERSION}.src-aros.diff");
-    let patch = format!("tools/crosstools/llvm/{patch_name}");
-    let fetch = FetchDecl {
-        name: "workbench-libs-llvm-project-fetch".to_owned(),
-        archive: archive.clone(),
-        suffixes: "tar.xz".to_owned(),
-        origins: format!(
-            "https://github.com/llvm/llvm-project/releases/download/llvmorg-{LLVM_VERSION}"
-        ),
-        checksums: format!(
-            "{archive}.tar.xz=sha256:ab1f0e3ec52448c33e8782eaf0422504b87c7b016b22514653ee0d8fcee479ff"
-        ),
-        normalization: String::new(),
-        normalized_size: String::new(),
-        location: "${AROS_PORTS_SOURCE_DIR}".to_owned(),
-        destination: "${AROS_PORTS_DIR}/llvm/llvm-project".to_owned(),
-        base: String::new(),
-        patch_origins: "${AROS_SOURCE_DIR}/tools/crosstools/llvm".to_owned(),
-        patches: format!("{patch_name}:{archive}/llvm:-p2"),
-        dir: DIRECTORY.to_owned(),
-    };
-    let metadata = std::fs::symlink_metadata(root.join(&patch))
-        .map_err(|error| format!("missing LLVM target patch: {error}"))?;
-    if !metadata.file_type().is_file() {
-        return Err("LLVM target patch must be a regular source file".to_owned());
+pub(crate) fn parse(
+    invocation: &Invocation,
+    context: &MakeExprContext<'_>,
+    fetches: &[FetchDecl],
+    target: &TargetContext,
+) -> Result<ExternalCMakeDecl, String> {
+    let manifest = components(target).ok_or("unsupported target profile")?;
+    let mut names = macro_argument_names(&invocation.args);
+    names.sort();
+    if names != ARGUMENTS {
+        return Err(format!("argument set {names:?} differs from {ARGUMENTS:?}"));
     }
-    require_file_fingerprint(
-        root,
-        &patch,
-        fingerprint("llvm-target-patch")?,
-        "LLVM target patch",
-    )?;
+    let evaluate = |key: &str| {
+        let raw = macro_arg(&invocation.args, key).unwrap_or_default();
+        evaluate_make_expr(&raw, context)
+            .map(|value| value.trim().to_owned())
+            .map_err(|reason| format!("{key}={raw} cannot be evaluated: {reason}"))
+    };
+    let source_dir = evaluate("srcdir")?;
+    let mut owners = fetches.iter().filter(|fetch| {
+        source_dir
+            .strip_prefix(&format!("{}/{}/", fetch.destination, fetch.archive))
+            .is_some_and(|directory| directory == "llvm")
+    });
+    let fetch = owners
+        .next()
+        .filter(|_| owners.next().is_none())
+        .ok_or_else(|| format!("srcdir {source_dir} belongs to no single %fetch"))?;
+    let archive = format!("llvm-project-{LLVM_VERSION}.src");
+    if fetch.archive != archive {
+        return Err(format!(
+            "the recipe selects {}, but the component inventory describes {archive}",
+            fetch.archive
+        ));
+    }
+    let local_patch_files = fetch
+        .patches
+        .split_whitespace()
+        .filter_map(|patch| patch.split(':').next())
+        .filter(|file| !file.is_empty())
+        .map(|file| format!("{}/{file}", fetch.patch_origins))
+        .collect();
+    let mut compile_defines = Vec::new();
+    for key in ["extracflags", "extracxxflags"] {
+        for flag in super::shell_words(&evaluate(key)?)? {
+            let define = flag
+                .strip_prefix("-D")
+                .ok_or_else(|| format!("{key} contains `{flag}`, which is no definition"))?;
+            if !compile_defines.iter().any(|known| known == define) {
+                compile_defines.push(define.to_owned());
+            }
+        }
+    }
+
+    let host_tools = vec!["LLVM_TABLEGEN=llvm-tblgen".to_owned()];
+    let mut options = vec!["-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON".to_owned()];
+    // The engine builds the host tools itself and passes their paths.
+    options.extend(
+        evaluate_options(invocation, context)?
+            .into_iter()
+            .filter(|option| {
+                !host_tools
+                    .iter()
+                    .any(|tool| tool.split_once('=').map(|(name, _)| name) == option_name(option))
+            }),
+    );
+
     let components = manifest
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(str::to_owned)
         .collect::<Vec<_>>();
-    let mut unique = std::collections::HashSet::new();
-    if components.is_empty()
-        || ["LLVMMCJIT", "LLVMPasses", "LLVMHipStdPar", "LLVMIRPrinter"]
-            .iter()
-            .any(|required| !components.iter().any(|name| name == required))
-        || components.iter().any(|name| {
-            !name.starts_with("LLVM")
-                || !name.bytes().all(|byte| byte.is_ascii_alphanumeric())
-                || !unique.insert(name)
-        })
-    {
-        return Err(format!(
-            "invalid closed LLVM {LLVM_VERSION} static component inventory"
-        ));
-    }
-    let mut options = [
-        "-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON",
-        "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
-        "-DCMAKE_BUILD_TYPE=Release",
-        "-DLLVM_ENABLE_PROJECTS=",
-        "-DLLVM_ENABLE_RUNTIMES=",
-        "-DLLVM_ENABLE_ASSERTIONS=OFF",
-        "-DLLVM_ENABLE_BINDINGS=OFF",
-        "-DLLVM_ENABLE_DOXYGEN=OFF",
-        "-DLLVM_ENABLE_RTTI=ON",
-        "-DLLVM_BUILD_LLVM_DYLIB=OFF",
-        "-DLLVM_LINK_LLVM_DYLIB=OFF",
-        "-DLLVM_INCLUDE_DOCS=OFF",
-        "-DLLVM_INCLUDE_TESTS=OFF",
-        "-DLLVM_INCLUDE_EXAMPLES=OFF",
-        "-DLLVM_INCLUDE_BENCHMARKS=OFF",
-        "-DLLVM_ENABLE_TERMINFO=OFF",
-        "-DLLVM_ENABLE_LIBXML2=OFF",
-        "-DLLVM_ENABLE_ZLIB=OFF",
-        "-DLLVM_ENABLE_ZSTD=OFF",
-        "-DLLVM_ENABLE_CURL=OFF",
-        "-DLLVM_NO_DEAD_STRIP=ON",
-        "-DBUILD_SHARED_LIBS=OFF",
-        "-DHAVE_LIBDL:INTERNAL=0",
-        "-DHAVE_LIBRT:INTERNAL=0",
-        "-DUNIX=ON",
-        "-DCMAKE_POSITION_INDEPENDENT_CODE=OFF",
-        "-DLLVM_ENABLE_PIC=OFF",
-        "-DLLVM_BUILD_TOOLS=OFF",
-        "-DLLVM_INCLUDE_TOOLS=OFF",
-        "-DLLVM_INCLUDE_UTILS=OFF",
-        "-DLLVM_BUILD_UTILS=OFF",
-    ]
-    .map(str::to_owned)
-    .to_vec();
-    // LLVM_HOST_TRIPLE names where these libraries run, not the build machine.
-    options.splice(
-        3..3,
-        [
-            format!("-DLLVM_TARGETS_TO_BUILD={backend}"),
-            format!("-DLLVM_DEFAULT_TARGET_TRIPLE={triple}"),
-            format!("-DLLVM_HOST_TRIPLE={triple}"),
-        ],
-    );
-    let declaration = ExternalCMakeDecl {
+    let prefix = LLVM23_PREFIX;
+    Ok(ExternalCMakeDecl {
         mmake_name: OWNER.to_owned(),
-        source_dir: format!("{}/{archive}/llvm", fetch.destination),
+        source_dir,
         binary_dir: "${AROS_BUILD_DIR}/gen/external-cmake/workbench/libs/llvm/target".to_owned(),
         install_prefix: prefix.to_owned(),
         fetch_target: fetch.name.clone(),
-        local_patch_files: vec![format!("${{AROS_SOURCE_DIR}}/{patch}")],
+        local_patch_files,
         provided_library: "LLVM".to_owned(),
         provider_target: "workbench-libs-llvm-external-LLVM".to_owned(),
         library_products: components
@@ -227,10 +207,36 @@ pub(crate) fn admit(
         build_targets: components,
         install_components: vec!["llvm-headers".to_owned()],
         library_group: true,
-        host_tools: vec!["LLVM_TABLEGEN=llvm-tblgen".to_owned()],
+        host_tools,
         host_tool_options: HOST_TOOL_OPTIONS.map(str::to_owned).to_vec(),
-        compile_defines: vec!["_GNU_SOURCE".to_owned()],
+        compile_defines,
         dir_path: PathBuf::from(DIRECTORY),
-    };
-    Ok(Some((fetch, declaration)))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    /// The provider links the group as a whole, so a broken list would show
+    /// up only in the final link of a renderer.
+    #[test]
+    fn component_inventories_are_complete_and_unique() {
+        for manifest in [
+            include_str!("../../llvm23-x86-static.components"),
+            include_str!("../../llvm23-arm-static.components"),
+            include_str!("../../llvm23-aarch64-static.components"),
+        ] {
+            let mut seen = std::collections::HashSet::new();
+            for name in manifest
+                .lines()
+                .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            {
+                assert!(name.starts_with("LLVM"), "{name}");
+                assert!(name.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+                assert!(seen.insert(name), "{name} occurs twice");
+            }
+            for required in ["LLVMMCJIT", "LLVMPasses", "LLVMHipStdPar", "LLVMIRPrinter"] {
+                assert!(seen.contains(required), "{required}");
+            }
+        }
+    }
 }

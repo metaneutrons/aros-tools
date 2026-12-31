@@ -51,9 +51,6 @@ pub fn validate() -> Result<(), String> {
 
 /// Every fingerprint this crate looks up.
 pub const NAMES: &[&str] = &[
-    "llvm-target-recipe",
-    "llvm-version-config",
-    "llvm-target-patch",
     "adflib-recipe",
     "adflib-patch",
     "adflib-iso-patch",

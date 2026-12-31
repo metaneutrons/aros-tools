@@ -5,6 +5,17 @@ use aros_transpiler::{
     parse_mmakefile_with_dirs_and_context,
 };
 
+/// The values that `configure` passes to the recipes of a target.
+fn configured(cpu: &str, platform: &str) -> std::collections::BTreeMap<String, String> {
+    aros_transpiler::configure_defaults(
+        Some(cpu),
+        Some(platform),
+        None,
+        None,
+        &common::source_root(),
+    )
+}
+
 fn context() -> TargetContext {
     TargetContext {
         cpu: Some("x86_64".to_owned()),
@@ -15,6 +26,7 @@ fn context() -> TargetContext {
         float_abi: Some(String::new()),
         mesa_version: Some("26.3.0".to_owned()),
         target_llvm_ver: Some("23.1.0".to_owned()),
+        make_variables: configured("x86_64", "pc"),
         ..TargetContext::default()
     }
 }
@@ -24,6 +36,7 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
     let root = common::source_root();
     let mut target = context();
     target.target_llvm_ver = None;
+    target.select_default_llvm_version();
     let parsed = parse_mmakefile_with_dirs_and_context(
         &root.join("workbench/libs/llvm/mmakefile.src"),
         &root,
@@ -54,21 +67,31 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
     assert!(
         declaration
             .options
-            .contains(&"-DLLVM_ENABLE_RTTI=ON".to_owned())
+            .contains(&"-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON".to_owned())
     );
+    for option in [
+        "-DLLVM_TARGETS_TO_BUILD=X86",
+        "-DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-unknown-aros",
+        "-DLLVM_HOST_TRIPLE=x86_64-unknown-aros",
+        "-DLLVM_TARGET_ARCH=x86_64",
+        "-DLLVM_ENABLE_PROJECTS=",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DHAVE_LIBDL:INTERNAL=0",
+    ] {
+        assert!(
+            declaration.options.iter().any(|actual| actual == option),
+            "missing {option}: {:?}",
+            declaration.options
+        );
+    }
+    // The engine owns these two.
     assert!(
         declaration
             .options
-            .contains(&"-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON".to_owned())
+            .iter()
+            .all(|option| !option.contains("TABLEGEN") && !option.contains("TRY_COMPILE"))
     );
-    assert_eq!(
-        &declaration.options[3..6],
-        [
-            "-DLLVM_TARGETS_TO_BUILD=X86",
-            "-DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-unknown-aros",
-            "-DLLVM_HOST_TRIPLE=x86_64-unknown-aros",
-        ]
-    );
+    assert_eq!(declaration.compile_defines, ["_GNU_SOURCE"]);
     let [fetch] = parsed.fetches.as_slice() else {
         panic!("must own only the selected LLVM 23 source");
     };
@@ -78,9 +101,17 @@ fn target_llvm_has_real_closed_fetch_host_tool_and_component_products() {
             .checksums
             .contains("ab1f0e3ec52448c33e8782eaf0422504b87c7b016b22514653ee0d8fcee479ff")
     );
+    assert!(
+        fetch
+            .patches
+            .split_whitespace()
+            .any(|patch| patch == "llvm-23.1.0.src-aros.diff:llvm-project-23.1.0.src:-p1"),
+        "{}",
+        fetch.patches
+    );
     assert_eq!(
-        fetch.patches,
-        "llvm-23.1.0.src-aros.diff:llvm-project-23.1.0.src/llvm:-p2"
+        declaration.local_patch_files.len(),
+        fetch.patches.split_whitespace().count()
     );
     assert!(!fetch.patches.contains("wildcard"));
     let mut graph = DependencyGraph::new();
@@ -126,46 +157,108 @@ fn target_llvm_rejects_an_explicit_unqualified_version_selector() {
     }
 }
 
-#[test]
-fn target_llvm_rejects_changed_recipe_instead_of_emitting_empty_meta_success() {
+/// Parses a changed copy of the recipe next to the unchanged patches.
+fn parse_changed(change: impl Fn(&str) -> String) -> aros_transpiler::ast::ParsedMmakefile {
     let root = common::source_root();
     let temp = tempfile::tempdir().unwrap();
-    let relative = "workbench/libs/llvm/mmakefile.src";
-    let destination = temp.path().join(relative);
-    std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
-    let source = std::fs::read_to_string(root.join(relative)).unwrap();
-    std::fs::write(
-        &destination,
-        format!("{source}\nLLVM_TARGET_CMAKEOPTIONS += -DLLVM_ENABLE_RTTI=OFF\n"),
-    )
-    .unwrap();
-    let parsed = parse_mmakefile_with_dirs_and_context(
+    let recipe = "workbench/libs/llvm/mmakefile.src";
+    for path in [
+        recipe,
+        "workbench/libs/llvm/llvm-version.cfg",
+        "config/llvm_def",
+        "config/make.cfg.in",
+        "tools/crosstools/llvm/llvm-23.1.0.src-aros.diff",
+    ] {
+        // Upstream has no `llvm-version.cfg`.
+        let Ok(source) = std::fs::read(root.join(path)) else {
+            continue;
+        };
+        let destination = temp.path().join(path);
+        std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+        std::fs::write(&destination, source).unwrap();
+    }
+    let destination = temp.path().join(recipe);
+    let source = std::fs::read_to_string(&destination).unwrap();
+    let changed = change(&source);
+    assert_ne!(changed, source);
+    std::fs::write(&destination, changed).unwrap();
+    parse_mmakefile_with_dirs_and_context(
         &destination,
         temp.path(),
         &DirVars::load(temp.path()),
         &context(),
     )
-    .unwrap();
-    assert!(parsed.external_cmake.is_empty());
-    assert!(
-        parsed
-            .capability_errors
+    .unwrap()
+}
+
+#[test]
+fn target_llvm_passes_a_changed_option_on() {
+    for value in ["ON", "OFF"] {
+        let option = format!("-DLLVM_ENABLE_RTTI={value}");
+        let parsed = parse_changed(|source| {
+            source
+                .replace(" \\\n    -DLLVM_ENABLE_RTTI=ON", "")
+                .replace(
+                    "    $(LLVM_NO_PROBE_LIBS) \\\n",
+                    &format!("    $(LLVM_NO_PROBE_LIBS) \\\n    {option} \\\n"),
+                )
+        });
+        let [declaration] = parsed.external_cmake.as_slice() else {
+            panic!("{:#?}", parsed.capability_errors);
+        };
+        let rtti = declaration
+            .options
             .iter()
-            .any(|error| error.message.contains("unsupported upstream recipe drift"))
-    );
-    let mut graph = DependencyGraph::new();
-    for rule in parsed.meta_rules {
-        graph.add_meta_rule(rule);
+            .filter(|option| option.contains("RTTI"))
+            .collect::<Vec<_>>();
+        assert_eq!(rtti, [&option]);
     }
-    assert!(
-        graph
-            .selected_dependency_closure(
-                &["workbench-libs-llvm".into()],
-                &context(),
-                &parsed.capability_errors
-            )
-            .is_err()
-    );
+}
+
+#[test]
+fn target_llvm_rejects_a_recipe_it_cannot_follow() {
+    for (from, to, reason) in [
+        ("package=target", "package=target nix=yes", "argument set"),
+        (
+            "extracflags=\"-D_GNU_SOURCE\"",
+            "extracflags=\"-O0\"",
+            "is no definition",
+        ),
+        (
+            "extraoptions=\"$(LLVM_TARGET_CMAKEOPTIONS)\"",
+            "extraoptions=\"$(LLVM_UNKNOWN_OPTIONS)\"",
+            "cannot be evaluated",
+        ),
+        (
+            "LLVM_PROJECT_ARCHBASE := llvm-project-$(OPT_LLVM).src",
+            "LLVM_PROJECT_ARCHBASE := llvm-project-23.2.0.src",
+            "the recipe selects llvm-project-23.2.0.src",
+        ),
+    ] {
+        let parsed = parse_changed(|source| source.replace(from, to));
+        assert!(parsed.external_cmake.is_empty(), "{from}");
+        assert!(
+            parsed
+                .capability_errors
+                .iter()
+                .any(|error| error.message.contains(reason)),
+            "{from}: {:#?}",
+            parsed.capability_errors
+        );
+        let mut graph = DependencyGraph::new();
+        for rule in parsed.meta_rules {
+            graph.add_meta_rule(rule);
+        }
+        assert!(
+            graph
+                .selected_dependency_closure(
+                    &["workbench-libs-llvm".into()],
+                    &context(),
+                    &parsed.capability_errors
+                )
+                .is_err()
+        );
+    }
 }
 
 fn raspi_context(cpu: &str, float_abi: &str) -> TargetContext {
@@ -177,6 +270,7 @@ fn raspi_context(cpu: &str, float_abi: &str) -> TargetContext {
         use_mmu: Some("1".to_owned()),
         float_abi: Some(float_abi.to_owned()),
         target_llvm_ver: Some("23.1.0".to_owned()),
+        make_variables: configured(cpu, "raspi"),
         ..TargetContext::default()
     }
 }
@@ -257,7 +351,6 @@ fn raspi_target_llvm_owns_architecture_specific_complete_products() {
             format!("-DLLVM_TARGETS_TO_BUILD={backend}"),
             format!("-DLLVM_DEFAULT_TARGET_TRIPLE={triple}"),
             format!("-DLLVM_HOST_TRIPLE={triple}"),
-            "-DLLVM_ENABLE_RTTI=ON".to_owned(),
         ] {
             assert!(declaration.options.contains(&option), "missing {option}");
         }
@@ -306,42 +399,6 @@ fn raspi_target_llvm_rejects_unqualified_version_and_selector_substitutions() {
                 .external_cmake
                 .iter()
                 .any(|item| item.provided_library == "LLVM")
-        );
-    }
-}
-
-#[test]
-fn target_llvm_rejects_drift_in_included_version_logic_and_patch() {
-    let source = common::source_root();
-    let recipe = "workbench/libs/llvm/mmakefile.src";
-    let config = "workbench/libs/llvm/llvm-version.cfg";
-    let patch = "tools/crosstools/llvm/llvm-23.1.0.src-aros.diff";
-    for changed in [config, patch] {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        for path in [recipe, config, patch] {
-            let dest = root.join(path);
-            std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
-            let mut data = std::fs::read(source.join(path)).unwrap();
-            if path == changed {
-                data.extend_from_slice(b"\n# drift\n");
-            }
-            std::fs::write(dest, data).unwrap();
-        }
-        let parsed = parse_mmakefile_with_dirs_and_context(
-            &root.join(recipe),
-            root,
-            &DirVars::load(root),
-            &context(),
-        )
-        .unwrap();
-        assert!(parsed.external_cmake.is_empty());
-        assert!(
-            parsed
-                .capability_errors
-                .iter()
-                .any(|e| e.message.contains(changed)
-                    && e.message.contains("unsupported upstream recipe drift"))
         );
     }
 }

@@ -99,6 +99,10 @@ aros_generate_python_outputs(
         ARGUMENTS --stdout copy "${_port}/input.txt"
     JOB
         SCRIPT input.txt
+        OUTPUT insert.h
+        ARGUMENTS "--insert=^enum%n#undef G%n#endif" --stdout printf "int enum%nenum A%n"
+    JOB
+        SCRIPT input.txt
         OUTPUT version.c
         ARGUMENTS --stdout printf "#define V %s%n#define P %%%n" 42
     JOB
@@ -138,6 +142,7 @@ _run(build "" ${_build})
 _expect(pair.h "helper one header")
 _expect(sub/pair.c "helper one source")
 _expect(out.txt "two words")
+_expect(insert.h "int enum\n#undef G\n#endif\nenum A")
 _expect(many/a.txt "a")
 _expect(many/b.txt "b")
 _expect(rev.h "#define REV \"\"")

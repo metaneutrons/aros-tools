@@ -10,7 +10,7 @@ use std::{
 };
 
 fn context(cpu: &str, platform: &str, cpu32: &str, float_abi: &str) -> TargetContext {
-    TargetContext {
+    let mut context = TargetContext {
         cpu: Some(cpu.to_owned()),
         platform: Some(platform.to_owned()),
         toolchain: Some("llvm".to_owned()),
@@ -19,8 +19,17 @@ fn context(cpu: &str, platform: &str, cpu32: &str, float_abi: &str) -> TargetCon
         float_abi: Some(float_abi.to_owned()),
         mesa_version: Some("26.3.0".to_owned()),
         target_llvm_ver: Some("23.1.0".to_owned()),
+        make_variables: aros_transpiler::configure_defaults(
+            Some(cpu),
+            Some(platform),
+            None,
+            None,
+            &common::source_root(),
+        ),
         ..TargetContext::default()
-    }
+    };
+    context.select_default_llvm_version();
+    context
 }
 
 fn parse_recipe(
@@ -240,7 +249,10 @@ fn mesa26_llvm_source_closures_and_flags_match_current_profiles() {
             .iter()
             .find(|target| target.mmake_name == "hidd-llvmpipe")
             .unwrap_or_else(|| panic!("{cpu}: missing hidd-llvmpipe: {parsed:#?}"));
-        assert_eq!(hidd.source_files.len(), 3, "{cpu}/hidd-llvmpipe");
+        // Upstream adds placeholders for the type information of LLVM.
+        let placeholder = "workbench/hidds/llvmpipe/llvmpipe_llvm_rtti.c";
+        let expected = 3 + usize::from(root.join(placeholder).is_file());
+        assert_eq!(hidd.source_files.len(), expected, "{cpu}/hidd-llvmpipe");
         for source in [
             "llvmpipe_init",
             "llvmpipe_galliumclass",

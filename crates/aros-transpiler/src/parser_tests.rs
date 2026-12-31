@@ -690,231 +690,176 @@ fn macro_argument_scanner_ignores_nested_and_quoted_assignments() {
     );
 }
 
-fn parsed_aom_capability(
+/// Reads the AOM declaration of `source` for one target.
+fn parsed_aom(
+    source: &str,
     profile: &TargetContext,
-) -> (
-    super::Invocation,
-    super::VarScope,
-    Vec<crate::fetch::FetchDecl>,
-    String,
-) {
+) -> std::result::Result<crate::ast::ExternalCMakeDecl, String> {
     let root = root();
     let relative_dir = Path::new("workbench/classes/datatypes/heic");
-    let content = read_source(&root.join(relative_dir).join("mmakefile.src")).unwrap();
-    let joined = join_continuations(&content);
+    let joined = join_continuations(source);
     let (scope, states) = collect_vars_impl(&joined, Some(profile));
-    let mut skipped = Vec::new();
-    let invocation = select_target_invocations(&joined, Some(&states), relative_dir, &mut skipped)
-        .into_iter()
-        .find(|invocation| {
-            invocation.name == "build_with_cmake"
-                && macro_arg(&invocation.args, "mmake").as_deref()
-                    == Some("datatypes-heic-linklibs-aom")
-        })
-        .unwrap();
-    assert!(
-        skipped
-            .iter()
-            .all(|diagnostic| !diagnostic.contains("datatypes-heic-linklibs-aom")),
-        "{skipped:#?}"
-    );
-    let (fetches, skipped_fetches) =
-        crate::fetch::collect_fetches_with_scope(&content, relative_dir, &scope);
-    assert!(
-        skipped_fetches
-            .iter()
-            .all(|diagnostic| !diagnostic.contains("linklibs-aom-fetch")),
-        "{skipped_fetches:#?}"
-    );
-    (invocation, scope, fetches, content)
-}
-
-fn aom_common_options_from_source(content: &str) -> Vec<String> {
-    let joined = join_continuations(content);
-    let assignment = joined
-        .lines()
-        .find(|line| line.starts_with("LIBAOM_CMAKEOPTIONS :="))
-        .expect("AOM common option assignment");
-    assignment
-        .split_once(":=")
-        .expect("AOM common option assignment operator")
-        .1
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect()
-}
-
-#[test]
-fn aom_external_cmake_capability_is_profile_exact() {
-    let root = root();
-    let relative_dir = Path::new("workbench/classes/datatypes/heic");
+    let invocation =
+        select_target_invocations(&joined, Some(&states), relative_dir, &mut Vec::new())
+            .into_iter()
+            .find(|invocation| {
+                invocation.name == "build_with_cmake"
+                    && macro_arg(&invocation.args, "mmake").as_deref()
+                        == Some("datatypes-heic-linklibs-aom")
+            })
+            .unwrap();
+    let (fetches, _) = crate::fetch::collect_fetches_with_scope(source, relative_dir, &scope);
     let directory_vars = dirs();
-    for (profile, specific) in [
-        (
-            target_context("x86_64", "pc", ""),
-            vec!["-DAOM_TARGET_CPU=generic"],
-        ),
-        (
-            target_context("arm", "raspi", "hard"),
-            vec![
-                "-DAOM_TARGET_CPU=arm",
-                "-DENABLE_NEON=0",
-                "-DCONFIG_RUNTIME_CPU_DETECT=0",
-            ],
-        ),
-        (
-            target_context("aarch64", "raspi", ""),
-            vec!["-DAOM_TARGET_CPU=generic"],
-        ),
-        (
-            target_context("riscv64", "opensbi", ""),
-            vec!["-DAOM_TARGET_CPU=riscv64", "-DCONFIG_RUNTIME_CPU_DETECT=0"],
-        ),
-    ] {
-        let (invocation, scope, fetches, content) = parsed_aom_capability(&profile);
-        let expression_context = MakeExprContext::new(
-            &scope,
-            &directory_vars,
-            invocation.line,
-            &root,
-            relative_dir,
-        );
-        let declaration = external_cmake::parse(
-            &invocation,
-            &expression_context,
-            relative_dir,
-            &fetches,
-            Some(&profile),
-            &content,
-        )
-        .unwrap();
-        let mut expected = aom_common_options_from_source(&content);
-        expected.push("-DCMAKE_BUILD_TYPE=Release".to_owned());
-        expected.extend(specific.into_iter().map(str::to_owned));
-
-        assert_eq!(declaration.mmake_name, "datatypes-heic-linklibs-aom");
-        assert_eq!(
-            declaration.provider_target,
-            "datatypes-heic-linklibs-aom-external-aom"
-        );
-        assert_eq!(
-            declaration.source_dir,
-            "${AROS_PORTS_DIR}/libaom/libaom-3.15.3"
-        );
-        assert_eq!(
-            declaration.binary_dir,
-            "${AROS_BUILD_DIR}/gen/external-cmake/workbench/classes/datatypes/heic/aom"
-        );
-        assert_eq!(
-            declaration.install_prefix,
-            "${AROS_BUILD_DIR}/SYS/Developer"
-        );
-        assert_eq!(declaration.fetch_target, "linklibs-aom-fetch");
-        assert_eq!(declaration.provided_library, "aom");
-        assert_eq!(declaration.header_products.len(), 7);
-        assert!(
-            declaration
-                .options
-                .contains(&"-DCMAKE_BUILD_TYPE=Release".to_owned())
-        );
-        assert_eq!(
-            declaration.auxiliary_products,
-            ["${AROS_BUILD_DIR}/SYS/Developer/lib/pkgconfig/aom.pc"]
-        );
-        assert_eq!(declaration.options, expected);
-    }
-}
-
-#[test]
-fn aom_external_cmake_capability_rejects_declaration_fetch_and_profile_drift() {
-    let root = root();
-    let relative_dir = Path::new("workbench/classes/datatypes/heic");
-    let profile = target_context("x86_64", "pc", "");
-    let (invocation, scope, fetches, content) = parsed_aom_capability(&profile);
-    let directory_vars = dirs();
-    let expression_context = MakeExprContext::new(
+    let context = MakeExprContext::new(
         &scope,
         &directory_vars,
         invocation.line,
         &root,
         relative_dir,
     );
-    let parse = |invocation: &super::Invocation,
-                 fetches: &[crate::fetch::FetchDecl],
-                 profile: &TargetContext,
-                 content: &str| {
-        external_cmake::parse(
-            invocation,
-            &expression_context,
-            relative_dir,
-            fetches,
-            Some(profile),
-            content,
-        )
-        .unwrap_err()
-    };
+    external_cmake::parse(&invocation, &context, relative_dir, &fetches)
+}
 
-    let mut changed = invocation.clone();
-    changed.args.push_str(" compiler=host");
-    assert!(parse(&changed, &fetches, &profile, &content).contains("argument set"));
+fn aom_recipe() -> String {
+    read_source(&root().join("workbench/classes/datatypes/heic/mmakefile.src")).unwrap()
+}
 
-    let mut changed = invocation.clone();
-    changed.args = changed.args.replace("package=aom", "package=other");
-    assert!(parse(&changed, &fetches, &profile, &content).contains("package uses"));
+/// A target with the variables that `configure` leaves empty.
+fn aom_context(cpu: &str, platform: &str, float_abi: &str) -> TargetContext {
+    let mut context = target_context(cpu, platform, float_abi);
+    context.make_variables.insert("NASM".into(), String::new());
+    context
+}
 
-    let mut changed = invocation.clone();
-    changed.args = changed.args.replace(
-        "extraldflags=\"$(LIBAOM_LDFLAGS)\"",
-        "extraldflags=\"-lstdc++\"",
-    );
-    assert!(parse(&changed, &fetches, &profile, &content).contains("extraldflags uses"));
-
-    for replacement in [
-        "-DCONFIG_AV1_ENCODER=1",
-        "-DCONFIG_AV1_ENCODER",
-        "-DUNKNOWN=ON",
+#[test]
+fn aom_options_come_from_the_recipe_for_every_target() {
+    let source = aom_recipe();
+    for (cpu, platform, float_abi, specific) in [
+        ("x86_64", "pc", "", vec!["-DAOM_TARGET_CPU=generic"]),
+        (
+            "arm",
+            "raspi",
+            "hard",
+            vec![
+                "-DAOM_TARGET_CPU=arm",
+                "-DENABLE_NEON=0",
+                "-DCONFIG_RUNTIME_CPU_DETECT=0",
+            ],
+        ),
+        ("aarch64", "raspi", "", vec!["-DAOM_TARGET_CPU=aarch64"]),
+        (
+            "riscv64",
+            "opensbi",
+            "",
+            vec!["-DAOM_TARGET_CPU=riscv64", "-DCONFIG_RUNTIME_CPU_DETECT=0"],
+        ),
+        (
+            "riscv32",
+            "esp32p4",
+            "ilp32f",
+            vec![
+                "-DAOM_TARGET_CPU=riscv32",
+                "-DENABLE_RVV=0",
+                "-DCONFIG_RUNTIME_CPU_DETECT=0",
+            ],
+        ),
     ] {
-        let changed = content.replace("-DCONFIG_AV1_ENCODER=0", replacement);
-        assert!(
-            parse(&invocation, &fetches, &profile, &changed).contains("declaration block differs")
+        let mut context = aom_context(cpu, platform, float_abi);
+        let declaration = parsed_aom(&source, &context).unwrap();
+        for option in [
+            "-DCONFIG_AV1_ENCODER=0",
+            "-DCONFIG_AV1_DECODER=1",
+            "-DCMAKE_BUILD_TYPE=Release",
+        ] {
+            assert!(
+                declaration.options.iter().any(|actual| actual == option),
+                "{cpu}: missing {option} in {:?}",
+                declaration.options
+            );
+        }
+        let selected = [
+            "AOM_TARGET_CPU",
+            "ENABLE_NEON",
+            "ENABLE_RVV",
+            "CONFIG_RUNTIME",
+        ];
+        let actual = declaration
+            .options
+            .iter()
+            .filter(|option| {
+                selected
+                    .iter()
+                    .any(|name| option.starts_with(&format!("-D{name}")))
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(actual, specific.iter().collect::<Vec<_>>(), "{cpu}");
+        assert_eq!(
+            declaration.provider_target,
+            "datatypes-heic-linklibs-aom-external-aom"
         );
+        assert_eq!(declaration.fetch_target, "linklibs-aom-fetch");
+        assert_eq!(declaration.header_products.len(), 7);
+        assert_eq!(
+            declaration.auxiliary_products,
+            ["${AROS_BUILD_DIR}/SYS/Developer/lib/pkgconfig/aom.pc"]
+        );
+        // The compiler family changes nothing in this recipe.
+        context.toolchain = Some("gnu".to_owned());
+        assert_eq!(parsed_aom(&source, &context).unwrap(), declaration);
     }
+}
 
-    let changed_content = content.replace("-DENABLE_TESTS=OFF", "-DENABLE_TESTS=ON");
+#[test]
+fn aom_follows_a_changed_recipe_and_rejects_an_unknown_shape() {
+    let source = aom_recipe();
+    let context = aom_context("x86_64", "pc", "");
+    let changed = source
+        .replace(
+            "-DENABLE_APPS=OFF",
+            "-DENABLE_APPS=OFF -DENABLE_NEW_PART=OFF",
+        )
+        .replace("LIBAOMVERSION=3.15.3", "LIBAOMVERSION=3.16.0");
+    let declaration = parsed_aom(&changed, &context).unwrap();
     assert!(
-        parse(&invocation, &fetches, &profile, &changed_content)
-            .contains("declaration block differs")
+        declaration
+            .options
+            .iter()
+            .any(|option| option == "-DENABLE_NEW_PART=OFF")
+    );
+    assert_eq!(
+        declaration.source_dir,
+        "${AROS_PORTS_DIR}/libaom/libaom-3.16.0"
     );
 
-    let changed_content = content.replace("-DENABLE_NEON=0", "-DENABLE_NEON=1");
-    assert!(
-        parse(&invocation, &fetches, &profile, &changed_content)
-            .contains("declaration block differs")
-    );
-
-    let changed_content = content.replace(
-        "LIBAOM_LDFLAGS+=$(TARGET_CXX_LDFLAGS)",
-        "LIBAOM_LDFLAGS+=-Wl,--unreviewed",
-    );
-    assert!(
-        parse(&invocation, &fetches, &profile, &changed_content)
-            .contains("declaration block differs")
-    );
-
-    let mut changed_fetches = fetches.clone();
-    changed_fetches[0].origins = "https://unreviewed.invalid".to_owned();
-    assert!(parse(&invocation, &changed_fetches, &profile, &content).contains("archive_origins"));
-
-    let mut changed_fetches = fetches.clone();
-    changed_fetches[0].patches = "unreviewed.diff".to_owned();
-    assert!(parse(&invocation, &changed_fetches, &profile, &content).contains("patches_specs"));
-
-    let mut unsupported = profile;
-    unsupported.toolchain = Some("gnu".to_owned());
-    assert!(
-        parse(&invocation, &fetches, &unsupported, &content)
-            .contains("does not support target profile")
-    );
+    for (from, to, reason) in [
+        ("package=aom", "package=aom compiler=host", "argument set"),
+        ("package=aom", "package=other", "package uses"),
+        (
+            "extraldflags=\"$(LIBAOM_LDFLAGS)\"",
+            "extraldflags=\"-lstdc++\"",
+            "extraldflags uses",
+        ),
+        (
+            "extraoptions=\"$(LIBAOM_CMAKEOPTIONS)\"",
+            "extraoptions=\"$(LIBAOM_UNKNOWN)\"",
+            "cannot be evaluated",
+        ),
+        (
+            "https://storage.googleapis.com/aom-releases",
+            "https://unreviewed.invalid",
+            "archive_origins",
+        ),
+        (
+            "patches_specs=$(AOMPATCHSPEC)",
+            "patches_specs=unreviewed.diff",
+            "patches_specs",
+        ),
+    ] {
+        let changed = source.replace(from, to);
+        assert_ne!(changed, source, "{from}");
+        let error = parsed_aom(&changed, &context).unwrap_err();
+        assert!(error.contains(reason), "{from}: {error}");
+    }
 }
 
 #[test]

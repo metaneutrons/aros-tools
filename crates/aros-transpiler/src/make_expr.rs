@@ -1447,15 +1447,20 @@ impl Evaluator<'_> {
                     continue;
                 }
                 let shown = if let Some((physical_root, logical_root)) = &backing {
-                    let relative = path.strip_prefix(Path::new(physical_root)).map_err(|_| {
-                        MakeExprError::Wildcard {
-                            pattern: bounded_preview(&original_pattern),
-                            detail: format!(
-                                "match escaped materialized directory `{}`",
-                                bounded_preview(physical_root)
-                            ),
-                        }
-                    })?;
+                    // The matches of `./dir/*` come back as `dir/name`.
+                    let physical = Path::new(physical_root)
+                        .components()
+                        .skip_while(|part| *part == std::path::Component::CurDir)
+                        .collect::<std::path::PathBuf>();
+                    let relative =
+                        path.strip_prefix(physical)
+                            .map_err(|_| MakeExprError::Wildcard {
+                                pattern: bounded_preview(&original_pattern),
+                                detail: format!(
+                                    "match escaped materialized directory `{}`",
+                                    bounded_preview(physical_root)
+                                ),
+                            })?;
                     let relative = path_text(relative, "materialized wildcard result")?;
                     if relative.is_empty() {
                         logical_root.clone()
