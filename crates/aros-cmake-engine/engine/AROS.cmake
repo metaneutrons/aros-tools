@@ -548,7 +548,9 @@ else()
         add_compile_options(-target ${AROS_TARGET_CPU}-unknown-elf)
     endif()
     aros_llvm_target_flags(_aros_target_flags "${AROS_TARGET_CPU}")
-    add_compile_options("SHELL:${_aros_target_flags}")
+    # Single words, because nested projects copy these options into their flags.
+    separate_arguments(_aros_target_flags UNIX_COMMAND "${_aros_target_flags}")
+    add_compile_options(${_aros_target_flags})
 endif()
 
 add_compile_definitions(
