@@ -1,16 +1,18 @@
-//! Validated target tuples shared by operations with LLVM-specific ABI inputs.
-//! The caller selects which of these ABIs its products support.
+//! Validated target tuples shared by operations with ABI-specific inputs.
+//! The caller selects which of these ABIs its products support. The compiler
+//! family is no part of the ABI: the engine binds the tools of either one.
 use crate::parser::TargetContext;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LlvmAbi {
+pub enum TargetAbi {
     Pc,
     ArmHard,
     Aarch64,
     Riscv64,
+    Riscv32,
 }
 
-impl LlvmAbi {
+impl TargetAbi {
     pub fn selected(target: &TargetContext) -> Option<Self> {
         match (
             target.cpu.as_deref()?,
@@ -20,10 +22,11 @@ impl LlvmAbi {
             target.use_mmu.as_deref()?,
             target.float_abi.as_deref()?,
         ) {
-            ("x86_64", "pc", "llvm", "i386", "1", "") => Some(Self::Pc),
-            ("arm", "raspi", "llvm", "", "1", "hard") => Some(Self::ArmHard),
-            ("aarch64", "raspi", "llvm", "", "1", "") => Some(Self::Aarch64),
-            ("riscv64", "opensbi", "llvm", "", "1", "") => Some(Self::Riscv64),
+            ("x86_64", "pc", "llvm" | "gnu", "i386", "1", "") => Some(Self::Pc),
+            ("arm", "raspi", "llvm" | "gnu", "", "1", "hard") => Some(Self::ArmHard),
+            ("aarch64", "raspi", "llvm" | "gnu", "", "1", "") => Some(Self::Aarch64),
+            ("riscv64", "opensbi", "llvm" | "gnu", "", "1", "") => Some(Self::Riscv64),
+            ("riscv" | "riscv32", "esp32p4", "gnu", "", "0", "ilp32f") => Some(Self::Riscv32),
             _ => None,
         }
     }
@@ -33,6 +36,7 @@ impl LlvmAbi {
             Self::ArmHard => "arm",
             Self::Aarch64 => "aarch64",
             Self::Riscv64 => "riscv64",
+            Self::Riscv32 => "riscv",
         }
     }
     pub fn require(target: &TargetContext, operation: &str) -> Result<Self, String> {
@@ -54,4 +58,29 @@ pub fn describe(t: &TargetContext) -> String {
         t.use_mmu.as_deref().unwrap_or("<unset>"),
         t.float_abi.as_deref().unwrap_or("<unset>")
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TargetAbi;
+    use crate::testing::target_context;
+
+    #[test]
+    fn both_compiler_families_select_the_same_abi() {
+        for (cpu, platform, float_abi, abi) in [
+            ("x86_64", "pc", "", TargetAbi::Pc),
+            ("arm", "raspi", "hard", TargetAbi::ArmHard),
+            ("aarch64", "raspi", "", TargetAbi::Aarch64),
+            ("riscv64", "opensbi", "", TargetAbi::Riscv64),
+        ] {
+            let mut target = target_context(cpu, platform, "");
+            target.float_abi = Some(float_abi.to_owned());
+            for family in ["llvm", "gnu"] {
+                target.toolchain = Some(family.to_owned());
+                assert_eq!(TargetAbi::selected(&target), Some(abi), "{cpu}/{family}");
+            }
+            target.toolchain = Some("other".to_owned());
+            assert_eq!(TargetAbi::selected(&target), None, "{cpu}");
+        }
+    }
 }

@@ -31,6 +31,15 @@ targets as well as running binaries natively.
 | `arm-raspi` | ARM, hard float | Raspberry Pi | `arm-unknown-aros` |
 | `rpi-aarch64` | AArch64 | Raspberry Pi | `aarch64-unknown-aros` |
 | `opensbi-riscv64` | RISC-V 64 | OpenSBI | `riscv64-unknown-aros` |
+| `pc-x86_64-gnu` | x86-64 | PC | `x86_64-aros` |
+| `arm-raspi-gnu` | ARM, hard float | Raspberry Pi | `arm-aros` |
+| `rpi-aarch64-gnu` | AArch64 | Raspberry Pi | `aarch64-aros` |
+| `esp32p4` | RISC-V 32 | ESP32-P4 | `riscv-aros` |
+
+A name ending in `-gnu` and `esp32p4` select GCC, the others LLVM. The profiles
+`esp32p4-*` add the source contracts of one board, which the upstream source
+does not contain; use `esp32p4` for that source. `esp32p4` builds the libraries
+but not yet the kernel, because the board selection of the recipes is not read.
 
 A checkout's `aros-targets.toml`, when present, replaces the
 [built-in profile contract](https://github.com/metaneutrons/aros-tools/blob/main/crates/aros-common/config/aros-targets.toml).

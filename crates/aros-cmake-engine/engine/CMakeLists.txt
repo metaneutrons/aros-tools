@@ -260,13 +260,13 @@ include("${AROS_CMAKE_ENGINE_DIR}/HostTools.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/FlexCatSources.cmake")
 include("${AROS_CMAKE_ENGINE_DIR}/IlbmSources.cmake")
 
-# AHI is admitted only for the three audited LLVM target profiles.  Its
+# AHI is admitted only for the three audited targets, with either compiler. Its
 # configure-style build needs the historical Perl SFD compiler, which is
 # materialised as a private host product rather than discovered through PATH.
 # Keep the interpreter identity explicit so generated targets cannot silently
 # select a different host implementation.
 set(_aros_ahi_supported_profile FALSE)
-if(AROS_ENABLE_MMU AND AROS_TOOLCHAIN STREQUAL "llvm")
+if(AROS_ENABLE_MMU)
     if(AROS_TARGET_CPU STREQUAL "x86_64" AND
        AROS_TARGET_PLATFORM STREQUAL "pc")
         set(_aros_ahi_supported_profile TRUE)
@@ -343,6 +343,8 @@ execute_process(
             "--target-llvm-runtimes-style" "${AROS_TARGET_LLVM_RUNTIMES_STYLE}"
             "--target-rust" "${AROS_TARGET_RUST}"
             "--target-rust-ver" "${AROS_TARGET_RUST_VER}"
+            "--target-gcc-ver" "${AROS_GNU_GCC_VERSION}"
+            "--target-binutils-ver" "${AROS_GNU_BINUTILS_VERSION}"
             "--build-dir" "${CMAKE_BINARY_DIR}"
     RESULT_VARIABLE TRANSPILER_RES
     ERROR_VARIABLE _aros_transpiler_error
@@ -404,6 +406,8 @@ if(AROS_NATIVE_BUILD_CONTRACT OR AROS_NATIVE_CONSUMER_CONTRACT OR
                 "--target-llvm-runtimes-style" "${AROS_TARGET_LLVM_RUNTIMES_STYLE}"
                 "--target-rust" "${AROS_TARGET_RUST}"
                 "--target-rust-ver" "${AROS_TARGET_RUST_VER}"
+                "--target-gcc-ver" "${AROS_GNU_GCC_VERSION}"
+                "--target-binutils-ver" "${AROS_GNU_BINUTILS_VERSION}"
                 "--build-dir" "${CMAKE_BINARY_DIR}"
         RESULT_VARIABLE TRANSPILER_RES
         ERROR_VARIABLE _aros_transpiler_error)
@@ -451,6 +455,8 @@ set(_aros_transpiler_record
     "--target-llvm-runtimes-style" "${AROS_TARGET_LLVM_RUNTIMES_STYLE}"
     "--target-rust" "${AROS_TARGET_RUST}"
     "--target-rust-ver" "${AROS_TARGET_RUST_VER}"
+    "--target-gcc-ver" "${AROS_GNU_GCC_VERSION}"
+    "--target-binutils-ver" "${AROS_GNU_BINUTILS_VERSION}"
     "--build-dir" "${CMAKE_BINARY_DIR}")
 string(REPLACE ";" "\n" _aros_transpiler_invocation "${_aros_transpiler_record}")
 file(WRITE "${GENERATED_TARGETS_CMAKE}.invocation"
@@ -686,7 +692,6 @@ function(_aros_grub_iso_assets_fallback_required out_required)
 
     set(_aros_required FALSE)
     if(NOT _aros_sdk_consumer_selection AND
-       AROS_TOOLCHAIN STREQUAL "llvm" AND
        AROS_TARGET_CPU STREQUAL "x86_64" AND
        AROS_TARGET_PLATFORM STREQUAL "pc" AND
        AROS_GRUB2_HOST_LANES_AVAILABLE)

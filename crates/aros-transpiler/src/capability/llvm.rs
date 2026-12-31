@@ -4,7 +4,7 @@
 //! component libraries are the products of one LLVM release.
 
 use super::external_cmake::{evaluate_options, option_name};
-use super::profile::LlvmAbi;
+use super::profile::TargetAbi;
 use crate::ast::ExternalCMakeDecl;
 use crate::fetch::FetchDecl;
 use crate::make_expr::{MakeExprContext, evaluate_make_expr};
@@ -92,11 +92,11 @@ fn components(target: &TargetContext) -> Option<&'static str> {
     if target.toolchain.as_deref() != Some("llvm") {
         return None;
     }
-    match LlvmAbi::selected(target)? {
-        LlvmAbi::Pc => Some(include_str!("../../llvm23-x86-static.components")),
-        LlvmAbi::ArmHard => Some(include_str!("../../llvm23-arm-static.components")),
-        LlvmAbi::Aarch64 => Some(include_str!("../../llvm23-aarch64-static.components")),
-        LlvmAbi::Riscv64 => None,
+    match TargetAbi::selected(target)? {
+        TargetAbi::Pc => Some(include_str!("../../llvm23-x86-static.components")),
+        TargetAbi::ArmHard => Some(include_str!("../../llvm23-arm-static.components")),
+        TargetAbi::Aarch64 => Some(include_str!("../../llvm23-aarch64-static.components")),
+        TargetAbi::Riscv64 | TargetAbi::Riscv32 => None,
     }
 }
 

@@ -93,6 +93,88 @@ toolchain = "llvm"
 cpu32 = ""
 use_mmu = true
 
+# The same system built with GCC.
+[[targets]]
+name = "pc-x86_64-gnu"
+toolchain_profile = "pc-x86_64"
+arch = "x86_64"
+platform = "pc"
+bsp = "generic"
+features = ["smp", "acpi", "hdaudio", "ahci"]
+
+[targets.bootstrap_abi]
+flavour = "standalone"
+platform_smp = true
+
+[targets.transpiler]
+family = ""
+variant = ""
+toolchain = "gnu"
+cpu32 = "i386"
+use_mmu = true
+
+# The same system built with GCC.
+[[targets]]
+name = "rpi-aarch64-gnu"
+toolchain_profile = "rpi-aarch64"
+arch = "aarch64"
+platform = "raspi"
+bsp = "bcm2711-bcm2712"
+features = ["smp", "genet", "rp1", "i2s", "hdmi-audio"]
+
+[targets.bootstrap_abi]
+flavour = "standalone"
+platform_smp = true
+
+[targets.transpiler]
+family = ""
+variant = ""
+toolchain = "gnu"
+cpu32 = ""
+use_mmu = true
+
+# The same system built with GCC.
+[[targets]]
+name = "arm-raspi-gnu"
+toolchain_profile = "arm-raspi"
+arch = "arm"
+platform = "raspi"
+bsp = "bcm2835"
+features = ["pwm-audio", "sdhost"]
+float_abi = "hard"
+
+[targets.bootstrap_abi]
+flavour = "standalone"
+platform_smp = true
+
+[targets.transpiler]
+family = ""
+variant = ""
+toolchain = "gnu"
+cpu32 = ""
+use_mmu = true
+
+# The upstream ESP32-P4 port, without the contracts of one board.
+[[targets]]
+name = "esp32p4"
+toolchain_profile = "rv32-esp32p4"
+arch = "riscv32"
+platform = "esp32p4"
+bsp = "generic"
+features = ["smp"]
+float_abi = "ilp32f"
+
+[targets.bootstrap_abi]
+flavour = "standalone"
+platform_smp = true
+
+[targets.transpiler]
+family = ""
+variant = "smp"
+toolchain = "gnu"
+cpu32 = ""
+use_mmu = false
+
 [[targets]]
 name = "esp32p4-guition"
 toolchain_profile = "rv32-esp32p4"

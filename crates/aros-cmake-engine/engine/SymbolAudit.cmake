@@ -23,15 +23,11 @@ set(AROS_SYMBOL_AUDIT_LIBBASES "${CMAKE_BINARY_DIR}/symbol-audit/libbases.txt")
 set(AROS_SYMBOL_AUDIT_BASELINE
     "${AROS_SOURCE_DIR}/scripts/symbols/baseline-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}.json")
 
-# llvm-nm has to be one that understands the target objects. Searched rather
+# nm has to be one that understands the target objects. Searched rather
 # than derived: deriving it from CMAKE_C_COMPILER's directory produced
 # /usr/bin/llvm-nm, which does not exist, and the failure surfaced as a Python
 # traceback from inside the script.
-get_filename_component(_cc_dir "${CMAKE_C_COMPILER}" DIRECTORY)
-find_program(AROS_AUDIT_NM
-    NAMES llvm-nm
-    HINTS "${AROS_CROSS_TOOLCHAIN_ROOT}/bin" "${_cc_dir}"
-          "/opt/homebrew/opt/llvm/bin" "/usr/local/opt/llvm/bin")
+aros_find_target_tool(AROS_AUDIT_NM nm)
 set(_audit_nm "${AROS_AUDIT_NM}")
 
 # Which artefacts are loaded together, from aros_make_package() and
@@ -109,5 +105,5 @@ if(AROS_AUDIT_PYTHON3 AND AROS_AUDIT_NM AND EXISTS "${AROS_SYMBOL_AUDIT_SCRIPT}"
         VERBATIM)
 else()
     message(STATUS
-        "⏭️  AROS engine: symbol audit unavailable (python3, llvm-nm or the script is missing)")
+        "⏭️  AROS engine: symbol audit unavailable (python3, nm or the script is missing)")
 endif()

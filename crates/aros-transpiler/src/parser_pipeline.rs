@@ -17,7 +17,7 @@ use super::{
     render_meta_token, resolve_generated_linklib_sources, resolve_module_suffix,
     resolve_module_target_dir, resolve_no_argument, resolve_yes_argument,
     safe_build_tree_output_directory, sanitize_ident, select_target_invocations,
-    wildcard_c_sources,
+    selects_companion_isa, wildcard_c_sources,
 };
 use crate::capability::configure::{self, Product, Rejection};
 

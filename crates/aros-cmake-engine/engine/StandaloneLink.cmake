@@ -20,6 +20,7 @@
 
 include_guard(GLOBAL)
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 
 # Which of a declaration's driver link options carries a linker script. Its
 # presence is what makes a program standalone; nothing else in the tree links
@@ -113,6 +114,24 @@ function(aros_finalize_standalone_links)
         endif()
         get_target_property(_foreign_arch "${_OBJECTS}" AROS_FOREIGN_ARCH)
 
+        # The switches of a program for another CPU mean nothing to the one
+        # linker of a GNU toolchain. The target stays, because others may name
+        # it, and says why it cannot be built.
+        if(_foreign_arch AND AROS_TOOLCHAIN STREQUAL "gnu")
+            set(_foreign_target "${_name}")
+            if(TARGET "${_name}")
+                set(_foreign_target "${_name}-standalone")
+            endif()
+            add_custom_target("${_foreign_target}"
+                COMMAND "${CMAKE_COMMAND}" -E echo
+                    "${_name} is for another CPU than ${AROS_TARGET_CPU}"
+                COMMAND "${CMAKE_COMMAND}" -E false
+                VERBATIM)
+            set_property(TARGET "${_foreign_target}" PROPERTY
+                AROS_FOREIGN_ARCH TRUE)
+            continue()
+        endif()
+
         # A standalone link is the only thing in the tree compiling for a
         # second architecture, so it is the only consumer of a host-tool
         # header: the bootstrap's sources reach aros/i386/libcall.h, which
@@ -183,6 +202,8 @@ function(aros_finalize_standalone_links)
                     -P "${_verify_bootstrap}")
             set(_post_link_deps "${_verify_bootstrap}")
         endif()
+        aros_standalone_link_command(_link
+            ${_ISA_LINK_OPTIONS} ${_DRIVER_LINK_OPTIONS} ${_LINK_OPTIONS})
         add_custom_command(
             OUTPUT "${_OUTPUT}"
             COMMAND "${CMAKE_COMMAND}" -E make_directory ${_needed_dirs}
@@ -209,10 +230,8 @@ function(aros_finalize_standalone_links)
             #   symbol 'scr_Width'; recompile with -fPIC
             #
             # The reference never states it because its driver defaults differ.
-            COMMAND "${CMAKE_C_COMPILER}" "-fuse-ld=${AROS_LLD_BIN}" -static
-                ${_ISA_LINK_OPTIONS}
-                "$<TARGET_OBJECTS:${_OBJECTS}>" ${_external}
-                ${_DRIVER_LINK_OPTIONS} ${_LINK_OPTIONS} ${_lib_args}
+            COMMAND ${_link}
+                "$<TARGET_OBJECTS:${_OBJECTS}>" ${_external} ${_lib_args}
                 -o "${_OUTPUT}"
             ${_post_link_check}
             DEPENDS "${_OBJECTS}" ${_external} ${_archives} ${_post_link_deps}

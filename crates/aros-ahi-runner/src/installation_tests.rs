@@ -47,7 +47,7 @@ fn test_contract(root: &Path, make_body: &str) -> Contract {
         ranlib: root.join("ranlib"),
         objcopy: root.join("objcopy"),
         strip: root.join("strip"),
-        lld: root.join("lld"),
+        linker: root.join("lld"),
         sdk_include: root.join("sdk/include"),
         gen_include: root.join("gen/include"),
         feature_headers: Vec::new(),

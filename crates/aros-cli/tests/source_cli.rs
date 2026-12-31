@@ -708,7 +708,7 @@ fn sync_qualifies_a_pristine_upstream_candidate_with_built_in_profiles() {
             .targets
             .len()
     );
-    assert!(String::from_utf8_lossy(&output.stdout).contains("7 declared target profile(s)"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("11 declared target profile(s)"));
 }
 
 #[test]
@@ -1482,7 +1482,7 @@ fn committed_sync_tolerates_a_closed_stdout_consumer() {
 }
 
 #[test]
-fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() {
+fn real_aros_source_sync_accepts_the_catalog_and_rejects_an_unsupported_profile() {
     let Some(source_root) = std::env::var_os("AROS_TEST_SOURCE_ROOT") else {
         return;
     };
@@ -1607,10 +1607,6 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
         String::from_utf8_lossy(&attached.stderr)
     );
 
-    // The complete built-in catalog includes Guition. The unrestricted
-    // graph requests ports that do not support that profile; which one is
-    // reported first depends on the source. Reject the candidate without
-    // changing the branch, index or tracked files.
     let before_head = git(&checkout, ["rev-parse", "HEAD"]);
     assert_eq!(before_head, qualified_commit);
     let before_status = git(
@@ -1633,42 +1629,34 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
     let before_tracked_diff = tracked_diff(&checkout);
     assert!(before_tracked_diff.is_empty());
 
-    let rejected = run(Command::new(aros())
-        .current_dir(&checkout)
-        .env("AROS_BUILD_TOOLS_DIR", &tools)
-        .args(["--diagnostic-format=json", "source", "sync", "--upstream"])
-        .arg(&qualified_upstream)
-        .args(["--branch", "qualified"]));
-    let diagnostic = diagnostic(&rejected);
-    assert_eq!(diagnostic["diagnostics"][0]["code"], "AR0115");
-    let message = diagnostic["diagnostics"][0]["message"]
-        .as_str()
-        .expect("source validation diagnostic message");
-    assert!(
-        message.contains("esp32p4-guition")
-            && message.contains("error[AT0004]")
-            && message.contains(
-                "capability does not support target profile cpu=riscv32 platform=esp32p4"
-            ),
-        "{message}"
-    );
-    assert_eq!(git(&checkout, ["rev-parse", "HEAD"]), before_head);
-    assert_eq!(
-        fs::read(&index_path).expect("source checkout index"),
-        before_index
-    );
-    assert_eq!(tracked_diff(&checkout), before_tracked_diff);
-    assert_eq!(
-        git(
-            &checkout,
-            ["status", "--porcelain=v1", "--untracked-files=all"],
-        ),
-        before_status
-    );
+    let manifest_text = include_str!("../../aros-common/config/aros-targets.toml");
+    let manifest: toml::Value = toml::from_str(manifest_text).expect("valid TOML manifest");
+    let profiles = manifest["targets"].as_array().expect("target profiles");
+    let sync = || {
+        run(Command::new(aros())
+            .current_dir(&checkout)
+            .env("AROS_BUILD_TOOLS_DIR", &tools)
+            .args(["--diagnostic-format=json", "source", "sync", "--upstream"])
+            .arg(&qualified_upstream)
+            .args(["--branch", "qualified"]))
+    };
+    let accepted = |output: &Output, count: usize| {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let expected = format!("{count} declared target profile(s) validated in isolation");
+        assert!(stdout.contains(&expected), "{stdout}");
+    };
 
-    // Add a test-only override to a child of the exact source candidate.
-    // It must equal the built-in catalog restricted to the three profiles
-    // under test. The real source tree remains catalog-free.
+    // The source supports every profile of the built-in catalog.
+    accepted(&sync(), profiles.len());
+    assert_eq!(git(&checkout, ["rev-parse", "HEAD"]), before_head);
+
+    // Test-only target manifests, each in a child of the exact source
+    // candidate. The real source tree remains catalog-free.
     let fixture_seed = temporary.path().join("qualified-seed");
     let cloned = Command::new("git")
         .args(["clone", "--no-local"])
@@ -1686,170 +1674,63 @@ fn real_aros_source_sync_rejects_full_manifest_then_accepts_supported_fixture() 
         &fixture_seed,
         ["config", "user.email", "aros-fixture@example.invalid"],
     );
-    let manifest_path = fixture_seed.join("aros-targets.toml");
-    let manifest_text = include_str!("../../aros-common/config/aros-targets.toml");
-    let mut manifest: toml::Value = toml::from_str(manifest_text).expect("valid TOML manifest");
-    let profile_names = |manifest: &toml::Value| {
-        manifest
-            .get("targets")
-            .and_then(toml::Value::as_array)
-            .expect("target profile array")
-            .iter()
-            .map(|profile| {
-                profile
-                    .get("name")
-                    .and_then(toml::Value::as_str)
-                    .expect("target profile name")
-                    .to_owned()
-            })
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        profile_names(&manifest),
-        vec![
-            "pc-x86_64".to_owned(),
-            "rpi-aarch64".to_owned(),
-            "arm-raspi".to_owned(),
-            "opensbi-riscv64".to_owned(),
-            "esp32p4-guition".to_owned(),
-            "esp32p4-jc1060p470c-v1".to_owned(),
-            "esp32p4-jc1060p470c-v2".to_owned()
-        ]
-    );
-    let original_manifest = manifest.clone();
-    let targets = manifest
-        .get_mut("targets")
-        .and_then(toml::Value::as_array_mut)
-        .expect("mutable target profile array");
-    let unsupported = targets
-        .iter()
-        .find(|profile| {
-            profile.get("name").and_then(toml::Value::as_str) == Some("opensbi-riscv64")
-        })
-        .expect("RISC-V target profile");
-    assert_eq!(
-        unsupported.get("arch").and_then(toml::Value::as_str),
-        Some("riscv64")
-    );
-    assert_eq!(
-        unsupported.get("platform").and_then(toml::Value::as_str),
-        Some("opensbi")
-    );
-    assert_eq!(
-        unsupported
-            .get("transpiler")
-            .and_then(|context| context.get("mesa_version"))
-            .and_then(toml::Value::as_str),
-        None
-    );
-    let expected_targets = targets
-        .iter()
-        .filter(|profile| {
-            !matches!(
-                profile.get("name").and_then(toml::Value::as_str),
-                Some(
-                    "opensbi-riscv64"
-                        | "esp32p4-guition"
-                        | "esp32p4-jc1060p470c-v1"
-                        | "esp32p4-jc1060p470c-v2"
-                )
-            )
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    assert_eq!(expected_targets.len(), 3);
-    *manifest
-        .get_mut("targets")
-        .and_then(toml::Value::as_array_mut)
-        .expect("mutable target profile array") = expected_targets.clone();
-    assert_eq!(
-        profile_names(&manifest),
-        vec![
-            "pc-x86_64".to_owned(),
-            "rpi-aarch64".to_owned(),
-            "arm-raspi".to_owned()
-        ]
-    );
-    let mut expected_manifest = original_manifest;
-    *expected_manifest
-        .get_mut("targets")
-        .and_then(toml::Value::as_array_mut)
-        .expect("mutable expected profile array") = expected_targets;
-    assert_eq!(manifest, expected_manifest);
-    fs::write(
-        &manifest_path,
-        toml::to_string_pretty(&manifest).expect("serialize supported-profile fixture"),
-    )
-    .expect("write test-only target manifest");
-    let reparsed: toml::Value =
-        toml::from_str(&fs::read_to_string(&manifest_path).expect("written fixture manifest"))
-            .expect("round-trip test-only manifest");
-    assert_eq!(reparsed, manifest);
-    git(&fixture_seed, ["add", "--", "aros-targets.toml"]);
-    assert_eq!(
-        git(&fixture_seed, ["diff", "--cached", "--name-only"]),
-        "aros-targets.toml"
-    );
-    let child = Command::new("git")
-        .arg("-C")
-        .arg(&fixture_seed)
-        .args([
-            "commit",
-            "-m",
-            "Limit source-sync fixture to supported transpiler profiles",
-        ])
-        .env("GIT_AUTHOR_NAME", "AROS fixture")
-        .env("GIT_AUTHOR_EMAIL", "aros-fixture@example.invalid")
-        .env("GIT_COMMITTER_NAME", "AROS fixture")
-        .env("GIT_COMMITTER_EMAIL", "aros-fixture@example.invalid")
-        .output()
-        .expect("test-only manifest commit");
-    assert!(
-        child.status.success(),
-        "{}",
-        String::from_utf8_lossy(&child.stderr)
-    );
-    let supported_commit = git(&fixture_seed, ["rev-parse", "HEAD"]);
-    assert_eq!(git(&fixture_seed, ["rev-parse", "HEAD^"]), qualified_commit);
-    assert_eq!(
+    let publish = |profile: toml::Value| {
+        let mut fixture = manifest.clone();
+        fixture["targets"] = toml::Value::Array(vec![profile]);
+        fs::write(
+            fixture_seed.join("aros-targets.toml"),
+            toml::to_string_pretty(&fixture).expect("serialize target manifest"),
+        )
+        .expect("write test-only target manifest");
+        git(&fixture_seed, ["add", "--", "aros-targets.toml"]);
         git(
             &fixture_seed,
-            ["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]
-        ),
-        "aros-targets.toml"
-    );
-    let published = Command::new("git")
-        .arg("-C")
-        .arg(&fixture_seed)
-        .args(["push", "origin", "HEAD:refs/heads/qualified"])
-        .output()
-        .expect("publish test-only source candidate");
+            ["commit", "--quiet", "-m", "Select one target profile"],
+        );
+        git(
+            &fixture_seed,
+            ["push", "--quiet", "origin", "HEAD:refs/heads/qualified"],
+        );
+        git(&fixture_seed, ["rev-parse", "HEAD"])
+    };
+
+    // No port supports a Raspberry Pi without an MMU. The candidate must be
+    // refused without changing the branch, index or tracked files.
+    let supported = profiles
+        .iter()
+        .find(|profile| profile["name"].as_str() == Some("rpi-aarch64"))
+        .expect("Raspberry Pi profile");
+    let mut unsupported = supported.clone();
+    unsupported["transpiler"]["use_mmu"] = toml::Value::Boolean(false);
+    publish(unsupported);
+    let diagnostic = diagnostic(&sync());
+    assert_eq!(diagnostic["diagnostics"][0]["code"], "AR0115");
+    let message = diagnostic["diagnostics"][0]["message"]
+        .as_str()
+        .expect("source validation diagnostic message");
     assert!(
-        published.status.success(),
-        "{}",
-        String::from_utf8_lossy(&published.stderr)
+        message.contains("rpi-aarch64")
+            && message.contains("error[AT0004]")
+            && message
+                .contains("capability does not support target profile cpu=aarch64 platform=raspi"),
+        "{message}"
     );
+    assert_eq!(git(&checkout, ["rev-parse", "HEAD"]), before_head);
     assert_eq!(
-        git(&qualified_upstream, ["rev-parse", "refs/heads/qualified"]),
-        supported_commit
+        fs::read(&index_path).expect("source checkout index"),
+        before_index
+    );
+    assert_eq!(tracked_diff(&checkout), before_tracked_diff);
+    assert_eq!(
+        git(
+            &checkout,
+            ["status", "--porcelain=v1", "--untracked-files=all"],
+        ),
+        before_status
     );
 
-    let synchronized = run(Command::new(aros())
-        .current_dir(&checkout)
-        .env("AROS_BUILD_TOOLS_DIR", &tools)
-        .args(["source", "sync", "--upstream"])
-        .arg(&qualified_upstream)
-        .args(["--branch", "qualified"]));
-    assert!(
-        synchronized.status.success(),
-        "{}",
-        String::from_utf8_lossy(&synchronized.stderr)
-    );
+    // A supported candidate advances the checkout.
+    let supported_commit = publish(supported.clone());
+    accepted(&sync(), 1);
     assert_eq!(git(&checkout, ["rev-parse", "HEAD"]), supported_commit);
-    assert!(
-        String::from_utf8_lossy(&synchronized.stdout)
-            .contains("3 declared target profile(s) validated in isolation"),
-        "{}",
-        String::from_utf8_lossy(&synchronized.stdout)
-    );
 }

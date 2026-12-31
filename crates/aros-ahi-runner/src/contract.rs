@@ -34,7 +34,7 @@ const REQUIRED_FIELDS: &[&str] = &[
     "AHI_RANLIB",
     "AHI_OBJCOPY",
     "AHI_STRIP",
-    "AHI_LLD",
+    "AHI_LINKER",
     "AHI_SDK_INCLUDE",
     "AHI_GEN_INCLUDE",
     "AHI_FEATURE_HEADERS",
@@ -78,7 +78,7 @@ const ABSOLUTE_PATH_FIELDS: &[&str] = &[
     "AHI_RANLIB",
     "AHI_OBJCOPY",
     "AHI_STRIP",
-    "AHI_LLD",
+    "AHI_LINKER",
     "AHI_SDK_INCLUDE",
     "AHI_GEN_INCLUDE",
 ];
@@ -113,11 +113,11 @@ impl Mode {
         }
     }
 
-    const fn identity(self) -> (&'static str, &'static str, &'static str, usize, usize) {
+    const fn identity(self) -> (&'static str, &'static str, &'static str, usize) {
         match self {
-            Self::X86_64 => ("x86_64-unknown-aros", "02", "3e00", 77, 2),
-            Self::Arm => ("arm-unknown-aros", "01", "2800", 85, 4),
-            Self::Aarch64 => ("aarch64-unknown-aros", "02", "b700", 85, 4),
+            Self::X86_64 => ("x86_64-unknown-aros", "02", "3e00", 2),
+            Self::Arm => ("arm-unknown-aros", "01", "2800", 4),
+            Self::Aarch64 => ("aarch64-unknown-aros", "02", "b700", 4),
         }
     }
 }
@@ -170,7 +170,7 @@ pub struct Contract {
     pub ranlib: PathBuf,
     pub objcopy: PathBuf,
     pub strip: PathBuf,
-    pub lld: PathBuf,
+    pub linker: PathBuf,
     pub sdk_include: PathBuf,
     pub gen_include: PathBuf,
     pub feature_headers: Vec<PathBuf>,
@@ -266,8 +266,7 @@ impl Contract {
         }
         let mode_raw = take_scalar(&mut values, "AHI_MODE", source)?;
         let mode = Mode::parse(&mode_raw.value, source, mode_raw.line)?;
-        let (expected_triple, expected_class, expected_machine, product_count, feature_count) =
-            mode.identity();
+        let (expected_triple, expected_class, expected_machine, feature_count) = mode.identity();
 
         let build_triplet = take_scalar(&mut values, "AHI_BUILD_TRIPLET", source)?;
         if !build_triplet.value.chars().all(|character| {
@@ -326,7 +325,10 @@ impl Contract {
             product_kinds.push(ProductKind::parse(&kind.value, source, kind.line)?);
         }
         let install_products = take_path_list(&mut values, "AHI_INSTALL_PRODUCTS", source, false)?;
-        if product_relative.len() != product_count
+        // The manifest is the inventory. Its length is not repeated here: the
+        // installed files are compared with it one by one after the build.
+        let product_count = product_relative.len();
+        if product_count == 0
             || product_kinds.len() != product_count
             || install_products.len() != product_count
         {
@@ -334,7 +336,7 @@ impl Contract {
                 source,
                 None,
                 format!(
-                    "{} requires exactly {product_count} product paths, kinds and outputs",
+                    "{} requires one kind and one output for each of its {product_count} product paths",
                     mode.as_str()
                 ),
             ));
@@ -377,7 +379,7 @@ impl Contract {
             ranlib: take_path(&mut values, "AHI_RANLIB", source)?,
             objcopy: take_path(&mut values, "AHI_OBJCOPY", source)?,
             strip: take_path(&mut values, "AHI_STRIP", source)?,
-            lld: take_path(&mut values, "AHI_LLD", source)?,
+            linker: take_path(&mut values, "AHI_LINKER", source)?,
             sdk_include: take_path(&mut values, "AHI_SDK_INCLUDE", source)?,
             gen_include: take_path(&mut values, "AHI_GEN_INCLUDE", source)?,
             feature_headers,
@@ -501,14 +503,23 @@ impl Contract {
                 "AHI_FEATURE_HEADERS differ from the audited architecture profile",
             ));
         }
-        if self.lld.file_name().and_then(|name| name.to_str()) != Some("ld.lld") {
+        if self.linker.file_name().and_then(|name| name.to_str()) != Some("ld.lld")
+            && !self.is_gnu_linker()
+        {
             return Err(identity_failure(
                 source,
                 None,
-                "AHI_LLD must invoke ld.lld by that exact name",
+                "AHI_LINKER must be ld.lld or the linker of the GNU target toolchain",
             ));
         }
         Ok(())
+    }
+
+    /// Binutils prefixes its tools with the CPU and the system.
+    fn is_gnu_linker(&self) -> bool {
+        let cpu = self.target_triple.split('-').next().unwrap_or_default();
+        self.linker.file_name().and_then(|name| name.to_str())
+            == Some(format!("{cpu}-aros-ld").as_str())
     }
 
     #[must_use]
@@ -850,7 +861,7 @@ mod tests {
             ("AHI_RANLIB", "/tools/llvm-ranlib".to_owned()),
             ("AHI_OBJCOPY", "/tools/llvm-objcopy".to_owned()),
             ("AHI_STRIP", "/tools/llvm-strip".to_owned()),
-            ("AHI_LLD", "/tools/ld.lld".to_owned()),
+            ("AHI_LINKER", "/tools/ld.lld".to_owned()),
             ("AHI_SDK_INCLUDE", "/build/SYS/Developer/include".to_owned()),
             ("AHI_GEN_INCLUDE", "/build/GENINCDIR".to_owned()),
             (
@@ -906,6 +917,31 @@ mod tests {
         );
         assert_eq!(contract.product_count(), 77);
         assert_eq!(contract.input_count(), 1);
+    }
+
+    #[test]
+    fn the_products_are_those_of_the_manifest() {
+        let parse = |contract: String| Contract::parse(&contract, Path::new("contract.cmake"));
+        let shorter = valid_x86_64_contract()
+            .replace("product-75;product-76]", "product-75]")
+            .replace(";/build/SYS/product-76]", "]")
+            .replacen("data;data;", "data;", 1);
+        assert_eq!(parse(shorter).unwrap().product_count(), 76);
+
+        let without_kind = valid_x86_64_contract().replacen("data;data;", "data;", 1);
+        assert!(parse(without_kind).is_err());
+    }
+
+    #[test]
+    fn the_linker_belongs_to_the_target() {
+        let parse = |linker: &str| {
+            let contract = valid_x86_64_contract().replace("/tools/ld.lld", linker);
+            Contract::parse(&contract, Path::new("contract.cmake"))
+        };
+        assert!(parse("/tools/x86_64-aros-ld").is_ok());
+        for linker in ["/tools/ld", "/tools/lld", "/tools/arm-aros-ld"] {
+            assert!(parse(linker).is_err(), "{linker}");
+        }
     }
 
     #[test]

@@ -4,6 +4,7 @@ include(CMakeParseArguments)
 include("${CMAKE_CURRENT_LIST_DIR}/NestedJobs.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SourceInventory.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/DefaultLinkSet.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 
 set(_AROS_CONFIGURE_PACKAGE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
@@ -11,9 +12,8 @@ set(_AROS_CONFIGURE_PACKAGE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 # options and the environment that the recipe computes.
 set(_AROS_CONFIGURE_TOOLS "${CMAKE_BINARY_DIR}/hosttools/configure-package")
 set(AROS_CONFIGURE_CC "${_AROS_CONFIGURE_TOOLS}/${AROS_TARGET_CPU}-aros-cc")
-if(AROS_LLD_BIN)
-    set(AROS_CONFIGURE_LD "${AROS_LLD_BIN}")
-else()
+aros_target_linker(AROS_CONFIGURE_LD)
+if(NOT AROS_CONFIGURE_LD)
     set(AROS_CONFIGURE_LD ld.lld)
 endif()
 set(AROS_CONFIGURE_HOST_CC cc)
@@ -39,7 +39,11 @@ function(_aros_configure_package_tools out_dependencies)
         list(APPEND _libraries ${AROS_CROSS_TOOLCHAIN_BUILTINS_ARCHIVE})
         list(JOIN _libraries "\n" _libraries)
         file(GENERATE OUTPUT "${_AROS_CONFIGURE_TOOLS}/libraries" CONTENT "${_libraries}\n")
-        set(_flags "--target=${AROS_TARGET_TRIPLE}" "--sysroot=${AROS_TARGET_SYSROOT}"
+        aros_target_isa_flags(_isa)
+        # A probe for a missing function has to fail, whatever the build
+        # profile says.
+        aros_target_link_command(_link error)
+        set(_flags ${_isa} "--sysroot=${AROS_TARGET_SYSROOT}"
             -D__AROS__=1 -DAMIGA=1 -D_AMIGA=1
             -isystem "${AROS_SDK_INCLUDE_DIR}/aros/posixc"
             -isystem "${AROS_SDK_INCLUDE_DIR}/aros/stdc"
@@ -47,8 +51,7 @@ function(_aros_configure_package_tools out_dependencies)
             -fno-strict-aliasing -fno-common -fno-stack-protector)
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_FLAGS ${_flags})
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_COMPILER "${CMAKE_C_COMPILER}")
-        _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_COLLECTOR "${AROS_COLLECT_BIN}")
-        _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_LINKER "${AROS_CONFIGURE_LD}")
+        _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_LINK ${_link})
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_LIBRARIES
             "${_AROS_CONFIGURE_TOOLS}/libraries")
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_LIBRARY_DIR

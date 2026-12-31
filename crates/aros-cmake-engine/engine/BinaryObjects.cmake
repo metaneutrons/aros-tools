@@ -16,6 +16,7 @@
 
 include_guard(GLOBAL)
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 
 # aros_link_binary_object(NAME <n> OUTPUT <path> DIRECTORY <dir>
 #                         SOURCES <basenames...> START <addr>
@@ -50,9 +51,10 @@ function(aros_link_binary_object)
             "${BO_NAME}: consumer ${BO_CONSUMER} is not a target here")
         return()
     endif()
-    if(NOT AROS_LLD_BIN)
+    aros_target_linker(_linker)
+    if(NOT _linker)
         message(FATAL_ERROR
-            "aros_link_binary_object(${BO_NAME}): AROS_LLD_BIN is required")
+            "aros_link_binary_object(${BO_NAME}): the target linker is required")
     endif()
 
     # No LANGUAGE: the inputs are a C source (files=) or an assembler one
@@ -101,6 +103,10 @@ function(aros_link_binary_object)
     # the `cd` in the reference recipe, and the reason the raw image is not
     # written straight to _out_dir under a different name.
     set(_image_dir "${CMAKE_BINARY_DIR}/gen/binary/${BO_NAME}")
+    set(_flat_flags "")
+    if(NOT AROS_TOOLCHAIN STREQUAL "gnu")
+        set(_flat_flags "--image-base=${BO_START}" -z norelro)
+    endif()
     add_custom_command(
         OUTPUT "${BO_OUTPUT}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_image_dir}" "${_out_dir}"
@@ -123,13 +129,13 @@ function(aros_link_binary_object)
         #
         # A raw binary has no dynamic loader to enforce RELRO, so there is
         # nothing to lose by switching it off.
-        COMMAND "${AROS_LLD_BIN}" ${BO_LDFLAGS}
+        COMMAND "${_linker}" ${BO_LDFLAGS}
             "--entry=${BO_START}" --oformat binary "-Ttext=${BO_START}"
-            "--image-base=${BO_START}" -z norelro
+            ${_flat_flags}
             -o "${_image_dir}/${BO_NAME}"
             "$<TARGET_OBJECTS:${_objects_target}>"
         COMMAND "${CMAKE_COMMAND}" -E chdir "${_image_dir}"
-            "${AROS_LLD_BIN}" ${BO_LDFLAGS} -r --format binary "${BO_NAME}"
+            "${_linker}" ${BO_LDFLAGS} -r --format binary "${BO_NAME}"
             -o "${BO_OUTPUT}"
         DEPENDS "${_objects_target}"
         COMMENT "Wrapping ${BO_NAME} as a relocatable object"

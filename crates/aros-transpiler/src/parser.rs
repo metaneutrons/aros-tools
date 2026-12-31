@@ -204,6 +204,17 @@ fn declaration_global_link_options(
         .collect()
 }
 
+/// Whether the recipe selects the 32-bit companion CPU for its declarations.
+///
+/// `target.cfg` derives the compiler and linker switches of a declaration from
+/// `ISA_FLAGS`, so a recipe selects another CPU by assigning it. `ISA_32_FLAGS`
+/// is a copy of `ISA_X86_FLAGS` where a target has a 32-bit companion.
+fn selects_companion_isa(scope: &VarScope, line: usize) -> bool {
+    scope
+        .raw_at("ISA_FLAGS", line)
+        .is_some_and(|raw| matches!(raw.trim(), "$(ISA_32_FLAGS)" | "$(ISA_X86_FLAGS)"))
+}
+
 fn merge_named_link_flags(
     rel_dir: &Path,
     flags: &mut FlagSet,
@@ -618,6 +629,17 @@ impl TargetContext {
             self.native_producer_dir.as_deref().unwrap_or(root),
             relative,
         )
+    }
+
+    /// Bind the versions of a GNU toolchain. An empty value means that the
+    /// selected toolchain has none.
+    pub fn bind_gnu_versions(&mut self, gcc: Option<&str>, binutils: Option<&str>) {
+        for (name, version) in [("TARGET_GCC_VER", gcc), ("TARGET_BINUTILS_VER", binutils)] {
+            if let Some(version) = version.filter(|version| !version.is_empty()) {
+                self.make_variables
+                    .insert(name.to_owned(), version.to_owned());
+            }
+        }
     }
 
     /// The value of one target parameter, for callers outside this module that

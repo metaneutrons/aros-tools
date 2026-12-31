@@ -121,21 +121,11 @@ set(_rpi_config "${_rpi_bootstrap_dir}/config.txt")
 set(_rpi_bundle_stamp "${_rpi_bundle_dir}/.rpi-artifacts.stamp")
 set(_rpi_verify_script "${AROS_CMAKE_ENGINE_DIR}/scripts/VerifyRpiBundle.cmake")
 
-# A normal host objcopy can normally create an ELF binary-input wrapper, but
-# llvm-objcopy is deliberately preferred: it is part of the pinned LLVM
-# toolchain and understands the target ELF formats on every supported host.
-find_program(AROS_RPI_OBJCOPY
-    NAMES llvm-objcopy objcopy
-    HINTS "$ENV{HOME}/.aros/toolchain/bin"
-          "/opt/homebrew/opt/llvm/bin"
-          "/opt/homebrew/bin"
-    DOC "objcopy used to turn the Pi core ELF into a target binary object")
-find_program(AROS_RPI_STRIP
-    NAMES llvm-strip strip
-    HINTS "$ENV{HOME}/.aros/toolchain/bin"
-          "/opt/homebrew/opt/llvm/bin"
-          "/opt/homebrew/bin"
-    DOC "strip used for the embedded Raspberry Pi core ELF")
+# A host tool is the last resort: only the toolchain's own objcopy is certain to
+# know the target ELF format.
+aros_target_linker(_rpi_linker)
+aros_find_target_tool(AROS_RPI_OBJCOPY objcopy objcopy)
+aros_find_target_tool(AROS_RPI_STRIP strip strip)
 
 function(_aros_rpi_unavailable target reason)
     add_custom_target(${target}
@@ -192,14 +182,14 @@ endfunction()
 # the public targets anyway, but make an attempt to build them fail with the
 # exact missing prerequisite instead of a confusing Ninja rule error.
 set(_rpi_problems "")
-if(NOT AROS_LLD_BIN)
-    list(APPEND _rpi_problems "ld.lld was not found")
+if(NOT _rpi_linker)
+    list(APPEND _rpi_problems "the target linker was not found")
 endif()
 if(NOT AROS_RPI_OBJCOPY)
-    list(APPEND _rpi_problems "llvm-objcopy (or a compatible objcopy) was not found")
+    list(APPEND _rpi_problems "objcopy was not found")
 endif()
 if(NOT AROS_RPI_STRIP)
-    list(APPEND _rpi_problems "llvm-strip (or a compatible strip) was not found")
+    list(APPEND _rpi_problems "strip was not found")
 endif()
 if(NOT AROS_RPI_DTB OR NOT EXISTS "${AROS_RPI_DTB}")
     list(APPEND _rpi_problems
@@ -305,7 +295,7 @@ aros_add_board_autoinit(aros-board-autoinit)
 add_custom_command(
     OUTPUT "${_rpi_core_debug_elf}" "${_rpi_core_elf}" "${_rpi_core_map}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${_rpi_bootstrap_dir}"
-    COMMAND "${AROS_LLD_BIN}" ${_rpi_core_link_flags}
+    COMMAND "${_rpi_linker}" ${_rpi_core_link_flags}
             -Map "${_rpi_core_map}"
             -T "${_rpi_core_linker_script}"
             -o "${_rpi_core_debug_elf}"
@@ -352,7 +342,7 @@ add_custom_command(
 add_custom_command(
     OUTPUT "${_rpi_boot_elf}" "${_rpi_boot_map}" "${_rpi_boot_img}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${_rpi_bootstrap_dir}"
-    COMMAND "${AROS_LLD_BIN}" --emit-relocs
+    COMMAND "${_rpi_linker}" --emit-relocs
             -Map "${_rpi_boot_map}"
             --entry=bootstrap
             --script="${_rpi_boot_linker_script}"

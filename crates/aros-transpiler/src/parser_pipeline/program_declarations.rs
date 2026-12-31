@@ -6,7 +6,7 @@ use super::declaration_context::{
 use super::{
     MakeExprContext, ModuleType, TargetDefinition, declaration_global_link_options, evaluate_name,
     evaluate_output_directory, expand_file_list, macro_arg, record_partial_source_lists,
-    resolve_no_argument, resolve_yes_argument, sanitize_ident,
+    resolve_no_argument, resolve_yes_argument, sanitize_ident, selects_companion_isa,
 };
 
 pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: DeclarationOutputs<'_>) {
@@ -247,7 +247,7 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
             dir_path: rel_dir.clone(),
             target_dir,
             link_libs: Vec::new(),
-            variant_32bit: false,
+            variant_32bit: !host_compiler && selects_companion_isa(scope, inv.line),
             declared_mod_type: None,
             mod_suffix: None,
             linklib_name: None,

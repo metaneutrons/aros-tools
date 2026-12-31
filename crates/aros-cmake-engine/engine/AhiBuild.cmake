@@ -1,5 +1,6 @@
 include_guard(GLOBAL)
 
+include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 include(CMakeParseArguments)
 include("${CMAKE_CURRENT_LIST_DIR}/TransitiveHeaderBindings.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/LinklibArchive.cmake")
@@ -331,11 +332,8 @@ function(aros_build_ahi)
         list(APPEND _install_outputs_lexical "${_product_lexical}")
         list(APPEND _install_outputs "${_product}")
     endforeach()
-    list(LENGTH _product_relative _product_count)
-    if((AB_MODE STREQUAL "x86_64" AND NOT _product_count EQUAL 77) OR
-       ((AB_MODE STREQUAL "arm" OR AB_MODE STREQUAL "aarch64") AND
-        NOT _product_count EQUAL 85))
-        message(FATAL_ERROR "AHI: product count differs from audited ${AB_MODE} capability")
+    if(NOT _product_relative)
+        message(FATAL_ERROR "AHI: the ${AB_MODE} product manifest is empty")
     endif()
 
     if(NOT AROS_AHI_MAKE)
@@ -388,10 +386,15 @@ function(aros_build_ahi)
     endif()
     _aros_ahi_require_executable(
         "AROS_AHI_RUNNER_BIN" "${AROS_AHI_RUNNER_BIN}" _ahi_runner)
-    if(NOT AROS_LLD_BIN)
-        message(FATAL_ERROR "AHI: AROS_LLD_BIN must be configured explicitly")
+    aros_target_linker(_linker)
+    if(NOT _linker)
+        message(FATAL_ERROR "AHI: the target linker must be configured explicitly")
     endif()
-    _aros_ahi_require_ld_lld("AROS_LLD_BIN" "${AROS_LLD_BIN}" _lld)
+    if(AROS_TOOLCHAIN STREQUAL "gnu")
+        _aros_ahi_require_executable("AROS_LINKER_BIN" "${_linker}" _linker)
+    else()
+        _aros_ahi_require_ld_lld("AROS_LLD_BIN" "${_linker}" _linker)
+    endif()
     if(DEFINED AROS_AHI_SDK_INCLUDE_DIR)
         set(_sdk_raw "${AROS_AHI_SDK_INCLUDE_DIR}")
     else()
@@ -524,42 +527,37 @@ function(aros_build_ahi)
         list(APPEND _dependency_products "${_dependency_real}")
     endforeach()
 
+    # Autoconf's name of the target. A GNU toolchain omits the vendor.
+    set(_target_triple "${AB_MODE}-unknown-aros")
     if(AB_MODE STREQUAL "x86_64")
-        set(_target_triple "x86_64-unknown-aros")
-        set(_compiler_triple "x86_64-unknown-elf")
         set(_elf_class "02")
         set(_machine_hex "3e00")
-        set(_lld_emulation "elf_x86_64")
-        set(_isa "--target=${_compiler_triple}")
+        set(_emulation "elf_x86_64")
     elseif(AB_MODE STREQUAL "arm")
-        set(_target_triple "arm-unknown-aros")
-        set(_compiler_triple "arm-none-eabi")
         set(_elf_class "01")
         set(_machine_hex "2800")
-        set(_lld_emulation "armelf")
-        set(_isa "--target=${_compiler_triple}" -mcpu=cortex-a7 -mfpu=neon-vfpv4
-            -mfloat-abi=hard)
+        set(_emulation "armelf")
     else()
-        set(_target_triple "aarch64-unknown-aros")
-        set(_compiler_triple "aarch64-unknown-elf")
         set(_elf_class "02")
         set(_machine_hex "b700")
-        set(_lld_emulation "aarch64elf")
-        set(_isa "--target=${_compiler_triple}")
+        set(_emulation "aarch64elf")
     endif()
     if(AROS_CROSS_TOOLCHAIN_ROOT)
-        if(NOT AROS_TARGET_TRIPLE STREQUAL _target_triple)
+        set(_toolchain_triple "${_target_triple}")
+        if(AROS_TOOLCHAIN STREQUAL "gnu")
+            set(_toolchain_triple "${AB_MODE}-aros")
+        endif()
+        if(NOT AROS_TARGET_TRIPLE STREQUAL _toolchain_triple)
             message(FATAL_ERROR
                 "AHI: release toolchain triple ${AROS_TARGET_TRIPLE} does not match "
-                "${AB_MODE} (${_target_triple})")
+                "${AB_MODE} (${_toolchain_triple})")
         endif()
-        set(_compiler_triple "${_target_triple}")
-        if(AB_MODE STREQUAL "arm")
-            set(_isa "--target=${_compiler_triple}" -mcpu=cortex-a7
-                -mfpu=neon-vfpv4 -mfloat-abi=hard)
-        else()
-            set(_isa "--target=${_compiler_triple}")
-        endif()
+    endif()
+    aros_target_isa_flags(_isa)
+    aros_target_link_command(_link ignore)
+    if(NOT AROS_TOOLCHAIN STREQUAL "gnu")
+        # The collector of a GNU toolchain names the emulation itself.
+        list(APPEND _link -m "${_emulation}")
     endif()
     set(_target_cflags ${_isa} -ffreestanding -fno-builtin -fno-strict-aliasing
         -fno-common -D__AROS__=1 -D__AROS_VERSION__=1 -DAMIGA=1 -D_AMIGA=1)
@@ -571,8 +569,7 @@ function(aros_build_ahi)
     set(_target_asflags ${_isa})
     set(_linkdir "${_binary_dir}/linklibs")
     # Homebrew's Clang driver delegates final links to the macOS driver.  The
-    # generated adapter calls the checked AROS collector with this checked LLVM
-    # linker as its backend instead.
+    # generated adapter calls the checked AROS collector instead.
     set(_target_ldflags ${_isa} -Wl,-r "-L${_linkdir}")
     _aros_ahi_host_triplet(_build_triplet)
     set(_stage_source "${_binary_dir}/source")
@@ -595,9 +592,11 @@ function(aros_build_ahi)
     endif()
     file(MAKE_DIRECTORY "${_binary_dir}")
     _aros_ahi_shell_quote("${_CMAKE_C_COMPILER}" AROS_AHI_WRAPPER_COMPILER_QUOTED)
-    _aros_ahi_shell_quote("${_collect}" AROS_AHI_WRAPPER_COLLECTOR_QUOTED)
-    _aros_ahi_shell_quote("${_lld}" AROS_AHI_WRAPPER_LINKER_QUOTED)
-    _aros_ahi_shell_quote("${_lld_emulation}" AROS_AHI_WRAPPER_EMULATION_QUOTED)
+    set(AROS_AHI_WRAPPER_LINK_QUOTED "")
+    foreach(_word IN LISTS _link)
+        _aros_ahi_shell_quote("${_word}" _quoted)
+        string(APPEND AROS_AHI_WRAPPER_LINK_QUOTED "${_quoted} ")
+    endforeach()
     set(AROS_AHI_WRAPPER_DEFAULT_ARCHIVES "")
     foreach(_name IN LISTS _default_names)
         _aros_ahi_shell_quote("${_stage_linklibs}/${_name}" _quoted)
@@ -678,7 +677,7 @@ function(aros_build_ahi)
     set(AHI_RANLIB "${_CMAKE_RANLIB}")
     set(AHI_OBJCOPY "${_CMAKE_OBJCOPY}")
     set(AHI_STRIP "${_CMAKE_STRIP}")
-    set(AHI_LLD "${_lld}")
+    set(AHI_LINKER "${_linker}")
     set(AHI_SDK_INCLUDE "${_sdk}")
     set(AHI_GEN_INCLUDE "${_gen_include}")
     set(AHI_FEATURE_HEADERS "${_feature_headers}")
@@ -705,7 +704,7 @@ function(aros_build_ahi)
             AHI_STAGE_SOURCE AHI_STAGE_BUILD AHI_STAGE_LINKLIBS AHI_INSTALL_PREFIX
             AHI_HOST_SFDC AHI_HOST_PERL AHI_HOST_FLEXCAT AHI_FLEXCAT AHI_MAKE
             AHI_CC AHI_COLLECT AHI_AS AHI_AR AHI_RANLIB AHI_OBJCOPY AHI_STRIP
-            AHI_LLD AHI_SDK_INCLUDE
+            AHI_LINKER AHI_SDK_INCLUDE
             AHI_GEN_INCLUDE AHI_FEATURE_HEADERS
             AHI_BUILD_TRIPLET AHI_TARGET_TRIPLE AHI_ELF_CLASS AHI_ELF_MACHINE_HEX
             AHI_TARGET_CFLAGS AHI_TARGET_CPPFLAGS AHI_TARGET_ASFLAGS AHI_TARGET_LDFLAGS
@@ -729,7 +728,7 @@ function(aros_build_ahi)
             "${_product_manifest_lexical}" "${_HOST_SFDC_lexical}" "${_flexcat_lexical}"
             "${_cc_wrapper}" "${_cc_wrapper_template}"
             "${_ar_wrapper}" "${_ar_wrapper_template}"
-            "${_flexcat_wrapper}" "${_flexcat_wrapper_template}" "${_collect}" "${_lld}"
+            "${_flexcat_wrapper}" "${_flexcat_wrapper_template}" "${_collect}" "${_linker}"
             ${_dependency_lexical} ${_feature_header_lexical} ${_input_dependencies}
         COMMENT "Building closed AHI ${AB_MODE} capability"
         VERBATIM

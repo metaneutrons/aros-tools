@@ -31,15 +31,12 @@
 
 include_guard(GLOBAL)
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 
 # Found here rather than reused from SymbolAudit.cmake, which is included after
 # the generated targets.
 find_program(AROS_KICKSTART_PYTHON3 NAMES python3)
-get_filename_component(_aros_kickstart_cc_dir "${CMAKE_C_COMPILER}" DIRECTORY)
-find_program(AROS_KICKSTART_NM
-    NAMES llvm-nm
-    HINTS "${AROS_CROSS_TOOLCHAIN_ROOT}/bin" "${_aros_kickstart_cc_dir}"
-          "/opt/homebrew/opt/llvm/bin" "/usr/local/opt/llvm/bin")
+aros_find_target_tool(AROS_KICKSTART_NM nm)
 set(AROS_KICKSTART_LOCALISE_SCRIPT
     "${CMAKE_CURRENT_LIST_DIR}/generators/localise-symbols.py")
 
@@ -126,11 +123,12 @@ function(aros_kickstart_member_object out_var module)
         set(${out_var} "$<TARGET_FILE:${module}>" PARENT_SCOPE)
         return()
     endif()
-    if(NOT AROS_LLD_BIN OR NOT CMAKE_OBJCOPY OR NOT AROS_KICKSTART_NM
+    aros_target_linker(_linker)
+    if(NOT _linker OR NOT CMAKE_OBJCOPY OR NOT AROS_KICKSTART_NM
        OR NOT AROS_KICKSTART_PYTHON3 OR NOT EXISTS "${AROS_KICKSTART_LOCALISE_SCRIPT}")
         message(FATAL_ERROR
-            "aros_kickstart_member_object(${module}): needs ld.lld, objcopy, "
-            "llvm-nm, python3 and ${AROS_KICKSTART_LOCALISE_SCRIPT}")
+            "aros_kickstart_member_object(${module}): needs a linker, objcopy, "
+            "nm, python3 and ${AROS_KICKSTART_LOCALISE_SCRIPT}")
     endif()
 
     # Resolved to archive targets, not to `-l<name>`: an archive whose
@@ -212,6 +210,7 @@ function(aros_kickstart_member_object out_var module)
         endif()
     endif()
 
+    aros_target_link_command(_link ignore "${CMAKE_BINARY_DIR}/gen/kobj/${module}.sets.txt")
     add_custom_command(
         OUTPUT "${_kobj}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory
@@ -221,9 +220,7 @@ function(aros_kickstart_member_object out_var module)
         # sets (collect-aros.c:188). The member's own `-T` ordering script goes
         # to the first pass, exactly as KERNEL_KOBJ_LDSCRIPT does there, and the
         # generated set script to the second.
-        COMMAND "${AROS_COLLECT_BIN}" --ld "${AROS_LLD_BIN}"
-            --report "${CMAKE_BINARY_DIR}/gen/kobj/${module}.sets.txt"
-            -- -r ${_kobj_ldscript} -o "${_kobj}"
+        COMMAND ${_link} ${_kobj_ldscript} -o "${_kobj}"
             "$<TARGET_OBJECTS:${_objects}>" ${_external_objects}
             ${_ldopts} ${_lib_args}
         COMMAND "${AROS_KICKSTART_PYTHON3}" -B

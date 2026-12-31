@@ -20,9 +20,8 @@ Unknown fields and unsupported schema versions fail closed. Relative paths are
 resolved against the discovered checkout, not the caller's arbitrary working
 directory.
 
-When `aros-targets.toml` is absent, `aros-tools` uses its embedded four-profile
-contract for `pc-x86_64`, `rpi-aarch64`, `arm-raspi` and
-`opensbi-riscv64`, including the complete MetaMake selector context and host
+When `aros-targets.toml` is absent, `aros-tools` uses its embedded contract
+for the [built-in profiles](/aros-tools/reference/platform-support/), including the complete MetaMake selector context and host
 LLVM declaration. This is the documented default for a pristine upstream
 checkout and is never written into it. An existing file is a complete,
 authoritative override: unreadable, malformed or incomplete content fails

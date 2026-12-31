@@ -4170,3 +4170,27 @@ fn linklib_uses_declared_source_root_and_only_exact_source_copies() {
         assert_eq!(parse(&bad), ["copy"]);
     }
 }
+
+/// A recipe selects the 32-bit companion CPU for a program by assigning
+/// `ISA_FLAGS`, from which Make derives the compiler and linker switches.
+#[test]
+fn a_program_inherits_the_cpu_its_recipe_selects() {
+    let tree = tempfile::tempdir().unwrap();
+    let module = tree.path().join("boot");
+    fs::create_dir_all(&module).unwrap();
+    fs::write(module.join("boot.c"), "").unwrap();
+    let file = module.join("mmakefile.src");
+    for (selection, expected) in [
+        ("ISA_FLAGS := $(ISA_X86_FLAGS)\n", true),
+        ("ISA_FLAGS := $(ISA_32_FLAGS)\n", true),
+        ("ISA_FLAGS := $(ISA_X8664_FLAGS)\n", false),
+        ("", false),
+    ] {
+        let recipe = format!("{selection}%build_prog mmake=boot progname=boot files=boot\n");
+        fs::write(&file, recipe).unwrap();
+        let parsed =
+            super::parse_mmakefile_with_dirs(&file, tree.path(), &DirVars::load(tree.path()))
+                .unwrap();
+        assert_eq!(parsed.targets[0].variant_32bit, expected, "{selection}");
+    }
+}

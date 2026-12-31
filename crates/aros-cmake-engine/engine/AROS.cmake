@@ -10,6 +10,7 @@ endif()
 include(CMakeParseArguments)
 include("${CMAKE_CURRENT_LIST_DIR}/CompilerFeatures.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/NestedJobs.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/NativeConsumerContract.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ArchitectureMetadata.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ArchitectureEndpoints.cmake")
@@ -5221,28 +5222,25 @@ function(aros_apply_32bit_isa target)
     if(NOT TARGET "${target}" OR NOT AROS_TARGET_CPU32)
         return()
     endif()
-    if(AROS_TARGET_CPU STREQUAL "x86_64" AND
-       AROS_TARGET_CPU32 STREQUAL "i386")
-        # This is the exact LLVM value configure.in installs in
-        # ISA_32_FLAGS. The locked x86_64 release contract validates that the
-        # same prefix also contains libclang_rt.builtins-i386.a, so a release
-        # toolchain is explicitly dual-target here rather than single-triple.
-        set(_companion_triple "i386-unknown-aros")
-    else()
+    if(NOT AROS_TARGET_CPU STREQUAL "x86_64" OR NOT AROS_TARGET_CPU32 STREQUAL "i386")
         message(FATAL_ERROR
             "${target}: unsupported 32-bit companion ${AROS_TARGET_CPU32} "
             "for ${AROS_TARGET_CPU}")
     endif()
-    if(AROS_CROSS_TOOLCHAIN_ROOT AND
-       NOT AROS_CROSS_TOOLCHAIN_COMPANION_TRIPLE STREQUAL _companion_triple)
-        message(FATAL_ERROR
-            "${target}: locked toolchain does not declare the required "
-            "companion triple ${_companion_triple}")
+    if(NOT AROS_TOOLCHAIN STREQUAL "gnu")
+        # The locked x86_64 release contract validates that the same prefix also
+        # contains libclang_rt.builtins-i386.a, so a release toolchain is
+        # explicitly dual-target here rather than single-triple.
+        set(_companion_triple "i386-unknown-aros")
+        if(AROS_CROSS_TOOLCHAIN_ROOT AND
+           NOT AROS_CROSS_TOOLCHAIN_COMPANION_TRIPLE STREQUAL _companion_triple)
+            message(FATAL_ERROR
+                "${target}: locked toolchain does not declare the required "
+                "companion triple ${_companion_triple}")
+        endif()
     endif()
-    # The single-argument form: `-target <triple>` as two list items is split
-    # by CMake and clang then reads the triple as a file name.
-    target_compile_options("${target}" PRIVATE
-        "--target=${_companion_triple}")
+    aros_target_32bit_isa_flags(_isa_32)
+    target_compile_options("${target}" PRIVATE ${_isa_32})
     set_property(TARGET "${target}" PROPERTY AROS_VARIANT_32BIT TRUE)
     set_property(GLOBAL APPEND PROPERTY AROS_32BIT_TARGETS "${target}")
 endfunction()
@@ -7492,7 +7490,7 @@ endfunction()
 
 # Macro: aros_add_program
 function(aros_add_program)
-    set(options ALWAYS_CXX_LINK NO_STARTUP DETACH HOST_COMPILER)
+    set(options ALWAYS_CXX_LINK NO_STARTUP DETACH HOST_COMPILER VARIANT_32BIT)
     set(oneValueArgs TARGET MMAKE_ID DIRECTORY INSTALL_DIR)
     set(multiValueArgs SOURCES CXX_SOURCES OBJC_SOURCES ASM_SOURCES
         LIBS USELIBS EXTERNAL_USELIBS HOST_LIBS INCLUDES ARCH_INCLUDES
@@ -7559,7 +7557,11 @@ function(aros_add_program)
             __AROS_PROGNAME__=${ARG_TARGET}
             __AROS_MODNAME__=${ARG_TARGET})
         # The ISA options belong to the compilation as well: this declaration
-        # builds for a different architecture than the rest of the tree.
+        # builds for a different architecture than the rest of the tree. A
+        # recipe that names none inherits those of the CPU it selects.
+        if(ARG_VARIANT_32BIT AND AROS_TARGET_CPU32 AND NOT ARG_ISA_LINK_OPTIONS)
+            aros_target_32bit_isa_flags(ARG_ISA_LINK_OPTIONS)
+        endif()
         if(ARG_ISA_LINK_OPTIONS)
             target_compile_options("${_objects}" PRIVATE
                 ${ARG_ISA_LINK_OPTIONS})
@@ -8462,6 +8464,8 @@ function(aros_link_kickstart)
     list(APPEND _member_deps ${_default_deps})
 
     get_filename_component(_dir "${ARG_OUTPUT}" DIRECTORY)
+    aros_target_link_command(_link ignore
+        "${CMAKE_BINARY_DIR}/generated_targets.kickstart-sets.txt")
 
     # Linked through aros-collect rather than the compiler driver, as every
     # module target here is: config/make.tmpl:3899 passes -Wl,-Ur, and driving
@@ -8475,10 +8479,7 @@ function(aros_link_kickstart)
     add_custom_command(
         OUTPUT "${ARG_OUTPUT}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_dir}"
-        COMMAND "${AROS_COLLECT_BIN}" --ld "${AROS_LLD_BIN}"
-                --report "${CMAKE_BINARY_DIR}/generated_targets.kickstart-sets.txt"
-                -- -r
-                -o "${ARG_OUTPUT}" ${_objs} ${_libs} ${_default_files}
+        COMMAND ${_link} -o "${ARG_OUTPUT}" ${_objs} ${_libs} ${_default_files}
         DEPENDS ${_member_deps}
         COMMENT "Kickstart ${ARG_NAME} -> ${ARG_OUTPUT}"
         VERBATIM

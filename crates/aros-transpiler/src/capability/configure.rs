@@ -142,7 +142,7 @@ fn configure_profile_is_supported(
     let Some(profile) = target else {
         return Err("configure-style capability requires a concrete target profile".to_owned());
     };
-    super::profile::LlvmAbi::require(profile, "configure-style capability").map(|_| ())
+    super::profile::TargetAbi::require(profile, "configure-style capability").map(|_| ())
 }
 
 /// The engine gives these products different execution contracts. Keep
@@ -161,11 +161,11 @@ pub(crate) fn resolve(
     invocation: &Invocation,
     recipe: &super::configure_package::Recipe<'_>,
 ) -> Result<Product, Rejection> {
-    use super::profile::LlvmAbi;
+    use super::profile::TargetAbi;
     let (root, relative, target) = (recipe.root, recipe.relative_dir, recipe.target);
-    let abi = target.and_then(LlvmAbi::selected);
+    let abi = target.and_then(TargetAbi::selected);
     if let Some(decl) = super::ahi::parse(root, invocation, relative, target).map_err(|reason| {
-        if abi == Some(LlvmAbi::Riscv64) {
+        if matches!(abi, Some(TargetAbi::Riscv64 | TargetAbi::Riscv32)) {
             Rejection::Excluded(reason)
         } else {
             Rejection::Invalid(reason)
@@ -175,7 +175,7 @@ pub(crate) fn resolve(
     }
     if let Some(decl) =
         super::grub2::parse(root, invocation, relative, target).map_err(|reason| {
-            if abi.is_some_and(|abi| abi != LlvmAbi::Pc) {
+            if abi.is_some_and(|abi| abi != TargetAbi::Pc) {
                 Rejection::Excluded(reason)
             } else {
                 Rejection::Invalid(reason)

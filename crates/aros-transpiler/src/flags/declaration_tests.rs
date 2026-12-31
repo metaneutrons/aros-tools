@@ -430,10 +430,7 @@ fn native_version_guards_keep_compiler_and_fetch_decisions_consistent() {
     for (gcc, binutils, legacy) in [("12.3.0", "2.43", true), ("16.2.0", "2.47", false)] {
         let mut target = target_context("riscv", "esp32p4", "ilp32f");
         target.toolchain = Some("gnu".into());
-        target.make_variables.extend([
-            ("TARGET_GCC_VER".into(), gcc.into()),
-            ("TARGET_BINUTILS_VER".into(), binutils.into()),
-        ]);
+        target.bind_gnu_versions(Some(gcc), Some(binutils));
         for (dir, names) in [("heic", &["de265", "heif"][..]), ("jpegxl", &["jxl"][..])] {
             let file = source
                 .join("workbench/classes/datatypes")

@@ -2,11 +2,10 @@
 # Generated C compiler for configure packages of the target system.
 #
 # A configure script calls one command for everything. Compiling goes to
-# Clang. A link has to pass through aros-collect with the startup object and
+# the cross compiler. A link has to pass through the collector with the startup object and
 # the default libraries, which no driver adds in this build.
 compiler=@_AROS_CONFIGURE_QUOTED_COMPILER@
-collector=@_AROS_CONFIGURE_QUOTED_COLLECTOR@
-linker=@_AROS_CONFIGURE_QUOTED_LINKER@
+link_command=(@_AROS_CONFIGURE_QUOTED_LINK@)
 libraries=@_AROS_CONFIGURE_QUOTED_LIBRARIES@
 library_dir=@_AROS_CONFIGURE_QUOTED_LIBRARY_DIR@
 base=(@_AROS_CONFIGURE_QUOTED_FLAGS@)
@@ -65,6 +64,4 @@ if [ -n "$defaults" ]; then
     while IFS= read -r library; do inputs+=("$library"); done <"$libraries"
     inputs+=(--end-group)
 fi
-# A probe for a missing function has to fail, whatever the build profile says.
-"$collector" --ld "$linker" --undefined-symbols error -- \
-    -r "-L$library_dir" "${inputs[@]}" -o "$output"
+"${link_command[@]}" "-L$library_dir" "${inputs[@]}" -o "$output"

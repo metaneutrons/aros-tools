@@ -90,6 +90,20 @@ pub fn generated_header(target: Option<&TargetContext>) -> String {
             ),
             ("--target-rust", target.target_rust.as_deref()),
             ("--target-rust-ver", target.target_rust_ver.as_deref()),
+            (
+                "--target-gcc-ver",
+                target
+                    .make_variables
+                    .get("TARGET_GCC_VER")
+                    .map(String::as_str),
+            ),
+            (
+                "--target-binutils-ver",
+                target
+                    .make_variables
+                    .get("TARGET_BINUTILS_VER")
+                    .map(String::as_str),
+            ),
         ]
         .into_iter()
         .filter_map(|(flag, value)| value.map(|value| (flag, value)))
