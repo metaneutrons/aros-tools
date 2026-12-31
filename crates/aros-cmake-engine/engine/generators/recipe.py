@@ -6,10 +6,13 @@ then published atomically, so a failed generator leaves the previous files in
 place. The first product goes to standard output, where the caller expects it.
 
 usage: SOURCE_ROOT BUILD_ROOT SCRIPT OUTPUT [--python-path=DIR]...
-       [--tool-version=VERSION] [--env=NAME=VALUE]... [--stdout]
+       [--tool-version=VERSION] [--env=NAME=VALUE]...
+       [--insert=TEXT%nLINES]... [--stdout]
        python|sh|cbindgen|flex|bison|printf|copy|text ARGUMENT...
 
 `@PRODUCT@/PATH` in an argument is PATH below the staging directory.
+`--insert` puts LINES before every line of the only product that contains TEXT.
+`^` and `$` tie TEXT to the start and the end of the line.
 `@PYTHON@` is the interpreter running this driver, `@AWK@` the host's awk.
 """
 
@@ -51,6 +54,20 @@ def printf(arguments: list[str]) -> bytes:
     return text.encode("utf-8")
 
 
+def insert(path: Path, instruction: str) -> None:
+    """Inserts lines before each matching line, like sed's `/TEXT/i LINES`."""
+    pattern, _, lines = printf([instruction]).decode("utf-8").partition("\n")
+    start, end = pattern.startswith("^"), pattern.endswith("$")
+    text = pattern[start:len(pattern) - end]
+    match = re.compile(("^" if start else "") + re.escape(text) + ("$" if end else ""))
+    result = []
+    for line in path.read_text(encoding="utf-8").split("\n"):
+        if match.search(line):
+            result.append(lines)
+        result.append(line)
+    path.write_text("\n".join(result), encoding="utf-8")
+
+
 def main() -> None:
     if len(sys.argv) < 6:
         fail("missing arguments")
@@ -68,6 +85,7 @@ def main() -> None:
 
     python_path = []
     variables = {}
+    insertions = []
     version = None
     stdout = False
     while arguments and arguments[0].startswith("--"):
@@ -79,6 +97,8 @@ def main() -> None:
         elif option == "--env":
             name, _, value = value.partition("=")
             variables[name] = value
+        elif option == "--insert":
+            insertions.append(value)
         elif option == "--stdout":
             stdout = True
         else:
@@ -88,6 +108,8 @@ def main() -> None:
     tool = arguments.pop(0)
     if stdout and len(products) != 1:
         fail("standard output is exactly one product")
+    if insertions and len(products) != 1:
+        fail("lines are inserted into exactly one product")
 
     # A fixed name keeps the staging path out of the reproducible output.
     key = hashlib.sha256(products[0].encode("utf-8")).hexdigest()[:16]
@@ -160,6 +182,8 @@ def main() -> None:
         for product, path in zip(products, staged):
             if path.is_symlink() or not path.is_file() or not path.stat().st_size:
                 fail(f"generator did not create {product}")
+        for instruction in insertions:
+            insert(staged[0], instruction)
         for product, path in zip(products[1:], staged[1:]):
             destination = product_path(build_root, product)
             destination.parent.mkdir(parents=True, exist_ok=True)

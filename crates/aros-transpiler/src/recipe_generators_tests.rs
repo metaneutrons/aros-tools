@@ -219,3 +219,39 @@ fn flex_bison_and_printf_are_driver_tools() {
     assert!(words.contains(&"#define V %s%n"), "{words:?}");
     assert!(group.requires_flex_bison);
 }
+
+#[test]
+fn flex_has_two_make_variable_names() {
+    let rule = "make : $(G)/s.c\n$(G)/s.c : $(S)/s.l\n\t$(LEX) -o $@ $<\n";
+    let other = rule.replace("$(LEX)", "$(FLEX)");
+    assert_eq!(arguments(&read(rule), 0), arguments(&read(&other), 0));
+}
+
+#[test]
+fn sed_inserts_lines_into_the_file_the_previous_command_made() {
+    let rule = "make :\n\tpython3 $(S)/gen.py > $(G)/a.h\n\t@sed -i '/^enum class/i #ifdef G\\n#undef G\\n#endif' $(G)/a.h\n";
+    let edited = read(rule);
+    assert_eq!(edited.jobs.len(), 1);
+    assert_eq!(
+        arguments(&edited, 0),
+        [
+            "--insert=^enum class%n#ifdef G%n#undef G%n#endif",
+            "--stdout",
+            "python"
+        ]
+    );
+    assert_eq!(
+        arguments(&read(&rule.replace("sed", "$(SED)")), 0),
+        arguments(&edited, 0)
+    );
+    for bad in [
+        rule.replace("-i", "-n"),
+        rule.replace("-i", "-i.bak"),
+        rule.replace("^enum class", "enum.*"),
+        rule.replace("/i ", "/d "),
+        rule.replace("' $(G)/a.h", "' $(G)/b.h"),
+        rule.replace("' $(G)/a.h", "' $(S)/data.xml"),
+    ] {
+        assert!(matches!(group(&bad), Some(Err(_))), "{bad}");
+    }
+}
