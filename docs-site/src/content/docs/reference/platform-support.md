@@ -38,7 +38,8 @@ targets as well as running binaries natively.
 
 A name ending in `-gnu` and `esp32p4` select GCC, the others LLVM. The profiles
 `esp32p4-*` add the source contracts of one board, which the upstream source
-does not contain; use `esp32p4` for that source.
+does not contain; use `esp32p4` for that source. `esp32p4` builds the libraries
+but not yet the kernel, because the board selection of the recipes is not read.
 
 A checkout's `aros-targets.toml`, when present, replaces the
 [built-in profile contract](https://github.com/metaneutrons/aros-tools/blob/main/crates/aros-common/config/aros-targets.toml).
