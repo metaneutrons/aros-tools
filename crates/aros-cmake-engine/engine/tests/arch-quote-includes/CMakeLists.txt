@@ -172,3 +172,30 @@ endforeach()
 if(NOT "${_names}" STREQUAL "aa;mm;zz")
     message(FATAL_ERROR "architecture sources are not sorted by name: ${_names}")
 endif()
+
+# A directory that a recipe names with -iquote only serves "..." and not <...>.
+set(_quoted "${AROS_PORTS_DIR}/port/quoted")
+file(MAKE_DIRECTORY "${_quoted}")
+file(WRITE "${_quoted}/both.h" "#define BOTH 3\n")
+foreach(_case IN ITEMS port plain)
+    file(WRITE "${AROS_SOURCE_DIR}/quoted-${_case}.c" [=[
+#include <both.h>
+#if BOTH != 2
+#error a quote-only directory took part in the angle lookup
+#endif
+#undef BOTH
+#include "both.h"
+#if BOTH != 3
+#error a quote-only directory is missing from the quote lookup
+#endif
+int quoted;
+]=])
+    add_library(quoted-${_case} OBJECT "${AROS_SOURCE_DIR}/quoted-${_case}.c")
+    set(AROS_QUOTE_INCLUDES "${_quoted}")
+    if(_case STREQUAL port)
+        aros_apply_includes(quoted-${_case} INCLUDES "${_port}" "${_quoted}")
+    else()
+        aros_apply_includes(quoted-${_case} INCLUDES "${_quoted}")
+    endif()
+    unset(AROS_QUOTE_INCLUDES)
+endforeach()
