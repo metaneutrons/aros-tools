@@ -371,8 +371,8 @@ set(_riscv_compiler_identity "${_compiler_identity}")
 set(_plain_compiler_identity
     "{\"family\":\"gnu\",\"gcc_version\":\"16.2.0\",\"binutils_version\":\"2.47\"}")
 foreach(_case IN ITEMS
-        "x86_64|-m64"
-        "aarch64|-mabi=lp64"
+        "x86_64|-m64,-mcmodel=large,-mno-red-zone"
+        "aarch64|-mabi=lp64,-mcmodel=large,-mno-outline-atomics"
         "arm|-mcpu=cortex-a7,-mfpu=neon-vfpv4,-mfloat-abi=hard")
     string(REPLACE "|" ";" _parts "${_case}")
     list(GET _parts 0 _cpu)

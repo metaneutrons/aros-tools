@@ -654,9 +654,13 @@ if(_aros_gnu_riscv_target)
         list(APPEND AROS_GNU_TARGET_COMPILE_OPTIONS "-mstrict-align")
     endif()
 elseif(AROS_TARGET_CPU STREQUAL "x86_64")
-    set(AROS_GNU_TARGET_COMPILE_OPTIONS "-m64")
+    # ISA_X8664_FLAGS of configure.in for the standalone PC. The loader places
+    # every section of a module anywhere in memory, which the small code model
+    # cannot address, and interrupts run on the stack of the current task.
+    set(AROS_GNU_TARGET_COMPILE_OPTIONS "-m64;-mcmodel=large;-mno-red-zone")
 elseif(AROS_TARGET_CPU STREQUAL "aarch64")
-    set(AROS_GNU_TARGET_COMPILE_OPTIONS "-mabi=lp64")
+    # ISA_AARCH64_FLAGS of configure.in, for the same reason.
+    set(AROS_GNU_TARGET_COMPILE_OPTIONS "-mabi=lp64;-mcmodel=large;-mno-outline-atomics")
 else()
     # The same ARMv7 hard-float selection the LLVM build uses for arm-raspi.
     set(AROS_GNU_TARGET_COMPILE_OPTIONS

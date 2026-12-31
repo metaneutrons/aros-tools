@@ -5222,28 +5222,32 @@ function(aros_apply_32bit_isa target)
     if(NOT TARGET "${target}" OR NOT AROS_TARGET_CPU32)
         return()
     endif()
-    if(AROS_TARGET_CPU STREQUAL "x86_64" AND
-       AROS_TARGET_CPU32 STREQUAL "i386")
-        # This is the exact LLVM value configure.in installs in
-        # ISA_32_FLAGS. The locked x86_64 release contract validates that the
-        # same prefix also contains libclang_rt.builtins-i386.a, so a release
-        # toolchain is explicitly dual-target here rather than single-triple.
-        set(_companion_triple "i386-unknown-aros")
-    else()
+    if(NOT AROS_TARGET_CPU STREQUAL "x86_64" OR NOT AROS_TARGET_CPU32 STREQUAL "i386")
         message(FATAL_ERROR
             "${target}: unsupported 32-bit companion ${AROS_TARGET_CPU32} "
             "for ${AROS_TARGET_CPU}")
     endif()
-    if(AROS_CROSS_TOOLCHAIN_ROOT AND
-       NOT AROS_CROSS_TOOLCHAIN_COMPANION_TRIPLE STREQUAL _companion_triple)
-        message(FATAL_ERROR
-            "${target}: locked toolchain does not declare the required "
-            "companion triple ${_companion_triple}")
+    # The value of ISA_X86_FLAGS in configure.in, which becomes ISA_32_FLAGS.
+    # The GNU compiler has both word sizes in one driver. It keeps the 64-bit
+    # code model of the target switches unless that is replaced as well.
+    if(AROS_TOOLCHAIN STREQUAL "gnu")
+        set(_isa_32 -m32 -march=i486 -mcmodel=32)
+    else()
+        # The locked x86_64 release contract validates that the same prefix also
+        # contains libclang_rt.builtins-i386.a, so a release toolchain is
+        # explicitly dual-target here rather than single-triple.
+        set(_companion_triple "i386-unknown-aros")
+        if(AROS_CROSS_TOOLCHAIN_ROOT AND
+           NOT AROS_CROSS_TOOLCHAIN_COMPANION_TRIPLE STREQUAL _companion_triple)
+            message(FATAL_ERROR
+                "${target}: locked toolchain does not declare the required "
+                "companion triple ${_companion_triple}")
+        endif()
+        # The single-argument form: `-target <triple>` as two list items is split
+        # by CMake and clang then reads the triple as a file name.
+        set(_isa_32 "--target=${_companion_triple}")
     endif()
-    # The single-argument form: `-target <triple>` as two list items is split
-    # by CMake and clang then reads the triple as a file name.
-    target_compile_options("${target}" PRIVATE
-        "--target=${_companion_triple}")
+    target_compile_options("${target}" PRIVATE ${_isa_32})
     set_property(TARGET "${target}" PROPERTY AROS_VARIANT_32BIT TRUE)
     set_property(GLOBAL APPEND PROPERTY AROS_32BIT_TARGETS "${target}")
 endfunction()

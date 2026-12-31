@@ -167,7 +167,7 @@ function(_aros_literal_gnu_role_options out_options language source_arguments)
     foreach(_selected IN LISTS AROS_GNU_TARGET_COMPILE_OPTIONS)
         if(NOT _selected MATCHES "^-(march|mabi|mcmodel|mcpu|mfpu|mfloat-abi)=[A-Za-z0-9_.+-]+$" AND
            NOT _selected MATCHES "^-m(no-)?strict-align$" AND
-           NOT _selected STREQUAL "-m64")
+           NOT _selected MATCHES "^-m(64|no-red-zone|no-outline-atomics)$")
             message(FATAL_ERROR
                 "Literal object: unsupported validated GNU compiler-role option")
         endif()
@@ -183,7 +183,7 @@ function(_aros_literal_gnu_role_options out_options language source_arguments)
     set(_source_abi_keys)
     foreach(_argument IN LISTS source_arguments)
         if(_argument MATCHES "^-m(arch|abi|cmodel|cpu|fpu|float-abi|soft-float|hard-float)(=|$)" OR
-           _argument MATCHES "^-m(no-)?strict-align$" OR
+           _argument MATCHES "^-m(no-)?(strict-align|red-zone)$" OR
            _argument MATCHES "^-m(32|64)$")
             set(_selected_found FALSE)
             foreach(_selected IN LISTS AROS_GNU_TARGET_COMPILE_OPTIONS)
