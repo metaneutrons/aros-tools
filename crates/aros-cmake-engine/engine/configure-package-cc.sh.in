@@ -10,6 +10,20 @@ libraries=@_AROS_CONFIGURE_QUOTED_LIBRARIES@
 library_dir=@_AROS_CONFIGURE_QUOTED_LIBRARY_DIR@
 base=(@_AROS_CONFIGURE_QUOTED_FLAGS@)
 
+# GRUB names the word size of its boot code in the options of the GNU assembler.
+# Clang refuses them and takes the driver option of the same meaning.
+if [ "@_AROS_CONFIGURE_FAMILY@" = llvm ]; then
+    arguments=()
+    for argument; do
+        case $argument in
+            -Wa,--32) argument=-m32 ;;
+            -Wa,--64) argument=-m64 ;;
+        esac
+        arguments+=("$argument")
+    done
+    set -- "${arguments[@]}"
+fi
+
 link=1
 for argument; do
     case $argument in

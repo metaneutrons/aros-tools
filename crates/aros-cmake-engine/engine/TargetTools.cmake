@@ -51,6 +51,17 @@ function(aros_target_linker output)
     set(${output} "${_linker}" PARENT_SCOPE)
 endfunction()
 
+# The options that LDFLAGS of config/make.cfg.in gives every link of the CPU. On
+# aarch64 the first of several definitions wins. The SD card driver of the
+# Raspberry Pi relies on it.
+function(aros_target_link_options output)
+    set(_options "")
+    if(AROS_TARGET_CPU STREQUAL "aarch64")
+        set(_options --allow-multiple-definition)
+    endif()
+    set(${output} "${_options}" PARENT_SCOPE)
+endfunction()
+
 # The command that links an AROS program, up to its inputs. UNDEFINED is error
 # or ignore. aros-collect takes the linker as an argument. The collector of a
 # GNU toolchain knows its own, and tells the two cases apart by the link mode:
@@ -74,6 +85,8 @@ function(aros_target_link_command output undefined)
     elseif(undefined STREQUAL "ignore")
         list(APPEND _command -Ur)
     endif()
+    aros_target_link_options(_options)
+    list(APPEND _command ${_options})
     set(${output} "${_command}" PARENT_SCOPE)
 endfunction()
 
