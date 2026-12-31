@@ -49,6 +49,7 @@ export default defineConfig({
             { label: 'Build a local toolchain candidate', slug: 'workflows/toolchain-producer' },
             { label: 'Pristine upstream AROS', slug: 'workflows/upstream-aros' },
             { label: 'Build AROS', slug: 'workflows/build' },
+            { label: 'Create operating system packages', slug: 'workflows/os-packages' },
             { label: 'Cross-development', slug: 'workflows/cross-development' },
             { label: 'Physical boards', slug: 'workflows/boards' },
           ],

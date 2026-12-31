@@ -64,6 +64,10 @@ const DOCUMENTED_AROS_EXAMPLE_PAGES: &[(&str, &str)] = &[
         "public_cli_semantics.rs::relative_engine_override_stays_at_the_invocation_directory",
     ),
     (
+        "workflows/os-packages.md",
+        "package_cli.rs::staged_packages_are_packed_by_the_named_program; package_cli.rs::an_own_slice_file_and_an_earlier_result_are_used",
+    ),
+    (
         "workflows/source.md",
         "source_cli.rs::source_commands_have_one_canonical_surface_without_aliases",
     ),

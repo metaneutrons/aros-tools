@@ -42,6 +42,7 @@ mod host_compiler;
 mod image;
 mod image_prepare;
 mod observability;
+mod package;
 mod repo;
 mod sdk;
 #[cfg(unix)]
@@ -168,6 +169,12 @@ enum Commands {
     Image {
         #[command(subcommand)]
         command: image::ImageCommand,
+    },
+
+    /// Cut a built system tree into operating system packages for nxpk
+    Package {
+        #[command(subcommand)]
+        command: package::PackageCommand,
     },
 
     /// Create and configure an AROS source checkout
@@ -862,6 +869,16 @@ fn command_boundary(command: &Commands) -> (observability::ErrorBoundary, Diagno
             },
             None,
             "check the reviewed profile, receipt and locked inputs, or inspect the artifact read-back failure",
+        ),
+        Commands::Package { command } => (
+            DiagnosticCode::CliMediaSafety,
+            DiagnosticStage::MediaSafety,
+            match command {
+                package::PackageCommand::Stage(_) => "package.stage",
+                package::PackageCommand::Pack(_) => "package.pack",
+            },
+            None,
+            "correct the named paths, slice file or input, then run the command again with a new output directory",
         ),
         Commands::Sdk { command } => (
             DiagnosticCode::CliToolchain,

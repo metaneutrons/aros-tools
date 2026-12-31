@@ -1,0 +1,82 @@
+# Default cut of an AROS system tree into operating system packages.
+#
+# A drawer rule covers everything below the drawer. The longest matching rule
+# wins. A rule for single files needs a reason. A path that no rule covers stops
+# `aros package stage`, so a new drawer gets an owner before it is released.
+
+format_version = 1
+license = "AROS Public License 1.1 and other licences, see LICENSE in the source"
+
+[[package]]
+name = "aros-boot"
+summary = "Boot loader, kernel and boot modules of AROS"
+essential = true
+requires = ["aros-base"]
+drawers = ["boot", "EFI"]
+# The preferences program Boot edits this file.
+config = ["boot/grub/grub.cfg"]
+[[package.files]]
+paths = ["AROS.boot"]
+reason = "marks the boot volume, in the root by definition"
+
+[[package]]
+name = "aros-base"
+summary = "Commands, libraries, devices and handlers of AROS"
+essential = true
+requires = ["aros-boot"]
+drawers = ["C", "Classes", "Devs", "L", "Libs", "S", "System"]
+seed = ["S/User-Startup"]
+merge = ["S/Startup-Sequence"]
+
+[[package]]
+name = "aros-desktop"
+summary = "Preferences, fonts, tools and utilities of the AROS desktop"
+requires = ["aros-base"]
+drawers = ["Fonts", "Prefs", "Rexxc", "Storage", "Tools", "Utilities", "WBStartup"]
+seed = [".backdrop", "disk.info"]
+[[package.files]]
+paths = [
+    ".backdrop", "disk.info",
+    "Classes.info", "Demos.info", "Developer.info", "Devs.info", "Extras.info",
+    "Fonts.info", "Libs.info", "Locale.info", "Prefs.info", "Rexxc.info",
+    "Storage.info", "System.info", "Tools.info", "Utilities.info",
+    "WBStartup.info",
+]
+reason = "icons and icon positions of the system volume"
+
+[[package]]
+name = "aros-network"
+summary = "Network stack and network services of AROS"
+requires = ["aros-base"]
+drawers = [
+    "System/Network",
+    "Prefs/Env-Archive/AROSTCP",
+    "Prefs/Env-Archive/Envoy",
+]
+[[package.files]]
+paths = [
+    "Prefs/Env-Archive/SYS/Packages/AROSTCP",
+    "Prefs/Env-Archive/SYS/Packages/Envoy",
+]
+reason = "registers a drawer of this package with the system start"
+
+[[package]]
+name = "aros-locale"
+summary = "Languages, countries and character sets of AROS"
+requires = ["aros-base"]
+drawers = ["Locale"]
+
+[[package]]
+name = "aros-extras"
+summary = "Demos and additional programs of AROS"
+requires = ["aros-base"]
+drawers = ["Demos", "Extras"]
+
+[[package]]
+name = "aros-developer"
+summary = "Headers, link libraries and tools for developers"
+requires = ["aros-base"]
+drawers = ["Developer"]
+[[package.files]]
+paths = ["Prefs/Env-Archive/SYS/Packages/Developer"]
+reason = "registers a drawer of this package with the system start"

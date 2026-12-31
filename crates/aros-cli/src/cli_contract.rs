@@ -83,6 +83,7 @@ impl Commands {
             Self::Cache { .. }
             | Self::Sdk { .. }
             | Self::Image { .. }
+            | Self::Package { .. }
             | Self::Install { .. }
             | Self::Completions { .. }
             | Self::Toolchain {

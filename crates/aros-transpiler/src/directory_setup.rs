@@ -361,7 +361,10 @@ fn collect_directory_setups_internal(
             continue;
         };
         let raw_owner = raw_owner.trim();
-        // Assignments and double-colon rules are not simple named targets.
+        // One double-colon rule means the same as a single-colon rule for a
+        // target that is not a file. Several of them are rejected below.
+        let prerequisites = prerequisites.strip_prefix(':').unwrap_or(prerequisites);
+        // What remains of `:=`, `::=` and `:::=` is an assignment.
         if raw_owner.is_empty()
             || prerequisites.starts_with([':', '='])
             || raw_owner.contains(['$', '/', '\\'])
@@ -1111,6 +1114,21 @@ mod tests {
         );
         assert_eq!(decls[1].owner, "renamed-setup");
         assert_eq!(decls[1].directories, ["${AROS_GENINC_DIR}/headers"]);
+    }
+
+    #[test]
+    fn collects_a_double_colon_rule_but_no_assignment() {
+        let source = "a := x\n\t%mkdirs_q $(GENDIR)/a\nb ::= x\n\t%mkdirs_q $(GENDIR)/b\nc :::= x\n\t%mkdirs_q $(GENDIR)/c\nsetup ::\n    \n\t%mkdirs_q $(GENDIR)/setup\n";
+        let (decls, rejected) = collect_directory_setups(source, Path::new("workbench"));
+        assert!(rejected.is_empty(), "{rejected:?}");
+        assert_eq!(decls.len(), 1);
+        assert_eq!(decls[0].owner, "setup");
+        assert_eq!(decls[0].directories, ["${AROS_BUILD_DIR}/gen/setup"]);
+
+        let twice = "setup ::\n\t%mkdirs_q $(GENDIR)/a\nsetup ::\n\t%mkdirs_q $(GENDIR)/b\n";
+        let (decls, rejected) = collect_directory_setups(twice, Path::new("workbench"));
+        assert!(decls.is_empty());
+        assert_eq!(rejected.len(), 2, "{rejected:?}");
     }
 
     #[test]
