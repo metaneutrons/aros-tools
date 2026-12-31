@@ -438,6 +438,10 @@ if(_aros_module_linker)
         endif()
         set(_aros_link "\"${AROS_COLLECT_BIN}\" --ld \"${_aros_module_linker}\" --undefined-symbols ${_aros_undefined_symbols} -- -r")
     endif()
+    aros_target_link_options(_aros_link_options)
+    foreach(_option IN LISTS _aros_link_options)
+        string(APPEND _aros_link " ${_option}")
+    endforeach()
 
     set(_aros_c_builtins_link_arg "")
     if(AROS_CROSS_TOOLCHAIN_ROOT)
@@ -4553,6 +4557,17 @@ function(aros_resolve_arch_sources out_sources out_dropped module_dir)
             endforeach()
         endforeach()
     endforeach()
+
+    # config/make.tmpl collects the objects with $(wildcard .../arch/*.o), which
+    # GNU Make sorts by name. The order decides which of two definitions wins.
+    set(_keyed "")
+    foreach(_file IN LISTS ARCH_FILES)
+        get_filename_component(_name "${_file}" NAME_WE)
+        list(APPEND _keyed "${_name}|${_file}")
+    endforeach()
+    list(SORT _keyed)
+    list(TRANSFORM _keyed REPLACE "^[^|]*[|]" "")
+    set(ARCH_FILES "${_keyed}")
 
     # A name every applicable declaration asked for and none could provide is
     # a real gap: neither an arch file nor, if the generic list has one, a
