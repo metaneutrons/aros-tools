@@ -69,7 +69,7 @@ foreach(_language IN ITEMS C CXX ASM)
 endforeach()
 include("${CMAKE_TOOLCHAIN_FILE}")
 foreach(_language IN ITEMS C CXX ASM)
-    if(NOT CMAKE_${_language}_FLAGS_INIT STREQUAL _first_${_language})
+    if(NOT "${CMAKE_${_language}_FLAGS_INIT}" STREQUAL "${_first_${_language}}")
         message(FATAL_ERROR
             "${_language} flags changed on the second read: '${CMAKE_${_language}_FLAGS_INIT}'")
     endif()
