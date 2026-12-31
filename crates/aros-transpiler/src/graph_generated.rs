@@ -460,6 +460,10 @@ impl DependencyGraph {
     /// The lane keeps its own tag as well, so a target that really does select
     /// `x86_sse` is unaffected.
     ///
+    /// `b` can also be the platform of a lane that names platform and CPU:
+    /// `kernel-kernel-esp32p4` attaches `kernel-kernel-native-riscv`, and the
+    /// lane of the module is `esp32p4-riscv`.
+    ///
     /// Retagging here rather than in CMake because CMake reads the declarations
     /// before the meta edges exist.
     ///
@@ -489,7 +493,11 @@ impl DependencyGraph {
                     if puller == tag.as_str() {
                         continue;
                     }
-                    if !lanes.contains(&(mainmmake.clone(), puller.to_owned())) {
+                    let known = lanes
+                        .iter()
+                        .filter(|(owner, _)| owner == mainmmake)
+                        .any(|(_, known)| super::names_lane(puller, known));
+                    if !known {
                         continue;
                     }
                     attachments.push((mainmmake.clone(), tag.clone(), puller.to_owned()));

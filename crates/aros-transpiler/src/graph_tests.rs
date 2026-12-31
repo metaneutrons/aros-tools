@@ -2335,3 +2335,73 @@ fn selected_meta_cycles_keep_external_and_unknown_prerequisites() {
             .is_empty()
     );
 }
+
+#[test]
+fn a_platform_rule_attaches_the_sources_and_includes_of_a_lane() {
+    let source = |tag: &str, file: &str| crate::arch_sources::ArchSourceDecl {
+        mainmmake: "kernel-kernel".into(),
+        maindir: Some("rom/kernel".into()),
+        modname: Some("kernel".into()),
+        tag: tag.into(),
+        dir: format!("arch/{tag}"),
+        files: vec![file.into()],
+        linklib_files: Vec::new(),
+        extra_quote_include: None,
+        include_dirs: Vec::new(),
+        defines: Vec::new(),
+        compile_options: Vec::new(),
+        line: 0,
+    };
+    let include = |tag: &str| crate::includes::ArchIncludeDecl {
+        mainmmake: "kernel-kernel".into(),
+        modname: "kernel".into(),
+        pri: 10,
+        tag: tag.into(),
+        dir: format!("arch/{tag}"),
+        defines: Vec::new(),
+        compile_options: Vec::new(),
+    };
+    let rule = |name: &str, dependency: &str| MetaTargetRule {
+        name: name.into(),
+        dependencies: vec![dependency.into()],
+    };
+    let mut graph = DependencyGraph::new();
+    graph.add_arch_sources(vec![
+        source("board-riscv", "board"),
+        source("native-riscv", "cpu"),
+        source("other-riscv", "other"),
+    ]);
+    graph.add_arch_decls(vec![
+        include("board-riscv"),
+        include("native-riscv"),
+        include("other-riscv"),
+    ]);
+    graph.add_meta_rule(rule("kernel-kernel-board", "kernel-kernel-native-riscv"));
+    graph.add_meta_rule(rule(
+        "kernel-kernel-board-set-archincludes",
+        "kernel-kernel-native-riscv-set-archincludes",
+    ));
+    // Not a platform of any lane, so nothing selects it.
+    graph.add_meta_rule(rule("kernel-kernel-quick", "kernel-kernel-other-riscv"));
+
+    graph.resolve_arch_includes();
+    graph.resolve_arch_lane_attachments();
+
+    let sources: Vec<_> = graph.arch_sources["kernel-kernel"]
+        .iter()
+        .filter(|decl| decl.tag == "board")
+        .map(|decl| decl.dir.as_str())
+        .collect();
+    let includes: Vec<_> = graph.arch_decls["kernel"]
+        .iter()
+        .filter(|decl| decl.tag == "board")
+        .map(|decl| decl.dir.as_str())
+        .collect();
+    assert_eq!(sources, ["arch/native-riscv"]);
+    assert_eq!(includes, ["arch/native-riscv"]);
+    assert!(
+        !graph.arch_sources["kernel-kernel"]
+            .iter()
+            .any(|decl| decl.tag == "quick")
+    );
+}
