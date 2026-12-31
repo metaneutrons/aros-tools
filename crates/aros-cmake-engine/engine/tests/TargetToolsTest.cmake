@@ -20,10 +20,32 @@ set(_driver -m32 -nostdlib "-Wl,-T,/boot.lds" "-Wl,-Map,/boot.map" -L/lib32 -sta
 
 set(AROS_TOOLCHAIN llvm)
 aros_target_isa_flags(_flags)
-_expect("development flags" "${_flags}" --target=x86_64-unknown-elf)
+_expect("development flags" "${_flags}" --target=x86_64-unknown-elf
+    -mcmodel=large -mno-red-zone)
 set(AROS_CROSS_TOOLCHAIN_ROOT /tools)
 aros_target_isa_flags(_flags)
-_expect("LLVM flags" "${_flags}" --target=x86_64-unknown-aros)
+_expect("LLVM flags" "${_flags}" --target=x86_64-unknown-aros
+    -mcmodel=large -mno-red-zone)
+# clang knows no code model for the 32-bit companion CPU.
+aros_llvm_target_flags(_flags x86_64)
+_expect("LLVM language flags" "${_flags}" "-Xarch_x86_64 -mcmodel=large -mno-red-zone")
+# A compiler that ignores -Xarch_ must not lose the code model.
+find_program(_true NAMES true REQUIRED)
+find_program(_false NAMES false REQUIRED)
+aros_llvm_target_flags(_flags x86_64 "${_true}")
+_expect("LLVM language flags, -Xarch_ known" "${_flags}"
+    "-Xarch_x86_64 -mcmodel=large -mno-red-zone")
+aros_llvm_target_flags(_flags x86_64 "${_false}")
+_expect("LLVM language flags, -Xarch_ ignored" "${_flags}" "-mcmodel=large -mno-red-zone")
+aros_target_32bit_isa_flags(_flags_32)
+_expect("LLVM 32-bit flags" "${_flags_32}"
+    --target=i386-unknown-aros -Wno-unused-command-line-argument)
+aros_llvm_target_flags(_flags aarch64)
+_expect("LLVM AArch64 flags" "${_flags}"
+    "-fno-pic -fno-pie -mcmodel=large -mno-outline-atomics")
+aros_llvm_target_flags(_flags arm)
+_expect("LLVM ARM flags" "${_flags}"
+    "-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard")
 aros_target_link_command(_link error)
 _expect("LLVM final link" "${_link}"
     /tools/collect --ld /tools/ld.lld --undefined-symbols error -- -r)

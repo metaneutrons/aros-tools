@@ -366,16 +366,18 @@ set(CMAKE_OBJDUMP "${_aros_cross_root}/bin/llvm-objdump" CACHE FILEPATH "" FORCE
 set(AROS_LLD_BIN "${_aros_cross_root}/bin/ld.lld" CACHE FILEPATH
     "AROS relocatable module linker" FORCE)
 
-if(AROS_TARGET_CPU STREQUAL "arm")
-    if(AROS_NATIVE_CONSUMER_VALIDATED_GENERIC_SDK)
-        # The language-rule hook reconciles ENV and INIT with the sealed
-        # source ABI before cache initialization. Appending here would
-        # duplicate a matching environment flag (or this file's second load).
-        # Do not infer CPU/FPU choices from the board selector either.
-    else()
-        # Preserve the established release profile for legacy consumers.
-        string(APPEND CMAKE_C_FLAGS_INIT " -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard")
-        string(APPEND CMAKE_CXX_FLAGS_INIT " -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard")
-        string(APPEND CMAKE_ASM_FLAGS_INIT " -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard")
-    endif()
+# The language-rule hook of a generic SDK consumer reconciles ENV and INIT with
+# the sealed source ABI before cache initialization. Appending here would
+# duplicate a matching environment flag (or this file's second load), and the
+# board selector says nothing about the CPU and FPU of that ABI.
+if(NOT AROS_NATIVE_CONSUMER_VALIDATED_GENERIC_SDK)
+    include("${CMAKE_CURRENT_LIST_DIR}/../LlvmTargetOptions.cmake")
+    aros_llvm_target_flags(_aros_target_flags "${AROS_TARGET_CPU}")
+    foreach(_language IN ITEMS C CXX ASM)
+        # CMake reads this file more than once in the same scope.
+        string(FIND "${CMAKE_${_language}_FLAGS_INIT}" "${_aros_target_flags}" _position)
+        if(_position EQUAL -1 AND NOT _aros_target_flags STREQUAL "")
+            string(APPEND CMAKE_${_language}_FLAGS_INIT " ${_aros_target_flags}")
+        endif()
+    endforeach()
 endif()

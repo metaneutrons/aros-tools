@@ -1,7 +1,7 @@
 # Upstream AROS as the only source
 
-Status: planned on 2026-12-07; U3 to U7 done, U1 measured except for two stages,
-U2 open (2026-12-31).
+Status: planned on 2026-12-07; U2 to U7 done, U1 measured except for the compiler
+and SDK build on the current revision (2026-12-31). Gaps 11 and 16 are open.
 The sections below describe the state measured on 2026-12-07.
 
 ## Outcome
@@ -89,7 +89,7 @@ after the other.
 | `toolchain plan` | passes for all seven combinations; reports only the open executor attestation and unset work directories |
 | Transpile | stops for all seven combinations, see gaps 1 to 4; nothing further once these are removed |
 | `aros build` before configuration | stops for all GNU combinations, see gaps 5 and 6 |
-| Configure with LLVM packages | not measured; needs the released LLVM packages |
+| Configure and kernel build | passes for all seven combinations since the gaps below were closed: a fresh configuration, then `kernel.resource` and `exec.library`, with the v0.4.0 packages (LLVM 23.1.0, GCC 16.2.0) |
 | Compiler and SDK build | not measured on this revision; release v0.4.0 has compilers for all seven combinations on all three hosts and their SDKs, built from `ffe26671f1` |
 
 | # | Combinations | Diagnostic | Cause | Class | Owner |
@@ -105,6 +105,20 @@ after the other.
 | 9 | arm-raspi with GCC | `uses VFP register arguments, libgcc.a does not` while linking `vc4gallium.hidd` | GCC selects its runtime by `-marm` and the byte order as well; the engine passed neither | target metadata | `aros-tools`, fixed; `ISA_ARM_FLAGS` of `configure.in` |
 | 10 | arm-raspi, rv32-esp32p4 | `'z1' is not a relative library` while compiling `mesa3dgl.library` | the zlib recipe tests `ROM_OPTIMIZATION_CFLAGS`, which `configure.in` sets for m68k only; the transpiler did not know the value and dropped `z1.library` | source semantics | `aros-tools`, fixed |
 | 11 | rv32-esp32p4 | `nothing provides .../boot/aros-esp32p4.bin` for `kernel-bsp-image-esp32p4-riscv` | the recipe of the kernel links the core image with handwritten rules (`core.elf`, then `objcopy`) that are not modelled; the modules themselves build | source semantics | `aros-tools`, open |
+| 12 | all with Mesa or BFS | `errno.h` without the POSIX names in libssh and lavapipe, `unknown type name 'uint32_t'` in BFS | once include directories led the search, a port that names `$(AROS_INCLUDES)` got the plain C headers first; directories named with `-iquote` only were passed as `-I` as well | engine; source semantics | `aros-tools`, fixed |
+| 13 | Raspberry Pi | the boot stops before `dos.library`: undefined `sdcard_Udelay` and others in `sdcard.device` | a source list composed of other lists lost the files of those lists; the driver also defines one function twice, which `LDFLAGS` allows on aarch64 | source semantics; engine | `aros-tools`, fixed |
+| 14 | pc-x86_64 with LLVM on macOS | the configure script of `grub2-aros` fails | the recipe passes `-Wa,--32` and lets clang call the linker of the build host | engine | `aros-tools`, fixed in the compiler of configure packages |
+| 15 | pc-x86_64, rpi-aarch64 with LLVM | none; found by comparing the switches | the engine passed neither the code model nor `-mno-red-zone` of `configure.in` | target metadata | `aros-tools`, fixed |
+| 16 | Raspberry Pi | the kernel image needs `kernel_resource.o`, `exec_library.o` and `task_resource.o` from `AROS_RPI_CORE_KOBJ_DIR` | the engine takes these three objects from outside instead of building them | engine | `aros-tools`, open |
+
+Two results were started in QEMU with the LLVM 23.1.0 packages, both built on
+macOS from `next` or `b75c35803a`:
+
+- pc-x86_64: the complete system builds, except for the example `demo1` of
+  codesets, which does not compile with clang. The boot ISO reaches the Wanderer
+  desktop.
+- rpi-aarch64: the ROM package boots on `raspi4b` and `raspi3b` into a shell. The
+  kernel image and the system volume came from an AROS nightly because of gap 16.
 
 Some steps are read only after the ports are unpacked, during the configuration
 of a real build. On rpi-aarch64 with LLVM these stopped there as well and are
