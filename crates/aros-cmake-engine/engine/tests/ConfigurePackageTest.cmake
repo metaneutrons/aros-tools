@@ -57,6 +57,14 @@ if(NOT _progdir STREQUAL "/GNU/\n")
     message(FATAL_ERROR "the installation got PROGDIR=${_progdir}")
 endif()
 
+# The collector of a GNU toolchain knows its linker, and only a final link
+# reports a missing function.
+_build(gnu 0 _log)
+file(READ "${TEST_BINARY_DIR}/gnu/SYS/Tools/hello" _link)
+if(NOT _link MATCHES "^-L[^\n]*/SYS/Developer/lib\n" OR _link MATCHES "--ld|\n-r\n|--undefined")
+    message(FATAL_ERROR "the GNU link uses the wrong switches:\n${_link}")
+endif()
+
 _build(outside 1 _log)
 _contains("the diagnosis" "${_log}" "outside the build tree")
 if(EXISTS "/opt/elsewhere/hello")

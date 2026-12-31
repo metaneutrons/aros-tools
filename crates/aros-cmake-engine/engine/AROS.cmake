@@ -10,6 +10,7 @@ endif()
 include(CMakeParseArguments)
 include("${CMAKE_CURRENT_LIST_DIR}/CompilerFeatures.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/NestedJobs.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/NativeConsumerContract.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ArchitectureMetadata.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ArchitectureEndpoints.cmake")
@@ -8462,6 +8463,8 @@ function(aros_link_kickstart)
     list(APPEND _member_deps ${_default_deps})
 
     get_filename_component(_dir "${ARG_OUTPUT}" DIRECTORY)
+    aros_target_link_command(_link ignore
+        "${CMAKE_BINARY_DIR}/generated_targets.kickstart-sets.txt")
 
     # Linked through aros-collect rather than the compiler driver, as every
     # module target here is: config/make.tmpl:3899 passes -Wl,-Ur, and driving
@@ -8475,10 +8478,7 @@ function(aros_link_kickstart)
     add_custom_command(
         OUTPUT "${ARG_OUTPUT}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_dir}"
-        COMMAND "${AROS_COLLECT_BIN}" --ld "${AROS_LLD_BIN}"
-                --report "${CMAKE_BINARY_DIR}/generated_targets.kickstart-sets.txt"
-                -- -r
-                -o "${ARG_OUTPUT}" ${_objs} ${_libs} ${_default_files}
+        COMMAND ${_link} -o "${ARG_OUTPUT}" ${_objs} ${_libs} ${_default_files}
         DEPENDS ${_member_deps}
         COMMENT "Kickstart ${ARG_NAME} -> ${ARG_OUTPUT}"
         VERBATIM

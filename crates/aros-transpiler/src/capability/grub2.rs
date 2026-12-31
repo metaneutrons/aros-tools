@@ -5,7 +5,7 @@
 //! dependencies and the product manifests. What is decided here is whether the
 //! declaration is the exact audited input, and which fixed lane it selects.
 
-use super::profile::{LlvmAbi, describe};
+use super::profile::{TargetAbi, describe};
 use super::require_exact_macro_arguments;
 use crate::ast::GrubBuildDecl;
 use crate::parser::{Invocation, TargetContext, macro_arg};
@@ -41,9 +41,9 @@ pub(crate) fn parse(
     let Some(profile) = target else {
         return Err("GRUB2 host-tool capability requires a concrete target profile".to_owned());
     };
-    if LlvmAbi::selected(profile) != Some(LlvmAbi::Pc) {
+    if TargetAbi::selected(profile) != Some(TargetAbi::Pc) {
         return Err(format!(
-            "GRUB2 host-tool capability only supports x86_64-pc LLVM with the i386 companion ({})",
+            "GRUB2 host-tool capability only supports x86_64-pc with the i386 companion ({})",
             describe(profile)
         ));
     }

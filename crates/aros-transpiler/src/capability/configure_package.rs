@@ -85,9 +85,6 @@ pub fn parse(invocation: &Invocation, recipe: &Recipe<'_>) -> Result<ConfigureBu
         .target
         .filter(|target| target.native_configuration_inputs.is_empty())
         .ok_or("a configure package needs a selected target")?;
-    if target.toolchain.as_deref() != Some("llvm") {
-        return Err("a configure package needs the LLVM toolchain".to_owned());
-    }
     let expanded = expand_call(
         &format!("%{} {}", invocation.name, invocation.args),
         &recipe.root.join(recipe.relative_dir),

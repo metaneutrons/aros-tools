@@ -1,13 +1,10 @@
 #!/bin/sh
 # Generated closed AHI cross-link adapter.  Compile-only invocations stay on
-# Clang; link invocations become a direct relocatable ld.lld call so a Darwin
-# Clang configuration cannot delegate to the host linker.
+# the cross compiler. Link invocations call the AROS collector directly, so a
+# Darwin Clang configuration cannot delegate to the host linker.
 set -eu
 
 compiler=@AROS_AHI_WRAPPER_COMPILER_QUOTED@
-collector=@AROS_AHI_WRAPPER_COLLECTOR_QUOTED@
-linker=@AROS_AHI_WRAPPER_LINKER_QUOTED@
-emulation=@AROS_AHI_WRAPPER_EMULATION_QUOTED@
 
 compile_only=
 compiler_probe=
@@ -116,7 +113,7 @@ if [ "$source_count" -eq 1 ]; then
 fi
 
 link_args="$tmpdir/link.args"
-printf '%s\n' -m "$emulation" -r -o "$output" > "$link_args"
+printf '%s\n' -o "$output" > "$link_args"
 if [ "$source_count" -eq 1 ]; then
     printf '%s\n' "$tmpdir/conftest.o" >> "$link_args"
 fi
@@ -186,4 +183,4 @@ done < "$link_args"
 # A direct collector/linker invocation bypasses the compiler spec, including the
 # libraries it appends to every link. AhiBuild.cmake fills in that default set;
 # it is a group because its archives refer to each other.
-"$collector" --ld "$linker" -- "$@" --start-group@AROS_AHI_WRAPPER_DEFAULT_ARCHIVES@ --end-group
+@AROS_AHI_WRAPPER_LINK_QUOTED@"$@" --start-group@AROS_AHI_WRAPPER_DEFAULT_ARCHIVES@ --end-group

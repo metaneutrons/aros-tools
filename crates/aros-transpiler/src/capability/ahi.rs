@@ -5,7 +5,7 @@
 //! decided here is whether the legacy macro is the exact audited shape and
 //! which of the three supported profiles it is being read for.
 
-use super::profile::{LlvmAbi, describe};
+use super::profile::{TargetAbi, describe};
 use super::require_exact_macro_arguments;
 use crate::ast::AhiBuildDecl;
 use crate::parser::{Invocation, TargetContext, macro_arg};
@@ -47,11 +47,11 @@ pub(crate) fn parse(
     let Some(profile) = target else {
         return Err("AHI subsystem capability requires a concrete target profile".to_owned());
     };
-    let mode = match LlvmAbi::selected(profile) {
-        Some(abi @ (LlvmAbi::Pc | LlvmAbi::ArmHard | LlvmAbi::Aarch64)) => abi.cpu(),
+    let mode = match TargetAbi::selected(profile) {
+        Some(abi @ (TargetAbi::Pc | TargetAbi::ArmHard | TargetAbi::Aarch64)) => abi.cpu(),
         _ => {
             return Err(format!(
-                "AHI subsystem capability only supports x86_64-pc, arm-raspi and aarch64-raspi LLVM profiles ({})",
+                "AHI subsystem capability only supports x86_64-pc, arm-raspi and aarch64-raspi profiles ({})",
                 describe(profile)
             ));
         }

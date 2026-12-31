@@ -36,6 +36,11 @@ fn grub_python_selection_preserves_closed_policy_and_rejects_changed_interpreter
 }
 
 #[test]
+fn both_compiler_families_get_their_own_tool_switches() {
+    run_embedded_kobj_contract_test("TargetToolsTest.cmake");
+}
+
+#[test]
 fn literal_objects_bind_independent_source_dependencies_and_incremental_headers() {
     run_embedded_kobj_contract_test("LiteralDependencyBindingsTest.cmake");
 }

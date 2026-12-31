@@ -20,6 +20,7 @@
 
 include_guard(GLOBAL)
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 
 # Which of a declaration's driver link options carries a linker script. Its
 # presence is what makes a program standalone; nothing else in the tree links
@@ -183,6 +184,8 @@ function(aros_finalize_standalone_links)
                     -P "${_verify_bootstrap}")
             set(_post_link_deps "${_verify_bootstrap}")
         endif()
+        aros_standalone_link_command(_link
+            ${_ISA_LINK_OPTIONS} ${_DRIVER_LINK_OPTIONS} ${_LINK_OPTIONS})
         add_custom_command(
             OUTPUT "${_OUTPUT}"
             COMMAND "${CMAKE_COMMAND}" -E make_directory ${_needed_dirs}
@@ -209,10 +212,8 @@ function(aros_finalize_standalone_links)
             #   symbol 'scr_Width'; recompile with -fPIC
             #
             # The reference never states it because its driver defaults differ.
-            COMMAND "${CMAKE_C_COMPILER}" "-fuse-ld=${AROS_LLD_BIN}" -static
-                ${_ISA_LINK_OPTIONS}
-                "$<TARGET_OBJECTS:${_OBJECTS}>" ${_external}
-                ${_DRIVER_LINK_OPTIONS} ${_LINK_OPTIONS} ${_lib_args}
+            COMMAND ${_link}
+                "$<TARGET_OBJECTS:${_OBJECTS}>" ${_external} ${_lib_args}
                 -o "${_OUTPUT}"
             ${_post_link_check}
             DEPENDS "${_OBJECTS}" ${_external} ${_archives} ${_post_link_deps}

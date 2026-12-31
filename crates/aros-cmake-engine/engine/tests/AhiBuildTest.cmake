@@ -88,8 +88,9 @@ foreach(_mode IN ITEMS x86_64 arm aarch64)
     endif()
     file(READ "${_build}/gen/configure/workbench/devs/AHI/${_mode}/ahi-cc"
         _wrapper_content)
-    if(NOT _wrapper_content MATCHES
-            "\\\"\\$collector\\\" --ld \\\"\\$linker\\\" -- \\\"\\$@\\\"")
+    string(FIND "${_wrapper_content}"
+        "/mock-collect.sh' '--ld' '${_build}/fixture-tools/ld.lld' '--' '-r' '-m' '" _at)
+    if(_at EQUAL -1)
         message(FATAL_ERROR "AHI ${_mode} wrapper bypasses the collector")
     endif()
     string(REGEX MATCHALL "-mfloat-abi=hard" _hard_float_flags "${_contract_content}")
@@ -213,6 +214,22 @@ foreach(_mode IN ITEMS x86_64 arm aarch64)
         endif()
     endif()
 endforeach()
+
+# A GNU toolchain brings its own collector and has no --target switch.
+_ahi_configure("aarch64" "gnu" TRUE "")
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" --build "${AHI_BUILD}" --target workbench-devs-AHI-subsystem
+    TIMEOUT ${AROS_TEST_CHILD_TIMEOUT}
+    RESULT_VARIABLE _result OUTPUT_VARIABLE _stdout ERROR_VARIABLE _stderr)
+if(NOT _result EQUAL 0)
+    message(FATAL_ERROR "AHI GNU fixture build failed\n${_stdout}${_stderr}")
+endif()
+file(READ "${AHI_BUILD}/collector.log" _links)
+file(READ "${AHI_BUILD}/.aros-workbench-devs-AHI-subsystem-ahi-contract.cmake" _contract_content)
+if(NOT _links MATCHES "^-Ur " OR _links MATCHES "--ld" OR
+   NOT _contract_content MATCHES "-mgnu-fixture" OR _contract_content MATCHES "--target=")
+    message(FATAL_ERROR "AHI GNU fixture uses LLVM switches\n${_links}\n${_contract_content}")
+endif()
 
 _ahi_configure("aarch64" "built-dma" TRUE "")
 _ahi_configure("aarch64" "missing-dma" FALSE "required staged feature header is unavailable")

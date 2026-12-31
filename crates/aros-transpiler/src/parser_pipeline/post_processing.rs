@@ -89,7 +89,7 @@ fn meta_globals(
                 || crate::configure_defaults::METATARGET_SELECTORS.contains(&name.as_str()))
             && !value.is_empty()
     });
-    if crate::capability::profile::LlvmAbi::selected(target).is_some() {
+    if crate::capability::profile::TargetAbi::selected(target).is_some() {
         for (name, value) in aros_common::target::sdk_toolchain_prefixes() {
             globals.entry(name.clone()).or_insert_with(|| value.clone());
         }

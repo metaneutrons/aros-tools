@@ -64,7 +64,7 @@ impl Contract {
             (&self.ranlib, "ranlib"),
             (&self.objcopy, "objcopy"),
             (&self.strip, "strip"),
-            (&self.lld, "ld.lld"),
+            (&self.linker, "target linker"),
         ] {
             require_executable(path, label, contract_source, self)?;
         }

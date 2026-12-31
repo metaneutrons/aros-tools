@@ -34,7 +34,7 @@ const REQUIRED_FIELDS: &[&str] = &[
     "AHI_RANLIB",
     "AHI_OBJCOPY",
     "AHI_STRIP",
-    "AHI_LLD",
+    "AHI_LINKER",
     "AHI_SDK_INCLUDE",
     "AHI_GEN_INCLUDE",
     "AHI_FEATURE_HEADERS",
@@ -78,7 +78,7 @@ const ABSOLUTE_PATH_FIELDS: &[&str] = &[
     "AHI_RANLIB",
     "AHI_OBJCOPY",
     "AHI_STRIP",
-    "AHI_LLD",
+    "AHI_LINKER",
     "AHI_SDK_INCLUDE",
     "AHI_GEN_INCLUDE",
 ];
@@ -170,7 +170,7 @@ pub struct Contract {
     pub ranlib: PathBuf,
     pub objcopy: PathBuf,
     pub strip: PathBuf,
-    pub lld: PathBuf,
+    pub linker: PathBuf,
     pub sdk_include: PathBuf,
     pub gen_include: PathBuf,
     pub feature_headers: Vec<PathBuf>,
@@ -377,7 +377,7 @@ impl Contract {
             ranlib: take_path(&mut values, "AHI_RANLIB", source)?,
             objcopy: take_path(&mut values, "AHI_OBJCOPY", source)?,
             strip: take_path(&mut values, "AHI_STRIP", source)?,
-            lld: take_path(&mut values, "AHI_LLD", source)?,
+            linker: take_path(&mut values, "AHI_LINKER", source)?,
             sdk_include: take_path(&mut values, "AHI_SDK_INCLUDE", source)?,
             gen_include: take_path(&mut values, "AHI_GEN_INCLUDE", source)?,
             feature_headers,
@@ -501,14 +501,23 @@ impl Contract {
                 "AHI_FEATURE_HEADERS differ from the audited architecture profile",
             ));
         }
-        if self.lld.file_name().and_then(|name| name.to_str()) != Some("ld.lld") {
+        if self.linker.file_name().and_then(|name| name.to_str()) != Some("ld.lld")
+            && !self.is_gnu_linker()
+        {
             return Err(identity_failure(
                 source,
                 None,
-                "AHI_LLD must invoke ld.lld by that exact name",
+                "AHI_LINKER must be ld.lld or the linker of the GNU target toolchain",
             ));
         }
         Ok(())
+    }
+
+    /// Binutils prefixes its tools with the CPU and the system.
+    fn is_gnu_linker(&self) -> bool {
+        let cpu = self.target_triple.split('-').next().unwrap_or_default();
+        self.linker.file_name().and_then(|name| name.to_str())
+            == Some(format!("{cpu}-aros-ld").as_str())
     }
 
     #[must_use]
@@ -850,7 +859,7 @@ mod tests {
             ("AHI_RANLIB", "/tools/llvm-ranlib".to_owned()),
             ("AHI_OBJCOPY", "/tools/llvm-objcopy".to_owned()),
             ("AHI_STRIP", "/tools/llvm-strip".to_owned()),
-            ("AHI_LLD", "/tools/ld.lld".to_owned()),
+            ("AHI_LINKER", "/tools/ld.lld".to_owned()),
             ("AHI_SDK_INCLUDE", "/build/SYS/Developer/include".to_owned()),
             ("AHI_GEN_INCLUDE", "/build/GENINCDIR".to_owned()),
             (
@@ -906,6 +915,18 @@ mod tests {
         );
         assert_eq!(contract.product_count(), 77);
         assert_eq!(contract.input_count(), 1);
+    }
+
+    #[test]
+    fn the_linker_belongs_to_the_target() {
+        let parse = |linker: &str| {
+            let contract = valid_x86_64_contract().replace("/tools/ld.lld", linker);
+            Contract::parse(&contract, Path::new("contract.cmake"))
+        };
+        assert!(parse("/tools/x86_64-aros-ld").is_ok());
+        for linker in ["/tools/ld", "/tools/lld", "/tools/arm-aros-ld"] {
+            assert!(parse(linker).is_err(), "{linker}");
+        }
     }
 
     #[test]

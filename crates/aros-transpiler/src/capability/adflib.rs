@@ -1,6 +1,6 @@
 //! The AROS recipe builds the host library. The tools additionally
 //! publish the same patched public API for the selected target.
-use super::{profile::LlvmAbi, require_file_fingerprint, require_file_fingerprint_one_of};
+use super::{profile::TargetAbi, require_file_fingerprint, require_file_fingerprint_one_of};
 use crate::{
     ast::ExternalCMakeDecl, fetch::FetchDecl, fingerprints::fingerprint, parser::TargetContext,
 };
@@ -49,7 +49,7 @@ pub fn builds(
     fetches: &[FetchDecl],
 ) -> Result<[ExternalCMakeDecl; 2], String> {
     let context = target.ok_or("ADFlib requires a target profile")?;
-    LlvmAbi::require(context, "ADFlib")?;
+    TargetAbi::require(context, "ADFlib")?;
     let input = fetch(root)?;
     if fetches != std::slice::from_ref(&input) {
         return Err("ADFlib source fetch changed".into());
