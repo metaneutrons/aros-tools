@@ -31,12 +31,14 @@ mod fragment_paths;
 mod host_defaults;
 mod numeric_format;
 mod path_rules;
+mod settings_files;
 pub(crate) mod source_constants;
 mod source_options;
 use path_rules::{
     assert_bound_regular, bound_include_key, is_local_candidate, lexical_normalize,
     resolve_local_path, safe_bound_path,
 };
+pub(crate) use settings_files::inline_settings_files;
 pub(crate) use source_options::verify_absent as verify_absent_source_options;
 pub(crate) use source_options::{contains_options, imports_compiler_bundle};
 
