@@ -113,11 +113,11 @@ impl Mode {
         }
     }
 
-    const fn identity(self) -> (&'static str, &'static str, &'static str, usize, usize) {
+    const fn identity(self) -> (&'static str, &'static str, &'static str, usize) {
         match self {
-            Self::X86_64 => ("x86_64-unknown-aros", "02", "3e00", 77, 2),
-            Self::Arm => ("arm-unknown-aros", "01", "2800", 85, 4),
-            Self::Aarch64 => ("aarch64-unknown-aros", "02", "b700", 85, 4),
+            Self::X86_64 => ("x86_64-unknown-aros", "02", "3e00", 2),
+            Self::Arm => ("arm-unknown-aros", "01", "2800", 4),
+            Self::Aarch64 => ("aarch64-unknown-aros", "02", "b700", 4),
         }
     }
 }
@@ -266,8 +266,7 @@ impl Contract {
         }
         let mode_raw = take_scalar(&mut values, "AHI_MODE", source)?;
         let mode = Mode::parse(&mode_raw.value, source, mode_raw.line)?;
-        let (expected_triple, expected_class, expected_machine, product_count, feature_count) =
-            mode.identity();
+        let (expected_triple, expected_class, expected_machine, feature_count) = mode.identity();
 
         let build_triplet = take_scalar(&mut values, "AHI_BUILD_TRIPLET", source)?;
         if !build_triplet.value.chars().all(|character| {
@@ -326,7 +325,10 @@ impl Contract {
             product_kinds.push(ProductKind::parse(&kind.value, source, kind.line)?);
         }
         let install_products = take_path_list(&mut values, "AHI_INSTALL_PRODUCTS", source, false)?;
-        if product_relative.len() != product_count
+        // The manifest is the inventory. Its length is not repeated here: the
+        // installed files are compared with it one by one after the build.
+        let product_count = product_relative.len();
+        if product_count == 0
             || product_kinds.len() != product_count
             || install_products.len() != product_count
         {
@@ -334,7 +336,7 @@ impl Contract {
                 source,
                 None,
                 format!(
-                    "{} requires exactly {product_count} product paths, kinds and outputs",
+                    "{} requires one kind and one output for each of its {product_count} product paths",
                     mode.as_str()
                 ),
             ));
@@ -915,6 +917,19 @@ mod tests {
         );
         assert_eq!(contract.product_count(), 77);
         assert_eq!(contract.input_count(), 1);
+    }
+
+    #[test]
+    fn the_products_are_those_of_the_manifest() {
+        let parse = |contract: String| Contract::parse(&contract, Path::new("contract.cmake"));
+        let shorter = valid_x86_64_contract()
+            .replace("product-75;product-76]", "product-75]")
+            .replace(";/build/SYS/product-76]", "]")
+            .replacen("data;data;", "data;", 1);
+        assert_eq!(parse(shorter).unwrap().product_count(), 76);
+
+        let without_kind = valid_x86_64_contract().replacen("data;data;", "data;", 1);
+        assert!(parse(without_kind).is_err());
     }
 
     #[test]

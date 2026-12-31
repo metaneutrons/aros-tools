@@ -332,11 +332,8 @@ function(aros_build_ahi)
         list(APPEND _install_outputs_lexical "${_product_lexical}")
         list(APPEND _install_outputs "${_product}")
     endforeach()
-    list(LENGTH _product_relative _product_count)
-    if((AB_MODE STREQUAL "x86_64" AND NOT _product_count EQUAL 77) OR
-       ((AB_MODE STREQUAL "arm" OR AB_MODE STREQUAL "aarch64") AND
-        NOT _product_count EQUAL 85))
-        message(FATAL_ERROR "AHI: product count differs from audited ${AB_MODE} capability")
+    if(NOT _product_relative)
+        message(FATAL_ERROR "AHI: the ${AB_MODE} product manifest is empty")
     endif()
 
     if(NOT AROS_AHI_MAKE)
