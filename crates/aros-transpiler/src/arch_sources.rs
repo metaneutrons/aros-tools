@@ -232,7 +232,7 @@ fn collect_file_vars(
         }
 
         if let Some(name) = pending.take() {
-            let toks = plain_tokens(payload);
+            let toks = assigned_tokens(payload, &vars);
             vars.entry(name.clone()).or_default().extend(toks);
             if continues {
                 pending = Some(name);
@@ -268,11 +268,13 @@ fn collect_file_vars(
         } else {
             raw.insert(name.clone(), trimmed_rhs.to_owned());
         }
+        // Read before the entry is cleared: `FILES := $(FILES) more` names it.
+        let toks = assigned_tokens(rhs, &vars);
         let entry = vars.entry(name.clone()).or_default();
         if !append {
             entry.clear();
         }
-        entry.extend(plain_tokens(rhs));
+        entry.extend(toks);
         if continues {
             pending = Some(name);
         }
@@ -287,6 +289,24 @@ fn plain_tokens(text: &str) -> Vec<String> {
         .filter(|t| *t != "\\")
         .map(|t| t.trim_matches('"').to_owned())
         .filter(|t| !t.is_empty() && !t.contains('$') && !t.contains('(') && !t.contains('/'))
+        .collect()
+}
+
+/// The source base names one assignment contributes.
+///
+/// A list is often composed of other lists, `FILES := $(COMMON) $(BOARD)`. The
+/// references used to be dropped with the unusable tokens, so such a list came
+/// out empty or short and the module linked without its board sources.
+fn assigned_tokens(text: &str, vars: &HashMap<String, Vec<String>>) -> Vec<String> {
+    text.split_whitespace()
+        .flat_map(|token| {
+            token
+                .trim_matches('"')
+                .strip_prefix("$(")
+                .and_then(|name| name.strip_suffix(')'))
+                .and_then(|name| vars.get(name).cloned())
+                .unwrap_or_else(|| plain_tokens(token))
+        })
         .collect()
 }
 
@@ -771,6 +791,26 @@ AFILES := \
   asmfiles=$(AFILES) files=$(FILES) \
   arch=x86_64 modname=exec
 ";
+
+    #[test]
+    fn a_source_list_composed_of_other_lists_keeps_every_file() {
+        let src = concat!(
+            "COMMON = \\\n    board_time\n",
+            "HOST = \\\n    host_init \\\n    host_bus\n",
+            "FILES := $(HOST) $(COMMON)\n",
+            "MIXED := board_led $(COMMON)\n",
+            "MIXED := $(MIXED) \\\n    $(HOST)\n",
+            "%build_archspecific mainmmake=demo maindir=rom/demo arch=raspi-arm files=\"$(FILES)\"\n",
+            "%build_archspecific mainmmake=demo maindir=rom/demo arch=raspi-aarch64 files=\"$(MIXED)\"\n",
+        );
+        let (decls, skipped) = collect_arch_sources(src, &PathBuf::from("arch/demo"), None);
+        assert!(skipped.is_empty(), "{skipped:?}");
+        assert_eq!(decls[0].files, ["host_init", "host_bus", "board_time"]);
+        assert_eq!(
+            decls[1].files,
+            ["board_led", "board_time", "host_init", "host_bus"]
+        );
+    }
 
     #[test]
     fn kernel_optimization_requires_a_source_request() {
