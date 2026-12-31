@@ -95,11 +95,22 @@ after the other.
 | # | Combinations | Diagnostic | Cause | Class | Owner |
 | --- | --- | --- | --- | --- | --- |
 | 1 | all | AT0003, unsupported host data batch in `workbench/locale/charsets` | upstream `9c6b70d2b8` added a rule that fetches a missing ports file | source semantics | `aros-tools`, fixed with this inventory |
-| 2 | all | AT0004, option block of `datatypes-heic-linklibs-aom` | upstream `8dd1802e6c` added `-DENABLE_DOCS=OFF`; the block is compared as a whole | closed capability | `aros-tools` |
-| 3 | LLVM | AT0004, recipe drift in `workbench/libs/llvm/mmakefile.src` | the fingerprint covers a fork recipe with target RTTI and `llvm-version.cfg`; upstream has neither | closed capability; source semantics | `aros-tools`; the two recipe changes are prepared for upstream |
+| 2 | all | AT0004, option block of `datatypes-heic-linklibs-aom` | upstream `8dd1802e6c` added `-DENABLE_DOCS=OFF`; the block is compared as a whole | closed capability | `aros-tools`, fixed; the options are read from the recipe |
+| 3 | LLVM | AT0004, recipe drift in `workbench/libs/llvm/mmakefile.src` | the fingerprint covers a fork recipe with target RTTI and `llvm-version.cfg`; upstream has neither | closed capability; source semantics | `aros-tools`, fixed; the recipe is read, only the component inventory stays tied to LLVM 23.1.0 |
 | 4 | GNU | AT0004 for AOM, ADFlib, WirelessManager and AHI, on pc-x86_64 also for GRUB | these capabilities admit LLVM profiles only | closed capability | `aros-tools` |
 | 5 | GNU on pc-x86_64, rpi-aarch64, arm-raspi | AR0602, the target triple differs | the embedded targets name the LLVM family only | target metadata | `aros-tools` |
 | 6 | rv32-esp32p4 | AR0602, both a native build and a consumer contract | the embedded target names both; neither contract file exists in upstream | target metadata | `aros-tools` |
+
+Some steps are read only after the ports are unpacked, during the configuration
+of a real build. On rpi-aarch64 with LLVM these stopped there as well and are
+fixed with gaps 2 and 3:
+
+- A search path below the ports directory that no fetch of the recipe owns made
+  the whole `mesa3d-linklib-galliumvm` declaration disappear.
+- The Mesa recipes call `$(FLEX)`, and edit a generated file with `sed -i`.
+- The patch of the LLVM archive is rooted above the CMake project.
+
+The AOM library then builds on upstream for rpi-aarch64 with LLVM.
 
 The transpile and preset checks do not read the build host, so gaps 1 to 6 are
 expected on Linux too; this run did not repeat them there. The Linux hosts are

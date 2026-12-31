@@ -1322,12 +1322,12 @@ pub(super) fn parse_mmakefile_impl(
             MakeExprContext::new(&collector_scope, dirs, usize::MAX, root, &rel_dir);
         let target_llvm =
             target.filter(|_| crate::capability::llvm::owns(&rel_dir, invocation, target));
-        let parsed = match target_llvm {
-            Some(target) => {
+        let parsed = target_llvm.map_or_else(
+            || external_cmake::parse(invocation, &expression_context, &rel_dir, &fetches),
+            |target| {
                 crate::capability::llvm::parse(invocation, &expression_context, &fetches, target)
-            }
-            None => external_cmake::parse(invocation, &expression_context, &rel_dir, &fetches),
-        };
+            },
+        );
         match parsed {
             Ok(declaration) => external_cmake.push(declaration),
             Err(reason) => {
