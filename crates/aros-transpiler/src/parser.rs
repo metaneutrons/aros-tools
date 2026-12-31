@@ -687,6 +687,14 @@ impl TargetContext {
             "TARGET_LLVM_RUNTIMES_STYLE" => self.target_llvm_runtimes_style.clone(),
             "TARGET_RUST" => self.target_rust.clone(),
             "TARGET_RUST_VER" => self.target_rust_ver.clone(),
+            // configure.in limits the size of ROM code for m68k only and leaves
+            // the setting empty on every other target.
+            "ROM_OPTIMIZATION_CFLAGS" => self.make_variables.get(name).cloned().or_else(|| {
+                self.cpu
+                    .as_deref()
+                    .filter(|cpu| *cpu != "m68k")
+                    .map(|_| String::new())
+            }),
             _ => self.make_variables.get(name).cloned(),
         }
     }
