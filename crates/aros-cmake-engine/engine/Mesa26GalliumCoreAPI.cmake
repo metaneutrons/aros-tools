@@ -251,7 +251,7 @@ function(aros_build_mesa26_gallium_core_api)
     endif()
     # The table introduces imports from the six core archives. Keep it and
     # those providers in the same rescan group, not as a trailing static lib.
-    if(AROS_LLD_BIN)
+    if(AROS_LLD_BIN OR AROS_LINKER_BIN)
         set(_group_start --start-group)
         set(_group_end --end-group)
     else()
