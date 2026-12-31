@@ -114,6 +114,24 @@ function(aros_finalize_standalone_links)
         endif()
         get_target_property(_foreign_arch "${_OBJECTS}" AROS_FOREIGN_ARCH)
 
+        # The switches of a program for another CPU mean nothing to the one
+        # linker of a GNU toolchain. The target stays, because others may name
+        # it, and says why it cannot be built.
+        if(_foreign_arch AND AROS_TOOLCHAIN STREQUAL "gnu")
+            set(_foreign_target "${_name}")
+            if(TARGET "${_name}")
+                set(_foreign_target "${_name}-standalone")
+            endif()
+            add_custom_target("${_foreign_target}"
+                COMMAND "${CMAKE_COMMAND}" -E echo
+                    "${_name} is for another CPU than ${AROS_TARGET_CPU}"
+                COMMAND "${CMAKE_COMMAND}" -E false
+                VERBATIM)
+            set_property(TARGET "${_foreign_target}" PROPERTY
+                AROS_FOREIGN_ARCH TRUE)
+            continue()
+        endif()
+
         # A standalone link is the only thing in the tree compiling for a
         # second architecture, so it is the only consumer of a host-tool
         # header: the bootstrap's sources reach aros/i386/libcall.h, which

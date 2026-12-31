@@ -93,6 +93,8 @@ function(aros_build_mesa26_gallium_core_api)
        NOT AROS_CROSS_TOOLCHAIN_TREE_SHA256)
         message(FATAL_ERROR "Mesa 26 GalliumCoreAPI requires a verified toolchain")
     endif()
+    # LLVM toolchains keep their tools in bin, GNU toolchains at the root.
+    get_filename_component(_tool_root "${AROS_CROSS_TOOLCHAIN_ROOT}" REALPATH)
     get_filename_component(_tool_bin
         "${AROS_CROSS_TOOLCHAIN_ROOT}/bin" REALPATH)
     foreach(_tool IN ITEMS CMAKE_AR CMAKE_NM CMAKE_OBJCOPY)
@@ -101,7 +103,8 @@ function(aros_build_mesa26_gallium_core_api)
         endif()
         get_filename_component(_actual_bin "${${_tool}}" DIRECTORY)
         get_filename_component(_actual_bin "${_actual_bin}" REALPATH)
-        if(NOT _actual_bin STREQUAL _tool_bin)
+        if(NOT _actual_bin STREQUAL _tool_bin AND
+           NOT _actual_bin STREQUAL _tool_root)
             message(FATAL_ERROR
                 "Mesa 26 GalliumCoreAPI ${_tool} is outside the verified toolchain")
         endif()
