@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 include("${CMAKE_CURRENT_LIST_DIR}/GrubSourceLock.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/GrubPython.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/GrubHostTools.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/NestedJobs.cmake")
 
 function(_gb_real_path path output)
     set(_candidate "${path}")
@@ -675,9 +676,10 @@ endif()
 _gb_run_in("${_build_dir}" "configuring GRUB2 ${GB_MODE}"
     "${CMAKE_COMMAND}" -E env ${_build_environment}
     "${_source_stage}/configure" ${_configure_args})
+aros_nested_make_jobs("${GB_MAKE}" 4 _make_flags _jobs)
 _gb_run_in("${_build_dir}" "building GRUB2 ${GB_MODE}"
-    "${CMAKE_COMMAND}" -E env ${_build_environment}
-    "${GB_MAKE}" -j4)
+    "${CMAKE_COMMAND}" -E env ${_build_environment} "MAKEFLAGS=${_make_flags}"
+    "${GB_MAKE}" ${_jobs})
 _gb_run_in("${_build_dir}" "installing GRUB2 ${GB_MODE}"
     "${CMAKE_COMMAND}" -E env ${_build_environment}
     "${GB_MAKE}" install)

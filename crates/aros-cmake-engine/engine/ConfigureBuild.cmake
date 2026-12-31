@@ -1,6 +1,7 @@
 include_guard(GLOBAL)
 
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/NestedJobs.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/LinklibArchive.cmake")
 
 # Resolve existing path components physically, including the common macOS
@@ -566,6 +567,7 @@ function(aros_build_configure)
     # runner above operates only on their physical counterparts. Preserve the
     # former here so a /tmp producer can satisfy a /tmp dependency on macOS.
     set(_stamp "${_binary_dir_lexical}/.aros-${CB_MMAKE_ID}-installed")
+    aros_nested_build_pool(_pool)
     add_custom_command(
         OUTPUT "${_stamp}" ${_all_build_products}
         COMMAND "${CMAKE_COMMAND}" "-DCONTRACT=${_contract}" -P "${_runner}"
@@ -573,6 +575,7 @@ function(aros_build_configure)
         DEPENDS "${_runner}" "${_contract}" "${_input_manifest}"
             ${_input_files} ${_dependency_build_dependencies}
         COMMENT "Building configure-style target ${CB_MMAKE_ID}"
+        ${_pool}
         VERBATIM
         COMMAND_EXPAND_LISTS)
     add_custom_target("${CB_MMAKE_ID}"

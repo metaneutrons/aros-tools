@@ -1,6 +1,7 @@
 include_guard(GLOBAL)
 
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/NestedJobs.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/GrubSourceLock.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/GrubPython.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/GrubHostTools.cmake")
@@ -585,6 +586,7 @@ function(aros_build_grub2)
     endforeach()
     _aros_grub_write_if_changed("${_contract}" "${_contract_content}")
 
+    aros_nested_build_pool(_pool)
     add_custom_command(
         OUTPUT ${_products_logical}
         COMMAND "${CMAKE_COMMAND}" -DGB_ACTION=build
@@ -596,6 +598,7 @@ function(aros_build_grub2)
             "${_AROS_GRUB_BUILD_MODULE_DIR}/GrubHostTools.cmake"
             "${_AROS_GRUB_BUILD_MODULE_DIR}/RunGrubBuild.cmake"
         COMMENT "Building audited GRUB2 ${GB_MODE} host lane"
+        ${_pool}
         VERBATIM)
     add_custom_target("${GB_MMAKE_ID}" DEPENDS ${_products_logical})
     add_dependencies("${GB_MMAKE_ID}" aros-grub2-host-source)

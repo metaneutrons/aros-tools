@@ -128,7 +128,7 @@ Target-LLVM 23.1.0 and CMake 3.24 or newer. Guest qualification is pending.
 From the configured AROS checkout, using the newly built tools:
 
 ```sh
-CMAKE_BUILD_PARALLEL_LEVEL=4 AROS_LLVMPIPE_RUNTIME_PROBE=1 \
+AROS_LLVMPIPE_RUNTIME_PROBE=1 \
   aros build --preset pc-x86_64 --target boot-iso --jobs 4 --compiler-cache off
 aros test --preset pc-x86_64 --iso build/pc-x86_64/aros-x86_64-pc.iso \
   --require-llvmpipe-jit --timeout 120 --memory 1024
@@ -143,10 +143,8 @@ return and ELF unloading before the CLI accepts the proof.
 The CLI stops QEMU after complete proof or a definitive failure; deadline
 expiry fails this strict test.
 The retained evidence includes the image hash and complete logs.
-Set both parallelism controls: `--jobs` bounds the outer build, while
-`CMAKE_BUILD_PARALLEL_LEVEL` bounds the nested LLVM build. A single shared
-job budget is tracked separately in
-[issue #313](https://github.com/metaneutrons/aros-tools/issues/313).
+`--jobs` limits the outer build and the nested LLVM build together, see
+[parallel jobs](/aros-tools/workflows/build/#limit-parallel-jobs).
 Disable the cached probe option with `AROS_LLVMPIPE_RUNTIME_PROBE=0` when
 building an ordinary image. See the
 [native llvmpipe contract](https://github.com/metaneutrons/aros-tools/blob/main/docs/native-llvmpipe.md)

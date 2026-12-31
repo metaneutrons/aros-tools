@@ -114,6 +114,7 @@ the command does not continue searching a lower-priority location.
 | Variable | Effect |
 | --- | --- |
 | `AROS_BUILD_PROFILE` | `strict` or `relaxed` warning policy for `aros build` and `aros board build`; an explicit `--build-profile` wins |
+| `CMAKE_BUILD_PARALLEL_LEVEL` | Limit of parallel jobs for the complete `aros build`; an explicit `--jobs` wins |
 | `AROS_OFFLINE` | Set to `true` to forbid network access and require verified local content; `false` leaves it disabled |
 | `AROS_FETCH_OFFLINE` | Standalone `aros-fetch` equivalent of offline mode |
 | `AROS_FETCH_REQUIRE_CHECKSUMS` | Set to `1` to reject third-party AROS sources without SHA-256 |
@@ -170,6 +171,9 @@ retaining its temporary directory; it can disclose intermediate object and
 link state and should not be set in routine or release builds.
 
 ### Ambient host fallbacks
+
+`MAKEFLAGS` tells `aros build` about the jobserver of a calling `make`. The
+build replaces it for its own children.
 
 `HOME` supplies the default AROS state/configuration roots,
 `XDG_CONFIG_HOME` supplies the preferred board-config root, `PATH` is searched

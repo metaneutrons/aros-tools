@@ -84,12 +84,31 @@ The checker expects the PC bootstrap/kernel layout and uses the x86 emulator.
 Use [board workflows](/aros-tools/workflows/boards/) and actual UART evidence
 for physical targets.
 
+## Limit parallel jobs
+
+`--jobs N` limits the complete build. Nested builds, for example LLVM or a
+package with its own makefile, draw from the same N jobs:
+
+```sh
+aros build --preset pc-x86_64 --jobs 4
+```
+
+Without `--jobs`, `CMAKE_BUILD_PARALLEL_LEVEL` sets the limit, and without
+that variable the build uses one job per processor. `--jobs` takes precedence
+if both are given. When `make` starts `aros build` and offers its own named-pipe
+jobserver, the build joins that one unless you set a limit yourself.
+
+The common limit uses the GNU Make jobserver and needs Ninja 1.13 or newer.
+With an older Ninja, `aros build` says so. The outer build then runs up to N
+jobs and only one nested build runs at a time, with up to N jobs of its own. A
+nested make older than 4.4 cannot join and runs one job at a time.
+
 ## Create a BIOS-bootable PC ISO
 
 Install `xorriso` and run from a clean AROS checkout:
 
 ```sh
-CMAKE_BUILD_PARALLEL_LEVEL=4 AROS_LLVMPIPE_RUNTIME_PROBE=0 \
+AROS_LLVMPIPE_RUNTIME_PROBE=0 \
   aros build --preset pc-x86_64 --target boot-iso --jobs 4 --compiler-cache off
 ```
 

@@ -1,6 +1,7 @@
 include_guard(GLOBAL)
 
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/NestedJobs.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SourceInventory.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/DefaultLinkSet.cmake")
 
@@ -127,11 +128,13 @@ function(aros_configure_package)
     set(_directory "${CMAKE_BINARY_DIR}/CMakeFiles/aros-configure-package/${CP_MMAKE_ID}")
     file(GENERATE OUTPUT "${_directory}/contract.cmake" CONTENT "${_content}")
     set(_runner "${_AROS_CONFIGURE_PACKAGE_DIR}/RunConfigurePackage.cmake")
+    aros_nested_build_pool(_pool)
     add_custom_command(OUTPUT "${_directory}/installed"
         COMMAND "${CMAKE_COMMAND}" "-DCONTRACT=${_directory}/contract.cmake" -P "${_runner}"
         COMMAND "${CMAKE_COMMAND}" -E touch "${_directory}/installed"
         DEPENDS "${_directory}/contract.cmake" "${_runner}" ${_dependencies}
         COMMENT "Building the configure package ${CP_MMAKE_ID}"
+        ${_pool}
         VERBATIM)
     add_custom_target("${CP_MMAKE_ID}" DEPENDS "${_directory}/installed")
     foreach(_dependency IN LISTS CP_FETCH_TARGETS CP_DEPENDENCY_TARGETS)

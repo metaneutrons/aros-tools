@@ -29,6 +29,7 @@ endfunction()
 if(NOT DEFINED CONTRACT OR NOT EXISTS "${CONTRACT}")
     message(FATAL_ERROR "RunConfigureBuild requires an existing CONTRACT")
 endif()
+include("${CMAKE_CURRENT_LIST_DIR}/NestedJobs.cmake")
 include("${CONTRACT}")
 
 if(NOT CB_MODE MATCHES "^(adflib-host|adflib-target|wirelessmanager)$")
@@ -319,8 +320,10 @@ else()
     if(_mui_size EQUAL 0)
         message(FATAL_ERROR "WirelessManager dependency is empty: ${_mui_archive}")
     endif()
+    aros_nested_make_jobs("${CB_MAKE}" 4 _make_flags _jobs)
     _cb_run("building WirelessManager"
-        "${CB_MAKE}" -j4 -C "${_wireless_dir}"
+        "${CMAKE_COMMAND}" -E env "MAKEFLAGS=${_make_flags}"
+        "${CB_MAKE}" ${_jobs} -C "${_wireless_dir}"
         "CC=${_cc_command}"
         "LDO=${CB_LINKER}"
         "LDFLAGS=-r"

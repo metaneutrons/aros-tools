@@ -9,6 +9,7 @@ endif()
 
 include(CMakeParseArguments)
 include("${CMAKE_CURRENT_LIST_DIR}/CompilerFeatures.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/NestedJobs.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/NativeConsumerContract.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ArchitectureMetadata.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ArchitectureEndpoints.cmake")
@@ -3699,6 +3700,7 @@ function(aros_build_external_cmake)
             endif()
             list(APPEND _host_compilers "-DCMAKE_${_lang}_COMPILER=${_compiler}")
         endforeach()
+        aros_nested_build_pool(_pool)
         set(_host_cache_options ${_forced_options})
         list(FILTER _host_cache_options INCLUDE REGEX "^-DAROS_COMPILER_CACHE_")
         set(_host_executables "")
@@ -3710,6 +3712,7 @@ function(aros_build_external_cmake)
             COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_host_binary}"
             COMMAND "${CMAKE_COMMAND}" -S "${_source}" -B "${_host_binary}"
                 -G "${CMAKE_GENERATOR}"
+                "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
                 ${EC_HOST_TOOL_OPTIONS}
                 "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=${_host_binary}/bin"
                 ${_host_compilers}
@@ -3719,6 +3722,7 @@ function(aros_build_external_cmake)
             DEPENDS "${_fetch_stamp}" "${_defaults}"
                 "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CompilerCache.cmake"
             COMMENT "Building host tools of ${EC_MMAKE_ID}"
+            ${_pool}
             VERBATIM
             COMMAND_EXPAND_LISTS)
     endif()
@@ -3757,6 +3761,7 @@ function(aros_build_external_cmake)
     else()
         list(APPEND _install_commands COMMAND ${_external_cmake} --install "${_binary}")
     endif()
+    aros_nested_build_pool(_pool)
     add_custom_command(
         OUTPUT "${_stamp}" ${_products}
         # The rule runs only when an input/contract changed or a product is
@@ -3766,6 +3771,7 @@ function(aros_build_external_cmake)
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_binary}" "${_prefix}"
         COMMAND ${_external_cmake} -S "${_source}" -B "${_binary}"
             -G "${CMAKE_GENERATOR}"
+            "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
             ${EC_OPTIONS}
             ${_forced_options}
         COMMAND ${_build_command}
@@ -3782,6 +3788,7 @@ function(aros_build_external_cmake)
         DEPENDS "${_fetch_stamp}" "${_output_verifier}"
             "${_products_manifest}" "${_sdk_contract}" ${_host_inputs}
         COMMENT "Building external CMake target ${EC_MMAKE_ID}"
+        ${_pool}
         VERBATIM
         COMMAND_EXPAND_LISTS)
     add_custom_target("${EC_MMAKE_ID}"
