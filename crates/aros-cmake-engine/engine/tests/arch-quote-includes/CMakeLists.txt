@@ -92,6 +92,30 @@ foreach(_lane IN ITEMS a b)
     endif()
 endforeach()
 
+# A port wraps a system header and reaches the real one with #include_next,
+# from a quoted and from an angled include.
+set(AROS_PORTS_DIR "${CMAKE_BINARY_DIR}/Ports")
+set(_port "${AROS_PORTS_DIR}/port/include")
+set(_port_other "${AROS_PORTS_DIR}/port/src")
+set(_system "${AROS_SOURCE_DIR}/system")
+file(MAKE_DIRECTORY "${_port}" "${_port_other}" "${_system}")
+file(WRITE "${_port}/wrapped.h"
+    "#ifndef WRAPPER\n#define WRAPPER\n#include_next <wrapped.h>\n#endif\n")
+file(WRITE "${_system}/wrapped.h" "#define REAL_HEADER 1\n")
+foreach(_form IN ITEMS "\"wrapped.h\"" "<wrapped.h>")
+    string(MD5 _name "${_form}")
+    set(_source "${AROS_SOURCE_DIR}/port-${_name}.c")
+    file(WRITE "${_source}" "#include ${_form}
+#if !defined(WRAPPER) || !defined(REAL_HEADER)
+#error the wrapper did not reach the system header
+#endif
+int port;
+")
+    add_library("port-${_name}" OBJECT "${_source}")
+    target_compile_options("port-${_name}" PRIVATE -isystem "${_system}")
+    aros_apply_includes("port-${_name}" INCLUDES "${_port}" "${_port_other}")
+endforeach()
+
 # A missed candidate must neither erase a later match nor count as a
 # missing input when a concrete generic provider is selected.
 aros_resolve_arch_sources(_selected _unused "${AROS_SOURCE_DIR}"

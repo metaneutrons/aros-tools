@@ -1976,6 +1976,7 @@ function(aros_apply_includes target_name)
         cmake_path(NORMAL_PATH _ports_root)
     endif()
 
+    set(_port_includes "")
     foreach(d IN LISTS INC_INCLUDES)
         if(d IN_LIST NAMESPACE_DIRS)
             continue()
@@ -1991,6 +1992,9 @@ function(aros_apply_includes target_name)
         set(_in_ports FALSE)
         if(_ports_root)
             cmake_path(IS_PREFIX _ports_root "${d}" NORMALIZE _in_ports)
+        endif()
+        if(_in_ports)
+            list(APPEND _port_includes "${d}")
         endif()
         if(_in_build)
             if(NOT _in_ports)
@@ -2053,7 +2057,9 @@ function(aros_apply_includes target_name)
                 list(REMOVE_ITEM DIRS ${ARCH_DIRS} "${_first_include}")
             endif()
         endif()
-        if(DIRS)
+        if(DIRS AND _port_includes)
+            target_include_directories(${target_name} BEFORE PRIVATE ${DIRS})
+        elseif(DIRS)
             target_include_directories(${target_name} PRIVATE ${DIRS})
         endif()
     endif()
@@ -2072,9 +2078,19 @@ function(aros_apply_includes target_name)
     # out put every -iquote path ahead of every architecture path, so
     # `#include "kernel_debug.h"` in arch/x86_64-pc/kernel resolved to
     # rom/kernel's header instead of arch/all-pc's, and __cli went missing.
+    #
+    # A port can wrap a system header and reach the real one with
+    # #include_next. That continues behind the directory of the wrapper, so a
+    # directory in both lists finds the wrapper again and never the system
+    # header. The directories of a recipe that builds a port are therefore only
+    # in the -I list, as in the historic build, and lead it instead.
     set(QUOTE_DIRS
         ${GEN_DIRS} ${ARCH_DIRS} ${NAMESPACE_DIRS}
         ${GENERIC_DIRS} ${FALLBACK_DIRS})
+    if(_port_includes)
+        set(QUOTE_DIRS ${GEN_DIRS} ${ARCH_DIRS} ${NAMESPACE_DIRS} ${FALLBACK_DIRS})
+        list(REMOVE_ITEM QUOTE_DIRS ${_port_includes})
+    endif()
     if(QUOTE_DIRS)
         list(REMOVE_DUPLICATES QUOTE_DIRS)
         set(_quote_options "")
