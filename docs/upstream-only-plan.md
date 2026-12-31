@@ -89,7 +89,7 @@ after the other.
 | `toolchain plan` | passes for all seven combinations; reports only the open executor attestation and unset work directories |
 | Transpile | stops for all seven combinations, see gaps 1 to 4; nothing further once these are removed |
 | `aros build` before configuration | stops for all GNU combinations, see gaps 5 and 6 |
-| Configure with LLVM packages | not measured; needs the released LLVM packages |
+| Configure and kernel build | passes for all seven combinations since the gaps below were closed: a fresh configuration, then `kernel.resource` and `exec.library`, with the v0.4.0 packages (LLVM 23.1.0, GCC 16.2.0) |
 | Compiler and SDK build | not measured on this revision; release v0.4.0 has compilers for all seven combinations on all three hosts and their SDKs, built from `ffe26671f1` |
 
 | # | Combinations | Diagnostic | Cause | Class | Owner |

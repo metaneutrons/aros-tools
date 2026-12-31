@@ -688,7 +688,11 @@ set(AROS_GNU_TARGET_COMPILE_OPTIONS "${AROS_GNU_TARGET_COMPILE_OPTIONS}" CACHE I
     "Source-pinned GNU RISC-V compiler switches" FORCE)
 string(JOIN " " _aros_gnu_flags ${AROS_GNU_TARGET_COMPILE_OPTIONS})
 foreach(_language IN ITEMS C CXX ASM)
-    string(APPEND CMAKE_${_language}_FLAGS_INIT " ${_aros_gnu_flags}")
+    # CMake reads this file more than once in the same scope.
+    string(FIND "${CMAKE_${_language}_FLAGS_INIT}" "${_aros_gnu_flags}" _position)
+    if(_position EQUAL -1)
+        string(APPEND CMAKE_${_language}_FLAGS_INIT " ${_aros_gnu_flags}")
+    endif()
 endforeach()
 
 _aros_gnu_query_runtime(AROS_CROSS_TOOLCHAIN_BUILTINS_ARCHIVE

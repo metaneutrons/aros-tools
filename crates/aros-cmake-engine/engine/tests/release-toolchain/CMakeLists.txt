@@ -64,4 +64,13 @@ foreach(_language IN ITEMS C CXX ASM)
             "${_language} is compiled without the target flags '${_expected_flags}': "
             "'${CMAKE_${_language}_FLAGS_INIT}'")
     endif()
+    # Reading the toolchain file again must not repeat the flags.
+    set(_first_${_language} "${CMAKE_${_language}_FLAGS_INIT}")
+endforeach()
+include("${CMAKE_TOOLCHAIN_FILE}")
+foreach(_language IN ITEMS C CXX ASM)
+    if(NOT CMAKE_${_language}_FLAGS_INIT STREQUAL _first_${_language})
+        message(FATAL_ERROR
+            "${_language} flags changed on the second read: '${CMAKE_${_language}_FLAGS_INIT}'")
+    endif()
 endforeach()
