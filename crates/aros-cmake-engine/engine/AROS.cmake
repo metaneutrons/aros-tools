@@ -1534,8 +1534,13 @@ function(_aros_attach_source_header_dependencies)
             cmake_path(NORMAL_PATH _source_path)
             if(EXISTS "${_source_path}" AND NOT IS_DIRECTORY "${_source_path}")
                 list(APPEND _scan_sources "${_source_path}")
-                set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-                    "${_source_path}")
+                # A source that the build writes would start a new
+                # configuration each time, and that one the next build step.
+                get_source_file_property(_generated "${_source_path}" GENERATED)
+                if(NOT _generated)
+                    set_property(DIRECTORY APPEND PROPERTY
+                        CMAKE_CONFIGURE_DEPENDS "${_source_path}")
+                endif()
             endif()
         endforeach()
         if(NOT _scan_sources)
