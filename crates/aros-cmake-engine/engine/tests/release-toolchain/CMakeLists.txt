@@ -49,3 +49,19 @@ if(NOT AROS_CROSS_TOOLCHAIN_CXX_RUNTIME_LIBRARIES STREQUAL
     message(FATAL_ERROR
         "release toolchain did not publish the exact prefix-owned C++ runtime")
 endif()
+
+# The code model and the red zone decide whether the loader can place a module
+# and whether an interrupt may overwrite its data.
+include("${CMAKE_CURRENT_LIST_DIR}/../../LlvmTargetOptions.cmake")
+aros_llvm_target_flags(_expected_flags "${AROS_TARGET_CPU}")
+if(_expected_flags STREQUAL "" AND NOT AROS_TARGET_CPU MATCHES "^riscv")
+    message(FATAL_ERROR "no target flags for ${AROS_TARGET_CPU}")
+endif()
+foreach(_language IN ITEMS C CXX ASM)
+    string(FIND "${CMAKE_${_language}_FLAGS_INIT}" "${_expected_flags}" _position)
+    if(_position EQUAL -1 AND NOT _expected_flags STREQUAL "")
+        message(FATAL_ERROR
+            "${_language} is compiled without the target flags '${_expected_flags}': "
+            "'${CMAKE_${_language}_FLAGS_INIT}'")
+    endif()
+endforeach()

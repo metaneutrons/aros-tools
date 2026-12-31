@@ -1,4 +1,5 @@
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/LlvmTargetOptions.cmake")
 
 # What a generated compiler or linker wrapper has to know about the compiler
 # family. Everything else in such a wrapper is the same for GNU and LLVM.
@@ -18,9 +19,8 @@ function(aros_target_isa_flags output)
             endif()
         endif()
         set(_flags "--target=${_triple}")
-        if(AROS_TARGET_CPU STREQUAL "arm")
-            list(APPEND _flags -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard)
-        endif()
+        aros_llvm_target_options(_options "${AROS_TARGET_CPU}")
+        list(APPEND _flags ${_options})
     endif()
     set(${output} "${_flags}" PARENT_SCOPE)
 endfunction()
@@ -34,7 +34,9 @@ function(aros_target_32bit_isa_flags output)
     else()
         # The single-argument form: `-target <triple>` as two list items is split
         # by CMake and clang then reads the triple as a file name.
-        set(_flags "--target=i386-unknown-aros")
+        # The code model of the 64-bit switches is unused then, see
+        # aros_llvm_target_flags. That must not fail a build with -Werror.
+        set(_flags "--target=i386-unknown-aros" -Wno-unused-command-line-argument)
     endif()
     set(${output} "${_flags}" PARENT_SCOPE)
 endfunction()
