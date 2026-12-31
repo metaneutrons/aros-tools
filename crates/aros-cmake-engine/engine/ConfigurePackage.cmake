@@ -51,6 +51,7 @@ function(_aros_configure_package_tools out_dependencies)
             -fno-strict-aliasing -fno-common -fno-stack-protector)
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_FLAGS ${_flags})
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_COMPILER "${CMAKE_C_COMPILER}")
+        _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_LINKER "${AROS_CONFIGURE_LD}")
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_LINK ${_link})
         _aros_configure_package_quote(_AROS_CONFIGURE_QUOTED_LIBRARIES
             "${_AROS_CONFIGURE_TOOLS}/libraries")

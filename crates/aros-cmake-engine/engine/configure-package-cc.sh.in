@@ -5,6 +5,7 @@
 # the cross compiler. A link has to pass through the collector with the startup object and
 # the default libraries, which no driver adds in this build.
 compiler=@_AROS_CONFIGURE_QUOTED_COMPILER@
+linker=@_AROS_CONFIGURE_QUOTED_LINKER@
 link_command=(@_AROS_CONFIGURE_QUOTED_LINK@)
 libraries=@_AROS_CONFIGURE_QUOTED_LIBRARIES@
 library_dir=@_AROS_CONFIGURE_QUOTED_LIBRARY_DIR@
@@ -24,14 +25,24 @@ if [ "@_AROS_CONFIGURE_FAMILY@" = llvm ]; then
     set -- "${arguments[@]}"
 fi
 
-link=1
+link=1 foreign=
 for argument; do
     case $argument in
         -c|-S|-E|-M|-MM|--version|-v|-V|-version|-qversion|-dump*|-print-*) link= ;;
         # The package builds a part for another system, for example boot code.
-        --target=*) exec "$compiler" "$@" ;;
+        --target=*) foreign=1 ;;
+        # The code model of the 64-bit target does not exist here.
+        -m32)
+            for index in "${!base[@]}"; do
+                case ${base[index]} in -mcmodel=*) unset "base[index]" ;; esac
+            done ;;
     esac
 done
+if [ -n "$foreign" ]; then
+    # Clang would call the linker of the build host, which on macOS knows no ELF.
+    [ -z "$link" ] || set -- "--ld-path=$linker" "$@"
+    exec "$compiler" "$@"
+fi
 [ -n "$link" ] || exec "$compiler" "${base[@]}" "$@"
 
 temporary=$(mktemp -d) || exit 1
