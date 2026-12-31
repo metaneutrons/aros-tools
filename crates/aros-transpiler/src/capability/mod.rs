@@ -24,8 +24,7 @@ pub mod literal_defines;
 pub mod llvm;
 pub(crate) mod profile;
 
-use crate::make_vars::strip_make_comment;
-use crate::parser::{Invocation, join_continuations, macro_arg, macro_argument_names};
+use crate::parser::{Invocation, macro_arg, macro_argument_names};
 use std::path::Path;
 
 /// Verifies an input whose exact bytes are inseparable from a hard-coded
@@ -122,32 +121,51 @@ pub(crate) fn require_exact_macro_arguments(
     Ok(())
 }
 
-/// Canonicalises one audited Make capability block for exact comparison.
-///
-/// Continuation layout and comments have no GNU Make semantics, so they may
-/// vary without changing the capability. Every remaining logical line,
-/// conditional and assignment is retained in order with whitespace collapsed.
-pub(crate) fn normalized_make_capability_block(
-    content: &str,
-    first_line_prefix: &str,
-    end_line_prefix: &str,
-) -> Option<String> {
-    let joined = join_continuations(content);
-    let mut active = false;
-    let mut lines = Vec::new();
-    for raw_line in joined.lines() {
-        let semantic = strip_make_comment(raw_line).trim();
-        if !active {
-            if !semantic.starts_with(first_line_prefix) {
-                continue;
+/// Splits evaluated text into the words a shell would pass on.
+pub(crate) fn shell_words(text: &str) -> Result<Vec<String>, String> {
+    let mut result = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    let mut characters = text.chars();
+    while let Some(character) = characters.next() {
+        match (quote, character) {
+            (None, ' ' | '\t' | '\n') => result.extend(word.take()),
+            (None, '"' | '\'') => {
+                quote = Some(character);
+                word.get_or_insert_with(String::new);
             }
-            active = true;
-        } else if semantic.starts_with(end_line_prefix) {
-            return Some(lines.join("\n"));
-        }
-        if !semantic.is_empty() {
-            lines.push(semantic.split_whitespace().collect::<Vec<_>>().join(" "));
+            (Some(open), _) if open == character => quote = None,
+            (None | Some('"'), '\\') => {
+                let next = characters.next().ok_or("a trailing backslash")?;
+                word.get_or_insert_with(String::new).push(next);
+            }
+            (None, '|' | '&' | '<' | '>' | '(' | ')') | (None | Some('"'), '`') => {
+                return Err(format!("shell syntax `{character}`"));
+            }
+            // The engine passes these words on as CMake list items.
+            (_, ';') => return Err("a semicolon".to_owned()),
+            _ => word.get_or_insert_with(String::new).push(character),
         }
     }
-    None
+    if quote.is_some() {
+        return Err("an open quote".to_owned());
+    }
+    result.extend(word);
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shell_words;
+
+    #[test]
+    fn words_follow_the_shell() {
+        assert_eq!(
+            shell_words(r#"A="x y" B= --c='d e' f\ g "${ROOT}/h""#).unwrap(),
+            ["A=x y", "B=", "--c=d e", "f g", "${ROOT}/h"]
+        );
+        for text in ["a | b", "`date`", "\"open", "a;b"] {
+            assert!(shell_words(text).is_err(), "{text}");
+        }
+    }
 }

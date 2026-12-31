@@ -776,3 +776,21 @@ fn pure_function_corpus_is_differentially_checked_against_gnu_make() {
         );
     }
 }
+
+#[test]
+fn source_wildcards_match_below_a_relative_source_root() {
+    let scope = crate::make_vars::collect_vars("");
+    let dirs = crate::dirs::DirVars::default();
+    // The test runs in the directory of this crate.
+    for (root, expected) in [
+        (".", "${AROS_SOURCE_DIR}/Cargo.toml"),
+        ("./src", "${AROS_SOURCE_DIR}/make_expr.rs"),
+    ] {
+        let context =
+            MakeExprContext::new(&scope, &dirs, usize::MAX, Path::new(root), Path::new(""));
+        assert_eq!(
+            evaluate_make_expr(&format!("$(wildcard {expected})"), &context).unwrap(),
+            expected
+        );
+    }
+}

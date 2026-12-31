@@ -6,6 +6,7 @@
 //! no change here. The compiler and its tools come from the engine, which
 //! also owns the order of configure, build and installation.
 
+use super::shell_words;
 use crate::MakeExprContext;
 use crate::ast::{ConfigureBuildDecl, ConfigurePackage, MetaTargetRule};
 use crate::composite_macros::expand_call;
@@ -79,39 +80,6 @@ fn toolchain(name: &str) -> Option<&'static str> {
     })
 }
 
-/// Splits evaluated text into the words a shell would pass on.
-fn words(text: &str) -> Result<Vec<String>, String> {
-    let mut result = Vec::new();
-    let mut word: Option<String> = None;
-    let mut quote = None;
-    let mut characters = text.chars();
-    while let Some(character) = characters.next() {
-        match (quote, character) {
-            (None, ' ' | '\t' | '\n') => result.extend(word.take()),
-            (None, '"' | '\'') => {
-                quote = Some(character);
-                word.get_or_insert_with(String::new);
-            }
-            (Some(open), _) if open == character => quote = None,
-            (None | Some('"'), '\\') => {
-                let next = characters.next().ok_or("a trailing backslash")?;
-                word.get_or_insert_with(String::new).push(next);
-            }
-            (None, '|' | '&' | '<' | '>' | '(' | ')') | (None | Some('"'), '`') => {
-                return Err(format!("shell syntax `{character}`"));
-            }
-            // The engine passes these words on as CMake list items.
-            (_, ';') => return Err("a semicolon".to_owned()),
-            _ => word.get_or_insert_with(String::new).push(character),
-        }
-    }
-    if quote.is_some() {
-        return Err("an open quote".to_owned());
-    }
-    result.extend(word);
-    Ok(result)
-}
-
 pub fn parse(invocation: &Invocation, recipe: &Recipe<'_>) -> Result<ConfigureBuildDecl, String> {
     let target = recipe
         .target
@@ -178,7 +146,7 @@ fn evaluate(
     };
     let list = |raw: &str| {
         let text = value(raw)?;
-        words(&text).map_err(|reason| format!("{raw} contains {reason}"))
+        shell_words(&text).map_err(|reason| format!("{raw} contains {reason}"))
     };
     let mmake = value(argument("mmake"))?;
     let own = |name: &str| format!("$({mmake}-{name})");
@@ -236,20 +204,4 @@ fn evaluate(
         }),
         dir_path: recipe.relative_dir.to_path_buf(),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::words;
-
-    #[test]
-    fn words_follow_the_shell() {
-        assert_eq!(
-            words(r#"A="x y" B= --c='d e' f\ g "${ROOT}/h""#).unwrap(),
-            ["A=x y", "B=", "--c=d e", "f g", "${ROOT}/h"]
-        );
-        for text in ["a | b", "`date`", "\"open", "a;b"] {
-            assert!(words(text).is_err(), "{text}");
-        }
-    }
 }

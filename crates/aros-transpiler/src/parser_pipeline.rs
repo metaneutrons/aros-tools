@@ -78,7 +78,7 @@ pub(super) fn parse_mmakefile_impl(
     // Fetch recipes expand after the complete file has been read. Their
     // collector owns the existing bounded include traversal and supplies the
     // ownership proof used by the declaration-specific port scope below.
-    let (mut fetches, mut skipped_fetches, collector_scope) = collect_source_fetches(
+    let (fetches, skipped_fetches, collector_scope) = collect_source_fetches(
         &content,
         &rel_dir,
         root,
@@ -97,21 +97,6 @@ pub(super) fn parse_mmakefile_impl(
                 message,
             }
         })?;
-    }
-    let llvm_capability =
-        crate::capability::llvm::admit(root, &rel_dir, target).unwrap_or_else(|message| {
-            capability_errors.push(capability_diagnostic_with_owner(
-                &relative_path,
-                None,
-                Some(crate::capability::llvm::OWNER),
-                message,
-            ));
-            None
-        });
-    if let Some((fetch, _)) = &llvm_capability {
-        fetches.clear();
-        fetches.push(fetch.clone());
-        skipped_fetches.clear();
     }
     let mut ownership_fetches = known_fetches.to_vec();
     ownership_fetches.extend(fetches.iter().cloned());
@@ -1311,9 +1296,6 @@ pub(super) fn parse_mmakefile_impl(
         &joined,
     );
     let mut external_cmake = Vec::new();
-    if let Some((_, declaration)) = &llvm_capability {
-        external_cmake.push(declaration.clone());
-    }
     for invocation in invocations
         .iter()
         .filter(|invocation| invocation.name == "build_with_cmake")
@@ -1334,22 +1316,19 @@ pub(super) fn parse_mmakefile_impl(
             }
             continue;
         }
-        if llvm_capability.is_some()
-            && macro_arg(&invocation.args, "mmake").as_deref()
-                == Some(crate::capability::llvm::OWNER)
-        {
-            continue;
-        }
+        // The recipe of the macro expands these arguments after Make has read
+        // the whole file and its includes, as it does for `%fetch`.
         let expression_context =
-            MakeExprContext::new(&scope, dirs, invocation.line, root, &rel_dir);
-        match external_cmake::parse(
-            invocation,
-            &expression_context,
-            &rel_dir,
-            &fetches,
-            target,
-            &content,
-        ) {
+            MakeExprContext::new(&collector_scope, dirs, usize::MAX, root, &rel_dir);
+        let target_llvm =
+            target.filter(|_| crate::capability::llvm::owns(&rel_dir, invocation, target));
+        let parsed = match target_llvm {
+            Some(target) => {
+                crate::capability::llvm::parse(invocation, &expression_context, &fetches, target)
+            }
+            None => external_cmake::parse(invocation, &expression_context, &rel_dir, &fetches),
+        };
+        match parsed {
             Ok(declaration) => external_cmake.push(declaration),
             Err(reason) => {
                 let mmake_raw = macro_arg(&invocation.args, "mmake");
@@ -1360,7 +1339,8 @@ pub(super) fn parse_mmakefile_impl(
                     .as_deref()
                     .and_then(|raw| evaluate_name(raw, &expression_context).ok())
                     .and_then(|name| exact_mmake_target(&name));
-                let failures = if external_cmake::owns_directory(&rel_dir) {
+                let failures = if target_llvm.is_some() || external_cmake::owns_directory(&rel_dir)
+                {
                     Some(&mut capability_errors)
                 } else {
                     mmake_owner.is_some().then_some(&mut native_graph_errors)

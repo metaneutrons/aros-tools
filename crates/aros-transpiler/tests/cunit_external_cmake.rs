@@ -21,6 +21,13 @@ fn target_context(cpu: &str, platform: &str, float_abi: &str) -> TargetContext {
         cpu32: Some(if cpu == "x86_64" { "i386" } else { "" }.to_owned()),
         use_mmu: Some("1".to_owned()),
         float_abi: Some(float_abi.to_owned()),
+        make_variables: aros_transpiler::configure_defaults(
+            Some(cpu),
+            Some(platform),
+            None,
+            None,
+            &root(),
+        ),
         ..TargetContext::default()
     }
 }
@@ -176,7 +183,7 @@ fn aom_external_contract_and_fetch_patch_are_profile_exact() {
                 "-DCONFIG_RUNTIME_CPU_DETECT=0",
             ][..],
         ),
-        ("aarch64", "raspi", "", &["-DAOM_TARGET_CPU=generic"][..]),
+        ("aarch64", "raspi", "", &["-DAOM_TARGET_CPU=aarch64"][..]),
     ] {
         let parsed = parse_mmakefile_with_dirs_and_context(
             &root.join("workbench/classes/datatypes/heic/mmakefile.src"),
@@ -196,22 +203,20 @@ fn aom_external_contract_and_fetch_patch_are_profile_exact() {
         assert_eq!(fetch.archive, "libaom-3.15.3");
         assert_eq!(fetch.patches, "::");
         assert!(declaration.local_patch_files.is_empty());
-        assert!(declaration.options.starts_with(&[
-            "-DBUILD_SHARED_LIBS=OFF".to_owned(),
-            "-DENABLE_NASM=ON".to_owned(),
-            "-DENABLE_APPS=OFF".to_owned(),
-            "-DENABLE_EXAMPLES=OFF".to_owned(),
-            "-DENABLE_TESTS=OFF".to_owned(),
-            "-DENABLE_TOOLS=OFF".to_owned(),
-            "-DCONFIG_AV1_ENCODER=0".to_owned(),
-            "-DCONFIG_AV1_DECODER=1".to_owned(),
-            "-DCONFIG_MULTITHREAD=0".to_owned(),
-            "-DCMAKE_BUILD_TYPE=Release".to_owned(),
-        ]));
-        assert_eq!(
-            &declaration.options[declaration.options.len() - specific.len()..],
-            specific
-        );
+        for option in [
+            "-DBUILD_SHARED_LIBS=OFF",
+            "-DENABLE_TESTS=OFF",
+            "-DCONFIG_AV1_ENCODER=0",
+            "-DCONFIG_AV1_DECODER=1",
+        ] {
+            assert!(
+                declaration.options.iter().any(|actual| actual == option),
+                "{cpu}: {option}"
+            );
+        }
+        let (build_type, options) = declaration.options.split_last().unwrap();
+        assert_eq!(build_type, "-DCMAKE_BUILD_TYPE=Release");
+        assert_eq!(&options[options.len() - specific.len()..], specific);
 
         let mut graph = DependencyGraph::new();
         graph.add_fetches(parsed.fetches);

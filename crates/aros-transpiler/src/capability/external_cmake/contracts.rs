@@ -1,17 +1,6 @@
 //! Reviewed product data for libraries whose install manifests are not
-//! available at source discovery time. Never forward arbitrary cache options.
-use crate::capability::profile::LlvmAbi;
-use crate::parser::TargetContext;
-type Resolver = fn(Vec<String>, Option<&TargetContext>) -> Result<Vec<String>, String>;
-pub(super) enum Options {
-    Literal(&'static [&'static str]),
-    Profile {
-        option_variable: &'static str,
-        first: &'static str,
-        block: &'static str,
-        resolve: Resolver,
-    },
-}
+//! available at source discovery time. Versions and cache options come from
+//! the recipe.
 pub(super) enum Patch {
     None,
     Local(&'static str),
@@ -22,6 +11,7 @@ pub(super) struct Library {
     pub link_name: &'static str,
     pub fetch: &'static str,
     pub port: &'static str,
+    /// The archive's name without its version.
     pub archive: &'static str,
     pub suffix: &'static str,
     pub origins: &'static [&'static str],
@@ -32,7 +22,6 @@ pub(super) struct Library {
     pub headers: &'static [&'static str],
     pub auxiliary: &'static [&'static str],
     pub arguments: &'static [(&'static str, &'static str)],
-    pub options: Options,
 }
 pub(super) const LIBRARIES: &[Library] = &[
     Library {
@@ -41,7 +30,7 @@ pub(super) const LIBRARIES: &[Library] = &[
         link_name: "cunit",
         fetch: "cunit-fetch",
         port: "cunit",
-        archive: "cunit-3.5.5",
+        archive: "cunit",
         suffix: "tar.bz2",
         origins: &[
             "cache://",
@@ -74,11 +63,6 @@ pub(super) const LIBRARIES: &[Library] = &[
         ],
         auxiliary: &[],
         arguments: &[],
-        options: Options::Literal(&[
-            "-DCUNIT_DISABLE_EXAMPLES=yes",
-            "-DCMAKE_BUILD_TYPE=DEBUG",
-            "-Wno-error=dev",
-        ]),
     },
     Library {
         directory: "workbench/classes/datatypes/heic",
@@ -86,7 +70,7 @@ pub(super) const LIBRARIES: &[Library] = &[
         link_name: "aom",
         fetch: "linklibs-aom-fetch",
         port: "libaom",
-        archive: "libaom-3.15.3",
+        archive: "libaom",
         suffix: "tar.gz",
         origins: &["https://storage.googleapis.com/aom-releases"],
         patch: Patch::None,
@@ -104,71 +88,5 @@ pub(super) const LIBRARIES: &[Library] = &[
         ],
         auxiliary: &["lib/pkgconfig/aom.pc"],
         arguments: &[("package", "aom"), ("extraldflags", "$(LIBAOM_LDFLAGS)")],
-        options: Options::Profile {
-            option_variable: "$(LIBAOM_CMAKEOPTIONS)",
-            first: "LIBAOM_CMAKEOPTIONS :=",
-            block: AOM_PROFILE_DECLARATION,
-            resolve: aom_profile_options,
-        },
     },
 ];
-const AOM_PROFILE_DECLARATION: &str = "\
-LIBAOM_CMAKEOPTIONS := -DBUILD_SHARED_LIBS=OFF -DENABLE_NASM=ON -DENABLE_APPS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_TESTS=OFF -DENABLE_TOOLS=OFF -DCONFIG_AV1_ENCODER=0 -DCONFIG_AV1_DECODER=1 -DCONFIG_MULTITHREAD=0\n\
-ifneq (,$(findstring x86_64,$(AROS_TARGET_CPU)))\n\
-ifeq ($(NASM),)\n\
-LIBAOM_TARGET_CPU=generic\n\
-endif\n\
-else\n\
-ifneq (,$(findstring i386,$(AROS_TARGET_CPU)))\n\
-ifeq ($(NASM),)\n\
-LIBAOM_TARGET_CPU=generic\n\
-endif\n\
-endif\n\
-endif\n\
-ifeq ($(LIBAOM_TARGET_CPU),)\n\
-LIBAOM_CMAKEOPTIONS += -DAOM_TARGET_CPU=$(AROS_TARGET_CPU)\n\
-else\n\
-LIBAOM_CMAKEOPTIONS += -DAOM_TARGET_CPU=$(LIBAOM_TARGET_CPU)\n\
-endif\n\
-ifneq (,$(findstring arm,$(AROS_TARGET_CPU)))\n\
-AOM_NOCPUDETECT=yes\n\
-LIBAOM_CMAKEOPTIONS += -DENABLE_NEON=0\n\
-endif\n\
-ifneq (,$(findstring riscv64,$(AROS_TARGET_CPU)))\n\
-AOM_NOCPUDETECT=yes\n\
-else\n\
-ifneq (,$(findstring riscv,$(AROS_TARGET_CPU)))\n\
-LIBAOM_CMAKEOPTIONS += -DENABLE_RVV=0\n\
-AOM_NOCPUDETECT=yes\n\
-endif\n\
-endif\n\
-ifneq (,$(findstring ppc,$(AROS_TARGET_CPU)))\n\
-AOM_NOCPUDETECT=yes\n\
-endif\n\
-ifeq ($(AOM_NOCPUDETECT),yes)\n\
-LIBAOM_CMAKEOPTIONS += -DCONFIG_RUNTIME_CPU_DETECT=0\n\
-endif\n\
-LIBAOM_LDFLAGS+=$(TARGET_CXX_LDFLAGS)\n\
-ifneq ($(TARGET_CXX_LIBS),)\n\
-LIBAOM_LDFLAGS+=-Wl,--start-group $(TARGET_CXX_LIBS) -Wl,--end-group\n\
-endif";
-
-fn aom_profile_options(
-    mut common: Vec<String>,
-    target: Option<&TargetContext>,
-) -> std::result::Result<Vec<String>, String> {
-    let Some(target) = target else {
-        return Err("AOM capability requires a concrete target profile".to_owned());
-    };
-    let specific: &[&str] = match LlvmAbi::require(target, "AOM capability")? {
-        LlvmAbi::ArmHard => &[
-            "-DAOM_TARGET_CPU=arm",
-            "-DENABLE_NEON=0",
-            "-DCONFIG_RUNTIME_CPU_DETECT=0",
-        ],
-        LlvmAbi::Pc | LlvmAbi::Aarch64 => &["-DAOM_TARGET_CPU=generic"],
-        LlvmAbi::Riscv64 => &["-DAOM_TARGET_CPU=riscv64", "-DCONFIG_RUNTIME_CPU_DETECT=0"],
-    };
-    common.extend(specific.iter().map(|option| (*option).to_owned()));
-    Ok(common)
-}
