@@ -19,7 +19,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.6.29"
+version = "0.6.30"
 edition = "2024"
 rust-version = "1.101"
 authors = ["AROS Development Team <core@aros.org>", "Fabian Schmieder <@metaneutrons>"]
