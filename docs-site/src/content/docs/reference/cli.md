@@ -435,6 +435,20 @@ path has a [fresh-build and QEMU qualification](https://github.com/metaneutrons/
 this does not qualify physical-board media or UEFI.
 `aros board sd image` retains its existing v1 bundle behavior.
 
+## Operating system packages (experimental)
+
+| Command | Effect |
+| --- | --- |
+| `aros package stage` | Assign every file of a built system tree to a package; write `package.toml` and `files.json` for nxpk |
+| `aros package pack` | Pack and sign staged packages with the nxpk program given by `--nxpk` |
+
+Both commands create a new `--output` directory and refuse an existing one. They
+do not need a current AROS working directory. `stage` requires `--tree`,
+`--source-root`, `--toolchain-root` and `--package-version`; `--slices FILE`
+replaces the built-in rules and `--previous DIR` reports changes. `pack` requires
+`--staged`, `--tree`, `--nxpk` and `--key`. See
+[operating system packages](/aros-tools/workflows/os-packages/).
+
 ## Source and repository
 
 | Command | Checkout | Behavior |

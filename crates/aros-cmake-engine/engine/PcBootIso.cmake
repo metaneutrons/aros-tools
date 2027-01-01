@@ -84,7 +84,10 @@ function(aros_add_pc_boot_iso)
         "menuentry 'AROS x86-64 (VESA 800x600x32)' {\n"
         "    multiboot2 /boot/pc/bootstrap vesa=800x600x32 ATA=32bit nomonitors debug=serial\n"
         "${_module_commands}"
-        "}\n")
+        "}\n"
+        # The package manager nxpk offers the previous boot files here. It has
+        # to be the last line, after all entries.
+        "if [ -f /System/NXPK/Boot/menu.cfg ]; then source /System/NXPK/Boot/menu.cfg; fi\n")
     file(WRITE "${_grub_config}" "${_grub_content}")
 
     add_custom_target(boot-iso

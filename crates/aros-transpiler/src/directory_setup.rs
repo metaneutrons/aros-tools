@@ -13,6 +13,9 @@ use crate::dirs::DirVars;
 use crate::make_expr::{MakeExprContext, evaluate_make_expr, evaluate_make_list};
 use crate::make_vars::{ConditionalTruth, VarScope};
 
+/// Native location of the system tree.
+const SYSTEM_ROOT: &str = "${AROS_BUILD_DIR}/SYS";
+
 /// A named MetaMake target that only creates declared output directories.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DirectorySetupDecl {
@@ -278,7 +281,9 @@ fn collect_directory_setups_internal(
             continue;
         }
 
-        if logical.text.starts_with('\t') {
+        // The text of the macro starts with a tab, so MetaMake makes a recipe
+        // line from a call that is indented with spaces.
+        if logical.text.starts_with('\t') || uncommented.starts_with("%mkdirs_q") {
             if let Some(rule) = current.as_mut() {
                 if rule.owner_state == ConditionalTruth::False
                     || line_state == Some(ConditionalTruth::False)
@@ -361,7 +366,10 @@ fn collect_directory_setups_internal(
             continue;
         };
         let raw_owner = raw_owner.trim();
-        // Assignments and double-colon rules are not simple named targets.
+        // One double-colon rule means the same as a single-colon rule for a
+        // target that is not a file. Several of them are rejected below.
+        let prerequisites = prerequisites.strip_prefix(':').unwrap_or(prerequisites);
+        // What remains of `:=`, `::=` and `:::=` is an assignment.
         if raw_owner.is_empty()
             || prerequisites.starts_with([':', '='])
             || raw_owner.contains(['$', '/', '\\'])
@@ -944,6 +952,13 @@ fn map_configured_directory(
     if let Some(developer_lib) = developer_lib {
         roots.push((developer_lib, "${AROS_DEVELOPER_LIB_DIR}"));
     }
+    // Drawers of the system tree. The longer roots above win for paths in them.
+    if let Some(system) = dirs
+        .expand("$(AROSDIR)")
+        .filter(|system| system == SYSTEM_ROOT)
+    {
+        roots.push((system, SYSTEM_ROOT));
+    }
     for (root, _) in &roots {
         if root.is_empty() || root.ends_with('/') {
             return Err(format!(
@@ -974,7 +989,7 @@ fn map_configured_directory(
         .collect::<Vec<_>>();
     let Some(longest) = matches.iter().map(|(length, _, _)| *length).max() else {
         return Err(format!(
-            "directory `{expanded}` is not rooted at a configured GENDIR, GENINCDIR, or AROS_INCLUDES source value"
+            "directory `{expanded}` is not rooted at a configured GENDIR, GENINCDIR, AROS_INCLUDES, or AROSDIR source value"
         ));
     };
     matches.retain(|(length, _, _)| *length == longest);
@@ -1111,6 +1126,44 @@ mod tests {
         );
         assert_eq!(decls[1].owner, "renamed-setup");
         assert_eq!(decls[1].directories, ["${AROS_GENINC_DIR}/headers"]);
+    }
+
+    #[test]
+    fn collects_a_double_colon_rule_but_no_assignment() {
+        let source = "a := x\n\t%mkdirs_q $(GENDIR)/a\nb ::= x\n\t%mkdirs_q $(GENDIR)/b\nc :::= x\n\t%mkdirs_q $(GENDIR)/c\nsetup ::\n    \n\t%mkdirs_q $(GENDIR)/setup\n";
+        let (decls, rejected) = collect_directory_setups(source, Path::new("workbench"));
+        assert!(rejected.is_empty(), "{rejected:?}");
+        assert_eq!(decls.len(), 1);
+        assert_eq!(decls[0].owner, "setup");
+        assert_eq!(decls[0].directories, ["${AROS_BUILD_DIR}/gen/setup"]);
+
+        let twice = "setup ::\n\t%mkdirs_q $(GENDIR)/a\nsetup ::\n\t%mkdirs_q $(GENDIR)/b\n";
+        let (decls, rejected) = collect_directory_setups(twice, Path::new("workbench"));
+        assert!(decls.is_empty());
+        assert_eq!(rejected.len(), 2, "{rejected:?}");
+    }
+
+    /// The rule of `workbench/mmakefile.src`.
+    #[test]
+    fn collects_drawers_of_the_system_tree_from_an_indented_macro_call() {
+        let source = "STARTUP := $(AROSDIR)/WBStartup\nDRIVERS := $(AROSDIR)/Devs/DOSDrivers $(AROSDIR)/Storage/DOSDrivers\n#MM\nworkbench-directories ::\n    %mkdirs_q $(STARTUP) $(DRIVERS)\n";
+        let (decls, rejected) = collect_with_context(source, Path::new("workbench"), None);
+        assert!(rejected.is_empty(), "{rejected:?}");
+        assert_eq!(decls.len(), 1);
+        assert_eq!(decls[0].owner, "workbench-directories");
+        assert_eq!(
+            decls[0].directories,
+            [
+                "${AROS_BUILD_DIR}/SYS/WBStartup",
+                "${AROS_BUILD_DIR}/SYS/Devs/DOSDrivers",
+                "${AROS_BUILD_DIR}/SYS/Storage/DOSDrivers",
+            ]
+        );
+
+        let outside = "sdk-setup ::\n\t%mkdirs_q $(AROSDIR)/../AROS-SDK\n";
+        let (decls, rejected) = collect_with_context(outside, Path::new("tools/sdk"), None);
+        assert!(decls.is_empty());
+        assert_eq!(rejected.len(), 1, "{rejected:?}");
     }
 
     #[test]

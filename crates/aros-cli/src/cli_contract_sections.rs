@@ -82,6 +82,13 @@ pub const CLI_CONTRACT_SECTIONS: &[(&str, &str)] = &[
         )),
     ),
     (
+        "package",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs-site/src/content/docs/reference/cli-contract/package.md"
+        )),
+    ),
+    (
         "sdk",
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),

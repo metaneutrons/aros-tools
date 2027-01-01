@@ -71,7 +71,9 @@ pub fn measure_media_tree(root: &Path) -> Result<MediaTreeInventory, std::io::Er
                 size_bytes: measured.size,
             });
         } else {
-            return Err(invalid("media tree contains a symlink or special entry"));
+            return Err(invalid(&format!(
+                "media tree contains a symlink or special entry: {relative}"
+            )));
         }
         if directories.len() + files.len() > MAX_MEDIA_TREE_ENTRIES {
             return Err(invalid("media tree exceeds its entry limit"));
