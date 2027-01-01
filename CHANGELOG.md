@@ -4,6 +4,24 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.30](https://github.com/metaneutrons/aros-tools/compare/v0.6.29...v0.6.30) (2027-01-01)
+
+
+### Features
+
+* build upstream AROS with the GNU toolchains ([#695](https://github.com/metaneutrons/aros-tools/issues/695)) ([9512ffc](https://github.com/metaneutrons/aros-tools/commit/9512ffc077754aad4383e9de65205bcd8b22543b))
+* **build:** limit nested builds with one job budget ([#692](https://github.com/metaneutrons/aros-tools/issues/692)) ([3aff685](https://github.com/metaneutrons/aros-tools/commit/3aff6858dc4a660b9221c1f91674e6334f499d27))
+* **cli:** cut an AROS system into packages for nxpk ([#699](https://github.com/metaneutrons/aros-tools/issues/699)) ([0e22fea](https://github.com/metaneutrons/aros-tools/commit/0e22feab77c4d40bce8348affd6d89cac9e4d4d1))
+* **transpiler:** read the AOM, LLVM and Mesa recipes of upstream ([#694](https://github.com/metaneutrons/aros-tools/issues/694)) ([9982b71](https://github.com/metaneutrons/aros-tools/commit/9982b71abbc0e7bde7647e4d529f2561ba2728b0))
+
+
+### Bug Fixes
+
+* boot upstream AROS on the Raspberry Pi and build GRUB on macOS ([#697](https://github.com/metaneutrons/aros-tools/issues/697)) ([2ccfefb](https://github.com/metaneutrons/aros-tools/commit/2ccfefbea52dc7a32ae873576dda9326f41d725a))
+* build Mesa and the ESP32-P4 kernel of upstream AROS with GCC ([#696](https://github.com/metaneutrons/aros-tools/issues/696)) ([4efb48f](https://github.com/metaneutrons/aros-tools/commit/4efb48f6cf594cacdd70f6c1dd0d8518850cb72e))
+* compile LLVM builds with the code model of upstream AROS ([#698](https://github.com/metaneutrons/aros-tools/issues/698)) ([da647e9](https://github.com/metaneutrons/aros-tools/commit/da647e9c1f7fe7bcdafeac1fcb817cac8de0b24d))
+* **transpiler:** accept the ports rule of the upstream charsets recipe ([#691](https://github.com/metaneutrons/aros-tools/issues/691)) ([18abf9b](https://github.com/metaneutrons/aros-tools/commit/18abf9bc18e15c2e1fcb074d798431195e840ad8))
+
 ## [0.6.29](https://github.com/metaneutrons/aros-tools/compare/v0.6.28...v0.6.29) (2026-12-30)
 
 
