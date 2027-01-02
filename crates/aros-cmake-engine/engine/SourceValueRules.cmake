@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 
 # Register a source-proven, literal-only sed value extraction.  The private
 # recipe contains data only; the runner never includes it as CMake code.
@@ -147,6 +148,9 @@ function(aros_extract_source_value)
             -P "${_runner}"
         VERBATIM)
     set_property(GLOBAL PROPERTY "AROS_SOURCE_VALUE_OUTPUT_${_output_key}" "${_sv_NAME}")
+    cmake_path(GET _file_relative PARENT_PATH _recipe_directory)
+    aros_record_origin(TARGET "${_sv_NAME}" RECIPE_DIRECTORY "${_recipe_directory}"
+        FILES "${_sv_OUTPUT}" SOURCES "${_sv_INPUT}")
 endfunction()
 
 function(_aros_source_value_json_set_string json key value out)

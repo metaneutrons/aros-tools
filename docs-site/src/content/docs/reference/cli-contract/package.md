@@ -7,6 +7,9 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 
 | Command | ID | Spelling | Position | Constraint | Arity | Default | Values | Environment | Conflicts |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `aros package origins` | build_dir | `--build-dir` | — | required | 1 |  |  | — |  |
+| `aros package origins` | tree | `--tree` | — | required | 1 |  |  | — |  |
+| `aros package origins` | output | `--output` | — | required | 1 |  |  | — |  |
 | `aros package pack` | staged | `--staged` | — | required | 1 |  |  | — |  |
 | `aros package pack` | tree | `--tree` | — | required | 1 |  |  | — |  |
 | `aros package pack` | nxpk | `--nxpk` | — | required | 1 |  |  | — |  |
@@ -18,4 +21,5 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 | `aros package stage` | package_version | `--package-version` | — | required | 1 |  |  | — |  |
 | `aros package stage` | output | `--output` | — | required | 1 |  |  | — |  |
 | `aros package stage` | slices | `--slices` | — | optional | 1 |  |  | — |  |
+| `aros package stage` | origins | `--origins` | — | optional | 1 |  |  | — |  |
 | `aros package stage` | previous | `--previous` | — | optional | 1 |  |  | — |  |

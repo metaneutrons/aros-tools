@@ -132,6 +132,12 @@ fn emit_configure_packages(out: &mut String, graph: &DependencyGraph) {
     for (declaration, package) in packages {
         writeln!(out, "aros_configure_package(").unwrap();
         writeln!(out, "    MMAKE_ID {}", declaration.mmake_name).unwrap();
+        writeln!(
+            out,
+            "    RECIPE_DIRECTORY {}",
+            cmake_arg(&declaration.dir_path.to_string_lossy())
+        )
+        .unwrap();
         for (keyword, enabled) in [
             ("TOUCH", package.touch),
             ("BUILD_ENVIRONMENT", package.build_environment),

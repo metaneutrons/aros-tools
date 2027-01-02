@@ -8,6 +8,8 @@
 
 include(CMakeParseArguments)
 
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
+
 # aros_stage_pnglibconf(NAME <private-target> FETCH_TARGET <fetch-target>
 #                       OWNER <existing-target> PORTS_DIR <dir>
 #                       SDK_INCLUDE_DIR <dir>)
@@ -102,4 +104,5 @@ function(aros_stage_pnglibconf)
         VERBATIM)
     add_custom_target("${PNG_NAME}" DEPENDS "${_output}")
     add_dependencies("${PNG_OWNER}" "${PNG_NAME}")
+    aros_record_origin(TARGET "${PNG_OWNER}" FILES "${_output}" SOURCES "${_input}")
 endfunction()

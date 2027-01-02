@@ -1,4 +1,5 @@
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/NativeConsumerContract.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SdkCompanionObjects.cmake")
 
@@ -204,7 +205,7 @@ endfunction()
 
 # Bind a finite ordinary Make aggregate to already registered object outputs.
 function(aros_sdk_object_group)
-    cmake_parse_arguments(PARSE_ARGV 0 G "" "NAME" "OBJECTS")
+    cmake_parse_arguments(PARSE_ARGV 0 G "" "NAME;RECIPE_DIRECTORY" "OBJECTS")
     if(G_UNPARSED_ARGUMENTS OR G_KEYWORDS_MISSING_VALUES OR
        NOT G_NAME MATCHES "^[A-Za-z0-9][A-Za-z0-9_-]*$" OR NOT G_OBJECTS)
         message(FATAL_ERROR "SDK object group: invalid finite aggregate")
@@ -236,6 +237,9 @@ function(aros_sdk_object_group)
     endforeach()
     set_property(TARGET "${G_NAME}" PROPERTY AROS_SDK_OBJECT_COMPILE_TARGETS
         "${compile_targets}")
+    # An object has a private target. The aggregate is the name of the recipe.
+    aros_record_origin(TARGET "${G_NAME}" RECIPE_DIRECTORY "${G_RECIPE_DIRECTORY}"
+        FILES ${G_OBJECTS})
 endfunction()
 
 # These names are part of the existing AROS program-link contract, not a

@@ -726,6 +726,7 @@ fn python_generator_emits_ordered_output_dependencies() {
 fn foreign_headers_are_public_when_the_includes_target_reaches_their_owner() {
     let copy = |name: &str, dest: &str, source_dir: &str| CopyIncludesDecl {
         name: name.to_owned(),
+        recipe_dir: "recipe".to_owned(),
         dest: dest.to_owned(),
         source_dir: source_dir.to_owned(),
         patterns: vec!["*.h".to_owned()],
@@ -989,7 +990,7 @@ fn recursive_directory_copy_emits_concrete_target_and_fetch_dependency() {
 
     let cmake = generate_cmake(&graph);
     assert!(cmake.contains(
-            "aros_copy_dir_recursive(\n    NAME \"compiler-boost-geninc-copy\"\n    SOURCE \"${AROS_PORTS_DIR}/boost/boost_1_89_0/boost\"\n    DESTINATION \"${AROS_GENINC_DIR}/boost\"\n    DEPENDS \"compiler-boost-fetch\"\n)"
+            "aros_copy_dir_recursive(\n    NAME \"compiler-boost-geninc-copy\"\n    SOURCE \"${AROS_PORTS_DIR}/boost/boost_1_89_0/boost\"\n    DESTINATION \"${AROS_GENINC_DIR}/boost\"\n    RECIPE_DIRECTORY \"compiler/boost\"\n    DEPENDS \"compiler-boost-fetch\"\n)"
         ));
     assert!(cmake.contains("aros_add_target_dependency(\"ports-includes\" \"${dep}\")"));
     assert!(!cmake.contains("add_custom_target(\"compiler-boost-geninc-copy\")"));

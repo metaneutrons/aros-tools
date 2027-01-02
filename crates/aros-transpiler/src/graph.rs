@@ -234,6 +234,8 @@ pub struct DependencyGraph {
     /// Only normalization creates these bindings; phony alias spelling alone
     /// never establishes a concrete recipe.
     lifted_copy_aliases: HashMap<String, String>,
+    /// Source owner of each private copy action, kept in every selection.
+    copy_action_owners: HashMap<String, String>,
     /// Hand-written header staging rules found anywhere in the tree.
     pub adhoc_header_rules: Vec<AdhocHeaderRule>,
     /// Safe hand-written header transforms, with graph-resolved ordering.
@@ -606,6 +608,11 @@ pub use audit::NativeGraphAudit;
 mod tests;
 
 impl DependencyGraph {
+    /// The metatarget of the recipe that a private copy action stands for.
+    pub(crate) fn owner_of_copy_action(&self, action: &str) -> Option<&str> {
+        self.copy_action_owners.get(action).map(String::as_str)
+    }
+
     /// Resolve staging order before emission. Generic headers precede
     /// architecture-specific overrides, and public headers of another
     /// architecture come last, preserving order within each class.

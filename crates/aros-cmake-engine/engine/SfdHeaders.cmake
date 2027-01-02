@@ -1,5 +1,6 @@
 include_guard(GLOBAL)
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/GenmoduleHeaderRules.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SfdcHostTool.cmake")
 
@@ -233,6 +234,9 @@ function(aros_generate_sfd_headers)
         DEPENDS "${_recipe}" "${_runner}" ${_inputs} "${AROS_HOST_SFDC}"
             "${SF_NAME}-sfd-input-check" host-sfdc VERBATIM)
     add_custom_target("${SF_NAME}" DEPENDS ${_outputs})
+    cmake_path(GET SF_FILE PARENT_PATH _recipe_directory)
+    aros_record_origin(TARGET "${SF_NAME}" RECIPE_DIRECTORY "${_recipe_directory}"
+        FILES ${_outputs})
     add_dependencies("${SF_NAME}" "${SF_NAME}-sfd-input-check" host-sfdc)
     string(SHA256 _id "${SF_NAME}")
     get_property(_public GLOBAL PROPERTY "AROS_MODULE_PUBLIC_HEADERS_${_id}")

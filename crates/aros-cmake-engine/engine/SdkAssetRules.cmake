@@ -1,9 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SdkFileCopies.cmake")
 
 function(_aros_sdk_asset_require_unique_keywords)
-    foreach(_keyword IN ITEMS NAME INPUT OUTPUT PRODUCER TEXT_HEX)
+    foreach(_keyword IN ITEMS NAME RECIPE_DIRECTORY INPUT OUTPUT PRODUCER TEXT_HEX)
         set(_count 0)
         foreach(_index RANGE 0 ${ARGC})
             if("${ARGV${_index}}" STREQUAL "${_keyword}")
@@ -125,7 +126,7 @@ endfunction()
 
 function(aros_sdk_asset_rule)
     _aros_sdk_asset_require_unique_keywords(${ARGV})
-    cmake_parse_arguments(PARSE_ARGV 0 SA "" "NAME;INPUT;OUTPUT;PRODUCER;TEXT_HEX" "")
+    cmake_parse_arguments(PARSE_ARGV 0 SA "" "NAME;RECIPE_DIRECTORY;INPUT;OUTPUT;PRODUCER;TEXT_HEX" "")
     if(SA_UNPARSED_ARGUMENTS OR SA_KEYWORDS_MISSING_VALUES OR
        NOT SA_NAME MATCHES "^[A-Za-z0-9][A-Za-z0-9_.+-]*$" OR NOT SA_OUTPUT)
         message(FATAL_ERROR "SDK asset rule requires one safe NAME and OUTPUT")
@@ -210,4 +211,6 @@ function(aros_sdk_asset_rule)
         add_dependencies("${_product}" "${SA_PRODUCER}")
     endif()
     _aros_register_sdk_asset_output("${SA_NAME}" "${_output}")
+    aros_record_origin(TARGET "${SA_NAME}" RECIPE_DIRECTORY "${SA_RECIPE_DIRECTORY}"
+        FILES "${SA_OUTPUT}")
 endfunction()

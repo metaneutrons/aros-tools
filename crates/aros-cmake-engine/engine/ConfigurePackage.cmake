@@ -8,6 +8,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 
 set(_AROS_CONFIGURE_PACKAGE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
+
 # The tools a configure package sees. The transpiler puts these names into the
 # options and the environment that the recipe computes.
 set(_AROS_CONFIGURE_TOOLS "${CMAKE_BINARY_DIR}/hosttools/configure-package")
@@ -98,7 +100,8 @@ endfunction()
 # a private directory first and refuses files outside the build tree.
 function(aros_configure_package)
     set(_options TOUCH BUILD_ENVIRONMENT)
-    set(_single MMAKE_ID SOURCE_DIR BINARY_DIR INSTALL_PROGDIR INSTALL_TARGET)
+    set(_single MMAKE_ID SOURCE_DIR BINARY_DIR INSTALL_PROGDIR INSTALL_TARGET
+        RECIPE_DIRECTORY)
     set(_lists CONFIGURE_OPTIONS ENVIRONMENT INSTALL_OPTIONS)
     cmake_parse_arguments(PARSE_ARGV 0 CP "${_options}" "${_single}"
         "${_lists};FETCH_TARGETS;DEPENDENCY_TARGETS")
@@ -135,6 +138,7 @@ function(aros_configure_package)
         string(APPEND _content "set(CP_${_name} [==[${CP_${_name}}]==])\n")
     endforeach()
     set(_directory "${CMAKE_BINARY_DIR}/CMakeFiles/aros-configure-package/${CP_MMAKE_ID}")
+    string(APPEND _content "set(CP_MANIFEST [==[${_directory}/installed.txt]==])\n")
     file(GENERATE OUTPUT "${_directory}/contract.cmake" CONTENT "${_content}")
     set(_runner "${_AROS_CONFIGURE_PACKAGE_DIR}/RunConfigurePackage.cmake")
     aros_nested_build_pool(_pool)
@@ -146,6 +150,11 @@ function(aros_configure_package)
         ${_pool}
         VERBATIM)
     add_custom_target("${CP_MMAKE_ID}" DEPENDS "${_directory}/installed")
+    if(CP_INSTALL_TARGET)
+        aros_record_installed_origin(TARGET "${CP_MMAKE_ID}"
+            RECIPE_DIRECTORY "${CP_RECIPE_DIRECTORY}"
+            MANIFEST "${_directory}/installed.txt" SOURCE "${CP_SOURCE_DIR}")
+    endif()
     foreach(_dependency IN LISTS CP_FETCH_TARGETS CP_DEPENDENCY_TARGETS)
         if(TARGET "${_dependency}")
             add_dependencies("${CP_MMAKE_ID}" "${_dependency}")

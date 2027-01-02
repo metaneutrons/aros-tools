@@ -484,6 +484,7 @@ pub(super) fn emit_packages(out: &mut String, graph: &DependencyGraph) {
             writeln!(out, "{func}(").unwrap();
             writeln!(out, "    NAME {}", pkg.mmake).unwrap();
             writeln!(out, "    OUTPUT {}", cmake_arg(&pkg.output)).unwrap();
+            super::generated::emit_recipe_directory(out, &pkg.file);
             if !pkg.arch.is_empty() {
                 writeln!(out, "    ARCH {}", cmake_arg(&pkg.arch)).unwrap();
             }

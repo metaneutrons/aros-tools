@@ -65,7 +65,7 @@ const DOCUMENTED_AROS_EXAMPLE_PAGES: &[(&str, &str)] = &[
     ),
     (
         "workflows/os-packages.md",
-        "package_cli.rs::staged_packages_are_packed_by_the_named_program; package_cli.rs::an_own_slice_file_and_an_earlier_result_are_used",
+        "package_cli.rs::staged_packages_are_packed_by_the_named_program; package_cli.rs::an_own_slice_file_and_an_earlier_result_are_used; package_cli.rs::packages_are_cut_by_the_recipes_of_their_files",
     ),
     (
         "workflows/source.md",

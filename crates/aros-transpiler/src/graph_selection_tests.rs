@@ -1219,6 +1219,7 @@ fn fetch(name: &str, destination: &str) -> FetchDecl {
 fn copy_includes(name: &str, source_dir: &str) -> crate::CopyIncludesDecl {
     crate::CopyIncludesDecl {
         name: name.to_owned(),
+        recipe_dir: "recipe".to_owned(),
         dest: "fixture".to_owned(),
         source_dir: source_dir.to_owned(),
         patterns: vec!["fixture.h".to_owned()],

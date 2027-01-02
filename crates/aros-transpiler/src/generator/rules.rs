@@ -236,6 +236,7 @@ pub(super) fn emit_source_text_and_copy_rules(out: &mut String, graph: &Dependen
             ] {
                 writeln!(out, "    {key} {}", cmake_arg(value)).unwrap();
             }
+            super::generated::emit_recipe_directory(out, &declaration.file);
             let operations = serde_json::to_string(&product.operations)
                 .expect("closed source text operations serialize as JSON");
             // The closed scanner reserves this deferred root for source Make
@@ -280,6 +281,7 @@ pub(super) fn emit_source_text_and_copy_rules(out: &mut String, graph: &Dependen
         ] {
             writeln!(out, "    {key} {}", cmake_arg(value)).unwrap();
         }
+        super::generated::emit_recipe_directory(out, &declaration.file);
         if let Some(fetch) = &declaration.fetch_owner {
             writeln!(out, "    FETCH {}", cmake_arg(fetch)).unwrap();
         }
@@ -318,6 +320,7 @@ pub(super) fn emit_sdk_asset_rules(out: &mut String, graph: &DependencyGraph) {
         for operation in &declaration.operations {
             writeln!(out, "aros_sdk_asset_rule(").unwrap();
             writeln!(out, "    NAME {}", cmake_arg(&declaration.owner)).unwrap();
+            super::generated::emit_recipe_directory(out, &declaration.file);
             match &operation.operation {
                 crate::sdk_asset_rules::SdkAssetOperation::Copy { input, output } => {
                     let producers = graph.sdk_asset_producers(None);
@@ -519,6 +522,7 @@ pub(super) fn emit_header_transforms(out: &mut String, graph: &DependencyGraph) 
         for transform in transforms {
             writeln!(out, "aros_transform_header(").unwrap();
             writeln!(out, "    NAME {}", cmake_arg(&transform.name)).unwrap();
+            super::generated::emit_recipe_directory(out, &transform.file);
             writeln!(out, "    INPUT {}", cmake_arg(&transform.input)).unwrap();
             writeln!(out, "    OUTPUT {}", cmake_arg(&transform.output)).unwrap();
             if let Some(owner) = &transform.generated_input_owner {

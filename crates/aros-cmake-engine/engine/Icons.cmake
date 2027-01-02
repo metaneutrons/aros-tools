@@ -9,6 +9,7 @@
 # aros_build_icons() adds one uniquely named helper per declaration.
 
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 
 set(AROS_TARGET_ICONSET "Gorilla" CACHE STRING
     "Icon set installed into the active AROS system tree")
@@ -220,6 +221,7 @@ function(aros_build_icons)
                 "${ARG_MMAKE_ID} [description=${_description}, images=${_image_info}]")
 
             set(_depends "${_description}" ${_image_paths})
+            set(_depends_sources ${_depends})
             if(_have_tool)
                 list(PREPEND _depends "${AROS_HOST_ILBMTOICON}")
                 add_custom_command(
@@ -245,6 +247,9 @@ function(aros_build_icons)
             endif()
 
             set_property(GLOBAL APPEND PROPERTY AROS_ICON_OUTPUTS "${_output}")
+            aros_record_origin(TARGET "${ARG_MMAKE_ID}"
+                RECIPE_DIRECTORY "${_source_dir}"
+                FILES "${_output}" SOURCES ${_depends_sources})
         endif()
 
         # A later declaration that reuses this output still depends on the

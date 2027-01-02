@@ -42,6 +42,7 @@ mod host_compiler;
 mod image;
 mod image_prepare;
 mod observability;
+mod origins;
 mod package;
 mod repo;
 mod sdk;
@@ -874,6 +875,7 @@ fn command_boundary(command: &Commands) -> (observability::ErrorBoundary, Diagno
             DiagnosticCode::CliMediaSafety,
             DiagnosticStage::MediaSafety,
             match command {
+                package::PackageCommand::Origins(_) => "package.origins",
                 package::PackageCommand::Stage(_) => "package.stage",
                 package::PackageCommand::Pack(_) => "package.pack",
             },

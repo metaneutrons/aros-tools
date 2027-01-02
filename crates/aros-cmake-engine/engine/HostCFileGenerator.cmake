@@ -1,4 +1,5 @@
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 
 include(CMakeParseArguments)
 include("${CMAKE_CURRENT_LIST_DIR}/Executable.cmake")
@@ -502,4 +503,5 @@ function(aros_host_data_batch owner source tool staging cache url flags)
         endforeach()
     endforeach()
     add_custom_target("${owner}" DEPENDS ${_products})
+    aros_record_origin(TARGET "${owner}" RECIPE_DIRECTORY "${source}" FILES ${_products})
 endfunction()

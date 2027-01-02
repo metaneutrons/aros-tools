@@ -1,7 +1,10 @@
 //! Parse AROS module configurations and generate deterministic sources.
 
+mod identity;
 mod interfaces;
 mod linklib;
+mod origins;
+mod report;
 mod transaction;
 mod varargs;
 
@@ -15,6 +18,7 @@ use aros_common::{
 use clap::{
     CommandFactory, FromArgMatches, Parser, error::ErrorKind as ClapErrorKind, parser::ValueSource,
 };
+pub use identity::{ModuleIdentity, module_identity};
 use rayon::prelude::*;
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -146,6 +150,12 @@ struct Args {
     #[arg(long)]
     output_libbases: Option<PathBuf>,
 
+    /// Where to write which directory each SDK header is generated from: the path
+    /// below `--output-inc`, a tab, and the directory of the `.conf` below
+    /// `--scan-dir`, sorted.
+    #[arg(long)]
+    output_origins: Option<PathBuf>,
+
     /// Root for the module link library sources (e.g. build/pc-x86_64/linklib).
     ///
     /// One directory per module, holding one C file per stack-call stub plus
@@ -210,6 +220,8 @@ struct ConfModule {
     /// `struct <X>Base` incomplete at every use site.
     cdef_private: String,
     functions: Vec<varargs::Function>,
+    /// Whether the config has a `version` line.
+    states_version: bool,
     /// `version <major>.<minor>` from the config section.
     major_version: u32,
     minor_version: u32,
@@ -726,6 +738,7 @@ fn parse_conf_variant(
                     let mut it = val.split('.');
                     if let Some(maj) = it.next().and_then(|x| x.trim().parse::<u32>().ok()) {
                         module.major_version = maj;
+                        module.states_version = true;
                         module.minor_version = it
                             .next()
                             .and_then(|x| x.trim().parse::<u32>().ok())
@@ -1394,6 +1407,7 @@ fn execute(
     output_paths.extend(args.output_gen.as_deref());
     output_paths.extend(args.output_linklib.as_deref());
     output_paths.extend(args.output_libbases.as_deref());
+    output_paths.extend(args.output_origins.as_deref());
     let transaction_result = args.output_root.as_deref().map_or_else(
         || FileTransaction::for_output_paths(&args.output_inc, &output_paths),
         |output_root| FileTransaction::for_output_paths_with_root(output_root, &output_paths),
@@ -1535,6 +1549,7 @@ fn execute(
 
     let mut linklib_files = 0usize;
     let mut unsupported_varargs = Vec::new();
+    let mut origins = origins::HeaderOrigins::default();
     for module in &modules {
         let conflicting =
             colliding_names.contains(&public_include_name(module).to_ascii_lowercase());
@@ -1555,6 +1570,11 @@ fn execute(
                 ));
             }
         }
+        origins.add(
+            transaction.take_written(),
+            &args.output_inc,
+            &module.rel_dir,
+        );
         if let Some(root) = args.output_linklib.as_deref() {
             match generate_linklib_sources(module, root, &mut transaction) {
                 Ok(n) => linklib_files += n,
@@ -1615,6 +1635,16 @@ fn execute(
                 &error,
             ));
         }
+    }
+
+    if let Some(path) = args.output_origins.as_deref()
+        && let Err(error) = transaction.stage_write(path, origins.to_string().as_bytes())
+    {
+        diagnostics.push(publication_diagnostic(
+            "publish header origins",
+            path,
+            &error,
+        ));
     }
 
     if !diagnostics.is_empty() {
@@ -1720,65 +1750,6 @@ fn rollback_incomplete_diagnostic(path: &Path, error: &std::io::Error) -> Diagno
     .with_hint(
         "preserve the journal and backup files, stop concurrent writers, then rerun the same command to recover",
     )
-}
-
-fn print_summary(args: &Args, summary: &GenerationSummary) {
-    let mut report = String::new();
-    let _ = writeln!(
-        report,
-        "⚡ aros-genmodule: Processed {} .conf files -> SDK includes in {}",
-        summary.conf_files,
-        args.output_inc.display()
-    );
-    if summary.recovery.recovered() {
-        let _ = writeln!(
-            report,
-            "🩹 aros-genmodule: recovered predecessor publication state ({})",
-            summary.recovery.as_str()
-        );
-    }
-    if summary.stale_libdefs > 0
-        && let Some(root) = args.output_gen.as_deref()
-    {
-        let _ = writeln!(
-            report,
-            "🧹 aros-genmodule: removed {} stale private libdefs header(s) from {}",
-            summary.stale_libdefs,
-            root.display()
-        );
-    }
-    if !summary.ambiguous_libdefs.is_empty() {
-        let _ = writeln!(
-            report,
-            "ℹ️  aros-genmodule: {} module-private libdefs header(s) are shared by several declarations of one directory and were not published (each declaration still has its exact header in the build): {}",
-            summary.ambiguous_libdefs.len(),
-            summary.ambiguous_libdefs.join(", ")
-        );
-    }
-    if summary.collisions > 0 {
-        let _ = writeln!(
-            report,
-            "⚠️  {} module name(s) have conflicting public headers; bootstrap output is withheld until a concrete includes target owns it -> {}",
-            summary.collisions,
-            args.output_inc.join("conf-name-collisions.txt").display()
-        );
-    }
-    if let (Some(path), Some(count)) = (args.output_libbases.as_deref(), summary.libbases) {
-        let _ = writeln!(
-            report,
-            "🏷️  aros-genmodule: {count} library base(s) -> {}",
-            path.display()
-        );
-    }
-    if let Some(root) = args.output_linklib.as_deref() {
-        let _ = writeln!(
-            report,
-            "🔗 aros-genmodule: {} link library source(s) in {}",
-            summary.linklib_files,
-            root.display()
-        );
-    }
-    aros_common::emit_stdout(format_args!("{report}"), false);
 }
 
 fn render(diagnostics: &DiagnosticSet, format: DiagnosticFormat) {
@@ -1903,7 +1874,7 @@ pub fn run() -> ExitCode {
                     "warning: generation committed successfully, but completion logging failed: {error}"
                 );
             }
-            print_summary(&args, &summary);
+            report::print_summary(&args, &summary);
             if let Some(diagnostic) = aros_common::take_stdout_failure_diagnostic(
                 DiagnosticCode::GenmoduleObservability,
                 DiagnosticStage::Observability,

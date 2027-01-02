@@ -61,6 +61,15 @@ if(NOT _progdir STREQUAL "/GNU/\n")
     message(FATAL_ERROR "the installation got PROGDIR=${_progdir}")
 endif()
 
+# Origins.cmake records this list, because only the installation knows its files.
+file(STRINGS "${_root}/CMakeFiles/aros-configure-package/package/installed.txt" _installed)
+file(GLOB _expected "${_root}/SYS/Tools/*")
+list(SORT _expected)
+file(READ "${_root}/aros-origins.jsonl" _record)
+if(NOT _installed STREQUAL _expected OR NOT _record MATCHES "\"kind\":\"installed\",\"target\":\"package\"")
+    message(FATAL_ERROR "the installed files are not recorded:\n${_installed}\n${_record}")
+endif()
+
 # The collector of a GNU toolchain knows its linker, and only a final link
 # reports a missing function.
 _build(gnu 0 _log)

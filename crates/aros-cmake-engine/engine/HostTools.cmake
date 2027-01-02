@@ -4,6 +4,7 @@
 if(NOT DEFINED AROS_CMAKE_ENGINE_DIR OR "${AROS_CMAKE_ENGINE_DIR}" STREQUAL "")
     set(AROS_CMAKE_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 endif()
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/QuoteIncludes.cmake")
 # =============================================================================
 # Host tools
@@ -362,6 +363,9 @@ function(aros_build_catalogs)
             set_property(GLOBAL APPEND PROPERTY AROS_CATALOG_OUTPUTS "${_output}")
         endif()
         list(APPEND _outputs "${_output}")
+        aros_record_origin(TARGET "${CAT_MMAKE_ID}"
+            RECIPE_DIRECTORY "${_DIRECTORY}"
+            FILES "${_output}" SOURCES "${_description}" "${_translation}")
     endforeach()
 
     if(DEFINED CAT_SOURCE AND NOT CAT_SOURCE STREQUAL "")

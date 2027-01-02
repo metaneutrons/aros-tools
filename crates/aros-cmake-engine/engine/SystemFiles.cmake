@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 
 set(_AROS_SYSTEM_FILES_CHECK "${CMAKE_CURRENT_LIST_DIR}/CheckSystemFiles.cmake")
 
@@ -33,7 +34,7 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 # PRODUCERS fetch or link a source file. Two metatargets may copy the same
 # file. They then share one command.
 function(aros_generate_system_files)
-    cmake_parse_arguments(PARSE_ARGV 0 SG "" "OWNER;OUTPUT" "DIRECTORIES;CREATE;INPUTS;COMMANDS")
+    cmake_parse_arguments(PARSE_ARGV 0 SG "" "OWNER;OUTPUT;RECIPE_DIRECTORY" "DIRECTORIES;CREATE;INPUTS;COMMANDS")
     if(SG_UNPARSED_ARGUMENTS OR NOT SG_OWNER OR NOT SG_COMMANDS)
         message(FATAL_ERROR "aros_generate_system_files: OWNER and COMMANDS are required")
     endif()
@@ -51,6 +52,19 @@ function(aros_generate_system_files)
         cmake_path(GET _path PARENT_PATH _parent)
         list(APPEND _parents "${_parent}")
     endforeach()
+
+    # The files of a recipe without OUTPUT are unknown before the build. What its
+    # directories contain then belongs to it.
+    if(SG_OUTPUT)
+        aros_record_origin(TARGET "${SG_OWNER}"
+            RECIPE_DIRECTORY "${SG_RECIPE_DIRECTORY}"
+            FILES "${SG_OUTPUT}" SOURCES ${SG_INPUTS})
+    else()
+        foreach(_path IN LISTS SG_DIRECTORIES)
+            aros_record_generated_tree_origin("${SG_OWNER}"
+                "${SG_RECIPE_DIRECTORY}" "${_path}")
+        endforeach()
+    endif()
 
     # The same recipe may serve two metatargets.
     string(SHA256 _recipe "${SG_OUTPUT}|${SG_DIRECTORIES}|${SG_COMMANDS}")
@@ -126,7 +140,7 @@ function(aros_generate_system_files)
 endfunction()
 
 function(aros_write_system_file)
-    cmake_parse_arguments(PARSE_ARGV 0 SW "" "OWNER;OUTPUT;TEXT" "")
+    cmake_parse_arguments(PARSE_ARGV 0 SW "" "OWNER;OUTPUT;TEXT;RECIPE_DIRECTORY" "")
     if(SW_UNPARSED_ARGUMENTS OR NOT SW_OWNER OR NOT SW_OUTPUT OR NOT DEFINED SW_TEXT)
         message(FATAL_ERROR "aros_write_system_file: OWNER, OUTPUT and TEXT are required")
     endif()
@@ -138,6 +152,8 @@ function(aros_write_system_file)
     endif()
     set_property(GLOBAL APPEND PROPERTY
         "AROS_SYSTEM_GENERATED_${SW_OWNER}" "${SW_OUTPUT}")
+    aros_record_origin(TARGET "${SW_OWNER}"
+        RECIPE_DIRECTORY "${SW_RECIPE_DIRECTORY}" FILES "${SW_OUTPUT}")
 
     # The text is known now. The build copies it, so that a file missing from
     # the image comes back and an unchanged one stays as it is.
@@ -170,7 +186,7 @@ function(aros_write_system_file)
 endfunction()
 
 function(aros_copy_system_files)
-    cmake_parse_arguments(PARSE_ARGV 0 SF "" "NAME" "PRODUCERS;DIRECTORIES;COPIES")
+    cmake_parse_arguments(PARSE_ARGV 0 SF "" "NAME;RECIPE_DIRECTORY" "PRODUCERS;DIRECTORIES;COPIES")
     if(SF_UNPARSED_ARGUMENTS OR SF_KEYWORDS_MISSING_VALUES OR NOT SF_NAME)
         message(FATAL_ERROR "aros_copy_system_files: NAME is required")
     endif()
@@ -216,6 +232,9 @@ function(aros_copy_system_files)
                 "${SF_NAME}: file is outside the system image: ${_destination}")
         endif()
         list(APPEND _outputs "${_destination}")
+        aros_record_origin(TARGET "${SF_NAME}"
+            RECIPE_DIRECTORY "${SF_RECIPE_DIRECTORY}"
+            FILES "${_destination}" SOURCES "${_source}")
 
         string(SHA256 _key "${_destination}")
         get_property(_known GLOBAL PROPERTY "AROS_SYSTEM_FILE_${_key}")

@@ -1,4 +1,5 @@
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 include(CMakeParseArguments)
@@ -584,6 +585,13 @@ function(aros_build_configure)
         COMMAND_EXPAND_LISTS)
     add_custom_target("${CB_MMAKE_ID}"
         DEPENDS "${_stamp}" ${_all_build_products})
+    # A source in the tree has its recipe beside it, a fetched one has not.
+    set(_recipe_directory "")
+    if(EXISTS "${CB_SOURCE_DIR}/mmakefile.src")
+        set(_recipe_directory "${CB_SOURCE_DIR}")
+    endif()
+    aros_record_origin(TARGET "${CB_MMAKE_ID}" RECIPE_DIRECTORY "${_recipe_directory}"
+        FILES ${CB_INSTALL_PRODUCTS})
 
     if(CB_PROVIDED_LIBRARY)
         set(_provider "${CB_MMAKE_ID}-configure-${CB_PROVIDED_LIBRARY}")

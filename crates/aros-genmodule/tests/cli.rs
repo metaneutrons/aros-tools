@@ -200,6 +200,7 @@ fn explicit_output_root_publishes_the_rv32_sdk_and_symbol_audit_layout() {
     let output_inc = output_root.join("SYS/Developer/include");
     let output_gen = output_root.join("gen");
     let output_libbases = output_root.join("symbol-audit/libbases.txt");
+    let output_origins = output_root.join("symbol-audit/header-origins.txt");
 
     let result = run_json(&[
         "--scan-dir",
@@ -212,6 +213,8 @@ fn explicit_output_root_publishes_the_rv32_sdk_and_symbol_audit_layout() {
         output_gen.to_str().unwrap(),
         "--output-libbases",
         output_libbases.to_str().unwrap(),
+        "--output-origins",
+        output_origins.to_str().unwrap(),
     ]);
 
     assert!(
@@ -222,6 +225,13 @@ fn explicit_output_root_publishes_the_rv32_sdk_and_symbol_audit_layout() {
     assert!(output_inc.join("proto/test.h").is_file());
     assert!(output_gen.join("rom/test/test_libdefs.h").is_file());
     assert_eq!(fs::read_to_string(output_libbases).unwrap(), "TestBase\n");
+    let origins = fs::read_to_string(output_origins).unwrap();
+    assert!(origins.lines().any(|line| line == "proto/test.h\trom/test"));
+    for line in origins.lines() {
+        let (header, directory) = line.split_once('\t').unwrap();
+        assert!(output_inc.join(header).is_file(), "{header}");
+        assert_eq!(directory, "rom/test");
+    }
 }
 
 #[test]

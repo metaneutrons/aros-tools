@@ -64,7 +64,13 @@ fn receipt(tree: &MediaTreeInventory) -> SystemTreeReceipt {
 }
 
 fn cut(text: &str, tree: &MediaTreeInventory) -> Result<Cut> {
-    cut_tree(&Slices::parse(text)?, tree, &receipt(tree), "2026.12.31")
+    cut_tree(
+        &Slices::parse(text)?,
+        tree,
+        None,
+        &receipt(tree),
+        "2026.12.31",
+    )
 }
 
 fn paths(cut: &Cut, name: &str) -> Vec<String> {
@@ -223,11 +229,11 @@ fn versions_follow_the_rules_of_the_package_format() {
     let tree = tree(&["C/List"], &[]);
     let slices = Slices::parse(SLICES).unwrap();
     for version in ["1", "2026.12.31", "1.0.0.4"] {
-        cut_tree(&slices, &tree, &receipt(&tree), version).unwrap();
+        cut_tree(&slices, &tree, None, &receipt(&tree), version).unwrap();
     }
     for version in ["", "1.", "01", "1.2.3.4.5", "1.0-rc1", "+1", "99999999999"] {
         assert!(
-            cut_tree(&slices, &tree, &receipt(&tree), version).is_err(),
+            cut_tree(&slices, &tree, None, &receipt(&tree), version).is_err(),
             "{version}"
         );
     }
@@ -292,4 +298,167 @@ fn the_generated_boot_menu_ends_with_the_line_for_nxpk() {
     let engine = include_str!("../../aros-cmake-engine/engine/PcBootIso.cmake");
     let last = format!("\"{BOOT_MENU_LINE}\\n\")\n    file(WRITE \"${{_grub_config}}\"");
     assert!(engine.contains(&last));
+}
+
+fn origin_list(tree: &MediaTreeInventory, origins: &[(&str, &[(&str, &str)])]) -> FileOrigins {
+    let files = origins
+        .iter()
+        .map(|(path, origins)| crate::file_origins::OriginFile {
+            path: (*path).into(),
+            origins: origins
+                .iter()
+                .map(|(target, source)| Origin {
+                    target: Some((*target).into()),
+                    source: (!source.is_empty()).then(|| (*source).into()),
+                })
+                .collect(),
+            ..Default::default()
+        })
+        .collect();
+    FileOrigins::new(tree, files)
+}
+
+const ORIGIN_SLICES: &str = r#"
+format_version = 1
+license = "test"
+[[package]]
+name = "base"
+summary = "Base"
+drawers = ["Libs", "Libs/Gallium"]
+sources = ["workbench/libs", "workbench/libs/mesa/docs"]
+[[package]]
+name = "mesa"
+summary = "Mesa"
+targets = ["mesa-library"]
+sources = ["workbench/libs/mesa"]
+[[package.files]]
+paths = ["Libs/single.library"]
+reason = "test"
+"#;
+
+fn cut_with_origins(
+    text: &str,
+    files: &[&str],
+    origins: &[(&str, &[(&str, &str)])],
+) -> Result<Cut> {
+    let tree = tree(files, &[]);
+    let origins = origin_list(&tree, origins);
+    cut_tree(
+        &Slices::parse(text)?,
+        &tree,
+        Some(&origins),
+        &receipt(&tree),
+        "1",
+    )
+}
+
+#[test]
+fn file_target_source_and_drawer_rules_apply_in_this_order() {
+    let cut = cut_with_origins(
+        ORIGIN_SLICES,
+        &[
+            "Libs/Gallium/soft.library",
+            "Libs/doc",
+            "Libs/mesa.library",
+            "Libs/plain.library",
+            "Libs/single.library",
+            "Libs/unknown",
+            "Libs/zlib.library",
+        ],
+        &[
+            // The source directory comes before the longer drawer.
+            (
+                "Libs/Gallium/soft.library",
+                &[("soft", "workbench/libs/mesa/gallium")],
+            ),
+            // The longest source directory wins.
+            ("Libs/doc", &[("doc", "workbench/libs/mesa/docs/a")]),
+            // The metatarget comes before the source directory.
+            (
+                "Libs/mesa.library",
+                &[("mesa-library", "workbench/libs/mesa/docs")],
+            ),
+            // A source directory is a whole name.
+            (
+                "Libs/plain.library",
+                &[("plain", "workbench/libs/mesa-demos")],
+            ),
+            // The single file comes before everything else.
+            ("Libs/single.library", &[("x", "workbench/libs/mesa/docs")]),
+            ("Libs/unknown", &[]),
+            ("Libs/zlib.library", &[("zlib", "")]),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        paths(&cut, "mesa"),
+        [
+            "Libs/Gallium/soft.library",
+            "Libs/mesa.library",
+            "Libs/single.library"
+        ]
+    );
+    assert_eq!(
+        paths(&cut, "base"),
+        [
+            "Libs/doc",
+            "Libs/plain.library",
+            "Libs/unknown",
+            "Libs/zlib.library"
+        ]
+    );
+}
+
+#[test]
+fn a_file_of_two_recipes_in_different_packages_is_reported() {
+    let list = problems(cut_with_origins(
+        ORIGIN_SLICES,
+        &["Libs/a"],
+        &[(
+            "Libs/a",
+            &[("x", "workbench/libs/a"), ("y", "workbench/libs/mesa")],
+        )],
+    ));
+    assert_eq!(list, "Libs/a: claimed by base and mesa");
+}
+
+#[test]
+fn two_packages_with_the_same_target_are_reported() {
+    let text = ORIGIN_SLICES.replace(
+        "drawers = [\"Libs\"",
+        "targets = [\"mesa-library\"]\ndrawers = [\"Libs\"",
+    );
+    let list = problems(cut_with_origins(
+        &text,
+        &["Libs/a"],
+        &[("Libs/a", &[("mesa-library", "")])],
+    ));
+    assert_eq!(list, "Libs/a: claimed by base and mesa");
+}
+
+#[test]
+fn a_file_without_any_rule_is_still_reported() {
+    let list = problems(cut_with_origins(
+        ORIGIN_SLICES,
+        &["C/a"],
+        &[("C/a", &[("a", "workbench/c")])],
+    ));
+    assert_eq!(list, "C/a: no rule covers it");
+}
+
+#[test]
+fn rules_by_origin_need_the_list_and_usable_names() {
+    let error = cut(ORIGIN_SLICES, &tree(&["Libs/a"], &[])).unwrap_err();
+    assert!(error.to_string().contains("need the origins"), "{error}");
+    for (from, to) in [
+        ("\"mesa-library\"", "\"\""),
+        ("\"mesa-library\"", "\"a b\""),
+        ("\"workbench/libs/mesa\"", "\"../libs\""),
+        ("\"workbench/libs/mesa\"", "\"workbench/\""),
+    ] {
+        assert!(
+            Slices::parse(&ORIGIN_SLICES.replace(from, to)).is_err(),
+            "{to}"
+        );
+    }
 }

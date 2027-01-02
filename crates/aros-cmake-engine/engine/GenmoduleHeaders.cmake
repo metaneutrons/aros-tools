@@ -10,6 +10,8 @@
 include_guard(GLOBAL)
 include(CMakeParseArguments)
 
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
+
 # aros_materialize_genmodule_headers(
 #     NAME <generated-target> OWNER <existing-includes-target>
 #     CONFIG <absolute-or-source-relative-.conf> MODULE <module-name>
@@ -148,4 +150,7 @@ function(aros_materialize_genmodule_headers)
 
     add_custom_target("${GMH_NAME}" DEPENDS ${_published_headers})
     add_dependencies("${GMH_OWNER}" "${GMH_NAME}")
+    aros_origin_recipe_directory(_recipe_directory "${_config}")
+    aros_record_origin(TARGET "${GMH_OWNER}" RECIPE_DIRECTORY "${_recipe_directory}"
+        FILES ${_published_headers})
 endfunction()

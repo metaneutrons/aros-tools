@@ -4,6 +4,8 @@
 include_guard(GLOBAL)
 include(CMakeParseArguments)
 
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
+
 # _aros_attach_genmodule_public_includes()
 #
 # Public genmodule headers live in a shared namespace.  A direct Ninja build of
@@ -559,6 +561,8 @@ function(aros_genmodule_header_stamp)
         COMMENT "Generating public headers for ${GHS_MODULE} (${GHS_NAME})"
         VERBATIM)
     add_custom_target("${GHS_NAME}" DEPENDS "${_stamp}")
+    aros_record_origin(TARGET "${GHS_NAME}" RECIPE_DIRECTORY "${GHS_DECLARING_DIR}"
+        FILES ${_byproducts})
     if(_write_public)
         _aros_register_genmodule_public_includes("${GHS_NAME}")
     endif()

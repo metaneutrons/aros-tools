@@ -90,6 +90,9 @@ function(_aros_materialize_literal_text pkg_root stamp fetch)
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/SourceValueRules.cmake"
         VERBATIM)
     add_custom_target("${LT_NAME}" DEPENDS "${_output}")
+    cmake_path(GET LT_FILE PARENT_PATH _recipe_directory)
+    aros_record_origin(TARGET "${LT_NAME}" RECIPE_DIRECTORY "${_recipe_directory}"
+        FILES "${LT_OUTPUT}")
     if(NOT "${fetch}" STREQUAL "")
         add_dependencies("${LT_NAME}" "${fetch}")
     endif()

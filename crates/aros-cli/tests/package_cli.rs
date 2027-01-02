@@ -352,3 +352,92 @@ fn a_rejected_package_or_a_change_while_packing_leaves_no_result() {
     assert!(stderr(&output).contains("while it was packed"));
     fixture.assert_no_output("packed");
 }
+
+/// Cuts by metatarget and source directory, with one drawer for the rest.
+const ORIGIN_SLICES: &str = r#"
+format_version = 1
+license = "test"
+[[package]]
+name = "base"
+summary = "Base"
+drawers = ["S", "WBStartup"]
+targets = ["boot-iso"]
+sources = ["workbench"]
+[[package]]
+name = "network"
+summary = "Network"
+sources = ["workbench/network"]
+"#;
+
+fn origins(fixture: &Fixture, output: &str) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_aros"))
+        .args(["package", "origins"])
+        .args(["--build-dir".as_ref(), fixture.path("build").as_os_str()])
+        .args(["--tree".as_ref(), fixture.path("tree").as_os_str()])
+        .args(["--output".as_ref(), fixture.path(output).as_os_str()])
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn packages_are_cut_by_the_recipes_of_their_files() {
+    let fixture = Fixture::new();
+    let build = fixture.path("build");
+    let mut record = serde_json::json!({
+        "kind": "build", "format_version": 1, "source_root": fixture.path("source"),
+        "build_root": build, "built": [],
+    })
+    .to_string();
+    for (target, directory, file) in [
+        ("boot-iso", None, "boot/pc/kernel"),
+        ("boot-iso", None, "boot/grub/grub.cfg"),
+        ("workbench-c", Some("workbench/c"), "C/List"),
+        ("ftp", Some("workbench/network/ftp"), "System/Network/ftp"),
+    ] {
+        let line = serde_json::json!({
+            "kind": "files", "target": target, "directory": directory, "archive": null,
+            "files": [build.join("SYS").join(file)], "sources": [], "members": [],
+        });
+        record.push('\n');
+        record.push_str(&line.to_string());
+    }
+    fixture.write("build/aros-origins.jsonl", &record);
+    fixture.write("slices.toml", ORIGIN_SLICES);
+
+    let report = success(&origins(&fixture, "origins.json"));
+    assert!(report.contains("unknown  S/Startup-Sequence"), "{report}");
+    assert!(report.contains("5 files, 1 of unknown origin"), "{report}");
+    let list: serde_json::Value = serde_json::from_str(&fixture.read("origins.json")).unwrap();
+    assert_eq!(list["files"][0]["path"], "C/List");
+    assert_eq!(
+        list["files"][0]["origins"],
+        serde_json::json!([{"target": "workbench-c", "source": "workbench/c"}])
+    );
+    assert!(!origins(&fixture, "origins.json").status.success());
+    success(&origins(&fixture, "again.json"));
+    assert_eq!(fixture.read("origins.json"), fixture.read("again.json"));
+
+    let slices = fixture.path("slices.toml");
+    let slices = ["--slices", slices.to_str().unwrap()];
+    let refused = fixture.stage("staged", &slices);
+    assert!(stderr(&refused).contains("need the origins"), "{refused:?}");
+    let list = fixture.path("origins.json");
+    let options = [&slices[..], &["--origins", list.to_str().unwrap()]].concat();
+    success(&fixture.stage("staged", &options));
+    let network = fixture.read("staged/network/files.json");
+    assert!(network.contains("System/Network/ftp"), "{network}");
+    assert!(!network.contains("C/List"), "{network}");
+    assert!(
+        fixture
+            .read("staged/packages.json")
+            .contains("origins_sha256")
+    );
+
+    fixture.write("tree/C/List", "changed");
+    let refused = fixture.stage("later", &options);
+    assert!(
+        stderr(&refused).contains("belongs to another system tree"),
+        "{refused:?}"
+    );
+    fixture.assert_no_output("later");
+}

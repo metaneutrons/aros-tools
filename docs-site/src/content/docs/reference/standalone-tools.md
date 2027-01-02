@@ -211,7 +211,8 @@ Source: [fetch CLI contract](https://github.com/metaneutrons/aros-tools/blob/mai
 inventories and link-library sources.
 
 Use `--scan-dir` and required `--output-inc`; optional destinations are
-`--output-gen`, `--output-libbases` and `--output-linklib`.
+`--output-gen`, `--output-libbases`, `--output-origins` and `--output-linklib`.
+`--output-origins` lists each SDK header with the directory of its `.conf`.
 Outputs must share a writable build root for journaled publication.
 
 Set `--arch-dirs` to the exact architecture directories of the configured

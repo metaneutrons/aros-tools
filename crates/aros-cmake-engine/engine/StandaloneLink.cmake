@@ -19,6 +19,7 @@
 #   aros_finalize_standalone_links from CMakeLists.txt, after the generated file
 
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 include(CMakeParseArguments)
 include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 
@@ -238,6 +239,12 @@ function(aros_finalize_standalone_links)
             COMMENT "Standalone link ${_name}"
             COMMAND_EXPAND_LISTS
             VERBATIM)
+        get_target_property(_recipe "${_OBJECTS}" AROS_RECIPE_DIRECTORY)
+        if(NOT _recipe)
+            set(_recipe "")
+        endif()
+        aros_record_origin(TARGET "${_name}" RECIPE_DIRECTORY "${_recipe}"
+            FILES "${_OUTPUT}")
         if(NOT TARGET "${_name}")
             if(_foreign_arch)
                 add_custom_target("${_name}" DEPENDS "${_OUTPUT}")

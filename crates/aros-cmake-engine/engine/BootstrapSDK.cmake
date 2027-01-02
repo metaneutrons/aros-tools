@@ -1,6 +1,7 @@
 # AROS engine: SDK header bootstrap
 
 include("${CMAKE_CURRENT_LIST_DIR}/Executable.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 
 # Standalone builds consume the same header template as configure.
 # Read only literal top-level defaults. Do not execute shell fragments or
@@ -194,6 +195,7 @@ function(aros_generate_asm_header sdk_inc geninc)
     foreach(root "${sdk_inc}" "${geninc}")
         file(WRITE "${root}/aros/${AROS_TARGET_CPU}/asm.h" "${_out}")
     endforeach()
+    aros_record_engine_origin("${sdk_inc}/aros/${AROS_TARGET_CPU}/asm.h" "${_src}")
     string(REGEX MATCHALL "\n" _nl "${_out}")
     list(LENGTH _nl _n)
     message(STATUS "🔧 AROS engine: generated aros/${AROS_TARGET_CPU}/asm.h (${_n} lines)")
@@ -266,6 +268,8 @@ function(_aros_bootstrap_stage_headers run source destination)
         file(MAKE_DIRECTORY "${_parent}")
         file(COPY_FILE "${source}/${_relative}"
             "${AROS_SDK_INCLUDE_DIR}/${_published}" ONLY_IF_DIFFERENT)
+        aros_record_engine_origin(
+            "${AROS_SDK_INCLUDE_DIR}/${_published}" "${source}/${_relative}")
     endforeach()
 endfunction()
 
@@ -303,6 +307,8 @@ function(aros_bootstrap_sdk_includes)
     if(EXISTS "${SDK_INC}/exec/execbase.inc")
         file(COPY_FILE "${SDK_INC}/exec/execbase.inc"
             "${SDK_INC}/exec/execbase.h" ONLY_IF_DIFFERENT)
+        aros_record_engine_origin("${SDK_INC}/exec/execbase.h"
+            "${AROS_SOURCE_DIR}/compiler/include/exec/execbase.inc")
         # compiler/include/mmakefile.src removes the fields an SMP Exec does
         # not keep, line by line, when it stages execbase.h. asm.c, which is
         # compiled below against this copy, must see the same layout.
@@ -330,6 +336,8 @@ function(aros_bootstrap_sdk_includes)
     if(EXISTS "${AROS_SOURCE_DIR}/compiler/autoinit/autoinit.h")
         file(COPY_FILE "${AROS_SOURCE_DIR}/compiler/autoinit/autoinit.h"
             "${SDK_INC}/aros/autoinit.h" ONLY_IF_DIFFERENT)
+        aros_record_engine_origin("${SDK_INC}/aros/autoinit.h"
+            "${AROS_SOURCE_DIR}/compiler/autoinit/autoinit.h")
     endif()
 
     # 3. Copy CRT and POSIX headers (stdio.h, stdlib.h, string.h, alloca.h, unistd.h, etc.)
@@ -379,6 +387,8 @@ function(aros_bootstrap_sdk_includes)
             file(COPY_FILE
                 "${AROS_SOURCE_DIR}/arch/i386-all/include/irqtypes.h"
                 "${SDK_INC}/aros/irqtypes.h" ONLY_IF_DIFFERENT)
+            aros_record_engine_origin("${SDK_INC}/aros/irqtypes.h"
+                "${AROS_SOURCE_DIR}/arch/i386-all/include/irqtypes.h")
         endif()
     else()
         file(WRITE "${SDK_INC}/aros/irqtypes.h"
@@ -449,6 +459,7 @@ function(aros_bootstrap_sdk_includes)
          EXISTS "${AROS_SOURCE_DIR}/configure.in")))
         aros_native_config_header("${CONFIG_H}" "${_aros_flavour}"
             "${_aros_platform_abi}" "${_aros_exec_smp}" "${_aros_riscv_privilege}")
+        aros_record_engine_origin("${CONFIG_H}" "${AROS_SOURCE_DIR}/config/config.h.in")
     else()
         file(WRITE "${CONFIG_H}"
 "/* AROS engine v0.1.0: Auto-generated aros/config.h */
@@ -523,6 +534,7 @@ ${_aros_riscv_privilege}
                 # A relocatable module leaves them undefined on purpose, and the
                 # audit needs the list to tell that apart from a real gap.
                 "--output-libbases" "${CMAKE_BINARY_DIR}/symbol-audit/libbases.txt"
+                "--output-origins" "${CMAKE_BINARY_DIR}/symbol-audit/header-origins.txt"
                 "--arch-dirs" "${_arch_dirs_arg}"
         RESULT_VARIABLE GENMODULE_RES
         ERROR_VARIABLE _aros_genmodule_error
@@ -532,6 +544,17 @@ ${_aros_riscv_privilege}
             "AROS engine: SDK generator failed (${GENMODULE_RES}).\n"
             "${_aros_genmodule_error}")
     endif()
+    # Each line names a header and the directory of the config it is made from.
+    set(_origins "")
+    if(EXISTS "${CMAKE_BINARY_DIR}/symbol-audit/header-origins.txt")
+        file(STRINGS "${CMAKE_BINARY_DIR}/symbol-audit/header-origins.txt" _origins)
+    endif()
+    foreach(_line IN LISTS _origins)
+        if(_line MATCHES "^([^\t]+)\t([^\t]+)$")
+            aros_record_engine_origin("${SDK_INC}/${CMAKE_MATCH_1}"
+                "${AROS_SOURCE_DIR}/${CMAKE_MATCH_2}/config")
+        endif()
+    endforeach()
 
     # 8. aros/<cpu>/asm.h, needed by every assembly source.
     #

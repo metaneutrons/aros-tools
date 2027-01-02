@@ -188,6 +188,9 @@ pub struct CopyIncludesDecl {
     /// `mmake=`: the staging target which owns these copies.
     #[serde(default = "default_copy_target")]
     pub name: String,
+    /// Directory of the declaring mmakefile, relative to the source root.
+    #[serde(default)]
+    pub recipe_dir: String,
     /// Subdirectory under each include root (`path=`).
     pub dest: String,
     /// Source directory relative to the source root.
@@ -1721,6 +1724,7 @@ fn resolve_directive(
 
     decls.push(CopyIncludesDecl {
         name,
+        recipe_dir: base.to_owned(),
         dest,
         source_dir,
         patterns,

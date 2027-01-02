@@ -1,4 +1,5 @@
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/Executable.cmake")
 
 # Compose a BIOS-bootable PC ISO from the complete native AROS SYS producer
@@ -126,6 +127,9 @@ function(aros_add_pc_boot_iso)
         COMMENT "Packaging native AROS SYS tree as BIOS-bootable PC ISO -> ${AROS_BOOT_ISO}"
         VERBATIM)
     add_dependencies(boot-iso AROS aros-grub2-iso-assets)
+    # The engine writes the menu. No recipe of AROS has it.
+    aros_record_origin(TARGET boot-iso
+        FILES "${CMAKE_BINARY_DIR}/SYS/boot/grub/grub.cfg")
     # What the source adds to the image for a CD only, such as its disk.info.
     if(TARGET bootiso-native)
         add_dependencies(boot-iso bootiso-native)

@@ -109,6 +109,10 @@ pub(super) fn emit_external_cmake(out: &mut String, graph: &DependencyGraph) {
             // spelling used by every other generated declaration so
             // aros-verify can pair the declaration with its realised target.
             writeln!(out, "    MMAKE_ID {}", declaration.mmake_name).unwrap();
+            let directory = declaration.dir_path.to_string_lossy();
+            if !directory.is_empty() {
+                writeln!(out, "    RECIPE_DIRECTORY {}", cmake_arg(&directory)).unwrap();
+            }
             writeln!(out, "    SOURCE_DIR {}", cmake_arg(&declaration.source_dir)).unwrap();
             writeln!(out, "    BINARY_DIR {}", cmake_arg(&declaration.binary_dir)).unwrap();
             writeln!(
