@@ -14,8 +14,9 @@ artifact records the exact source, toolchain, profile and input identities.
 Creating an image and proving that it boots are distinct outcomes.
 
 The measured baseline is uneven. The CMake `boot-iso` target packages an
-existing x86-64 PC SYS tree into a BIOS ISO. `rpi-artifacts` stages Pi payloads
-but does not assemble a complete native SD medium. `opensbi-uefi-artifacts`
+existing x86-64 PC SYS tree into a BIOS ISO. `rpi-artifacts` stages Pi payloads,
+`boot-sd` assembles the complete native SD medium of the Pi 4 and the Pi 5; the
+Pi 3 has no media profile. `opensbi-uefi-artifacts`
 stages the five Milk-V Titan UEFI files and emits a `boot-bundle.toml` that the
 existing SD-image command can consume. Pi payloads link their
 kernel from the recipe and the kernel objects of the same build. The OpenSBI

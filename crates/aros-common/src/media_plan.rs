@@ -222,7 +222,9 @@ pub fn plan_media_image(
             let destination = join_destination(&required.destination, &file.relative);
             if let Some(explicit) = files.iter().find(|item| item.destination == destination) {
                 if explicit.sha256 != file.sha256 || explicit.size_bytes != file.size_bytes {
-                    return Err(invalid("explicit ISO input differs from its complete tree"));
+                    return Err(invalid(
+                        "explicit media input differs from its complete tree",
+                    ));
                 }
                 continue;
             }

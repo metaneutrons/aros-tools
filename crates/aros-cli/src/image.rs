@@ -4,16 +4,21 @@ use aros_board::sd::{
     VerifiedMediaArtifact, stage_fat32_media_plan_with_gate, stage_iso_media_plan_with_gate,
     verify_fat32_media_artifact, verify_iso_media_artifact,
 };
+use aros_common::media_input_lock::{bind_profile_media_input_locks, built_in_media_input_lock};
 use aros_common::media_plan::{MediaExternalFile, plan_media_image};
-use aros_common::media_profile::{MediaLayout, built_in_media_profiles};
+use aros_common::media_profile::{
+    MediaLayout, MediaProfile, ResolvedMediaProfile, built_in_media_profiles,
+};
 use aros_common::media_receipt::{
     MediaBuildFile, MediaBuildReceipt, MediaBuildTree, measure_media_build_identity,
     parse_media_build_receipt, verify_media_build_identity, verify_media_build_receipt,
 };
 use aros_common::media_tree::measure_media_tree;
 use aros_common::{
-    open_regular_file_nofollow, sha256_reader, validate_existing_directory_prefix_nofollow,
+    Sha256Digest, ensure_directory_nofollow, open_regular_file_nofollow, sha256_reader,
+    validate_existing_directory_prefix_nofollow,
 };
+use aros_fetch::engine::cache::acquire_https_cache_payload;
 use clap::{Args, Subcommand, ValueEnum};
 use miette::{IntoDiagnostic, Result};
 use std::io::{Read, Write};
@@ -26,6 +31,8 @@ const MAX_INPUT_DOCUMENT_BYTES: u64 = 2 * 1024 * 1024;
 pub enum ImageCommand {
     /// Build and verify source-selected external media inputs offline; never flash
     Prepare(crate::image_prepare::ImagePrepareArgs),
+    /// Download the locked external files of a profile; nothing else does this
+    Fetch(ImageFetchArgs),
     /// Measure CMake-built files and trees after their producer targets finish
     Receipt(ImageReceiptArgs),
     /// Plan or explicitly compose a reviewed FAT32 or ISO media profile
@@ -34,6 +41,22 @@ pub enum ImageCommand {
     Inspect(ImageArtifactArgs),
     /// Verify the manifest, checksums and image filesystem
     Verify(ImageArtifactArgs),
+}
+
+/// Explicit acquisition of the files a profile takes from other publishers.
+#[derive(Args)]
+pub struct ImageFetchArgs {
+    /// Exact profile ID from the reviewed built-in media registry
+    #[arg(long, value_name = "ID")]
+    profile: String,
+
+    /// Directory that receives every file at its place on the medium
+    #[arg(long, value_name = "DIR")]
+    output: PathBuf,
+
+    /// Only check the files that are already there
+    #[arg(long)]
+    offline: bool,
 }
 
 /// Closed producer boundary for a source- and toolchain-bound build receipt.
@@ -105,13 +128,17 @@ pub struct ImageBuildArgs {
     #[arg(long, value_name = "DIR")]
     output: PathBuf,
 
-    /// Reviewed external lock document as ID=FILE; repeat per profile lock
+    /// Lock document as ID=FILE instead of the built-in one of the same ID
     #[arg(long, value_name = "ID=FILE", value_parser = parse_lock_binding)]
     lock: Vec<LockBinding>,
 
     /// Exact local locked input as LOCK_ID:FILE_ID=PATH; repeat per file
     #[arg(long, value_name = "LOCK_ID:FILE_ID=PATH", value_parser = parse_external_binding)]
     external: Vec<MediaExternalFile>,
+
+    /// Directory with the locked files at their place on the medium, LOCK_ID=DIR
+    #[arg(long, value_name = "LOCK_ID=DIR", value_parser = parse_lock_binding)]
+    external_root: Vec<LockBinding>,
 
     /// Create the artifact after validation; otherwise only show the plan
     #[arg(long, conflicts_with = "dry_run")]
@@ -162,6 +189,7 @@ pub enum ImageOutputFormat {
 pub async fn run(command: ImageCommand) -> Result<()> {
     let (operation, args) = match command {
         ImageCommand::Prepare(args) => return crate::image_prepare::run(args).await,
+        ImageCommand::Fetch(args) => return fetch(&args).await,
         ImageCommand::Receipt(args) => return receipt(&args),
         ImageCommand::Build(args) => return build(&args),
         ImageCommand::Inspect(args) => ("inspect", args),
@@ -175,12 +203,84 @@ pub async fn run(command: ImageCommand) -> Result<()> {
     Ok(())
 }
 
-fn receipt(args: &ImageReceiptArgs) -> Result<()> {
-    let profile = built_in_media_profiles()
+fn reviewed_profile(id: &str) -> Result<ResolvedMediaProfile> {
+    built_in_media_profiles()
         .map_err(|error| miette::miette!("Cannot load reviewed media profiles: {error}"))?
         .into_iter()
-        .find(|entry| entry.profile.id == args.profile)
-        .ok_or_else(|| miette::miette!("Unknown reviewed media profile '{}'.", args.profile))?;
+        .find(|entry| entry.profile.id == id)
+        .ok_or_else(|| miette::miette!("Unknown reviewed media profile '{id}'."))
+}
+
+/// Put every locked file of a profile at its place below the output directory.
+///
+/// A file that is there already is measured and kept. One with other bytes ends
+/// the command, it is never replaced.
+async fn fetch(args: &ImageFetchArgs) -> Result<()> {
+    let profile = reviewed_profile(&args.profile)?;
+    if profile.profile.external_locks.is_empty() {
+        miette::bail!("Profile '{}' has no external files.", args.profile);
+    }
+    let mut locks = Vec::with_capacity(profile.profile.external_locks.len());
+    for pin in &profile.profile.external_locks {
+        let bytes = built_in_media_input_lock(&pin.id)
+            .ok_or_else(|| miette::miette!("There is no built-in lock '{}'.", pin.id))?;
+        locks.push((pin.id.as_str(), bytes));
+    }
+    let locks = bind_profile_media_input_locks(&profile, &locks)
+        .map_err(|error| miette::miette!("Cannot bind the external locks: {error}"))?;
+    let mut count = 0_usize;
+    let mut bytes = 0_u64;
+    for required in &profile.profile.required_files {
+        let Some(external) = &required.external_input else {
+            continue;
+        };
+        let file = locks
+            .iter()
+            .filter(|entry| entry.lock.id == external.lock_id)
+            .flat_map(|entry| &entry.lock.files)
+            .find(|file| file.id == external.file_id)
+            .ok_or_else(|| miette::miette!("No lock has the file '{}'.", external.file_id))?;
+        let destination = args.output.join(&required.destination);
+        let (Some(parent), Some(name)) = (
+            destination.parent(),
+            destination.file_name().and_then(|name| name.to_str()),
+        ) else {
+            miette::bail!("Unsafe destination '{}'.", required.destination);
+        };
+        if !args.offline {
+            ensure_directory_nofollow(parent).into_diagnostic()?;
+        }
+        let digest = Sha256Digest::parse(&file.sha256).into_diagnostic()?;
+        acquire_https_cache_payload(
+            parent,
+            name,
+            &file.origin_url,
+            file.size_bytes,
+            &digest,
+            args.offline,
+        )
+        .await
+        .map_err(|error| miette::miette!("Cannot supply '{}': {error}", required.destination))?;
+        aros_common::outputln!("  {} ({})", required.destination, file.license_id);
+        count += 1;
+        bytes += file.size_bytes;
+    }
+    aros_common::outputln!(
+        "Verified {count} external files ({bytes} bytes) in {}.",
+        args.output.display()
+    );
+    for pin in &profile.profile.external_locks {
+        aros_common::outputln!(
+            "  For aros image build: --external-root {}={}",
+            pin.id,
+            args.output.display()
+        );
+    }
+    Ok(())
+}
+
+fn receipt(args: &ImageReceiptArgs) -> Result<()> {
+    let profile = reviewed_profile(&args.profile)?;
     validate_existing_directory_prefix_nofollow(&args.build_root).into_diagnostic()?;
     let root_metadata = std::fs::symlink_metadata(&args.build_root).into_diagnostic()?;
     if !root_metadata.file_type().is_dir() {
@@ -246,11 +346,7 @@ fn receipt(args: &ImageReceiptArgs) -> Result<()> {
 }
 
 fn build(args: &ImageBuildArgs) -> Result<()> {
-    let profile = built_in_media_profiles()
-        .map_err(|error| miette::miette!("Cannot load reviewed media profiles: {error}"))?
-        .into_iter()
-        .find(|entry| entry.profile.id == args.profile)
-        .ok_or_else(|| miette::miette!("Unknown reviewed media profile '{}'.", args.profile))?;
+    let profile = reviewed_profile(&args.profile)?;
     let receipt = read_regular_bounded(&args.receipt)?;
     let decoded = parse_media_build_receipt(&receipt)
         .map_err(|error| miette::miette!("Invalid media build receipt: {error}"))?;
@@ -277,6 +373,14 @@ fn build(args: &ImageBuildArgs) -> Result<()> {
     for binding in &args.lock {
         lock_bytes.push((binding.id.as_str(), read_regular_bounded(&binding.path)?));
     }
+    for pin in &profile.profile.external_locks {
+        if !args.lock.iter().any(|binding| binding.id == pin.id)
+            && let Some(bytes) = built_in_media_input_lock(&pin.id)
+        {
+            lock_bytes.push((pin.id.as_str(), bytes.to_vec()));
+        }
+    }
+    let external = resolve_external_files(&profile.profile, &args.external, &args.external_root)?;
     let lock_documents: Vec<_> = lock_bytes
         .iter()
         .map(|(id, bytes)| (*id, bytes.as_slice()))
@@ -286,7 +390,7 @@ fn build(args: &ImageBuildArgs) -> Result<()> {
         &args.build_root,
         &receipt,
         &lock_documents,
-        &args.external,
+        &external,
     )
     .map_err(|error| miette::miette!("Cannot plan media image: {error}"))?;
     if !args.apply {
@@ -380,6 +484,56 @@ fn build(args: &ImageBuildArgs) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Add the files of every external root to those named one by one.
+///
+/// A single file wins over its root. Every path is measured against the lock
+/// later, so a root with other files than the locked ones is refused there.
+fn resolve_external_files(
+    profile: &MediaProfile,
+    files: &[MediaExternalFile],
+    roots: &[LockBinding],
+) -> Result<Vec<MediaExternalFile>> {
+    let mut resolved = files.to_vec();
+    for (index, root) in roots.iter().enumerate() {
+        if !profile.external_locks.iter().any(|pin| pin.id == root.id) {
+            miette::bail!(
+                "Profile '{}' has no external lock '{}'.",
+                profile.id,
+                root.id
+            );
+        }
+        if roots[..index].iter().any(|earlier| earlier.id == root.id) {
+            miette::bail!("External root '{}' is given twice.", root.id);
+        }
+        for required in &profile.required_files {
+            let Some(external) = &required.external_input else {
+                continue;
+            };
+            if external.lock_id != root.id
+                || files.iter().any(|file| {
+                    file.lock_id == external.lock_id && file.file_id == external.file_id
+                })
+            {
+                continue;
+            }
+            let path = root.path.join(&required.destination);
+            if !path.exists() {
+                miette::bail!(
+                    "External root '{}' has no file '{}'.",
+                    root.id,
+                    required.destination
+                );
+            }
+            resolved.push(MediaExternalFile {
+                lock_id: external.lock_id.clone(),
+                file_id: external.file_id.clone(),
+                path,
+            });
+        }
+    }
+    Ok(resolved)
 }
 
 fn parse_lock_binding(raw: &str) -> std::result::Result<LockBinding, String> {
@@ -526,6 +680,7 @@ mod tests {
             output: output.to_path_buf(),
             lock: Vec::new(),
             external: Vec::new(),
+            external_root: Vec::new(),
             apply,
             dry_run: !apply,
             format: ImageOutputFormat::Json,
@@ -572,5 +727,50 @@ mod tests {
                 .path,
             PathBuf::from("/tmp/firmware=v1.toml")
         );
+    }
+
+    #[test]
+    fn an_external_root_supplies_every_locked_file_at_its_place_on_the_medium() {
+        let profile = built_in_media_profiles()
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.profile.id == "rpi5-native-sd")
+            .unwrap()
+            .profile;
+        let locked: Vec<_> = profile
+            .required_files
+            .iter()
+            .filter(|file| file.external_input.is_some())
+            .collect();
+        let temporary = tempfile::tempdir().unwrap();
+        for file in &locked {
+            let path = temporary.path().join(&file.destination);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"firmware").unwrap();
+        }
+        let root = |id: &str| LockBinding {
+            id: id.into(),
+            path: temporary.path().into(),
+        };
+        let lock = "raspberry-pi-firmware";
+        let resolved = resolve_external_files(&profile, &[], &[root(lock)]).unwrap();
+        assert_eq!(resolved.len(), locked.len());
+
+        let single = MediaExternalFile {
+            lock_id: lock.into(),
+            file_id: resolved[0].file_id.clone(),
+            path: "elsewhere".into(),
+        };
+        let mixed = resolve_external_files(&profile, &[single], &[root(lock)]).unwrap();
+        assert_eq!(mixed.len(), locked.len());
+        assert_eq!(mixed[0].path, PathBuf::from("elsewhere"));
+
+        assert!(resolve_external_files(&profile, &[], &[root("other")]).is_err());
+        assert!(resolve_external_files(&profile, &[], &[root(lock), root(lock)]).is_err());
+        fs::remove_file(temporary.path().join("overlays/bcm2712d0.dtbo")).unwrap();
+        let error = resolve_external_files(&profile, &[], &[root(lock)])
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("overlays/bcm2712d0.dtbo"));
     }
 }

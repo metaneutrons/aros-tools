@@ -211,6 +211,32 @@ fn image_receipt_measures_complete_native_sys_and_preserves_prior_output_on_fail
 }
 
 #[test]
+fn image_fetch_offline_keeps_what_is_there_and_takes_only_locked_bytes() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let fetch = |profile: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_aros"))
+            .args(["image", "fetch", "--offline", "--profile", profile])
+            .args(["--output", root.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{profile} was accepted");
+        String::from_utf8_lossy(&output.stderr)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    assert!(fetch("rpi5-native-sd").contains("LICENCE.broadcom"));
+    assert!(fetch("pc-bios-iso").contains("no external files"));
+    assert!(fetch("missing").contains("Unknown reviewed media profile"));
+
+    let licence = root.join("LICENCE.broadcom");
+    fs::write(&licence, b"other bytes").unwrap();
+    assert!(fetch("rpi5-native-sd").contains("LICENCE.broadcom"));
+    assert_eq!(fs::read(&licence).unwrap(), b"other bytes");
+}
+
+#[test]
 fn iso_cli_plans_composes_and_readback_verifies_without_device_write() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("iso-inputs");

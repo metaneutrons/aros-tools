@@ -6,10 +6,11 @@ the compiler target; `boards.toml` supplies a local board identity and guarded
 device settings. A media profile binds a stable model and transport to required
 file roles and destinations.
 
-The runtime registry contains `rpi4-uboot-usb-ecm`, `milk-v-titan-uefi` and
-`pc-bios-iso`: the two existing MBR/FAT32 bundle layouts and the PC BIOS
-ISO9660/El Torito composer. Native Pi SD profiles are not registered. Image
-composition does not imply a physical boot qualification. Contracts are embedded
+The runtime registry contains `rpi4-uboot-usb-ecm`, `milk-v-titan-uefi`,
+`pc-bios-iso`, `rpi4-native-sd` and `rpi5-native-sd`: the two existing MBR/FAT32
+bundle layouts, the PC BIOS ISO9660/El Torito composer, and SD cards with the
+complete system for the Pi 4 and the Pi 5 family. The Pi 3 has no profile, its
+kernel does not reach the desktop yet. Image composition does not imply a physical boot qualification. Contracts are embedded
 from the binary's reviewed source revision; changing one requires a new tools
 build and tests. PC ISO composition requires `xorriso`.
 
@@ -52,8 +53,11 @@ required file role to one locked file ID. Every referenced lock must be pinned,
 every pin must be used, and the supplied lock set must match exactly. A CMake
 receipt then reports only build-produced roles; it cannot claim an external
 file as its output. The legacy-v1 receipt still measures all bundled roles,
-but does not independently establish their origin. These bindings are an
-internal contract slice, not a registered native-SD profile.
+but does not independently establish their origin. The two native SD
+profiles use these bindings. Their lock,
+`locks/raspberry-pi-firmware.toml`, is embedded in the binary too. It names the
+firmware, the device trees and the Wi-Fi and Bluetooth firmware by commit, size
+and SHA-256. Only `aros image fetch` downloads them, and only when it is called.
 The read-only `MediaImagePlan` resolver checks the complete selected role set,
 build receipt, pinned lock bytes and actual regular input files before any
 image output exists. Its file paths remain point-in-time observations. The
@@ -63,8 +67,10 @@ directory. Its independent artifact verifier checks the exact file inventory,
 checksums, MBR, FAT32 tree and payload hashes without the source tree. The
 public `aros image inspect` and `aros image verify` commands use that verifier.
 This is self-consistency evidence, not authenticated origin or a boot test.
-The native PC `boot-iso` target uses the implemented ISO backend. Native Pi SD
-media profiles remain unimplemented. A firmware lock without complete per-file
+The native PC `boot-iso` target uses the implemented ISO backend, the Pi target
+`boot-sd` the FAT32 backend. A FAT32 image takes complete trees. Manifest version
+3 lists the directories without any content, version 2 stands for an image that
+has none. A firmware lock without complete per-file
 hashes is not accepted as an automated media input.
 
 ## Source-owned native flash preparation

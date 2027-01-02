@@ -4,6 +4,7 @@
 //! A caller requiring provenance must bind them to a reviewed profile/receipt
 //! and an external attestation separately.
 
+use super::sd_media::fat_path_key;
 use super::{
     ARTIFACT_CHECKSUMS, ImageFileExpectation, MEDIA_ARTIFACT_MANIFEST, MEDIA_RAW_IMAGE_FILENAME,
     MIB, PartitionLayout, SECTOR_BYTES, image_geometry, portable_path, validate_fat_label,
@@ -13,16 +14,19 @@ use aros_common::Sha256Digest;
 use aros_common::media_receipt::{
     MediaBuildIdentity, MediaReceiptOrigin, validate_media_build_identity,
 };
-use aros_common::{casefold_path_key, open_regular_file_nofollow, sha256_bytes, sha256_reader};
+use aros_common::media_tree::MAX_MEDIA_TREE_ENTRIES;
+use aros_common::{open_regular_file_nofollow, sha256_bytes, sha256_reader};
 use miette::Result;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-const MAX_MANIFEST_BYTES: u64 = 2 * MIB;
+/// A complete system has close to 30,000 files of some 250 bytes each.
+const MAX_MANIFEST_BYTES: u64 = 64 * MIB;
 const MAX_CHECKSUM_BYTES: u64 = 512;
+const MAX_IMAGE_ENTRIES: usize = 2 * MAX_MEDIA_TREE_ENTRIES;
 
 /// Exact image facts obtained from the artifact, without its original sources.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +62,9 @@ struct Manifest {
     partition: ManifestPartition,
     external_lock_sha256: BTreeMap<String, Sha256Digest>,
     files: Vec<ManifestFile>,
+    /// Since version 3: directories that hold neither a file nor a directory.
+    #[serde(default)]
+    empty_directories: Vec<String>,
     image: ManifestImage,
 }
 
@@ -144,7 +151,7 @@ pub fn verify_fat32_media_artifact(artifact_dir: &Path) -> Result<VerifiedMediaA
     )?;
     let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
         .map_err(|error| miette::miette!("Invalid media image manifest: {error}"))?;
-    let files = validate_manifest(&manifest)?;
+    let (files, empty_directories) = validate_manifest(&manifest)?;
     let checksums =
         read_bounded_regular(&artifact_dir.join(ARTIFACT_CHECKSUMS), MAX_CHECKSUM_BYTES)?;
     let expected_checksums = format!(
@@ -174,7 +181,7 @@ pub fn verify_fat32_media_artifact(artifact_dir: &Path) -> Result<VerifiedMediaA
     if geometry.image_size_bytes != measure.1 {
         miette::bail!("Media image extent differs from its partition geometry.");
     }
-    verify_raw_image(&files, &image_path, &geometry)?;
+    verify_raw_image(&files, &empty_directories, &image_path, &geometry)?;
     if measure_regular(&image_path)? != measure {
         miette::bail!("Media image changed during filesystem verification.");
     }
@@ -193,8 +200,8 @@ pub fn verify_fat32_media_artifact(artifact_dir: &Path) -> Result<VerifiedMediaA
     })
 }
 
-fn validate_manifest(manifest: &Manifest) -> Result<Vec<ImageFileExpectation>> {
-    if !matches!(manifest.format_version, 1 | 2)
+fn validate_manifest(manifest: &Manifest) -> Result<(Vec<ImageFileExpectation>, Vec<PathBuf>)> {
+    if !matches!(manifest.format_version, 1..=3)
         || manifest.kind != "aros-media-image"
         || manifest.medium != "mbr-fat32"
         || manifest.partition.scheme != "mbr"
@@ -205,6 +212,9 @@ fn validate_manifest(manifest: &Manifest) -> Result<Vec<ImageFileExpectation>> {
     }
     if manifest.format_version == 1 && manifest.build_identity.is_some() {
         miette::bail!("Historical media manifest cannot claim a build identity.");
+    }
+    if (manifest.format_version == 3) == manifest.empty_directories.is_empty() {
+        miette::bail!("Media manifest version and directory inventory disagree.");
     }
     if manifest.receipt_origin == MediaReceiptOrigin::LegacyV1 && manifest.build_identity.is_some()
     {
@@ -233,7 +243,7 @@ fn validate_manifest(manifest: &Manifest) -> Result<Vec<ImageFileExpectation>> {
     {
         miette::bail!("Media manifest has invalid MBR/FAT32 geometry.");
     }
-    if manifest.files.is_empty() || manifest.files.len() > 1024 {
+    if manifest.files.is_empty() || manifest.files.len() > MAX_MEDIA_TREE_ENTRIES {
         miette::bail!("Media manifest has an invalid file count.");
     }
     let mut roles = BTreeSet::new();
@@ -246,8 +256,7 @@ fn validate_manifest(manifest: &Manifest) -> Result<Vec<ImageFileExpectation>> {
             miette::bail!("Media manifest has a duplicate role.");
         }
         let destination = validate_relative_path(&file.destination, "media destination")?;
-        let folded = casefold_path_key(&destination)
-            .map_err(|error| miette::miette!("Unsafe media destination: {error}"))?;
+        let folded = fat_path_key(&destination)?;
         if !destinations.insert(folded) {
             miette::bail!("Media manifest has a duplicate destination.");
         }
@@ -261,6 +270,15 @@ fn validate_manifest(manifest: &Manifest) -> Result<Vec<ImageFileExpectation>> {
             sha256: file.sha256.to_string(),
             size_bytes: file.size_bytes,
         });
+    }
+    let mut empty_directories = Vec::with_capacity(manifest.empty_directories.len());
+    for directory in &manifest.empty_directories {
+        let path = validate_relative_path(directory, "media directory")?;
+        let folded = fat_path_key(&path)?;
+        if !destinations.insert(folded) {
+            miette::bail!("Media manifest has a duplicate destination.");
+        }
+        empty_directories.push(path);
     }
     for destination in &destinations {
         let mut parent = destination.as_str();
@@ -283,7 +301,7 @@ fn validate_manifest(manifest: &Manifest) -> Result<Vec<ImageFileExpectation>> {
     {
         miette::bail!("Media manifest external locks differ from selected files.");
     }
-    Ok(files)
+    Ok((files, empty_directories))
 }
 
 fn read_bounded_regular(path: &Path, limit: u64) -> Result<Vec<u8>> {
@@ -332,29 +350,36 @@ fn measure_regular(path: &Path) -> Result<(Sha256Digest, u64)> {
 pub(super) fn verify_fat_inventory<T: fatfs::ReadWriteSeek>(
     root: &fatfs::Dir<'_, T>,
     files: &[ImageFileExpectation],
+    empty_directories: &[PathBuf],
 ) -> Result<()> {
     let mut actual_files = BTreeSet::new();
     let mut actual_dirs = BTreeSet::new();
     collect_fat_entries(root, "", 0, &mut actual_files, &mut actual_dirs)?;
     let mut expected_files = BTreeSet::new();
     let mut expected_dirs = BTreeSet::new();
+    for directory in empty_directories {
+        // expect_parents() takes what is above a path, so name one inside.
+        expect_parents(
+            &format!("{}/.", portable_path(directory)),
+            &mut expected_dirs,
+        )?;
+    }
     for file in files {
         let destination = portable_path(&file.destination);
-        expected_files.insert(
-            aros_common::casefold_path_key(&file.destination)
-                .map_err(|error| miette::miette!("Unsafe expected FAT path: {error}"))?,
-        );
-        let mut parent = destination.as_str();
-        while let Some((prefix, _)) = parent.rsplit_once('/') {
-            expected_dirs.insert(
-                aros_common::casefold_path_key(Path::new(prefix))
-                    .map_err(|error| miette::miette!("Unsafe expected FAT directory: {error}"))?,
-            );
-            parent = prefix;
-        }
+        expected_files.insert(fat_path_key(&file.destination)?);
+        expect_parents(&destination, &mut expected_dirs)?;
     }
     if actual_files != expected_files || actual_dirs != expected_dirs {
         miette::bail!("FAT32 image inventory differs from the declared media files.");
+    }
+    Ok(())
+}
+
+fn expect_parents(path: &str, directories: &mut BTreeSet<String>) -> Result<()> {
+    let mut parent = path;
+    while let Some((prefix, _)) = parent.rsplit_once('/') {
+        directories.insert(fat_path_key(Path::new(prefix))?);
+        parent = prefix;
     }
     Ok(())
 }
@@ -366,7 +391,7 @@ fn collect_fat_entries<T: fatfs::ReadWriteSeek>(
     files: &mut BTreeSet<String>,
     dirs: &mut BTreeSet<String>,
 ) -> Result<()> {
-    if depth > 32 || files.len() + dirs.len() > 2048 {
+    if depth > 32 || files.len() + dirs.len() > MAX_IMAGE_ENTRIES {
         miette::bail!("FAT32 image directory inventory exceeds its limits.");
     }
     for entry in dir.iter() {
@@ -382,8 +407,7 @@ fn collect_fat_entries<T: fatfs::ReadWriteSeek>(
             format!("{prefix}/{name}")
         };
         let relative = validate_relative_path(&path, "FAT32 image entry")?;
-        let folded = aros_common::casefold_path_key(&relative)
-            .map_err(|error| miette::miette!("Unsafe FAT32 image entry: {error}"))?;
+        let folded = fat_path_key(&relative)?;
         if entry.is_dir() {
             if !dirs.insert(folded) {
                 miette::bail!("FAT32 image contains a duplicate directory entry.");
@@ -392,7 +416,7 @@ fn collect_fat_entries<T: fatfs::ReadWriteSeek>(
         } else if !files.insert(folded) {
             miette::bail!("FAT32 image contains a duplicate file entry.");
         }
-        if files.len() + dirs.len() > 2048 {
+        if files.len() + dirs.len() > MAX_IMAGE_ENTRIES {
             miette::bail!("FAT32 image directory inventory exceeds its limits.");
         }
     }

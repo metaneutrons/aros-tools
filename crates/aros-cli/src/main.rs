@@ -863,6 +863,7 @@ fn command_boundary(command: &Commands) -> (observability::ErrorBoundary, Diagno
             DiagnosticStage::MediaSafety,
             match command {
                 image::ImageCommand::Prepare(_) => "image.prepare",
+                image::ImageCommand::Fetch(_) => "image.fetch",
                 image::ImageCommand::Receipt(_) => "image.receipt",
                 image::ImageCommand::Build(_) => "image.build",
                 image::ImageCommand::Inspect(_) => "image.inspect",

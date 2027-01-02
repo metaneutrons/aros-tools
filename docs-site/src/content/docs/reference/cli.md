@@ -399,6 +399,7 @@ tool fails the gate rather than falling back to the runner's PATH or network.
 | --- | --- |
 | `aros image build` | Plan a reviewed FAT32 or BIOS ISO profile; compose into a new artifact directory with `--apply` |
 | `aros image prepare` | Build and independently verify source-selected external bootloader and partition-table inputs offline; no complete flash image or device write |
+| `aros image fetch` | Download the locked external files of a profile and check size and SHA-256 |
 | `aros image receipt` | Measure CMake-produced files and complete trees against a clean source checkout and installed toolchain |
 | `aros image inspect` | Read back a composed image from `--artifact DIR` and show measured facts |
 | `aros image verify` | Check the artifact inventory, SHA256SUMS, image filesystem, embedded files and boot metadata |
@@ -413,8 +414,12 @@ AROS working directory; source-bound receipts still require their checkout.
 `build` requires `--profile ID --build-root DIR --receipt FILE --output DIR`.
 It selects an exact ID from the built-in reviewed registry and requires a
 versioned CMake or legacy build receipt. Where the profile declares external
-inputs, pass each reviewed lock as `--lock ID=FILE` and each local file as
-`--external LOCK_ID:FILE_ID=PATH`. The planner verifies the locks and remeasures
+inputs, `--external-root LOCK_ID=DIR` names a directory that has them at their
+place on the medium, as `aros image fetch --profile ID --output DIR` writes it.
+`--external LOCK_ID:FILE_ID=PATH` names one file and wins over the directory. The
+reviewed locks are built in; `--lock ID=FILE` passes one as a file. `fetch` keeps
+a file that is there already and refuses one with other bytes; with `--offline`
+it only checks. The planner verifies the locks and remeasures
 every input. A bound v2/v3 CMake receipt additionally requires `--source-root DIR`
 and `--toolchain-root DIR`: the CLI rechecks the clean Git commit/tree, release
 manifest and complete installed toolchain inventory before publication. A v1
@@ -433,6 +438,8 @@ graph, emits a v3 tree receipt and uses this composer. See the
 Image verification and guest readiness are separate checks. The native PC BIOS
 path has a [fresh-build and QEMU qualification](https://github.com/metaneutrons/aros-tools/blob/main/docs/qualifications/bm3-pc-bios.md);
 this does not qualify physical-board media or UEFI.
+For the Pi 4 and the Pi 5 family, the target `boot-sd` composes an SD card with
+the complete system. See the [board workflow](/aros-tools/workflows/boards/).
 `aros board sd image` retains its existing v1 bundle behavior.
 
 ## Operating system packages (experimental)

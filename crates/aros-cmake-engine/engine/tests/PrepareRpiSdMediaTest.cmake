@@ -1,0 +1,76 @@
+cmake_minimum_required(VERSION 3.22)
+
+# The stage of an SD card holds the complete system and the boot files. The SYS
+# tree of the build stays as it was.
+if(DEFINED ENV{TMPDIR} AND NOT "$ENV{TMPDIR}" STREQUAL "")
+    set(_temp_root "$ENV{TMPDIR}")
+else()
+    set(_temp_root "/tmp")
+endif()
+string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef _suffix)
+set(_root "${_temp_root}/aros rpi sd preparation ${_suffix}")
+cmake_path(NORMAL_PATH _root)
+
+function(_prepare case expected)
+    set(_build "${_root}/${case}/build")
+    set(_stage "${_build}/gen/boot-sd/stage")
+    file(MAKE_DIRECTORY "${_build}/SYS/C" "${_build}/SYS/Empty" "${_build}/rpi-bootstrap")
+    file(WRITE "${_build}/SYS/C/Dir" "command\n")
+    file(WRITE "${_build}/SYS/.aros-lock-0123456789abcdef-0000000000000000" "")
+    file(WRITE "${_build}/SYS/aros-aarch64-bsp.rom" "package\n")
+    file(WRITE "${_build}/rpi-bootstrap/aros-aarch64-raspi.img" "kernel\n")
+    file(WRITE "${_build}/rpi-bootstrap/config.txt" "kernel=aros-aarch64-raspi.img\n")
+    file(WRITE "${_root}/${case}/Startup-Sequence" "startup\n")
+    if(case STREQUAL "missing-kernel")
+        file(REMOVE "${_build}/rpi-bootstrap/aros-aarch64-raspi.img")
+    elseif(case STREQUAL "symlink-kernel")
+        file(REMOVE "${_build}/rpi-bootstrap/aros-aarch64-raspi.img")
+        file(CREATE_LINK "${_build}/rpi-bootstrap/config.txt"
+            "${_build}/rpi-bootstrap/aros-aarch64-raspi.img" SYMBOLIC)
+    elseif(case STREQUAL "foreign-signature")
+        file(WRITE "${_build}/SYS/AROS.boot" "x86_64\n")
+    elseif(case STREQUAL "foreign-stage")
+        set(_stage "${_build}/SYS")
+    endif()
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSYS_DIR=${_build}/SYS"
+            "-DSTAGE_DIR=${_stage}"
+            "-DSTARTUP_SOURCE=${_root}/${case}/Startup-Sequence"
+            -DCPU_SIGNATURE=aarch64
+            "-DBOOT_FILES=${_build}/rpi-bootstrap/aros-aarch64-raspi.img;${_build}/SYS/aros-aarch64-bsp.rom;${_build}/rpi-bootstrap/config.txt"
+            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../PrepareRpiSdMedia.cmake"
+        RESULT_VARIABLE _result OUTPUT_VARIABLE _log ERROR_VARIABLE _log)
+    if(NOT EXISTS "${_build}/SYS/C/Dir" OR EXISTS "${_build}/SYS/config.txt")
+        message(FATAL_ERROR "${case}: the SYS tree of the build changed")
+    endif()
+    if(NOT expected STREQUAL "")
+        string(REGEX REPLACE "[ \n]+" " " _log "${_log}")
+        if(_result EQUAL 0 OR NOT _log MATCHES "${expected}")
+            message(FATAL_ERROR "${case} was not refused with '${expected}' (${_result}):\n${_log}")
+        endif()
+        return()
+    endif()
+    if(NOT _result EQUAL 0)
+        message(FATAL_ERROR "${case} failed (${_result}):\n${_log}")
+    endif()
+    file(GLOB_RECURSE _found LIST_DIRECTORIES true RELATIVE "${_stage}" "${_stage}/*" "${_stage}/.*")
+    list(REMOVE_DUPLICATES _found)
+    list(SORT _found)
+    set(_wanted "AROS.boot;C;C/Dir;Empty;S;S/Startup-Sequence;aros-aarch64-bsp.rom;aros-aarch64-raspi.img;config.txt")
+    if(NOT _found STREQUAL _wanted)
+        message(FATAL_ERROR "${case}: the stage holds '${_found}'")
+    endif()
+    file(READ "${_stage}/AROS.boot" _signature)
+    if(NOT _signature STREQUAL "aarch64\n")
+        message(FATAL_ERROR "${case}: wrong AROS.boot '${_signature}'")
+    endif()
+endfunction()
+
+_prepare(complete "")
+_prepare(missing-kernel "missing a regular input")
+_prepare(symlink-kernel "missing a regular input")
+_prepare(foreign-signature "mismatched AROS.boot")
+_prepare(foreign-stage "unsafe staging directory")
+file(REMOVE_RECURSE "${_root}")
+message(STATUS "PrepareRpiSdMedia: ok")

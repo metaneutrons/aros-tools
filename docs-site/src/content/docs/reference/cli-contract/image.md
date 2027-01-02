@@ -15,9 +15,13 @@ This page is generated from the `aros` Clap command model. Global arguments are 
 | `aros image build` | output | `--output` | — | required | 1 |  |  | — |  |
 | `aros image build` | lock | `--lock` | — | optional | 1 |  |  | — |  |
 | `aros image build` | external | `--external` | — | optional | 1 |  |  | — |  |
+| `aros image build` | external_root | `--external-root` | — | optional | 1 |  |  | — |  |
 | `aros image build` | apply | `--apply` | — | optional | 0 | false |  | — | dry_run |
 | `aros image build` | dry_run | `--dry-run` | — | optional | 0 | false |  | — | apply |
 | `aros image build` | format | `--format` | — | optional | 1 | human | human, json | — |  |
+| `aros image fetch` | profile | `--profile` | — | required | 1 |  |  | — |  |
+| `aros image fetch` | output | `--output` | — | required | 1 |  |  | — |  |
+| `aros image fetch` | offline | `--offline` | — | optional | 0 | false |  | — |  |
 | `aros image inspect` | artifact | `--artifact` | — | required | 1 |  |  | — |  |
 | `aros image inspect` | format | `--format` | — | optional | 1 | human | human, json | — |  |
 | `aros image prepare` | preset | `--preset` | — | required | 1 |  |  | — |  |

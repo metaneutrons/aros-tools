@@ -88,6 +88,8 @@ pub const MEDIA_ARTIFACT_MANIFEST: &str = "media-image.json";
 mod sd_media;
 use sd_media::{render_media_manifest, stable_media_volume_id, validate_media_plan_for_fat32};
 
+#[path = "sd_dot_entries.rs"]
+mod sd_dot_entries;
 #[path = "sd_verify.rs"]
 mod sd_verify;
 pub use sd_verify::{VerifiedMediaArtifact, verify_fat32_media_artifact};
@@ -513,7 +515,7 @@ pub fn stage_fat32_media_plan_with_gate<F>(
 where
     F: FnOnce() -> Result<()>,
 {
-    let (partition, files) = validate_media_plan_for_fat32(plan)?;
+    let (partition, files, directories) = validate_media_plan_for_fat32(plan)?;
     let destination = resolve_new_output_path(output_dir)?;
     let parent = destination
         .parent()
@@ -525,6 +527,7 @@ where
     let image = build_raw_image_from_parts(
         &partition,
         &files,
+        &directories,
         stable_media_volume_id(plan),
         stage.path(),
         MEDIA_RAW_IMAGE_FILENAME,
@@ -1243,6 +1246,7 @@ fn build_raw_image(bundle: &ValidatedBootBundle, artifact_dir: &Path) -> Result<
     build_raw_image_from_parts(
         &bundle.partition,
         &bundle.files,
+        &[],
         stable_volume_id(bundle),
         artifact_dir,
         RAW_IMAGE_FILENAME,
@@ -1252,6 +1256,7 @@ fn build_raw_image(bundle: &ValidatedBootBundle, artifact_dir: &Path) -> Result<
 fn build_raw_image_from_parts(
     partition: &PartitionLayout,
     files: &[VerifiedBootFile],
+    empty_directories: &[PathBuf],
     volume_id: u32,
     artifact_dir: &Path,
     image_name: &str,
@@ -1288,7 +1293,14 @@ fn build_raw_image_from_parts(
         })?;
     }
 
-    write_fat32_payload(partition, files, volume_id, &image_path, &geometry)?;
+    write_fat32_payload(
+        partition,
+        files,
+        empty_directories,
+        volume_id,
+        &image_path,
+        &geometry,
+    )?;
     sync_image_file(&image_path)?;
     let expected: Vec<_> = files
         .iter()
@@ -1298,7 +1310,7 @@ fn build_raw_image_from_parts(
             size_bytes: file.size_bytes,
         })
         .collect();
-    verify_raw_image(&expected, &image_path, &geometry)?;
+    verify_raw_image(&expected, empty_directories, &image_path, &geometry)?;
     sync_image_file(&image_path)?;
     let (sha256, size_bytes) = sha256_file(&image_path)?;
     if size_bytes != geometry.image_size_bytes {
@@ -1384,6 +1396,7 @@ fn write_mbr(image: &mut File, geometry: &ImageGeometry) -> Result<()> {
 fn write_fat32_payload(
     partition_layout: &PartitionLayout,
     files: &[VerifiedBootFile],
+    empty_directories: &[PathBuf],
     volume_id: u32,
     image_path: &Path,
     geometry: &ImageGeometry,
@@ -1428,7 +1441,7 @@ fn write_fat32_payload(
         )
     })?;
     let filesystem =
-        fatfs::FileSystem::new(partition, fatfs::FsOptions::new()).map_err(|error| {
+        fatfs::FileSystem::new(&mut partition, fatfs::FsOptions::new()).map_err(|error| {
             miette::miette!(
                 "Could not mount newly formatted FAT32 boot partition in '{}': {error}",
                 image_path.display()
@@ -1442,26 +1455,65 @@ fn write_fat32_payload(
     }
     {
         let root = filesystem.root_dir();
+        let mut open_directory = None;
         for file in files {
-            write_file_to_fat(&root, file, image_path)?;
+            write_file_to_fat(&root, &mut open_directory, file, image_path)?;
+        }
+        for directory in empty_directories {
+            // The helper creates the parents of a path, so name one inside.
+            let inside = format!("{}/.", portable_path(directory));
+            create_fat_parent_directories(&root, &inside, image_path)?;
         }
     }
-    filesystem.unmount().map_err(|error| {
+    // Counting the free clusters also has them written down for later mounts.
+    filesystem
+        .stats()
+        .and_then(|_| filesystem.unmount())
+        .map_err(|error| {
+            miette::miette!(
+                "Could not cleanly unmount staged FAT32 boot partition in '{}': {error}",
+                image_path.display()
+            )
+        })?;
+    sd_dot_entries::correct_dot_entries(&mut partition).map_err(|error| {
         miette::miette!(
-            "Could not cleanly unmount staged FAT32 boot partition in '{}': {error}",
+            "Could not correct the directories of the FAT32 boot partition in '{}': {error}",
             image_path.display()
         )
     })
 }
 
-fn write_file_to_fat<T: fatfs::ReadWriteSeek>(
-    root: &fatfs::Dir<'_, T>,
+/// Write one file. The directory stays open for the next one: files come sorted,
+/// and finding it again means to search every directory on the way.
+fn write_file_to_fat<'fs, T: fatfs::ReadWriteSeek>(
+    root: &fatfs::Dir<'fs, T>,
+    open_directory: &mut Option<(String, fatfs::Dir<'fs, T>)>,
     file: &VerifiedBootFile,
     image_path: &Path,
 ) -> Result<()> {
     let destination = portable_path(&file.destination);
-    create_fat_parent_directories(root, &destination, image_path)?;
-    let mut output = root.create_file(&destination).map_err(|error| {
+    let (parent, name) = destination
+        .rsplit_once('/')
+        .unwrap_or(("", destination.as_str()));
+    if !matches!(open_directory, Some((open, _)) if open == parent) {
+        create_fat_parent_directories(root, &destination, image_path)?;
+        let directory = if parent.is_empty() {
+            root.clone()
+        } else {
+            root.open_dir(parent).map_err(|error| {
+                miette::miette!(
+                    "Could not open directory '{}' in staged FAT32 image '{}': {error}",
+                    parent,
+                    image_path.display()
+                )
+            })?
+        };
+        *open_directory = Some((parent.to_owned(), directory));
+    }
+    let Some((_, directory)) = open_directory else {
+        miette::bail!("No open directory for '{destination}'.");
+    };
+    let mut output = directory.create_file(name).map_err(|error| {
         miette::miette!(
             "Could not create '{}' in staged FAT32 image '{}': {error}",
             destination,
@@ -1575,6 +1627,7 @@ fn copy_source_to_writer<W: Write>(
 
 fn verify_raw_image(
     files: &[ImageFileExpectation],
+    empty_directories: &[PathBuf],
     image_path: &Path,
     geometry: &ImageGeometry,
 ) -> Result<()> {
@@ -1617,7 +1670,7 @@ fn verify_raw_image(
     }
     {
         let root = filesystem.root_dir();
-        sd_verify::verify_fat_inventory(&root, files)?;
+        sd_verify::verify_fat_inventory(&root, files, empty_directories)?;
         for file in files {
             let destination = portable_path(&file.destination);
             let mut input = root.open_file(&destination).map_err(|error| {
@@ -1729,12 +1782,22 @@ fn stable_volume_id(bundle: &ValidatedBootBundle) -> u32 {
 /// `fatfs` receives this wrapper rather than the whole image, so formatter or
 /// filesystem mistakes cannot seek or write across the MBR or beyond the
 /// declared partition boundary.
+/// The partition inside an image file.
+///
+/// FAT32 finds a name by reading its directory entry by entry, so a system tree
+/// means many millions of tiny reads. They come from a bounded set of blocks in
+/// memory. A write goes to the file at once and keeps those blocks current.
 struct PartitionStream {
     file: File,
     start: u64,
     length: u64,
     position: u64,
+    /// Every block has one slot, the one its index modulo their number names.
+    slots: Vec<Option<(u64, Vec<u8>)>>,
 }
+
+const STREAM_BLOCK_BYTES: u64 = 64 * 1024;
+const STREAM_SLOTS: u64 = 256;
 
 impl PartitionStream {
     fn new(file: File, start: u64, length: u64) -> io::Result<Self> {
@@ -1752,7 +1815,56 @@ impl PartitionStream {
             start,
             length,
             position: 0,
+            slots: (0..STREAM_SLOTS).map(|_| None).collect(),
         })
+    }
+
+    /// The block with this index, from the file unless it is in memory.
+    fn block(&mut self, index: u64) -> io::Result<&[u8]> {
+        let slot = Self::slot(index)?;
+        if !matches!(&self.slots[slot], Some((held, _)) if *held == index) {
+            let offset = index * STREAM_BLOCK_BYTES;
+            let length = usize::try_from(STREAM_BLOCK_BYTES.min(self.length - offset))
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+            let mut block = vec![0; length];
+            self.file.seek(SeekFrom::Start(self.start + offset))?;
+            self.file.read_exact(&mut block)?;
+            self.slots[slot] = Some((index, block));
+        }
+        self.slots[slot]
+            .as_ref()
+            .map(|(_, block)| block.as_slice())
+            .ok_or_else(|| io::Error::other("partition block is not in memory"))
+    }
+
+    fn slot(index: u64) -> io::Result<usize> {
+        usize::try_from(index % STREAM_SLOTS)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+    }
+
+    /// Repeat in memory what was just written to the file at `position`.
+    fn update_blocks(&mut self, mut position: u64, mut written: &[u8]) -> io::Result<()> {
+        while !written.is_empty() {
+            let (index, offset) = Self::block_position(position)?;
+            let room = usize::try_from(STREAM_BLOCK_BYTES)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?
+                - offset;
+            let (part, rest) = written.split_at(room.min(written.len()));
+            if let Some((held, block)) = &mut self.slots[Self::slot(index)?]
+                && *held == index
+            {
+                block[offset..offset + part.len()].copy_from_slice(part);
+            }
+            position += part.len() as u64;
+            written = rest;
+        }
+        Ok(())
+    }
+
+    fn block_position(position: u64) -> io::Result<(u64, usize)> {
+        let offset = usize::try_from(position % STREAM_BLOCK_BYTES)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+        Ok((position / STREAM_BLOCK_BYTES, offset))
     }
 
     fn absolute_position(&self) -> io::Result<u64> {
@@ -1787,8 +1899,10 @@ impl Read for PartitionStream {
         if length == 0 {
             return Ok(0);
         }
-        self.file.seek(SeekFrom::Start(self.absolute_position()?))?;
-        let read = self.file.read(&mut buffer[..length])?;
+        let (index, offset) = Self::block_position(self.position)?;
+        let available = &self.block(index)?[offset..];
+        let read = length.min(available.len());
+        buffer[..read].copy_from_slice(&available[..read]);
         self.position = self
             .position
             .checked_add(u64::try_from(read).map_err(|_| {
@@ -1807,6 +1921,7 @@ impl Write for PartitionStream {
         }
         self.file.seek(SeekFrom::Start(self.absolute_position()?))?;
         let written = self.file.write(&buffer[..length])?;
+        self.update_blocks(self.position, &buffer[..written])?;
         self.position = self
             .position
             .checked_add(u64::try_from(written).map_err(|_| {

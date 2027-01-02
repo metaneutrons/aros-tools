@@ -37,6 +37,8 @@ function(_prepare_case case root_out helper_out startup_out)
         "${_engine_dir}/tests/runtime")
     file(COPY_FILE "${_prepare_script}"
         "${_engine_dir}/PreparePcBootIso.cmake")
+    file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/../StageSystemTree.cmake"
+        "${_engine_dir}/StageSystemTree.cmake")
     file(WRITE "${_sys_dir}/boot/pc/bootstrap" "fixture bootstrap\n")
     file(WRITE "${_sys_dir}/boot/pc/kernel" "fixture kernel\n")
     file(WRITE "${_sys_dir}/boot/pc/.aros-lock-0123456789abcdef-0000000000000000" "")
