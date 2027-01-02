@@ -179,6 +179,9 @@ aros_copy_system_files(NAME x COPIES "${S}/other" "${O}/../escape")
 _configure(directory [=[
 aros_copy_system_files(NAME x DIRECTORIES "${CMAKE_BINARY_DIR}/gen")
 ]=] "outside the system image")
+_configure(headers [=[
+aros_copy_system_files(NAME x COPIES "${S}/other" "${CMAKE_BINARY_DIR}/GENINCDIR/other.h")
+]=] "")
 _configure(generated [=[
 aros_generate_system_files(OWNER x OUTPUT "${CMAKE_BINARY_DIR}/gen/x"
     COMMANDS "@${O}" ":${CMAKE_COMMAND}")

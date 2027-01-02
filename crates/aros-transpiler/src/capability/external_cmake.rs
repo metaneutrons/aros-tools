@@ -89,7 +89,8 @@ pub(crate) fn parse(
             relative_dir,
             fetches,
             &mmake,
-        );
+        )
+        .map_err(|why| format!("unsupported external-CMake capability for {mmake}: {why}"));
     }
     Err(format!("unsupported external-CMake capability for {mmake}"))
 }

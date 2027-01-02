@@ -21,7 +21,8 @@ fn parse(files: &[&str], mmakefile: &str) -> ParsedMmakefile {
     fs::write(
         root.join("config/make.cfg.in"),
         "AROS_DIR_AROS := AROS\nAROSDIR := $(TARGETDIR)/$(AROS_DIR_AROS)\n\
-         AROS_FONTS := $(AROSDIR)/Fonts\nAROS_DEVS := $(AROSDIR)/Devs\n",
+         AROS_FONTS := $(AROSDIR)/Fonts\nAROS_DEVS := $(AROSDIR)/Devs\n\
+         GENDIR := $(TARGETDIR)/gen\nGENINCDIR := $(GENDIR)/include\n",
     )
     .unwrap();
     let directory = root.join(RECIPE_DIR);
@@ -648,5 +649,60 @@ fn a_rule_that_only_names_another_metatarget_reaches_its_files() {
             .any(|rule| rule.name == "outer" && rule.dependencies == ["inner"]),
         "{:#?}",
         parsed.meta_rules
+    );
+}
+
+#[test]
+fn a_pattern_rule_installs_every_header_below_a_directory() {
+    let recipe = "INC := $(AROSDIR)/Developer/include/drm\n\
+         FILES := $(shell cd $(SRCDIR)/$(CURDIR)/include && find . -type f | sed 's|^\\./||')\n\
+         DEST := $(addprefix $(INC)/,$(FILES)) $(addprefix $(GENINCDIR)/drm/,$(FILES))\n\
+         $(INC)/% : $(SRCDIR)/$(CURDIR)/include/%\n\
+         \t@$(IF) $(TEST) ! -d $(dir $@) ; then $(MKDIR) $(dir $@) ; else $(NOP) ; fi\n\
+         \t$(Q)$(CP) $< $@\n\
+         $(GENINCDIR)/drm/% : $(SRCDIR)/$(CURDIR)/include/%\n\
+         \t$(Q)$(CP) $< $@\n\
+         #MM- includes : fixture\n\n#MM\nfixture : $(DEST)\n";
+    let files = ["include/linux/a.h", "include/b.h"];
+    let parsed = parse(&files, recipe);
+    assert_eq!(
+        copies(&parsed),
+        pairs(&[
+            ("include/b.h", "Developer/include/drm/b.h"),
+            ("include/linux/a.h", "Developer/include/drm/linux/a.h"),
+            ("include/b.h", "${AROS_GENINC_DIR}/drm/b.h"),
+            ("include/linux/a.h", "${AROS_GENINC_DIR}/drm/linux/a.h"),
+        ])
+    );
+    // Without a source the metatarget is reported as one nothing produces.
+    let missing = recipe.replace("$(addprefix $(INC)/,$(FILES))", "$(INC)/none.h");
+    let parsed = parse(&files, &missing);
+    assert!(parsed.system_files.is_empty(), "{:#?}", parsed.system_files);
+    assert!(
+        parsed
+            .native_graph_errors
+            .iter()
+            .any(|error| error.message.contains("provider fixture has no")),
+        "{:#?}",
+        parsed.native_graph_errors
+    );
+}
+
+#[test]
+fn a_rule_adds_headers_to_those_of_a_module() {
+    let recipe = "INC := $(AROSDIR)/Developer/include/drm\n\
+         $(INC)/% : include/%\n\t$(Q)$(CP) $< $@\n\
+         #MM\nworkbench-libs-fixture-includes : $(INC)/b.h\n\
+         %build_module mmake=workbench-libs-fixture modname=fixture modtype=library files=main\n";
+    let files = ["include/b.h", "main.c", "fixture.conf"];
+    assert_eq!(
+        copies(&parse(&files, recipe)),
+        pairs(&[("include/b.h", "Developer/include/drm/b.h")])
+    );
+    let unknown = recipe.replace("$(INC)/b.h", "$(shell generate)");
+    refused(
+        &files,
+        &unknown,
+        "workbench-libs-fixture-includes is not staged",
     );
 }

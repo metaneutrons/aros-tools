@@ -4,7 +4,7 @@
 //! the source tree and against what the recipe has copied so far, as in a
 //! build that starts with an empty image.
 
-use super::{Collector, is_system, resolve};
+use super::{Collector, resolve};
 use crate::make_expr::evaluate_make_expr;
 use std::collections::BTreeMap;
 
@@ -423,7 +423,7 @@ impl Shell<'_, '_, '_, '_> {
             "mkdir" => {
                 for word in arguments.iter().filter(|word| word.text != "-p") {
                     let path = resolve(&self.text(word)?, &self.directory)?;
-                    if !is_system(&path) {
+                    if !self.collector.installs(&path) {
                         return Err(format!("directory {path} is outside the system image"));
                     }
                     self.collector.directories.insert(path);
@@ -435,7 +435,7 @@ impl Shell<'_, '_, '_, '_> {
                     return Err("`cd` without one directory".to_owned());
                 };
                 let path = resolve(&self.text(word)?, &self.directory)?;
-                if !self.collector.is_source(&path, true) && !is_system(&path) {
+                if !self.collector.is_source(&path, true) && !self.collector.installs(&path) {
                     return Err(format!("{path} is not a source directory"));
                 }
                 self.directory = path;

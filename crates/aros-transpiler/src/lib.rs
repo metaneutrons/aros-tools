@@ -75,6 +75,7 @@ pub mod source_archive_rules;
 pub mod source_compile_rules;
 pub mod source_dependency_overlays;
 mod source_directory_rules;
+mod source_find;
 pub mod source_header_pipeline;
 pub mod source_literal_text_rules;
 mod source_literal_text_scope;

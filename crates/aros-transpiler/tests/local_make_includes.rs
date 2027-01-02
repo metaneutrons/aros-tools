@@ -669,6 +669,8 @@ fn strict_tree_inventory_enables_only_audited_plain_source_fragments() {
             "rom/bluetooth/stack/mmakefile.src -> rom/bluetooth/stack/core.files",
             "rom/filesys/odfs/mmakefile.src -> rom/filesys/odfs/source/sources.mk",
             "workbench/hidds/amdgpu/mmakefile.src -> workbench/hidds/amdgpu/sources.drm.mak",
+            "workbench/hidds/amdgpu/radeonsi/mmakefile.src -> workbench/hidds/amdgpu/radeonsi/sources.radeonsi.mak",
+            "workbench/hidds/amdgpu/radv/mmakefile.src -> workbench/hidds/amdgpu/radv/sources.radv.mak",
             "workbench/hidds/intelhd/mmakefile.src -> workbench/hidds/intelhd/sources.drm.mak",
             "workbench/hidds/nvgfx/mmakefile.src -> workbench/hidds/nvgfx/sources.drm.mak",
             "workbench/hidds/vmwaresvga/mmakefile.src -> workbench/hidds/vmwaresvga/sources.drm.mak",

@@ -944,6 +944,7 @@ impl Evaluator<'_> {
         depth: usize,
     ) -> Result<String, MakeExprError> {
         match name {
+            "shell" if raw_args.contains("find ") => self.find_source_files(raw_args, depth),
             "shell" => self.read_literal_source(raw_args, depth),
             // $(foreach var,list,text): bind var to each word of list in turn
             // and expand text, joining the results with a single space. The
@@ -1245,6 +1246,35 @@ impl Evaluator<'_> {
                 name: name.to_owned(),
             }),
         }
+    }
+
+    /// `$(shell find …)` over the source tree.
+    fn find_source_files(&mut self, args: &str, depth: usize) -> Result<String, MakeExprError> {
+        // `sed` may hold characters that mean something to Make.
+        let (find, filters) = args
+            .split_once(" | ")
+            .map_or((args, String::new()), |(find, rest)| {
+                (find, format!(" | {rest}"))
+            });
+        let command = format!("{}{filters}", self.expand_text(find, depth)?);
+        let find = crate::source_find::parse(&command).ok_or_else(|| {
+            MakeExprError::UnsupportedFunction {
+                name: "shell".to_owned(),
+            }
+        })?;
+        if !self.filesystem_enabled {
+            return Err(MakeExprError::FilesystemAccessDisabled {
+                function: "shell find".to_owned(),
+            });
+        }
+        let files = find.list(Path::new(&self.source_text)).map_err(|detail| {
+            MakeExprError::InvalidSyntax {
+                expression: bounded_preview(args),
+                detail,
+            }
+        })?;
+        self.budget.charge_items(files.len())?;
+        self.join_words(&files)
     }
 
     fn read_literal_source(&mut self, args: &str, depth: usize) -> Result<String, MakeExprError> {

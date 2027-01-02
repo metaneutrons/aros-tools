@@ -31,6 +31,11 @@ const DEVELOPER: &str = "${AROS_BUILD_DIR}/SYS/Developer";
 /// Tests and debugging aids, which only lie in the same directory.
 const DEBUG: &str = "${AROS_BUILD_DIR}/SYS/Developer/Debug";
 const PORTS: [&str; 2] = ["${AROS_PORTS_DIR}", "${AROS_PORTS_SOURCE_DIR}"];
+/// The headers of the SDK.
+const INCLUDES: &str = "${AROS_BUILD_DIR}/SYS/Developer/include";
+/// The headers of the build, as the configuration of the source tree names
+/// their directory and as the engine does.
+const BUILD_INCLUDES: [&str; 2] = ["${AROS_BUILD_DIR}/gen/include", "${AROS_GENINC_DIR}"];
 const MAX_FILES: usize = 4096;
 
 /// One mmakefile as the parser read it.
@@ -218,6 +223,9 @@ struct Collector<'s, 'a> {
     /// File to its whole text.
     texts: BTreeMap<String, String>,
     directories: BTreeSet<String>,
+    /// Whether headers of the SDK are read as well. A metatarget that something
+    /// else produces gets them from there.
+    headers: bool,
     /// Directories that `%rule_makedirs` creates.
     made: &'s BTreeSet<String>,
     /// Commands of the recipe that is being read, with their directory.
@@ -232,6 +240,12 @@ struct Collector<'s, 'a> {
 }
 
 impl<'a> Collector<'_, 'a> {
+    /// Whether the recipes that are read may make `path`.
+    fn installs(&self, path: &str) -> bool {
+        is_system(path)
+            || self.headers && (is_below(path, INCLUDES) || is_below(path, BUILD_INCLUDES[0]))
+    }
+
     fn owner(&mut self, owner: &str) -> Result<(), String> {
         let rules = self.rules;
         for rule in rules.iter().filter(|rule| rule.targets == [owner]) {
@@ -261,7 +275,7 @@ impl<'a> Collector<'_, 'a> {
         for directory in order {
             // An order-only prerequisite is a directory unless a rule in this
             // file makes it a file.
-            if is_system(&directory) && self.provider(&directory)?.is_none() {
+            if self.installs(&directory) && self.provider(&directory)?.is_none() {
                 self.directories.insert(directory);
             } else {
                 self.provide(&directory)?;
@@ -329,7 +343,7 @@ impl<'a> Collector<'_, 'a> {
             self.metas.insert(file.to_owned());
             return Ok(());
         }
-        if !is_system(file) {
+        if !self.installs(file) {
             return self.input(file);
         }
         if self.made.contains(file) {
@@ -488,6 +502,13 @@ impl<'a> Collector<'_, 'a> {
     }
 
     fn declaration(self, owner: &str, line: usize) -> SystemFilesDecl {
+        let place = |path: String| {
+            if is_below(&path, BUILD_INCLUDES[0]) {
+                path.replacen(BUILD_INCLUDES[0], BUILD_INCLUDES[1], 1)
+            } else {
+                path
+            }
+        };
         SystemFilesDecl {
             owner: owner.to_owned(),
             file: self.source.file.display().to_string(),
@@ -495,10 +516,10 @@ impl<'a> Collector<'_, 'a> {
             copies: self
                 .copies
                 .into_iter()
-                .map(|(destination, source)| (source, destination))
+                .map(|(destination, source)| (source, place(destination)))
                 .collect(),
             texts: self.texts.into_iter().collect(),
-            directories: self.directories.into_iter().collect(),
+            directories: self.directories.into_iter().map(place).collect(),
             generated: self.generated.into_values().collect(),
             producers: self.producers.into_iter().collect(),
             dependencies: self.metas.into_iter().collect(),
@@ -548,7 +569,7 @@ impl<'a> Collector<'_, 'a> {
     }
 
     fn copy(&mut self, source: &str, destination: &str) -> Result<(), String> {
-        if !is_system(destination) || destination == SYSTEM {
+        if !self.installs(destination) || destination == SYSTEM {
             return Err(format!("{destination} is outside the system image"));
         }
         if self.copies.len() >= MAX_FILES {
@@ -613,6 +634,18 @@ fn outer_dependencies(parsed: &ParsedMmakefile, rules: &[Rule<'_>], owner: &str)
         .collect()
 }
 
+/// Whether `owner` is the metatarget of the headers that genmodule writes for a
+/// module. A rule of the same name adds more headers to them, unless one of the
+/// models of the SDK reads it.
+fn is_module_includes(parsed: &ParsedMmakefile, owner: &str) -> bool {
+    owner
+        .strip_suffix("-includes")
+        .is_some_and(|module| parsed.targets.iter().any(|t| t.mmake_name == module))
+        && !parsed.copy_includes.iter().any(|copy| copy.name == owner)
+        && !parsed.header_transforms.iter().any(|h| h.name == owner)
+        && !parsed.define_headers.iter().any(|h| h.owner == owner)
+}
+
 /// The metatargets with a producer that a rule without a recipe gives more files
 /// of the system image.
 fn extended<'r>(
@@ -630,11 +663,16 @@ fn extended<'r>(
                 && rule.recipe.as_ref().is_some_and(Vec::is_empty)
                 && collector.is_meta(owner)
                 && !missing.iter().any(|provider| provider.owner == *owner)
-                && collector.inputs(rule, None).is_ok_and(|(inputs, _)| {
-                    inputs.iter().any(|file| {
-                        is_system(file) && matches!(collector.provider(file), Ok(Some(_)))
-                    })
-                })
+                && match collector.inputs(rule, None) {
+                    Ok((inputs, _)) => inputs.iter().any(|file| {
+                        (is_system(file)
+                            || collector.installs(file)
+                                && is_module_includes(collector.parsed, owner))
+                            && matches!(collector.provider(file), Ok(Some(_)))
+                    }),
+                    // Nothing else would report these headers.
+                    Err(_) => is_module_includes(collector.parsed, owner),
+                }
         })
         .collect()
 }
@@ -648,8 +686,9 @@ pub fn adopt(
 ) {
     let rules = rules(source);
     let made = made_directories(source);
-    let collector = || Collector {
+    let collector = |headers| Collector {
         source,
+        headers,
         parsed,
         rules: &rules,
         copies: BTreeMap::new(),
@@ -691,7 +730,10 @@ pub fn adopt(
             }
             Err(reason) => {
                 // Only a rule that reaches the image leaves a gap in it.
-                if !collector.is_empty() || !collector.done.is_empty() {
+                if !collector.is_empty()
+                    || collector.done.iter().any(|file| is_system(file))
+                    || is_module_includes(parsed, owner)
+                {
                     let file = source.file.display();
                     skipped.push(format!("{file}:{line}: {owner} is not staged: {reason}"));
                 }
@@ -699,8 +741,8 @@ pub fn adopt(
             }
         }
     };
-    for rule in extended(&collector(), missing, &rules) {
-        let mut collector = collector();
+    for rule in extended(&collector(true), missing, &rules) {
+        let mut collector = collector(is_module_includes(parsed, &rule.targets[0]));
         let result = collector.prerequisites(rule, None).map(|_| ());
         adopt(&rule.targets[0], rule, collector, result);
     }
@@ -709,7 +751,7 @@ pub fn adopt(
         let Some(rule) = rules.iter().find(|rule| rule.targets == [owner]) else {
             return true;
         };
-        let mut collector = collector();
+        let mut collector = collector(true);
         let result = collector.owner(owner);
         !adopt(owner, rule, collector, result)
     });
