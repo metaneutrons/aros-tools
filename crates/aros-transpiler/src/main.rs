@@ -273,6 +273,8 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
             args.target_gcc_ver.as_deref(),
             args.target_binutils_ver.as_deref(),
         );
+        target.bind_glslang();
+        target.bind_libatomic();
     }
     let native_contract =
         load_native_selection(args, target.as_ref()).map_err(native_selection_input_error)?;

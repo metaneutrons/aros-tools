@@ -598,6 +598,15 @@ pub struct ExternalCMakeDecl {
     pub dir_path: PathBuf,
 }
 
+impl ExternalCMakeDecl {
+    /// A project that installs programs for the build machine. It has no
+    /// library which a target could link.
+    #[must_use]
+    pub const fn is_host_tool(&self) -> bool {
+        self.host_build && self.library_products.is_empty()
+    }
+}
+
 /// One strictly capability-checked legacy `%build_with_configure` build.
 ///
 /// The original macro can execute arbitrary configure scripts with an open

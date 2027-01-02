@@ -255,3 +255,27 @@ fn sed_inserts_lines_into_the_file_the_previous_command_made() {
         assert!(matches!(group(&bad), Some(Err(_))), "{bad}");
     }
 }
+
+#[test]
+fn a_cleanup_names_directories_the_recipe_makes() {
+    let recipe = |removed: &str| {
+        format!(
+            "make : $(G)/last.h\n$(G)/last.h : $(S)/data.xml\n\t@$(SHELL) $(SRCDIR)/local.sh $(S)/lib $(G) ${{AROS_HOST_TOOL_DIR}}/bin/tool || ($(RM) -r {removed}; false)\n"
+        )
+    };
+    let made = read(&recipe("$(G)/set $@"));
+    assert_eq!(made.jobs[0].output, "last.h");
+    assert_eq!(
+        arguments(&made, 0),
+        [
+            "--tree=set",
+            "sh",
+            "${AROS_PORTS_DIR}/owned/pkg/lib",
+            "@PRODUCT@/.",
+            "${AROS_HOST_TOOL_DIR}/bin/tool",
+        ]
+    );
+    // Only a directory below the products of the recipe is one.
+    let foreign = group(&recipe("$(S)/lib $@")).unwrap().unwrap_err();
+    assert!(foreign.contains("unsafe product directory"), "{foreign}");
+}

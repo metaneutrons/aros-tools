@@ -10,6 +10,7 @@ pub fn build_location(name: &str) -> Option<&'static str> {
         "AROS_CONTRIB_LIB" => Some("${AROS_DEVELOPER_SDK_DIR}/Extras/lib"),
         "SRCDIR" => Some("${AROS_SOURCE_DIR}"),
         "TOP" => Some("${AROS_BUILD_DIR}"),
+        "HOSTDIR" => Some("${AROS_BUILD_DIR}/hosttools"),
         "PORTSDIR" => Some("${AROS_PORTS_DIR}"),
         "PORTSSOURCEDIR" => Some("${AROS_PORTS_SOURCE_DIR}"),
         // Same mapping as includes.rs: the generated per-module tree lives

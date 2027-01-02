@@ -1657,6 +1657,7 @@ pub(super) fn parse_mmakefile_impl(
         &joined,
         package_line_states,
     ));
+    meta_rules.extend(external_cmake::host_tool_rules(&external_cmake));
     let implicit_meta_rule_count = meta_rules.len();
     native_graph_errors.extend(post_processing::collect_meta_rules(
         &content,

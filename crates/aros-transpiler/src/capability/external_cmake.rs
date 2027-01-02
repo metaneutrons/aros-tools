@@ -5,7 +5,7 @@
 //! and identifies the products available to the translated build graph.
 
 use super::shell_words;
-use crate::ast::ExternalCMakeDecl;
+use crate::ast::{ExternalCMakeDecl, MetaTargetRule};
 use crate::fetch::FetchDecl;
 use crate::make_expr::{MakeExprContext, evaluate_make_expr};
 use crate::parser::{Invocation, evaluate_name, macro_arg, macro_argument_names};
@@ -78,9 +78,105 @@ pub(crate) fn parse(
         .map_err(|why| format!("mmake={raw} is unresolved: {why}"))?;
     let contract = LIBRARIES
         .iter()
-        .find(|c| relative_dir == Path::new(c.directory) && mmake == c.owner)
-        .ok_or_else(|| format!("unsupported external-CMake capability for {mmake}"))?;
-    contract.bind(invocation, expression_context, fetches)
+        .find(|c| relative_dir == Path::new(c.directory) && mmake == c.owner);
+    if let Some(contract) = contract {
+        return contract.bind(invocation, expression_context, fetches);
+    }
+    if macro_arg(&invocation.args, "compiler").as_deref() == Some("host") {
+        return host_tool(
+            invocation,
+            expression_context,
+            relative_dir,
+            fetches,
+            &mmake,
+        );
+    }
+    Err(format!("unsupported external-CMake capability for {mmake}"))
+}
+
+/// The names under which `%build_with_cmake` registers a host project.
+pub(crate) fn host_tool_rules(builds: &[ExternalCMakeDecl]) -> Vec<MetaTargetRule> {
+    builds
+        .iter()
+        .filter(|build| build.is_host_tool())
+        .map(|build| MetaTargetRule {
+            name: format!("{}-quick", build.mmake_name),
+            dependencies: vec![build.mmake_name.clone()],
+        })
+        .collect()
+}
+
+/// A project of `%build_with_cmake compiler=host`. It installs programs for the
+/// build machine, which recipes run by their path below the prefix.
+///
+/// The engine builds such a project with the host compiler and its default
+/// flags. An argument which would change that is not understood.
+fn host_tool(
+    invocation: &Invocation,
+    ctx: &MakeExprContext<'_>,
+    relative_dir: &Path,
+    fetches: &[FetchDecl],
+    mmake: &str,
+) -> Result<ExternalCMakeDecl, String> {
+    const ARGUMENTS: [&str; 7] = [
+        "compiler",
+        "extraoptions",
+        "mmake",
+        "package",
+        "prefix",
+        "srcdir",
+        "usecrosstoolsdir",
+    ];
+    let names = macro_argument_names(&invocation.args);
+    if let Some(name) = names
+        .iter()
+        .find(|name| !ARGUMENTS.contains(&name.as_str()))
+    {
+        return Err(format!("host project uses unsupported argument {name}="));
+    }
+    // `yes` would add the headers of the target's C++ library.
+    if macro_arg(&invocation.args, "usecrosstoolsdir").as_deref() != Some("no") {
+        return Err("host project requires usecrosstoolsdir=no".into());
+    }
+    let crosstools =
+        |name: &str| (name == "CROSSTOOLSDIR").then(|| "${AROS_BUILD_DIR}/hosttools".to_owned());
+    let ctx = ctx.with_lookup(&crosstools);
+    let source_dir = evaluate_path(invocation, &ctx, "srcdir")?;
+    let prefix = evaluate_path(invocation, &ctx, "prefix")?;
+    let install_prefix = prefix.trim_matches('"').to_owned();
+    let mut owners = fetches.iter().filter(|fetch| {
+        source_dir
+            .strip_prefix(fetch.destination.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    });
+    let fetch = owners
+        .next()
+        .filter(|_| owners.next().is_none())
+        .ok_or_else(|| format!("srcdir {source_dir} is not owned by exactly one %fetch"))?;
+    Ok(ExternalCMakeDecl {
+        host_build: true,
+        install_subdir: None,
+        mmake_name: mmake.to_owned(),
+        source_dir,
+        binary_dir: format!("${{AROS_BUILD_DIR}}/gen/external-cmake/{mmake}"),
+        install_prefix,
+        fetch_target: fetch.name.clone(),
+        local_patch_files: Vec::new(),
+        provided_library: String::new(),
+        provider_target: format!("{mmake}-external"),
+        library_products: Vec::new(),
+        header_products: Vec::new(),
+        auxiliary_products: Vec::new(),
+        public_include_dirs: Vec::new(),
+        options: evaluate_options(invocation, &ctx)?,
+        build_targets: Vec::new(),
+        install_components: Vec::new(),
+        library_group: false,
+        host_tools: Vec::new(),
+        host_tool_options: Vec::new(),
+        compile_defines: Vec::new(),
+        dir_path: relative_dir.to_path_buf(),
+    })
 }
 
 impl Library {
@@ -459,5 +555,63 @@ mod tests {
             [format!("{}/share/demo.txt", spec.prefix)]
         );
         assert!(product.binary_dir.ends_with("/components/example/debug"));
+    }
+
+    /// Reads `%build_with_cmake` with the given arguments beside one fetch.
+    fn host(arguments: &str) -> Result<crate::ast::ExternalCMakeDecl, String> {
+        let body = format!(
+            "%fetch mmake=tool-fetch archive=1.0 destination=$(HOSTDIR)/Ports/tool location=$(PORTSSOURCEDIR)/tool suffixes=tar.gz archive_origins=https://example.invalid\n\
+             %build_with_cmake mmake=host-tool {arguments}\n"
+        );
+        let profile = target_context("x86_64", "pc", "");
+        let (scope, states) = collect_vars_impl(&body, Some(&profile));
+        let directory = Path::new("tools/tool");
+        let invocation =
+            select_target_invocations(&body, Some(&states), directory, &mut Vec::new())
+                .into_iter()
+                .find(|invocation| invocation.name == "build_with_cmake")
+                .unwrap();
+        let (fetches, skipped) = crate::fetch::collect_fetches_with_scope(&body, directory, &scope);
+        assert!(skipped.is_empty(), "{skipped:?}");
+        let (directories, root) = (dirs(), root());
+        let context = MakeExprContext::new(&scope, &directories, invocation.line, &root, directory);
+        parse(&invocation, &context, directory, &fetches)
+    }
+
+    #[test]
+    fn a_host_project_installs_programs_for_the_build_machine() {
+        let source = "srcdir=$(HOSTDIR)/Ports/tool/tool-1.0";
+        let arguments = format!(
+            "package=tool compiler=host {source} prefix=\"$(CROSSTOOLSDIR)\" extraoptions=\"-DTESTS=OFF\""
+        );
+        let tool = host(&format!("{arguments} usecrosstoolsdir=no")).unwrap();
+        assert!(tool.is_host_tool());
+        assert_eq!(tool.fetch_target, "tool-fetch");
+        assert_eq!(
+            tool.source_dir,
+            "${AROS_BUILD_DIR}/hosttools/Ports/tool/tool-1.0"
+        );
+        assert_eq!(tool.install_prefix, "${AROS_BUILD_DIR}/hosttools");
+        assert_eq!(tool.options, ["-DTESTS=OFF", "-DCMAKE_BUILD_TYPE=Release"]);
+        let rules = super::host_tool_rules(&[tool]);
+        assert_eq!(rules[0].name, "host-tool-quick");
+        assert_eq!(rules[0].dependencies, ["host-tool"]);
+
+        assert!(
+            host(&arguments)
+                .unwrap_err()
+                .contains("usecrosstoolsdir=no")
+        );
+        let arguments = format!("{arguments} usecrosstoolsdir=no");
+        assert!(
+            host(&format!("{arguments} extracflags=-g"))
+                .unwrap_err()
+                .contains("unsupported argument extracflags")
+        );
+        assert!(
+            host(&arguments.replace(source, "srcdir=$(SRCDIR)/tools/tool"))
+                .unwrap_err()
+                .contains("not owned by exactly one %fetch")
+        );
     }
 }

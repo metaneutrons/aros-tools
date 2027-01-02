@@ -47,6 +47,7 @@ echo run >>"$3/runs"
 for name in a b; do
     "$2" -c "print('$name')" >"$1/$name.txt"
 done
+if [ -n "$4" ]; then mkdir "$1/$4"; echo extra >"$1/$4/c.txt"; fi
 ]=])
 file(WRITE "${_source}/CMakeLists.txt" [=[
 cmake_minimum_required(VERSION 3.22)
@@ -83,7 +84,8 @@ aros_generate_python_outputs(
         SCRIPT "${CMAKE_SOURCE_DIR}/make.sh"
         OUTPUT many/a.txt
         SIBLINGS many/b.txt
-        ARGUMENTS sh "@PRODUCT@/many" "@PYTHON@" "${CMAKE_BINARY_DIR}"
+        ARGUMENTS --tree=many/more sh "@PRODUCT@/many" "@PYTHON@"
+            "${CMAKE_BINARY_DIR}" more
     JOB
         LOCAL_SCRIPT
         SCRIPT "${CMAKE_SOURCE_DIR}/make.sh"
@@ -145,6 +147,7 @@ _expect(out.txt "two words")
 _expect(insert.h "int enum\n#undef G\n#endif\nenum A")
 _expect(many/a.txt "a")
 _expect(many/b.txt "b")
+_expect(many/more/c.txt "extra")
 _expect(rev.h "#define REV \"\"")
 _expect(level.txt "7")
 _expect(copy.txt "one")

@@ -25,6 +25,8 @@ pub use text::{is_conditional, stem, target_variable};
 const GEN: &str = "${AROS_BUILD_DIR}/gen/";
 const PORTS: &str = "${AROS_PORTS_DIR}/";
 const SOURCE: &str = "${AROS_SOURCE_DIR}/";
+/// Programs that the build makes for the build machine.
+const HOST_TOOLS: &str = "${AROS_HOST_TOOL_DIR}/";
 /// Marks a path the driver redirects into its private staging directory.
 const PRODUCT: &str = "@PRODUCT@/";
 
@@ -55,6 +57,8 @@ struct Command {
     environment: Vec<String>,
     words: Vec<String>,
     stdout: Option<String>,
+    /// Directories the cleanup of a failed command removes with its targets.
+    trees: Vec<String>,
 }
 
 struct Job {
@@ -65,6 +69,8 @@ struct Job {
     options: Vec<String>,
     tool: &'static str,
     arguments: Vec<String>,
+    /// Directories whose files the generator makes without naming them.
+    trees: Vec<String>,
 }
 
 /// Reads the active rules of one mmakefile once for all its metatargets.
@@ -548,11 +554,22 @@ impl Group<'_, '_> {
             if text.is_empty() {
                 continue;
             }
+            let mut trees = Vec::new();
             if let Some((head, tail)) = text.split_once("|| ($(RM) ") {
-                if !tail.trim_end().ends_with("; false)") {
-                    return Err(format!("unsupported cleanup {tail}"));
-                }
+                let removed = tail
+                    .trim_end()
+                    .strip_suffix("; false)")
+                    .ok_or_else(|| format!("unsupported cleanup {tail}"))?;
                 text = head.trim_end();
+                // What a failed recipe removes as a directory is its product
+                // as well, although no target names the files.
+                if let Some(removed) = removed.trim_start().strip_prefix("-r ") {
+                    trees = expand(removed)?
+                        .split_whitespace()
+                        .filter(|path| Some(*path) != automatic.target.as_deref())
+                        .map(str::to_owned)
+                        .collect();
+                }
             }
             for command in crate::recipe_commands::split(text)? {
                 let expanded = expand(&command)?;
@@ -624,7 +641,14 @@ impl Group<'_, '_> {
                     environment,
                     words,
                     stdout,
+                    trees: Vec::new(),
                 });
+            }
+            if !trees.is_empty() {
+                commands
+                    .last_mut()
+                    .ok_or("cleanup without a command")?
+                    .trees = trees;
             }
         }
         Ok(commands)
@@ -706,6 +730,7 @@ impl Group<'_, '_> {
             environment,
             words,
             stdout,
+            trees,
         } = command;
         let mut words = words.into_iter().peekable();
         let program = words.next().ok_or("empty command")?;
@@ -723,6 +748,7 @@ impl Group<'_, '_> {
             options: Vec::new(),
             tool: "",
             arguments: Vec::new(),
+            trees,
         };
         match program.as_str() {
             "@MKDIR@" | "mkdir" => return Ok(()),
@@ -922,6 +948,9 @@ impl Group<'_, '_> {
             }
             return Ok(word.to_owned());
         }
+        if word.strip_prefix(HOST_TOOLS).is_some_and(literal) {
+            return Ok(word.to_owned());
+        }
         let plain = word == "@PYTHON@"
             || word == "/dev/stdout" && job.stdout
             || !word.starts_with('/')
@@ -1062,6 +1091,12 @@ impl Group<'_, '_> {
             let mut arguments = job.options.clone();
             if job.stdout {
                 arguments.push("--stdout".into());
+            }
+            for tree in &job.trees {
+                let path = relative(tree, &build_root)
+                    .filter(|path| literal(path))
+                    .ok_or_else(|| format!("unsafe product directory {tree}"))?;
+                arguments.push(format!("--tree={path}"));
             }
             arguments.push(job.tool.into());
             arguments.extend(job.arguments.iter().map(|word| {

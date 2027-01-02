@@ -11,6 +11,7 @@ pub mod collector;
 mod compile_multi;
 mod composite_macros;
 mod configure_defaults;
+mod constant_shell;
 pub mod copy_directories;
 pub mod copy_includes;
 pub mod default_link_set;

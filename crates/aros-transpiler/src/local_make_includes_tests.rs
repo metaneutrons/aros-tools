@@ -533,6 +533,30 @@ fn numeric_format_is_positional_and_rejects_noncanonical_arguments_atomically() 
 }
 
 #[test]
+fn a_configured_build_path_is_not_empty() {
+    let mut context = crate::testing::target_context("x86_64", "pc", "");
+    let truth = |context: &crate::TargetContext| {
+        crate::make_vars::evaluate_conditional(
+            "ifneq",
+            "($(TOOL),)",
+            &crate::make_vars::collect_vars_with_context("", context),
+            context,
+            0,
+        )
+    };
+    for (value, expected) in [
+        ("${DIR}/bin/tool", crate::make_vars::ConditionalTruth::True),
+        ("", crate::make_vars::ConditionalTruth::False),
+        ("${DIR}", crate::make_vars::ConditionalTruth::Unknown),
+    ] {
+        context
+            .make_variables
+            .insert("TOOL".to_owned(), value.to_owned());
+        assert_eq!(truth(&context), expected, "{value}");
+    }
+}
+
+#[test]
 fn literal_path_suffix_proves_nonemptiness_only() {
     let context = crate::testing::target_context("x86_64", "pc", "");
     let body = "DIR := $(ROOT)/lib\nifeq ($(DIR),)\nDIR := $(shell lookup)\nendif\n";
@@ -610,4 +634,37 @@ fn native_configuration_reads_latin1_fragments_as_make_does() {
     assert!(scan.issues.is_empty(), "{:#?}", scan.issues);
     assert!(scan.expanded.contains("FLAGS = -DFLAG=1"));
     assert!(scan.expanded.contains("Copyright \u{a9} 1995"));
+}
+
+#[test]
+fn a_fragment_may_hold_several_simple_source_lists() {
+    let tree = tempfile::tempdir().unwrap();
+    let file = tree.path().join("module/sources.mak");
+    std::fs::create_dir(tree.path().join("module")).unwrap();
+    std::fs::write(
+        &file,
+        "# one\nA_SOURCES := \\\n    x/one \\\n    two\n\n# two\nB_SOURCES = three\n",
+    )
+    .unwrap();
+    let issues = |body: Option<&str>| {
+        if let Some(body) = body {
+            std::fs::write(&file, body).unwrap();
+        }
+        super::inline_local_make_includes(
+            "include $(SRCDIR)/$(CURDIR)/sources.mak\n",
+            tree.path(),
+            Path::new("module/mmakefile.src"),
+            LocalMakeIncludeLimits::default(),
+            super::LocalMakeFragmentPolicy::PlainSourceLists,
+        )
+        .issues
+    };
+    assert!(issues(None).is_empty());
+    for body in [
+        "A_SOURCES := one\nB_SOURCES += two\n",
+        "A_SOURCES := one\nFLAGS := two\n",
+        "A_SOURCES := one\nB_SOURCES := ../two\n",
+    ] {
+        assert_eq!(issues(Some(body)).len(), 1, "{body}");
+    }
 }

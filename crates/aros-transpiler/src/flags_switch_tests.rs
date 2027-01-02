@@ -42,3 +42,19 @@ fn explicit_compile_switches_do_not_enable_unverified_aliases() {
     );
     assert_eq!(flags.skipped, ["-funknown-mode"]);
 }
+
+#[test]
+fn a_definition_may_hold_a_constant_a_recipe_formats() {
+    let flags = |command: &str| {
+        super::collect_flags(&format!(
+            "VERSION := 26.3.0\nID := $(shell {command})\nUSER_CPPFLAGS := -DID=\\\"$(ID)\\\"\n"
+        ))
+    };
+    let constant = flags("printf 'radv %s' \"$(VERSION)\" | od -An -tx1 | tr -d ' \\n'");
+    assert!(constant.skipped.is_empty(), "{:?}", constant.skipped);
+    assert!(
+        format!("{constant:?}").contains("726164762032362e332e30"),
+        "{constant:?}"
+    );
+    assert_eq!(flags("git describe").skipped.len(), 1);
+}

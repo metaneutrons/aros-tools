@@ -4266,3 +4266,32 @@ fn a_selected_option_file_reaches_the_architecture_sources() {
     assert_eq!(defines("x86_64"), ["USE_FAST"]);
     assert!(defines("i386").is_empty());
 }
+
+#[test]
+fn glslang_follows_the_cpu_and_the_mesa_version() {
+    let read = |cpu: &str, mesa: Option<&str>| {
+        let mut target = target_context(cpu, "pc", "");
+        target.mesa_version = mesa.map(str::to_owned);
+        target.bind_glslang();
+        ["GLSLANG", "GLSLANG_BUILD"].map(|name| target.value_of(name).unwrap())
+    };
+    let built = ["${AROS_HOST_TOOL_DIR}/bin/glslang", "yes"];
+    assert_eq!(read("x86_64", None), built);
+    assert_eq!(read("riscv64", Some("26.3.0")), built);
+    assert_eq!(read("x86_64", Some("20.0.8")), ["", "no"]);
+    assert_eq!(read("m68k", None), ["", "no"]);
+}
+
+#[test]
+fn libatomic_follows_the_toolchain_and_the_platform() {
+    let read = |toolchain: &str, platform: &str| {
+        let mut target = target_context("riscv", platform, "");
+        target.toolchain = Some(toolchain.to_owned());
+        target.bind_libatomic();
+        ["TARGET_LIBATOMIC", "TARGET_CXX_LIBS"].map(|name| target.value_of(name))
+    };
+    let some = |values: [&str; 2]| values.map(|value| Some(value.to_owned()));
+    assert_eq!(read("llvm", "pc"), some(["yes", "-latomic"]));
+    assert_eq!(read("llvm", "rp2350"), some(["no", ""]));
+    assert_eq!(read("gnu", "pc"), [None, None]);
+}
