@@ -4,6 +4,20 @@ All notable user-visible changes to `aros-tools` are recorded here. Versions
 follow [Semantic Versioning](https://semver.org/), and release entries are
 maintained by Release Please from Conventional Commit history.
 
+## [0.6.31](https://github.com/metaneutrons/aros-tools/compare/v0.6.30...v0.6.31) (2027-01-02)
+
+
+### Features
+
+* **board:** build an SD card image with the complete system for the Pi 4 and Pi 5 ([#703](https://github.com/metaneutrons/aros-tools/issues/703)) ([950f699](https://github.com/metaneutrons/aros-tools/commit/950f69936c4750739bf8c3d889f8a6056bb1f352))
+* **board:** build the Raspberry Pi kernel from its own recipes ([#702](https://github.com/metaneutrons/aros-tools/issues/702)) ([787ec33](https://github.com/metaneutrons/aros-tools/commit/787ec334ebc61ae4e1452bdd4e1567f3c2beaa8d))
+* **cli:** name the origin of every file and cut packages by it ([#700](https://github.com/metaneutrons/aros-tools/issues/700)) ([8cf292c](https://github.com/metaneutrons/aros-tools/commit/8cf292c4d19839c0e203efee093b660d82138557))
+
+
+### Bug Fixes
+
+* **ci:** test against an AROS source that can still be checked out ([#705](https://github.com/metaneutrons/aros-tools/issues/705)) ([bd243b2](https://github.com/metaneutrons/aros-tools/commit/bd243b218d299c8f91094c4e909230a6da1dbc98))
+
 ## [0.6.30](https://github.com/metaneutrons/aros-tools/compare/v0.6.29...v0.6.30) (2027-01-01)
 
 
