@@ -356,9 +356,9 @@ fn the_partition_stream_reads_what_was_written_and_stays_inside_its_range() {
     use std::io::{Read, Seek, SeekFrom, Write};
     let temporary = tempfile::tempdir().expect("temporary directory");
     let path = temporary.path().join("image");
-    let block = usize::try_from(super::STREAM_BLOCK_BYTES).unwrap();
+    let block = usize::try_from(super::sd_partition::STREAM_BLOCK_BYTES).unwrap();
     // More blocks than stay in memory, and a last one that is not complete.
-    let length = (usize::try_from(super::STREAM_SLOTS).unwrap() + 3) * block + 700;
+    let length = (usize::try_from(super::sd_partition::STREAM_SLOTS).unwrap() + 3) * block + 700;
     let mut expected: Vec<u8> = (0..length).map(|index| (index / 251) as u8).collect();
     let mut image = vec![0xee; 512];
     image.extend_from_slice(&expected);
