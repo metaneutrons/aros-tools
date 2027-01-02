@@ -120,9 +120,8 @@ function(aros_add_pc_boot_iso)
             "-DTOOLCHAIN_ROOT=${AROS_CROSS_TOOLCHAIN_ROOT}"
             "-DIMAGE_PATH=${AROS_BOOT_ISO}"
             -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ComposeMediaImage.cmake"
-        # AROS is not a complete producer of the bootstrap or every package
-        # named by modules.default. Bind the exact generated outputs as file
-        # dependencies instead of relying on its historically partial root.
+        # Bind the boot files as file dependencies too: a target dependency
+        # orders the build, but does not make the image follow their content.
         DEPENDS "${_bootstrap}" ${_module_inputs}
             "${_modules_file}" "${_startup_source}" "${_grub_config}" ${_probe_startup}
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PreparePcBootIso.cmake"
@@ -134,10 +133,14 @@ function(aros_add_pc_boot_iso)
     # The engine writes the menu. No recipe of AROS has it.
     aros_record_origin(TARGET boot-iso
         FILES "${CMAKE_BINARY_DIR}/SYS/boot/grub/grub.cfg")
-    # What the source adds to the image for a CD only, such as its disk.info.
-    if(TARGET bootiso-native)
-        add_dependencies(boot-iso bootiso-native)
-    endif()
+    # What the source adds to the image for a CD only, such as its disk.info
+    # and the list of icons on the Workbench backdrop.
+    foreach(_content IN ITEMS
+            bootiso-native "bootiso-${AROS_TARGET_PLATFORM}-${AROS_TARGET_CPU}")
+        if(TARGET "${_content}")
+            add_dependencies(boot-iso "${_content}")
+        endif()
+    endforeach()
     if(AROS_LLVMPIPE_RUNTIME_PROBE)
         add_dependencies(boot-iso tools-test-llvmpipe-jit-runner)
     endif()

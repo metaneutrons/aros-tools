@@ -377,6 +377,14 @@ fn quote_only_directories_surround_the_builder_call() {
         "{call}"
     );
     assert!(!generate("-I$(SRCDIR)/include").contains("AROS_QUOTE_INCLUDES"));
+
+    let late = generate("-I$(SRCDIR)/include -idirafter $(SRCDIR)/copies");
+    assert!(
+        late.contains("set(AROS_LATE_INCLUDES \"${AROS_SOURCE_DIR}/copies\")\naros_add_program(")
+            && late.contains("\n)\nunset(AROS_LATE_INCLUDES)\n"),
+        "{late}"
+    );
+    assert!(!late.contains("AROS_QUOTE_INCLUDES"));
 }
 
 #[test]
@@ -1044,6 +1052,10 @@ fn an_orphan_meta_target_remains_nameable_from_its_parent() {
     assert!(cmake.contains("add_custom_target(\"orphan\")"));
     assert!(cmake.contains("foreach(dep IN ITEMS \"orphan\")"));
     assert!(!cmake.contains("foreach(dep IN ITEMS \"missing\")"));
+    assert_eq!(
+        super::unknown_meta_dependencies(&graph),
+        ["missing <- orphan"]
+    );
 }
 
 #[test]

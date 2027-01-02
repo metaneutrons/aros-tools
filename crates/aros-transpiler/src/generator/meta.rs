@@ -244,6 +244,39 @@ pub(super) fn emit_arch_endpoint_effects(out: &mut String, graph: &DependencyGra
     }
 }
 
+/// The names that `#MM` lines depend on and nothing in the graph provides.
+///
+/// Most are the optional part of an architecture, which MetaMake ignores too.
+/// A name that a macro of `make.tmpl` declares looks the same when that macro is
+/// not modelled, and everything behind it is then missing from the system.
+#[must_use]
+pub fn unknown_meta_dependencies(graph: &DependencyGraph) -> Vec<String> {
+    let mut known = super::endpoints::collect_endpoint_names(graph);
+    super::external::emit_lane_declarations(&mut String::new(), graph, &mut known);
+    known.extend(graph.meta_targets.keys().cloned());
+    let mut unknown = std::collections::BTreeMap::<&String, Vec<&String>>::new();
+    for (consumer, dependencies) in &graph.meta_targets {
+        for dependency in dependencies {
+            // `<name>-quick` is the same recipe without its prerequisites. The
+            // generated graph has no such shortcut, so the name says nothing.
+            if !dependency.ends_with("-quick")
+                && !dependency.contains("${")
+                && !known.contains(dependency)
+            {
+                unknown.entry(dependency).or_default().push(consumer);
+            }
+        }
+    }
+    unknown
+        .into_iter()
+        .map(|(name, mut consumers)| {
+            consumers.sort();
+            let consumers: Vec<_> = consumers.into_iter().map(String::as_str).collect();
+            format!("{name} <- {}", consumers.join(" "))
+        })
+        .collect()
+}
+
 /// Phase two of the meta targets: adds the dependency edges.
 pub(super) fn emit_meta_dependencies(
     out: &mut String,

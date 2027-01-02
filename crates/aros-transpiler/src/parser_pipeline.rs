@@ -19,6 +19,7 @@ use super::{
     safe_build_tree_output_directory, sanitize_ident, select_target_invocations,
     selects_companion_isa, wildcard_c_sources,
 };
+use crate::arch_sources::bind_declaration_context;
 use crate::capability::configure::{self, Product, Rejection};
 
 #[path = "parser_pipeline/build_macro_declarations.rs"]
@@ -375,7 +376,7 @@ pub(super) fn parse_mmakefile_impl(
                         dirs,
                         root,
                     );
-                crate::arch_sources::bind_declaration_context(
+                bind_declaration_context(
                     &mut declarations,
                     &native_joined,
                     &native_scope,
@@ -425,13 +426,11 @@ pub(super) fn parse_mmakefile_impl(
             ),
         }
     } else {
-        let (mut declarations, rejected) = collect_arch_sources(&joined, &rel_dir, target);
-        crate::arch_sources::bind_declaration_context(
-            &mut declarations,
-            &joined,
-            &scope,
-            &rel_dir,
-        )?;
+        let text = crate::make_opts::with_literal_option_files(&joined, &rel_dir, root, target);
+        let (mut declarations, rejected) = collect_arch_sources(&text, &rel_dir, target);
+        let own = (text != joined).then(|| crate::make_vars::collect_vars_impl(&text, target).0);
+        let scope = own.as_ref().unwrap_or(&scope);
+        bind_declaration_context(&mut declarations, &text, scope, &rel_dir)?;
         (declarations, rejected)
     };
     // The defines an architecture include declaration carries travel with its
@@ -1653,6 +1652,10 @@ pub(super) fn parse_mmakefile_impl(
     let mut make_meta_providers = Vec::new();
     meta_rules.extend(crate::capability::configure_package::meta_rules(
         &configure_builds,
+    ));
+    meta_rules.extend(crate::packages::compress_rules(
+        &joined,
+        package_line_states,
     ));
     let implicit_meta_rule_count = meta_rules.len();
     native_graph_errors.extend(post_processing::collect_meta_rules(

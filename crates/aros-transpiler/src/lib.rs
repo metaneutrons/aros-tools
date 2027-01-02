@@ -99,7 +99,7 @@ pub use default_link_set::{
 pub use fetch::FetchDecl;
 pub use flags::FlagSet;
 pub use flexcat::FlexCatSourceDecl;
-pub use generator::{generate_cmake, generated_header};
+pub use generator::{generate_cmake, generated_header, unknown_meta_dependencies};
 pub use genmodule_linklibs::{GeneratedLinklibSources, resolve_generated_linklib_sources};
 pub use graph::DependencyGraph;
 pub use icons::{IconSet, IconTarget};

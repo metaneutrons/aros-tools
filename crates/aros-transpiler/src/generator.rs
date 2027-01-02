@@ -11,7 +11,9 @@ mod meta;
 mod rules;
 mod rust;
 mod targets;
+
 pub use header::{generated_header, native_release_options};
+pub use meta::unknown_meta_dependencies;
 
 /// Names reserved by typed CMake producers, also used before normalization.
 pub(crate) fn concrete_endpoint_names(graph: &DependencyGraph) -> HashSet<String> {

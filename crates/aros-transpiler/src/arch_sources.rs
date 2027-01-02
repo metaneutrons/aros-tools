@@ -165,9 +165,12 @@ fn collect_file_vars(
     undecided: &mut Vec<String>,
     raw: &mut HashMap<String, String>,
 ) -> HashMap<String, Vec<String>> {
+    use crate::make_vars::ConditionalTruth;
+
     let mut vars: HashMap<String, Vec<String>> = HashMap::new();
     let mut pending: Option<String> = None;
     let mut stack: Vec<Branch> = Vec::new();
+    let mut scope = None;
 
     for (number, line) in content.lines().enumerate() {
         let trimmed = line.trim();
@@ -186,7 +189,22 @@ fn collect_file_vars(
                     // is irrelevant and must not be reported.
                     Branch::Inactive
                 } else {
-                    match decide_condition(word, rest, &vars, target) {
+                    let decided = decide_condition(word, rest, &vars, target).or_else(|| {
+                        // Functions are left to the evaluator every other
+                        // reader of the recipe uses.
+                        let selected = target?;
+                        let scope = scope.get_or_insert_with(|| {
+                            crate::make_vars::collect_vars_impl(content, Some(selected)).0
+                        });
+                        match crate::make_vars::evaluate_conditional(
+                            word, rest, scope, selected, number,
+                        ) {
+                            ConditionalTruth::True => Some(true),
+                            ConditionalTruth::False => Some(false),
+                            ConditionalTruth::Unknown => None,
+                        }
+                    });
+                    match decided {
                         Some(true) => Branch::Active,
                         Some(false) => Branch::Inactive,
                         None => {
@@ -773,6 +791,31 @@ pub(crate) fn bind_declaration_context(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn a_condition_with_a_function_selects_sources() {
+        let target = TargetContext {
+            cpu: Some("x86_64".to_owned()),
+            ..TargetContext::default()
+        };
+        let sources = |flags: &str| {
+            let text = format!(
+                "{flags}\nFILES := init\n\
+                 ifneq (,$(findstring DFAST,$(USER_CPPFLAGS)))\nFILES += fast\nendif\n\
+                 %build_archspecific mainmmake=m modname=m maindir=m arch=x86_64 files=$(FILES)\n"
+            );
+            let (decls, skipped) =
+                collect_arch_sources(&text, &PathBuf::from("arch/demo"), Some(&target));
+            (decls[0].files.clone(), skipped.len())
+        };
+        assert_eq!(
+            sources("USER_CPPFLAGS := -DFAST"),
+            (vec!["init".into(), "fast".into()], 0)
+        );
+        assert_eq!(sources("USER_CPPFLAGS := -DSLOW"), (vec!["init".into()], 0));
+        // What an include may have set stays undecided.
+        assert_eq!(sources("include $(OTHER)"), (vec!["init".into()], 1));
+    }
 
     const EXEC_X86_64: &str = r"
 FILES  := \

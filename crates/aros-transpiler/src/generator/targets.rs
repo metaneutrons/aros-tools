@@ -91,13 +91,15 @@ pub(super) fn emit_concrete_targets(
             continue;
         }
         // Read by aros_apply_includes() for every object this macro adds.
-        if !target.quote_include_dirs.is_empty() {
-            let dirs: Vec<String> = target
-                .quote_include_dirs
-                .iter()
-                .map(|dir| cmake_arg(dir))
-                .collect();
-            writeln!(out, "set(AROS_QUOTE_INCLUDES {})", dirs.join(" ")).unwrap();
+        let include_roles = [
+            ("AROS_QUOTE_INCLUDES", &target.quote_include_dirs),
+            ("AROS_LATE_INCLUDES", &target.late_include_dirs),
+        ];
+        for (variable, dirs) in include_roles {
+            if !dirs.is_empty() {
+                let dirs: Vec<String> = dirs.iter().map(|dir| cmake_arg(dir)).collect();
+                writeln!(out, "set({variable} {})", dirs.join(" ")).unwrap();
+            }
         }
         writeln!(out, "{macro_name}(").unwrap();
         writeln!(out, "    TARGET {}", target.target_name).unwrap();
@@ -395,8 +397,10 @@ pub(super) fn emit_concrete_targets(
         }
 
         writeln!(out, ")").unwrap();
-        if !target.quote_include_dirs.is_empty() {
-            writeln!(out, "unset(AROS_QUOTE_INCLUDES)").unwrap();
+        for (variable, dirs) in include_roles {
+            if !dirs.is_empty() {
+                writeln!(out, "unset({variable})").unwrap();
+            }
         }
         if target.resident_entry {
             writeln!(
