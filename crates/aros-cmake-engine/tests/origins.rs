@@ -26,6 +26,12 @@ aros_record_origin(TARGET foreign FILES "${SYS}/a \"quoted\" name" RECIPE_DIRECT
 aros_record_tree_origin(TARGET tree SOURCE "${AROS_SOURCE_DIR}/in"
     DESTINATION "${SYS}/Docs" ONLY x y EXCEPT .bak)
 
+aros_record_installed_origin(TARGET install RECIPE_DIRECTORY "arch/boot"
+    MANIFEST "${CMAKE_BINARY_DIR}/installed.txt" SOURCE "${AROS_PORTS_DIR}/zip")
+aros_record_engine_origin("${SYS}/include/deep.h" "${AROS_SOURCE_DIR}/rom/include/a/deep.h")
+aros_record_engine_origin("${SYS}/include/top.h" "${AROS_SOURCE_DIR}/top.h")
+aros_record_engine_origin("${CMAKE_BINARY_DIR}/gen/deep.h" "${AROS_SOURCE_DIR}/rom/include/a/deep.h")
+
 file(WRITE "${AROS_PORTS_DIR}/zip/zip-1/main.c" "int main(void) { return 0; }\n")
 add_executable(dos "${AROS_PORTS_DIR}/zip/zip-1/main.c")
 set_target_properties(dos PROPERTIES OUTPUT_NAME "dos.library"
@@ -86,6 +92,10 @@ fn every_kind_of_output_below_sys_is_recorded() {
     fs::create_dir_all(root.join("source/rom/dos")).unwrap();
     fs::write(root.join("source/rom/dos/dos.conf"), "").unwrap();
     fs::write(root.join("source/a b.font"), "font").unwrap();
+    fs::create_dir_all(root.join("source/rom/include")).unwrap();
+    for recipe in ["source/mmakefile.src", "source/rom/include/mmakefile.src"] {
+        fs::write(root.join(recipe), "").unwrap();
+    }
     fs::write(root.join("CMakeLists.txt"), PROJECT).unwrap();
     let records = configure(&root);
     assert_eq!(records, configure(&root), "a second run changes nothing");
@@ -118,6 +128,22 @@ fn every_kind_of_output_below_sys_is_recorded() {
     assert_eq!(tree["destination"], path("SYS/Docs"));
     assert_eq!(tree["only"], serde_json::json!(["x", "y"]));
     assert_eq!(tree["except"], serde_json::json!([".bak"]));
+    let install = of("install");
+    assert_eq!(install["directory"], "arch/boot");
+    assert_eq!(install["manifest"], path("installed.txt"));
+    assert_eq!(install["source"], path("Ports/zip"));
+    let made: Vec<_> = records
+        .iter()
+        .filter(|r| r["kind"] == "generated")
+        .collect();
+    assert_eq!(
+        made.len(),
+        1,
+        "only a file below SYS with a recipe above it"
+    );
+    assert_eq!(made[0]["destination"], path("SYS/include/deep.h"));
+    assert_eq!(made[0]["directory"], "rom/include");
+    assert!(made[0]["target"].is_null());
     let dos = records
         .iter()
         .find(|r| r["kind"] == "linked" && r["target"] == "dos")
@@ -146,4 +172,44 @@ fn every_kind_of_output_below_sys_is_recorded() {
     assert_eq!(archives[0]["destination"], path("Ports/zip"));
     assert!(archives[1]["port"].is_null());
     assert_eq!(archives[1]["destination"], path("downloads/pci.ids"));
+}
+
+#[test]
+fn the_stamp_of_a_header_group_lists_the_staged_headers() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("port/sub")).unwrap();
+    for header in ["port/b.h", "port/a.h", "port/left-out.h", "port/sub/deep.h"] {
+        fs::write(root.join(header), header).unwrap();
+    }
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("engine/StageHeaderGlob.cmake");
+    let sdk = root.join("SYS/include");
+    for (pattern, expected) in [("*.h", vec!["port/a.h", "port/b.h"]), ("*.hpp", vec![])] {
+        let stamp = root.join("stamp");
+        let output = Command::new("cmake")
+            .args([
+                format!("-DAROS_STAGE_HEADERS_SOURCE={}/port", root.display()),
+                "-DAROS_STAGE_HEADERS_DEST=port".to_owned(),
+                format!("-DAROS_STAGE_HEADERS_PATTERN={pattern}"),
+                "-DAROS_STAGE_HEADERS_EXCLUDES=left-out.h".to_owned(),
+                "-DAROS_STAGE_HEADERS_FLATTEN=0".to_owned(),
+                format!("-DAROS_STAGE_HEADERS_SDK_ROOT={}", sdk.display()),
+                format!("-DAROS_STAGE_HEADERS_GEN_ROOT={}/gen", root.display()),
+                format!("-DAROS_STAGE_HEADERS_STAMP={}", stamp.display()),
+            ])
+            .arg("-P")
+            .arg(&script)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let listed = fs::read_to_string(stamp).unwrap();
+        let listed: Vec<_> = listed.lines().map(Path::new).collect();
+        let expected: Vec<_> = expected.iter().map(|header| sdk.join(header)).collect();
+        assert_eq!(listed, expected);
+        assert!(listed.iter().all(|header| header.is_file()));
+    }
 }

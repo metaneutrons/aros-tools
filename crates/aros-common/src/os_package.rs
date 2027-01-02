@@ -214,7 +214,7 @@ impl Slices {
         // A file several recipes make belongs to the packages of all of them.
         let by_target: BTreeSet<Owner> = origins
             .iter()
-            .filter_map(|origin| self.targets.get(&origin.target))
+            .filter_map(|origin| self.targets.get(origin.target.as_ref()?))
             .flatten()
             .copied()
             .collect();

@@ -6,6 +6,7 @@ use std::path::{Component, Path, PathBuf};
 #[derive(Debug)]
 pub struct FileTransaction {
     inner: DurableFileSet,
+    written: Vec<PathBuf>,
 }
 
 impl FileTransaction {
@@ -18,6 +19,7 @@ impl FileTransaction {
         };
         Ok(Self {
             inner: DurableFileSet::new(publication_journal_path(&absolute, "genmodule")?)?,
+            written: Vec::new(),
         })
     }
 
@@ -107,6 +109,7 @@ impl FileTransaction {
         let anchor = root.join(".aros-genmodule-publication-root");
         Ok(Self {
             inner: DurableFileSet::new(publication_journal_path(&anchor, "genmodule")?)?,
+            written: Vec::new(),
         })
     }
 
@@ -115,7 +118,13 @@ impl FileTransaction {
     }
 
     pub fn stage_write(&mut self, path: &Path, contents: &[u8]) -> std::io::Result<bool> {
+        self.written.push(path.to_path_buf());
         self.inner.stage_write(path, contents)
+    }
+
+    /// Paths staged since the last call, also those with unchanged contents.
+    pub fn take_written(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.written)
     }
 
     pub fn stage_remove(&mut self, path: &Path) -> std::io::Result<bool> {

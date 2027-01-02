@@ -1,6 +1,7 @@
 # Closed source-owned host-C header aggregates. No implicit include mirrors.
 include_guard(GLOBAL)
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/DirectorySetup.cmake")
 
 function(_aros_aggregate_path root path must_exist)
@@ -118,6 +119,8 @@ function(aros_host_header_aggregate)
     add_custom_target("${HA_NAME}")
     set_property(TARGET "${HA_NAME}" PROPERTY AROS_HEADER_AGGREGATE_TOOL "${_tool}")
     set_property(TARGET "${HA_NAME}" PROPERTY AROS_HEADER_AGGREGATE_COUNT 0)
+    aros_origin_recipe_directory(_directory "${HA_SOURCE}")
+    set_property(TARGET "${HA_NAME}" PROPERTY AROS_RECIPE_DIRECTORY "${_directory}")
 endfunction()
 
 function(aros_host_header_aggregate_output)
@@ -183,4 +186,7 @@ function(aros_host_header_aggregate_output)
         COMMENT "Generating source-owned ${HO_HEADER}" VERBATIM)
     add_custom_target("aros-header-aggregate-output-${_id}" DEPENDS ${_outputs})
     add_dependencies("${HO_NAME}" "aros-header-aggregate-output-${_id}")
+    get_target_property(_directory "${HO_NAME}" AROS_RECIPE_DIRECTORY)
+    aros_record_origin(TARGET "${HO_NAME}" RECIPE_DIRECTORY "${_directory}"
+        FILES "${_primary}")
 endfunction()

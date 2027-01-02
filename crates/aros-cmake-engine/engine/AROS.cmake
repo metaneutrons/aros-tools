@@ -204,8 +204,8 @@ add_custom_command(
 add_custom_target(aros-c-startup DEPENDS "${_aros_c_startup_output}")
 add_dependencies(aros-c-startup aros-c-startup-objects)
 set(AROS_C_STARTUP_TARGET "aros-c-startup")
-aros_record_origin(TARGET aros-c-startup RECIPE_DIRECTORY compiler/startup
-    FILES "${_aros_c_startup_output}")
+aros_record_engine_origin("${_aros_c_startup_output}"
+    "${AROS_SOURCE_DIR}/compiler/startup/startup.c")
 
 # The native driver adds detach.o for a declared detached program. Keep this
 # separate from startup.o: ordinary programs and usestartup=no must not inherit
@@ -224,8 +224,8 @@ add_custom_command(
 add_custom_target(aros-c-detach DEPENDS "${_aros_c_detach_output}")
 add_dependencies(aros-c-detach aros-c-detach-objects)
 set(AROS_C_DETACH_TARGET "aros-c-detach")
-aros_record_origin(TARGET aros-c-detach RECIPE_DIRECTORY compiler/startup
-    FILES "${_aros_c_detach_output}")
+aros_record_engine_origin("${_aros_c_detach_output}"
+    "${AROS_SOURCE_DIR}/compiler/startup/detach.c")
 
 # AROS' normal clang++ driver adds this object to C++ links.  Locked CMake
 # consumers deliberately use the prefix-owned ld.lld directly, so the
@@ -259,8 +259,8 @@ if(AROS_CROSS_TOOLCHAIN_ROOT)
     add_custom_target(aros-cxx-startup DEPENDS "${_aros_cxx_startup_output}")
     add_dependencies(aros-cxx-startup aros-cxx-startup-objects)
     set(AROS_CXX_STARTUP_TARGET "aros-cxx-startup")
-    aros_record_origin(TARGET aros-cxx-startup RECIPE_DIRECTORY compiler/startup
-        FILES "${_aros_cxx_startup_output}")
+    aros_record_engine_origin("${_aros_cxx_startup_output}"
+        "${AROS_SOURCE_DIR}/compiler/startup/cxx-startup.c")
 endif()
 endif()
 
@@ -983,6 +983,9 @@ function(aros_copy_includes)
                 if(CI_FLATTEN)
                     list(APPEND _glob_args FLATTEN)
                 endif()
+                if(CI_RECIPE_DIRECTORY)
+                    list(APPEND _glob_args RECIPE_DIRECTORY "${CI_RECIPE_DIRECTORY}")
+                endif()
                 _aros_materialize_deferred_header_glob(${_glob_args})
                 continue()
             endif()
@@ -1027,6 +1030,9 @@ function(aros_copy_includes)
                 "${CI_NAME}|${_header_path}|${_source}")
             set_property(GLOBAL APPEND PROPERTY AROS_STAGED_HEADER_BINDINGS
                 "${_header_path}|${CI_NAME}|${_copy_hash}|${_source}")
+            aros_record_origin(TARGET "${CI_NAME}"
+                RECIPE_DIRECTORY "${CI_RECIPE_DIRECTORY}"
+                FILES "${_sdk_output}" SOURCES "${_source}")
             # Unlike a glob, an explicit port header has a stable name at
             # configure time.  Materialising it now preserves the historic
             # owner edge (for example ports-includes -> bzlib.h) while the
@@ -1102,6 +1108,9 @@ function(aros_copy_includes)
                 RECIPE_DIRECTORY "${CI_RECIPE_DIRECTORY}"
                 FILES "${AROS_SDK_INCLUDE_DIR}/${_header_path}"
                 SOURCES "${SRC_ABS}/${rel}")
+        else()
+            aros_record_engine_origin(
+                "${AROS_SDK_INCLUDE_DIR}/${_header_path}" "${SRC_ABS}/${rel}")
         endif()
         if(CI_NAME)
             set_property(GLOBAL APPEND PROPERTY AROS_STAGED_HEADER_BINDINGS
@@ -1315,7 +1324,7 @@ endfunction()
 # instead of letting cache state decide which headers enter the graph.
 function(_aros_materialize_deferred_header_glob)
     set(options FLATTEN OPTIONAL_LITERAL)
-    set(oneValueArgs NAME SOURCE DEST PATTERN FETCH)
+    set(oneValueArgs NAME SOURCE DEST PATTERN FETCH RECIPE_DIRECTORY)
     set(multiValueArgs EXCLUDES)
     cmake_parse_arguments(DHG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -1398,6 +1407,9 @@ function(_aros_materialize_deferred_header_glob)
             COMMENT "Staging fetched header group ${DHG_NAME}"
             VERBATIM)
         add_custom_target("${_copy_target}" DEPENDS "${_stamp}")
+        aros_record_installed_origin(TARGET "${DHG_NAME}"
+            RECIPE_DIRECTORY "${DHG_RECIPE_DIRECTORY}"
+            MANIFEST "${_stamp}" SOURCE "${DHG_SOURCE}")
     endif()
     add_dependencies("${DHG_NAME}" "${_copy_target}")
 endfunction()
@@ -1688,6 +1700,7 @@ function(aros_stage_header)
     foreach(root "${AROS_SDK_INCLUDE_DIR}" "${AROS_GENINC_DIR}")
         configure_file("${src}" "${root}/${SH_DEST}" COPYONLY)
     endforeach()
+    aros_record_engine_origin("${AROS_SDK_INCLUDE_DIR}/${SH_DEST}" "${src}")
     get_property(count GLOBAL PROPERTY AROS_STAGED_HEADERS)
     math(EXPR count "${count} + 1")
     set_property(GLOBAL PROPERTY AROS_STAGED_HEADERS ${count})
@@ -3824,6 +3837,9 @@ function(aros_build_external_cmake)
         list(APPEND _build_command --target ${EC_BUILD_TARGETS})
         foreach(_component IN LISTS EC_INSTALL_COMPONENTS)
             list(APPEND _install_commands COMMAND ${_external_cmake} --install "${_binary}" --component "${_component}")
+            aros_record_installed_origin(TARGET "${EC_MMAKE_ID}"
+                RECIPE_DIRECTORY "${EC_RECIPE_DIRECTORY}" SOURCE "${EC_SOURCE_DIR}"
+                MANIFEST "${_binary}/install_manifest_${_component}.txt")
         endforeach()
         list(APPEND _install_commands COMMAND "${CMAKE_COMMAND}" -E make_directory "${_prefix}/lib")
         foreach(_library IN LISTS _library_products)
@@ -3833,6 +3849,10 @@ function(aros_build_external_cmake)
         endforeach()
     else()
         list(APPEND _install_commands COMMAND ${_external_cmake} --install "${_binary}")
+        # The products are only a part of what the project installs.
+        aros_record_installed_origin(TARGET "${EC_MMAKE_ID}"
+            RECIPE_DIRECTORY "${EC_RECIPE_DIRECTORY}" SOURCE "${EC_SOURCE_DIR}"
+            MANIFEST "${_binary}/install_manifest.txt")
     endif()
     aros_nested_build_pool(_pool)
     add_custom_command(
@@ -4097,6 +4117,7 @@ function(aros_generate_bison_output)
 endfunction()
 
 # aros_transform_header(NAME <mmake> INPUT <file> OUTPUT <file>
+#                       [RECIPE_DIRECTORY <src-relative dir>]
 #                       [COPY_ONLY | [WHOLE_LINE_CONTAINING] MATCH <literal> REPLACEMENT <literal> |
 #                        SUBSTITUTIONS <token replacement...>]
 #                       [DEPENDS <fetch-targets...>]
@@ -4106,7 +4127,8 @@ endfunction()
 # transpiler can prove safe: a line-anchored literal sed substitution.  The
 # output is a normal Ninja product, never a configure-time placeholder.
 function(aros_transform_header)
-    set(oneValueArgs NAME INPUT OUTPUT MATCH REPLACEMENT GENERATED_INPUT_OWNER)
+    set(oneValueArgs NAME INPUT OUTPUT MATCH REPLACEMENT GENERATED_INPUT_OWNER
+        RECIPE_DIRECTORY)
     set(multiValueArgs DEPENDS CONSUMERS SUBSTITUTIONS)
     cmake_parse_arguments(PARSE_ARGV 0 TH "COPY_ONLY;WHOLE_LINE_CONTAINING" "${oneValueArgs}" "${multiValueArgs}")
 
@@ -4416,6 +4438,8 @@ function(aros_transform_header)
     endif()
     add_custom_target("${_output_owner}" DEPENDS "${_output}")
     add_dependencies("${TH_NAME}" "${_output_owner}")
+    aros_record_origin(TARGET "${TH_NAME}" RECIPE_DIRECTORY "${TH_RECIPE_DIRECTORY}"
+        FILES "${_output}" SOURCES "${_input}")
 
     foreach(_consumer IN LISTS TH_CONSUMERS)
         if(NOT TARGET "${_consumer}")

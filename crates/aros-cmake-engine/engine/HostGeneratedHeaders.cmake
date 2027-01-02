@@ -19,6 +19,8 @@
 include_guard(GLOBAL)
 include(CMakeParseArguments)
 
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
+
 # aros_host_generated_header(TOOL <name> SOURCE <file> HEADER <relative>
 #                            [ARGUMENTS <args...>])
 function(aros_host_generated_header)
@@ -93,6 +95,7 @@ function(aros_host_generated_header)
         COMMENT "Generating ${HG_HEADER} with ${HG_TOOL}"
         VERBATIM)
     add_custom_target("aros-host-header-${_stamp_id}" ALL DEPENDS ${_outputs})
+    aros_record_engine_origin("${_primary}" "${HG_SOURCE}")
     set_property(GLOBAL APPEND PROPERTY AROS_HOST_HEADER_TARGETS
         "aros-host-header-${_stamp_id}")
     # Everything that compiles may include it, so make the SDK header lane wait.

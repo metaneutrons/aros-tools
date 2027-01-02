@@ -84,6 +84,10 @@ An empty list or `null` means that the build does not know the answer. Several
 origins or providers mean that it cannot decide between them. The command prints
 every file of unknown origin and does not stop because of them.
 
+`target` in `origins` is `null` if the build makes the file without a metatarget.
+This applies to most headers of the SDK. The source directory is known, so rules
+with `sources` work for these files.
+
 `archives` covers the sources of the file itself, not those of a static library
 it is linked with. `required` and `named` are empty for a compressed package. The
 file belongs to exactly this tree: after a new build, create it again.

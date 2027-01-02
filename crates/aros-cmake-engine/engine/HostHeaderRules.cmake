@@ -7,6 +7,8 @@
 include_guard(GLOBAL)
 include(CMakeParseArguments)
 
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
+
 # aros_host_header_rule(NAME <owner> SETUP_NAME <setup>
 #   TOOL_SOURCE <source> TOOL_OUTPUT <executable> SOURCE_WORKDIR <directory>
 #   HEADER <relative-header> PRIMARY_OUTPUT <geninc-header>
@@ -211,6 +213,9 @@ function(aros_host_header_rule)
         "${HHR_PRIMARY_OUTPUT}" "${HHR_SDK_OUTPUT}")
     add_dependencies("${_output_target}" "${HHR_SETUP_NAME}" "${_tool_target}")
     add_custom_target("${HHR_NAME}")
+    # The recipe runs the tool in its own directory.
+    aros_record_origin(TARGET "${HHR_NAME}" RECIPE_DIRECTORY "${HHR_SOURCE_WORKDIR}"
+        FILES "${HHR_SDK_OUTPUT}")
     add_dependencies("${HHR_NAME}" "${HHR_SETUP_NAME}" "${_output_target}")
 endfunction()
 

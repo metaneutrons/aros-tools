@@ -1,11 +1,13 @@
 cmake_minimum_required(VERSION 3.22)
 include_guard(GLOBAL)
 
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
+
 # Register one source-proven, literal-only text product. Operations are kept
 # in a private JSON file so their contents never pass through CMake's command
 # list or shell-escaping layers.
 function(aros_transform_source_text)
-    set(_one_value_args NAME INPUT OUTPUT FETCH OPERATIONS_JSON MODE)
+    set(_one_value_args NAME INPUT OUTPUT FETCH OPERATIONS_JSON MODE RECIPE_DIRECTORY)
     cmake_parse_arguments(PARSE_ARGV 0 ST "" "${_one_value_args}" "")
     if(ST_UNPARSED_ARGUMENTS OR ST_KEYWORDS_MISSING_VALUES OR
        NOT ST_NAME OR NOT ST_INPUT OR NOT ST_OUTPUT OR NOT ST_FETCH OR
@@ -259,6 +261,8 @@ function(aros_transform_source_text)
         COMMENT "Transforming source text ${_output}"
         VERBATIM)
     add_custom_target("${_product_target}" DEPENDS "${_output}")
+    aros_record_origin(TARGET "${ST_NAME}" RECIPE_DIRECTORY "${ST_RECIPE_DIRECTORY}"
+        FILES "${_output}" SOURCES "${_input}")
     add_dependencies("${_product_target}" "${ST_FETCH}")
     add_dependencies("${ST_NAME}" "${_product_target}" "${ST_FETCH}")
     set_property(GLOBAL PROPERTY "AROS_SOURCE_TEXT_OUTPUT_${_output_key}" "${ST_NAME}")

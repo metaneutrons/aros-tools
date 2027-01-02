@@ -49,9 +49,15 @@ enum Record {
         except: Vec<String>,
     },
     Generated {
-        target: String,
+        target: Option<String>,
         directory: Option<String>,
         destination: PathBuf,
+    },
+    Installed {
+        target: String,
+        directory: Option<String>,
+        manifest: PathBuf,
+        source: PathBuf,
     },
     Linked {
         target: String,
@@ -140,9 +146,10 @@ impl Build {
 
     /// Several recipes may declare one output. Those the build leaves out made
     /// nothing, unless there is no other.
-    fn keep_built<T>(&self, items: &mut Vec<T>, target: impl Fn(&T) -> &str) {
-        if items.iter().any(|item| self.built.contains(target(item))) {
-            items.retain(|item| self.built.contains(target(item)));
+    fn keep_built<T>(&self, items: &mut Vec<T>, target: impl Fn(&T) -> Option<&str>) {
+        let is_built = |item: &T| target(item).is_some_and(|target| self.built.contains(target));
+        if items.iter().any(is_built) {
+            items.retain(is_built);
         }
     }
 }
@@ -192,7 +199,7 @@ pub fn join(build_dir: &Path, tree: &MediaTreeInventory) -> Result<Vec<OriginFil
         )?;
     }
     for claims in claims.values_mut() {
-        build.keep_built(claims, |claim| &claim.origin.target);
+        build.keep_built(claims, |claim| claim.origin.target.as_deref());
     }
 
     let mut files = Vec::with_capacity(tree.files.len());
@@ -200,7 +207,7 @@ pub fn join(build_dir: &Path, tree: &MediaTreeInventory) -> Result<Vec<OriginFil
         let mut claims = claims.remove(&file.relative).unwrap_or_default();
         if claims.is_empty() {
             claims = generators(&generated, &file.relative);
-            build.keep_built(&mut claims, |claim| &claim.origin.target);
+            build.keep_built(&mut claims, |claim| claim.origin.target.as_deref());
         }
         files.push(describe(&file.relative, claims));
     }
@@ -250,7 +257,7 @@ fn read_record(
     generated: &mut Vec<(String, Claim)>,
     modules: &mut Vec<NamedModule>,
 ) -> Result<()> {
-    let claim = |target, source| Claim {
+    let claim = |target: Option<String>, source| Claim {
         origin: Origin { target, source },
         archives: BTreeSet::new(),
         module: None,
@@ -266,7 +273,7 @@ fn read_record(
             sources,
             members,
         } => {
-            let mut claim = claim(target, directory);
+            let mut claim = claim(Some(target), directory);
             claim.archives = build.archives_of(&sources);
             claim
                 .archives
@@ -287,7 +294,7 @@ fn read_record(
             let Some(below) = build.relative(&destination) else {
                 return Ok(());
             };
-            let claim = claim(target, directory);
+            let claim = claim(Some(target), directory);
             let prefix = if below.is_empty() {
                 below
             } else {
@@ -314,6 +321,31 @@ fn read_record(
                 generated.push((below, claim(target, directory)));
             }
         }
+        Record::Installed {
+            target,
+            directory,
+            manifest,
+            source,
+        } => {
+            let text = match fs::read_to_string(&manifest) {
+                Ok(text) => text,
+                // The build left the recipe out.
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                Err(error) => {
+                    return Err(error)
+                        .into_diagnostic()
+                        .wrap_err_with(|| format!("cannot read {}", manifest.display()));
+                }
+            };
+            let mut claim = claim(Some(target), directory);
+            claim.archives = build.archives_of(&[source]);
+            for path in text
+                .lines()
+                .filter_map(|line| build.relative(Path::new(line)))
+            {
+                claims.entry(path).or_default().push(claim.clone());
+            }
+        }
         Record::Linked {
             target,
             directory,
@@ -323,7 +355,7 @@ fn read_record(
             config,
             config_override,
         } => {
-            let mut claim = claim(target.clone(), directory);
+            let mut claim = claim(Some(target.clone()), directory);
             claim.archives = build.archives_of(&sources);
             if let (Some(name), Some(config)) = (module, config) {
                 let stem = Path::new(&name).file_stem().unwrap_or_default();
@@ -444,7 +476,7 @@ fn add_dependencies(
     let providers: BTreeMap<String, Vec<Provider>> = by_base
         .into_iter()
         .map(|(base, mut modules)| {
-            build.keep_built(&mut modules, |module| &module.target);
+            build.keep_built(&mut modules, |module| Some(&module.target));
             // A plug-in may have a base of the same name, but nobody opens it.
             if modules.iter().any(NamedModule::is_opened_by_name) {
                 modules.retain(NamedModule::is_opened_by_name);

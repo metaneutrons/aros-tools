@@ -308,7 +308,7 @@ fn origin_list(tree: &MediaTreeInventory, origins: &[(&str, &[(&str, &str)])]) -
             origins: origins
                 .iter()
                 .map(|(target, source)| Origin {
-                    target: (*target).into(),
+                    target: Some((*target).into()),
                     source: (!source.is_empty()).then(|| (*source).into()),
                 })
                 .collect(),

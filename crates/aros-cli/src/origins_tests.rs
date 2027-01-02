@@ -78,7 +78,8 @@ impl Fixture {
 
 fn targets(files: &[OriginFile], path: &str) -> Vec<String> {
     let file = files.iter().find(|file| file.path == path).unwrap();
-    file.origins.iter().map(|o| o.target.clone()).collect()
+    let target = |origin: &Origin| origin.target.clone().unwrap_or_default();
+    file.origins.iter().map(target).collect()
 }
 
 fn find<'a>(files: &'a [OriginFile], path: &str) -> &'a OriginFile {
@@ -151,6 +152,56 @@ fn a_generator_claims_what_no_other_recipe_names() {
     assert_eq!(targets(&files, "Devs/deep/b"), ["libs"]);
     assert_eq!(targets(&files, "Devs/known"), ["libs"]);
     assert_eq!(targets(&files, "disk.info"), ["libs"]);
+}
+
+#[test]
+fn a_header_the_engine_makes_has_a_source_but_no_target() {
+    let mut fixture = Fixture::new();
+    for header in ["own.h", "both.h"] {
+        fixture.write(&format!("build/SYS/include/{header}"), header);
+        let record = json!({
+            "kind": "generated", "target": null, "directory": "compiler/include",
+            "destination": fixture.path(&format!("build/SYS/include/{header}")),
+        });
+        fixture.records.push(record);
+    }
+    fixture.files("used", &["build/SYS/include/both.h"], &[]);
+    let files = fixture.join().unwrap();
+    assert_eq!(
+        find(&files, "include/own.h").origins,
+        [Origin {
+            target: None,
+            source: Some("compiler/include".into()),
+        }]
+    );
+    assert_eq!(targets(&files, "include/both.h"), ["used"]);
+}
+
+#[test]
+fn an_installation_claims_the_files_it_lists() {
+    let mut fixture = Fixture::new();
+    for file in ["lib/a.mod", "lib/other"] {
+        fixture.write(&format!("build/SYS/{file}"), file);
+    }
+    for (target, manifest) in [("used", "build/installed"), ("libs", "build/never-built")] {
+        let record = json!({
+            "kind": "installed", "target": target, "directory": "arch/boot",
+            "manifest": fixture.path(manifest), "source": fixture.path("build/Ports/grub/grub-2.16"),
+        });
+        fixture.records.push(record);
+    }
+    let archive = json!({
+        "kind": "archive", "name": "grub-2.16", "port": "grub",
+        "destination": fixture.path("build/Ports/grub"),
+    });
+    fixture.records.push(archive);
+    let list = ["build/SYS/lib/a.mod", "build/SYS/lib/gone", "elsewhere"]
+        .map(|path| fixture.path(path).to_str().unwrap().to_owned());
+    fixture.write("build/installed", list.join("\n"));
+    let files = fixture.join().unwrap();
+    assert_eq!(targets(&files, "lib/a.mod"), ["used"]);
+    assert_eq!(find(&files, "lib/a.mod").archives[0].name, "grub-2.16");
+    assert!(targets(&files, "lib/other").is_empty());
 }
 
 #[test]

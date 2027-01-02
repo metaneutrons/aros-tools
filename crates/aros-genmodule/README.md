@@ -21,7 +21,8 @@ root: `<build>/SDK/include` and `<build>/include` both use `<build>`. Pass
 `--output-root <build>` when a target's include path does not fit
 that layout, such as `<build>/SYS/Developer/include`. The declared root must be
 a normalized path other than the filesystem root. The include directory and
-every optional `--output-gen`, `--output-linklib`, and `--output-libbases`
+every optional `--output-gen`, `--output-linklib`, `--output-libbases`, and
+`--output-origins`
 target must be strictly below it. Without `--output-root`, the inferred
 `--output-inc` behavior remains in effect. Optional outputs never change the
 journal/lock namespace.

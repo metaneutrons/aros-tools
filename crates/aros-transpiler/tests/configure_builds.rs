@@ -262,10 +262,9 @@ fn a_package_of_the_target_system_is_read_from_the_templates() {
     }
     graph.configure_builds = parsed.configure_builds;
     let cmake = generate_cmake(&graph);
-    assert!(
-        cmake.contains(
-            "aros_configure_package(\n    MMAKE_ID grub2-aros--build_and_install-quick\n"
-        )
-    );
+    assert!(cmake.contains(
+        "aros_configure_package(\n    MMAKE_ID grub2-aros--build_and_install-quick\n    \
+             RECIPE_DIRECTORY \"arch/all-pc/boot/grub2-aros\"\n"
+    ));
     assert!(cmake.contains("foreach(dep IN ITEMS \"grub2-aros--build_and_install-quick\""));
 }

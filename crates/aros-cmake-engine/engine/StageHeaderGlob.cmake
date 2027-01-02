@@ -54,11 +54,12 @@ if(NOT _matches)
     # exist during CMake configuration.
     get_filename_component(_stamp_dir "${_stamp}" DIRECTORY)
     file(MAKE_DIRECTORY "${_stamp_dir}")
-    file(TOUCH "${_stamp}")
+    file(WRITE "${_stamp}" "")
     return()
 endif()
 
-set(_staged 0)
+# The stamp lists the staged headers for Origins.cmake.
+set(_staged "")
 foreach(_relative IN LISTS _matches)
     if(_relative MATCHES "(^|/)\\.\\.(/|$)")
         message(FATAL_ERROR "fetched header path escapes source directory: ${_relative}")
@@ -98,18 +99,11 @@ foreach(_relative IN LISTS _matches)
                 "${_source}" "${_destination}"
             COMMAND_ERROR_IS_FATAL ANY)
     endforeach()
-    math(EXPR _staged "${_staged} + 1")
+    string(APPEND _staged "${_sdk_root}/${_header_path}\n")
 endforeach()
 
-if(_staged EQUAL 0)
-    # `filter-out` is allowed to remove every match, just like in the
-    # configure-time path above.
-    get_filename_component(_stamp_dir "${_stamp}" DIRECTORY)
-    file(MAKE_DIRECTORY "${_stamp_dir}")
-    file(TOUCH "${_stamp}")
-    return()
-endif()
-
+# `filter-out` may remove every match, just like in the configure-time path
+# above.
 get_filename_component(_stamp_dir "${_stamp}" DIRECTORY)
 file(MAKE_DIRECTORY "${_stamp_dir}")
-file(TOUCH "${_stamp}")
+file(WRITE "${_stamp}" "${_staged}")

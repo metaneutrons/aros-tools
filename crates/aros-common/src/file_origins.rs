@@ -49,8 +49,8 @@ pub struct OriginFile {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Origin {
-    /// Metatarget.
-    pub target: String,
+    /// Metatarget, unless the engine makes the file without one.
+    pub target: Option<String>,
     /// Directory of the mmakefile below the source root.
     pub source: Option<String>,
 }

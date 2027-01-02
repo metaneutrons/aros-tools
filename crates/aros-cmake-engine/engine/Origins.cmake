@@ -30,6 +30,22 @@ endif()
 #
 # A program fills the directory with files only it knows. Another record of a
 # file in there comes first.
+#
+# aros_record_installed_origin(TARGET <metatarget> [RECIPE_DIRECTORY <directory>]
+#                              MANIFEST <file> SOURCE <directory>)
+#
+# Only the build learns which files it installs from SOURCE. It writes their
+# absolute paths into MANIFEST, one on each line.
+#
+# aros_record_engine_origin(<file> <source>)
+#
+# The engine makes the file itself while it configures, and no metatarget is
+# known to do the same. The record names the directory of the recipe that
+# SOURCE belongs to. Another record of the file comes first.
+#
+# aros_record_source_origin(<file> <source>)
+#
+# The build compiles the file in place of SOURCE, which a fetched archive holds.
 
 set(AROS_ORIGINS_FILE "aros-origins.jsonl")
 
@@ -145,6 +161,59 @@ function(aros_record_generated_tree_origin target recipe_directory path)
     _aros_origin_append("{\"kind\":\"generated\",\"target\":${_target},\"directory\":${_directory},\"destination\":${_path}}")
 endfunction()
 
+function(aros_record_installed_origin)
+    cmake_parse_arguments(PARSE_ARGV 0 RO "" "TARGET;RECIPE_DIRECTORY;MANIFEST;SOURCE" "")
+    if(RO_UNPARSED_ARGUMENTS OR NOT RO_TARGET OR NOT RO_MANIFEST OR NOT RO_SOURCE)
+        message(FATAL_ERROR "aros_record_installed_origin: TARGET, MANIFEST and SOURCE are required")
+    endif()
+    _aros_origin_string(_target "${RO_TARGET}")
+    _aros_origin_directory(_directory "${RO_RECIPE_DIRECTORY}")
+    _aros_origin_string(_manifest "${RO_MANIFEST}")
+    _aros_origin_string(_source "${RO_SOURCE}")
+    _aros_origin_append("{\"kind\":\"installed\",\"target\":${_target},\"directory\":${_directory},\"manifest\":${_manifest},\"source\":${_source}}")
+endfunction()
+
+# The nearest directory above a source file that has a recipe.
+function(aros_origin_recipe_directory out source)
+    set(_root "${AROS_SOURCE_DIR}")
+    cmake_path(NORMAL_PATH _root)
+    cmake_path(NORMAL_PATH source)
+    set(_result "")
+    while(TRUE)
+        cmake_path(GET source PARENT_PATH source)
+        cmake_path(IS_PREFIX _root "${source}" _inside)
+        if(NOT _inside OR source STREQUAL _root)
+            break()
+        endif()
+        if(EXISTS "${source}/mmakefile.src" OR EXISTS "${source}/mmakefile")
+            set(_result "${source}")
+            break()
+        endif()
+    endwhile()
+    set(${out} "${_result}" PARENT_SCOPE)
+endfunction()
+
+function(aros_record_engine_origin file source)
+    set(_system "${CMAKE_BINARY_DIR}/SYS")
+    cmake_path(IS_PREFIX _system "${file}" NORMALIZE _inside)
+    if(NOT _inside)
+        return()
+    endif()
+    aros_origin_recipe_directory(_directory "${source}")
+    _aros_origin_directory(_directory "${_directory}")
+    if(_directory STREQUAL "null")
+        return()
+    endif()
+    cmake_path(NORMAL_PATH file)
+    _aros_origin_string(_path "${file}")
+    _aros_origin_append("{\"kind\":\"generated\",\"target\":null,\"directory\":${_directory},\"destination\":${_path}}")
+endfunction()
+
+function(aros_record_source_origin file source)
+    string(SHA256 _key "${file}")
+    set_property(GLOBAL PROPERTY "AROS_ORIGIN_SOURCE_${_key}" "${source}")
+endfunction()
+
 # Targets the build makes: the default target of MetaMake, the image, and the
 # packages with their members, as far as this architecture has them. The other
 # closure of the engine ends before the packages are attached.
@@ -175,12 +244,6 @@ endfunction()
 
 # Linked files are found here, because the directory of a module is settled only
 # after the closure of the default target is known.
-# A file that the build compiles in place of SOURCE, which a fetched archive holds.
-function(aros_record_source_origin file source)
-    string(SHA256 _key "${file}")
-    set_property(GLOBAL PROPERTY "AROS_ORIGIN_SOURCE_${_key}" "${source}")
-endfunction()
-
 function(aros_write_origins)
     set(_system "${CMAKE_BINARY_DIR}/SYS")
     set(_linked "")
