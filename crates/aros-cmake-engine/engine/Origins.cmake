@@ -175,6 +175,12 @@ endfunction()
 
 # Linked files are found here, because the directory of a module is settled only
 # after the closure of the default target is known.
+# A file that the build compiles in place of SOURCE, which a fetched archive holds.
+function(aros_record_source_origin file source)
+    string(SHA256 _key "${file}")
+    set_property(GLOBAL PROPERTY "AROS_ORIGIN_SOURCE_${_key}" "${source}")
+endfunction()
+
 function(aros_write_origins)
     set(_system "${CMAKE_BINARY_DIR}/SYS")
     set(_linked "")
@@ -217,6 +223,11 @@ function(aros_write_origins)
         endif()
         set(_fetched "")
         foreach(_source IN LISTS _sources)
+            string(SHA256 _key "${_source}")
+            get_property(_original GLOBAL PROPERTY "AROS_ORIGIN_SOURCE_${_key}")
+            if(_original)
+                set(_source "${_original}")
+            endif()
             cmake_path(IS_PREFIX AROS_PORTS_DIR "${_source}" _inside)
             if(_inside)
                 cmake_path(GET _source PARENT_PATH _source)

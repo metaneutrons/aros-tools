@@ -1,4 +1,5 @@
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 
 # aros_bind_python_output_consumers(
 #     OWNER <python-generator-owner>
@@ -571,6 +572,9 @@ function(aros_generate_python_outputs)
         # warning policy (_aros_relax_port_warning_policy). In-tree generators
         # use aros_generate_intree_script_outputs and stay strict.
         set_property(GLOBAL APPEND PROPERTY AROS_PORT_GENERATED_SOURCES ${_job_outputs})
+        foreach(_job_output IN LISTS _job_outputs)
+            aros_record_source_origin("${_job_output}" "${_source_root}/")
+        endforeach()
 
         foreach(_argument IN LISTS PJ_ARGUMENTS)
             if("${_argument}" MATCHES "[;$\\\r\n]")

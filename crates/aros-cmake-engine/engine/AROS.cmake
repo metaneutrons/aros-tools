@@ -2627,6 +2627,7 @@ function(_aros_port_source_proxy out_var source_stem language explicit_suffix)
     string(SHA256 _proxy_key "${_proxy}")
     set_property(GLOBAL PROPERTY "AROS_SOURCE_OBJECT_STEM_${_proxy_key}"
         "${_logical_stem}")
+    aros_record_source_origin("${_proxy}" "${source_stem}")
 
     get_property(_proxy_created GLOBAL PROPERTY
         "AROS_PORT_SOURCE_PROXY_${_source_hash}")

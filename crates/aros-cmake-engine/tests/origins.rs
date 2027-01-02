@@ -31,7 +31,10 @@ add_executable(dos "${AROS_PORTS_DIR}/zip/zip-1/main.c")
 set_target_properties(dos PROPERTIES OUTPUT_NAME "dos.library"
     RUNTIME_OUTPUT_DIRECTORY "${SYS}/Libs" AROS_CANONICAL_RUNTIME_NAME "dos.library"
     AROS_RECIPE_DIRECTORY "${AROS_SOURCE_DIR}/rom/dos")
-add_executable(progs-list "${AROS_PORTS_DIR}/zip/zip-1/main.c")
+# The engine compiles this file as long as the archive is not unpacked.
+file(WRITE "${CMAKE_BINARY_DIR}/proxy.c" "int main(void) { return 0; }\n")
+aros_record_source_origin("${CMAKE_BINARY_DIR}/proxy.c" "${AROS_PORTS_DIR}/zip/zip-1/src/late")
+add_executable(progs-list "${CMAKE_BINARY_DIR}/proxy.c")
 set_target_properties(progs-list PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${SYS}/C"
     AROS_LINK_DECLARATION_ID progs)
 add_executable(tool "${AROS_PORTS_DIR}/zip/zip-1/main.c")
@@ -137,6 +140,7 @@ fn every_kind_of_output_below_sys_is_recorded() {
     assert_eq!(copy["files"][0], path("SYS/Libs/dos-copy.library"));
     assert_eq!(of("progs")["file"], path("SYS/C/progs-list"));
     assert!(of("progs")["module"].is_null());
+    assert_eq!(of("progs")["sources"][0], path("Ports/zip/zip-1/src"));
     let archives: Vec<_> = records.iter().filter(|r| r["kind"] == "archive").collect();
     assert_eq!(archives[0]["port"], "zip");
     assert_eq!(archives[0]["destination"], path("Ports/zip"));
