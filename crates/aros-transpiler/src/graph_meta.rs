@@ -528,6 +528,8 @@ impl DependencyGraph {
                 self.copy_directories[*index].name.clone_from(action);
                 self.lifted_copy_aliases
                     .insert(owner.clone(), action.clone());
+                self.copy_action_owners
+                    .insert(action.clone(), owner.clone());
                 // Unlike siblings on a phony alias, these edges order the
                 // action itself after the shared external prerequisites.
                 self.meta_targets
