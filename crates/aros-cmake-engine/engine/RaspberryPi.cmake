@@ -8,19 +8,18 @@ endif()
 # Raspberry Pi model-specific boot payload
 # =============================================================================
 #
-# The mmake-era Pi path has two hand-written links which are intentionally
-# outside the generic module graph:
+# The Pi recipes have two hand-written links:
 #
 #   kernel/resource + exec + task -> core.elf
 #   Pi bootstrap + core.bin.o     -> aros-<cpu>-raspi.img
 #
-# The generic CMake transpilation already builds the Pi BSP package.  This
-# module brings the two remaining links into the modern graph and stages a
+# The transpiler reads the first one (CoreLink.cmake), the package of the other
+# modules and the firmware configuration. This module makes the image and stages a
 # deterministic *AROS payload* bundle under boot/<model>. Raspberry Pi firmware
 # itself is not part of this target: provisioning it is a separate, pinned
 # operation and a normal AROS build must never download it implicitly.
 
-include("${AROS_CMAKE_ENGINE_DIR}/BoardCore.cmake")
+include("${AROS_CMAKE_ENGINE_DIR}/CoreLink.cmake")
 
 if(NOT AROS_TARGET_PLATFORM STREQUAL "raspi")
     return()
@@ -40,7 +39,6 @@ if(AROS_RPI_MODEL STREQUAL "rpi3" AND AROS_TARGET_CPU STREQUAL "arm")
     set(_rpi_cpu arm)
     set(_rpi_cpu_label ARM32)
     set(_rpi_boot_source_dir "${AROS_SOURCE_DIR}/arch/arm-raspi/boot")
-    set(_rpi_core_linker_script "${AROS_SOURCE_DIR}/arch/arm-native/kernel/ldscript.lds")
     set(_rpi_boot_linker_script "${AROS_SOURCE_DIR}/arch/arm-raspi/boot/ldscript-le.lds")
     set(_rpi_boot_image_name "aros-arm-raspi.img")
     set(_rpi_boot_elf_name "aros-arm-raspi.debug.elf")
@@ -48,25 +46,18 @@ if(AROS_RPI_MODEL STREQUAL "rpi3" AND AROS_TARGET_CPU STREQUAL "arm")
     set(_rpi_bsp_name "aros-arm-bsp.rom")
     set(_rpi_package_target kernel-package-raspi-arm)
     set(_rpi_dtb_name "bcm2710-rpi-3-b-plus.dtb")
-    set(_rpi_kobj_class "01")
-    set(_rpi_kobj_machine "2800")
-    set(_rpi_kobj_description "ELF32 little-endian ARM")
-    set(_rpi_core_link_flags "")
     set(_rpi_objcopy_format elf32-littlearm)
     set(_rpi_objcopy_arch arm)
     set(_rpi_kernel_address 0x10000)
+    set(_rpi_boot_compile_options -fno-builtin)
     set(_rpi_arm_64bit 0)
-    set(_rpi_firmware_config
-        "kernel=${_rpi_boot_image_name}\nkernel_address=${_rpi_kernel_address}\ninitramfs ${_rpi_bsp_name} 0x00800000\narm_64bit=0\nhdmi_drive=2\ngpu_mem=128\n")
     set(_rpi_extra_link_targets linklibs-aeabi)
     set(_rpi_extra_link_files "$<TARGET_FILE:linklibs-aeabi>")
-    set(_rpi_core_strip_args --strip-unneeded -R .note -R .comment)
 elseif((AROS_RPI_MODEL STREQUAL "rpi4" OR AROS_RPI_MODEL STREQUAL "rpi5") AND
        AROS_TARGET_CPU STREQUAL "aarch64")
     set(_rpi_cpu aarch64)
     set(_rpi_cpu_label AArch64)
     set(_rpi_boot_source_dir "${AROS_SOURCE_DIR}/arch/aarch64-raspi/boot")
-    set(_rpi_core_linker_script "${AROS_SOURCE_DIR}/arch/aarch64-native/kernel/ldscript.lds")
     set(_rpi_boot_linker_script "${AROS_SOURCE_DIR}/arch/aarch64-raspi/boot/ldscript.lds")
     set(_rpi_boot_image_name "aros-aarch64-raspi.img")
     set(_rpi_boot_elf_name "aros-aarch64-raspi.debug.elf")
@@ -78,19 +69,19 @@ elseif((AROS_RPI_MODEL STREQUAL "rpi4" OR AROS_RPI_MODEL STREQUAL "rpi5") AND
     else()
         set(_rpi_dtb_name "bcm2712-rpi-5-b.dtb")
     endif()
-    set(_rpi_kobj_class "02")
-    set(_rpi_kobj_machine "b700")
-    set(_rpi_kobj_description "ELF64 little-endian AArch64")
-    set(_rpi_core_link_flags --emit-relocs)
     set(_rpi_objcopy_format elf64-littleaarch64)
     set(_rpi_objcopy_arch aarch64)
     set(_rpi_kernel_address 0x80000)
+    # The bootstrap runs with the MMU off, where an unaligned access faults.
+    # CFLAGS_NO_VECTORIZE is the first of the two switches the compiler knows.
+    if(AROS_TOOLCHAIN STREQUAL "gnu")
+        set(_rpi_boot_compile_options -fno-builtin -fno-tree-vectorize -mstrict-align)
+    else()
+        set(_rpi_boot_compile_options -fno-builtin -fno-vectorize -mstrict-align)
+    endif()
     set(_rpi_arm_64bit 1)
-    set(_rpi_firmware_config
-        "kernel=${_rpi_boot_image_name}\nkernel_address=${_rpi_kernel_address}\ninitramfs ${_rpi_bsp_name} 0x00800000\nenable_uart=1\narm_64bit=1\ngpu_mem=128\n")
     set(_rpi_extra_link_targets "")
     set(_rpi_extra_link_files "")
-    set(_rpi_core_strip_args --strip-debug -R .note -R .comment)
 else()
     message(FATAL_ERROR
         "Unsupported Raspberry Pi model/CPU combination: model='${AROS_RPI_MODEL}', "
@@ -104,19 +95,17 @@ set(AROS_RPI_DTB ""
     "Pinned ${_rpi_dtb_name} to stage in the Pi payload bundle (not downloaded by CMake)")
 set(AROS_RPI_CORE_KOBJ_DIR ""
     CACHE PATH
-    "Legacy raspi-${_rpi_cpu} KOBJSDIR containing kernel_resource.o, exec_library.o, and task_resource.o")
+    "Optional KOBJSDIR of another raspi-${_rpi_cpu} build of the same source, to link its kernel objects instead of our own")
 
 set(_rpi_bootstrap_dir "${CMAKE_BINARY_DIR}/rpi-bootstrap")
 set(_rpi_bundle_dir "${AROS_RPI_ARTIFACT_DIR}")
-set(_rpi_core_debug_elf "${_rpi_bootstrap_dir}/core.debug.elf")
-set(_rpi_core_elf "${_rpi_bootstrap_dir}/core.elf")
-set(_rpi_core_map "${_rpi_bootstrap_dir}/core.map")
+file(MAKE_DIRECTORY "${_rpi_bootstrap_dir}")
 set(_rpi_core_bin "${_rpi_bootstrap_dir}/core.bin")
 set(_rpi_core_obj "${_rpi_bootstrap_dir}/core.bin.o")
 set(_rpi_boot_elf "${_rpi_bootstrap_dir}/${_rpi_boot_elf_name}")
 set(_rpi_boot_map "${_rpi_bootstrap_dir}/${_rpi_boot_map_name}")
 set(_rpi_boot_img "${_rpi_bootstrap_dir}/${_rpi_boot_image_name}")
-set(_rpi_bsp_rom "${CMAKE_BINARY_DIR}/${_rpi_bsp_name}")
+set(_rpi_bsp_rom "${AROS_SYS_DIR}/${_rpi_bsp_name}")
 set(_rpi_config "${_rpi_bootstrap_dir}/config.txt")
 set(_rpi_bundle_stamp "${_rpi_bundle_dir}/.rpi-artifacts.stamp")
 set(_rpi_verify_script "${AROS_CMAKE_ENGINE_DIR}/scripts/VerifyRpiBundle.cmake")
@@ -125,57 +114,15 @@ set(_rpi_verify_script "${AROS_CMAKE_ENGINE_DIR}/scripts/VerifyRpiBundle.cmake")
 # know the target ELF format.
 aros_target_linker(_rpi_linker)
 aros_find_target_tool(AROS_RPI_OBJCOPY objcopy objcopy)
-aros_find_target_tool(AROS_RPI_STRIP strip strip)
 
 function(_aros_rpi_unavailable target reason)
     add_custom_target(${target}
         COMMAND "${CMAKE_COMMAND}" -E echo
                 "${target} is unavailable for this configuration: ${reason}"
         COMMAND "${CMAKE_COMMAND}" -E echo
-                "Set -DAROS_RPI_DTB=/path/to/${_rpi_dtb_name}. In a separate configured legacy raspi-${_rpi_cpu} build, run: make kernel-raspi-${_rpi_cpu}"
-        COMMAND "${CMAKE_COMMAND}" -E echo
-                "Then configure with -DAROS_RPI_CORE_KOBJ_DIR=<legacy-build>/bin/raspi-${_rpi_cpu}/gen/kobjs (same source revision/toolchain). Expected: kernel_resource.o, exec_library.o, task_resource.o; never SYS/Libs/kernel-*.{resource,library}."
+                "AROS_RPI_DTB names the local ${_rpi_dtb_name}."
         COMMAND "${CMAKE_COMMAND}" -E false
         VERBATIM)
-endfunction()
-
-# The CMake transpiler currently builds loadable module ELFs, while the legacy
-# Pi core link deliberately consumes the partially linked KOBJs emitted by
-# `kernel-raspi-${_rpi_cpu}`. They are not interchangeable: the KOBJs contain
-# genmodule's resident/start/end glue and expose the unprefixed kernel API that
-# core.elf needs.  Keep this bridge explicit until CMake models that KOBJ rule.
-function(_aros_rpi_validate_kobj path label out_problem)
-    if(NOT EXISTS "${path}")
-        set(${out_problem} "missing legacy ${label}: ${path}" PARENT_SCOPE)
-        return()
-    endif()
-
-    file(SIZE "${path}" _rpi_kobj_size)
-    if(_rpi_kobj_size LESS 20)
-        set(${out_problem} "legacy ${label} is too small to be a ${_rpi_kobj_description} object: ${path}" PARENT_SCOPE)
-        return()
-    endif()
-
-    # Little-endian relocatable object for the selected target architecture.
-    file(READ "${path}" _rpi_kobj_header OFFSET 0 LIMIT 20 HEX)
-    string(TOLOWER "${_rpi_kobj_header}" _rpi_kobj_header)
-    string(SUBSTRING "${_rpi_kobj_header}" 0 8 _rpi_kobj_magic)
-    string(SUBSTRING "${_rpi_kobj_header}" 8 2 _rpi_actual_kobj_class)
-    string(SUBSTRING "${_rpi_kobj_header}" 10 2 _rpi_kobj_data)
-    string(SUBSTRING "${_rpi_kobj_header}" 32 4 _rpi_kobj_type)
-    string(SUBSTRING "${_rpi_kobj_header}" 36 4 _rpi_actual_kobj_machine)
-    if(NOT _rpi_kobj_magic STREQUAL "7f454c46" OR
-       NOT _rpi_actual_kobj_class STREQUAL "${_rpi_kobj_class}" OR
-       NOT _rpi_kobj_data STREQUAL "01" OR
-       NOT _rpi_kobj_type STREQUAL "0100" OR
-       NOT _rpi_actual_kobj_machine STREQUAL "${_rpi_kobj_machine}")
-        set(${out_problem}
-            "legacy ${label} is not a ${_rpi_kobj_description} relocatable object: ${path}"
-            PARENT_SCOPE)
-        return()
-    endif()
-
-    set(${out_problem} "" PARENT_SCOPE)
 endfunction()
 
 # Configure must remain useful while bootstrap host tools are absent.  Define
@@ -188,9 +135,6 @@ endif()
 if(NOT AROS_RPI_OBJCOPY)
     list(APPEND _rpi_problems "objcopy was not found")
 endif()
-if(NOT AROS_RPI_STRIP)
-    list(APPEND _rpi_problems "strip was not found")
-endif()
 if(NOT AROS_RPI_DTB OR NOT EXISTS "${AROS_RPI_DTB}")
     list(APPEND _rpi_problems
         "AROS_RPI_DTB does not name a local, pinned ${_rpi_dtb_name}")
@@ -199,40 +143,17 @@ elseif(NOT AROS_RPI_DTB MATCHES "(^|/)${_rpi_dtb_name}$")
         "AROS_RPI_DTB must name ${_rpi_dtb_name}, not ${AROS_RPI_DTB}")
 endif()
 
-set(_rpi_core_kobjs "")
-if(NOT AROS_RPI_CORE_KOBJ_DIR)
-    list(APPEND _rpi_problems
-        "AROS_RPI_CORE_KOBJ_DIR is not set (requires the legacy raspi-${_rpi_cpu} KOBJSDIR)")
-else()
-    get_filename_component(_rpi_kobj_dir
-        "${AROS_RPI_CORE_KOBJ_DIR}" ABSOLUTE BASE_DIR "${CMAKE_BINARY_DIR}")
-    if(NOT IS_DIRECTORY "${_rpi_kobj_dir}")
-        list(APPEND _rpi_problems
-            "AROS_RPI_CORE_KOBJ_DIR is not a directory: ${_rpi_kobj_dir}")
-    else()
-        foreach(_rpi_kobj_spec IN ITEMS
-                "kernel_resource.o|kernel resource KOBJ"
-                "exec_library.o|exec library KOBJ"
-                "task_resource.o|task resource KOBJ")
-            string(REPLACE "|" ";" _rpi_kobj_parts "${_rpi_kobj_spec}")
-            list(GET _rpi_kobj_parts 0 _rpi_kobj_name)
-            list(GET _rpi_kobj_parts 1 _rpi_kobj_label)
-            set(_rpi_kobj_path "${_rpi_kobj_dir}/${_rpi_kobj_name}")
-            _aros_rpi_validate_kobj("${_rpi_kobj_path}" "${_rpi_kobj_label}"
-                _rpi_kobj_problem)
-            if(_rpi_kobj_problem)
-                list(APPEND _rpi_problems "${_rpi_kobj_problem}")
-            else()
-                list(APPEND _rpi_core_kobjs "${_rpi_kobj_path}")
-            endif()
-        endforeach()
-    endif()
+aros_get_core_link(_rpi_core)
+if(_rpi_core_PROBLEM)
+    list(APPEND _rpi_problems "${_rpi_core_PROBLEM}")
+endif()
+aros_get_recipe_text(_rpi_firmware_config "${AROS_SYS_DIR}/config.txt")
+if(NOT _rpi_firmware_config)
+    list(APPEND _rpi_problems "the recipe of this Pi has no readable config.txt")
 endif()
 
 set(_rpi_required_targets
     ${_rpi_package_target}
-    linklibs-arossupport
-    linklibs-libinit
     linklibs-stdc-static
     ${_rpi_extra_link_targets})
 foreach(_rpi_target IN LISTS _rpi_required_targets)
@@ -283,59 +204,23 @@ target_compile_definitions(rpi-bootstrap-objects PRIVATE
 target_compile_options(rpi-bootstrap-objects PRIVATE
     -O2
     -fno-stack-protector
-    -fno-pic)
+    -fno-pic
+    ${_rpi_boot_compile_options})
 
-# The transpiler does not yet model compiler/autoinit/%build_linklib. Keep one
-# board-neutral bridge until that declaration is represented in the graph.
-aros_add_board_autoinit(aros-board-autoinit)
+add_custom_target(rpi-core-elf DEPENDS ${_rpi_core_TARGET})
 
-# This is the selected arch/<cpu>-native kernel core.elf rule translated
-# to explicit target files.  Its three inputs are the validated legacy KOBJs,
-# never the similarly named CMake runtime module executables.
-add_custom_command(
-    OUTPUT "${_rpi_core_debug_elf}" "${_rpi_core_elf}" "${_rpi_core_map}"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${_rpi_bootstrap_dir}"
-    COMMAND "${_rpi_linker}" ${_rpi_core_link_flags}
-            -Map "${_rpi_core_map}"
-            -T "${_rpi_core_linker_script}"
-            -o "${_rpi_core_debug_elf}"
-            ${_rpi_core_kobjs}
-            "$<TARGET_FILE:linklibs-arossupport>"
-            "$<TARGET_FILE:aros-board-autoinit>"
-            "$<TARGET_FILE:linklibs-libinit>"
-            "$<TARGET_FILE:linklibs-stdc-static>"
-            ${_rpi_extra_link_files}
-    # Preserve the legacy payload behaviour (a stripped core is embedded),
-    # while retaining the unstripped ELF next to the image for symbolization.
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${_rpi_core_debug_elf}" "${_rpi_core_elf}"
-    COMMAND "${AROS_RPI_STRIP}" ${_rpi_core_strip_args}
-            "${_rpi_core_elf}"
-    DEPENDS
-            ${_rpi_core_kobjs}
-            linklibs-arossupport
-            aros-board-autoinit
-            linklibs-libinit
-            linklibs-stdc-static
-            ${_rpi_extra_link_targets}
-            "${_rpi_core_linker_script}"
-    COMMENT "🍓 Linking Raspberry Pi ${_rpi_cpu_label} core ELF"
-    VERBATIM
-    COMMAND_EXPAND_LISTS)
-add_custom_target(rpi-core-elf
-    DEPENDS "${_rpi_core_debug_elf}" "${_rpi_core_elf}" "${_rpi_core_map}")
-
-# ldscript.lds selects the embedded kernel by the literal `core.bin.o` object
-# name, matching the old make rule.  Preserve that name even though it lives
-# in a CMake-private working directory.
+# The linker script selects the embedded kernel by the object name core.bin.o.
+# objcopy makes the symbols boot.c refers to, _binary_core_bin_start and
+# _binary_core_bin_end, from the file name as given, so it gets no directory.
 add_custom_command(
     OUTPUT "${_rpi_core_bin}" "${_rpi_core_obj}"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${_rpi_core_elf}" "${_rpi_core_bin}"
+            "${_rpi_core_ELF}" "${_rpi_core_bin}"
     COMMAND "${AROS_RPI_OBJCOPY}"
             -I binary -O ${_rpi_objcopy_format} -B ${_rpi_objcopy_arch}
-            "${_rpi_core_bin}" "${_rpi_core_obj}"
-    DEPENDS "${_rpi_core_elf}"
+            core.bin core.bin.o
+    WORKING_DIRECTORY "${_rpi_bootstrap_dir}"
+    DEPENDS "${_rpi_core_ELF}"
     COMMENT "🍓 Wrapping Raspberry Pi core ELF for the bootstrap"
     VERBATIM)
 
@@ -345,7 +230,7 @@ add_custom_command(
     COMMAND "${_rpi_linker}" --emit-relocs
             -Map "${_rpi_boot_map}"
             --entry=bootstrap
-            --script="${_rpi_boot_linker_script}"
+            "--script=${_rpi_boot_linker_script}"
             $<TARGET_OBJECTS:rpi-bootstrap-objects>
             "${_rpi_core_obj}"
             "$<TARGET_FILE:linklibs-stdc-static>"
@@ -367,9 +252,8 @@ add_custom_target(rpi-bootstrap-elf
 add_custom_target(rpi-boot-image DEPENDS "${_rpi_boot_img}")
 add_custom_target(rpi-bsp-package DEPENDS ${_rpi_package_target})
 
-# Keep the content identical to the legacy Pi config.  It intentionally
-# names only AROS-owned payload files; start4.elf/fixup4.dat are provisioned
-# separately and never fetched during an ordinary build.
+# The text of the recipe. It names only files of AROS. start4.elf and fixup4.dat
+# are provisioned separately and never fetched during an ordinary build.
 file(GENERATE OUTPUT "${_rpi_config}" CONTENT
 "${_rpi_firmware_config}")
 
@@ -386,10 +270,10 @@ add_custom_command(
             "${_rpi_boot_map}"
             "${_rpi_bundle_dir}/${_rpi_boot_map_name}"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${_rpi_core_debug_elf}"
+            "${_rpi_core_DEBUG_ELF}"
             "${_rpi_bundle_dir}/core.debug.elf"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${_rpi_core_map}"
+            "${_rpi_core_MAP}"
             "${_rpi_bundle_dir}/core.map"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${_rpi_bsp_rom}"
@@ -401,16 +285,16 @@ add_custom_command(
             "${AROS_RPI_DTB}"
             "${_rpi_bundle_dir}/${_rpi_dtb_name}"
     COMMAND "${CMAKE_COMMAND}"
-            -DBUNDLE_DIR="${_rpi_bundle_dir}"
-            -DMODEL="${AROS_RPI_MODEL}"
-            -DCPU="${_rpi_cpu}"
-            -DDTB_NAME="${_rpi_dtb_name}"
-            -DBOOT_IMAGE_NAME="${_rpi_boot_image_name}"
-            -DBOOT_ELF_NAME="${_rpi_boot_elf_name}"
-            -DBOOT_MAP_NAME="${_rpi_boot_map_name}"
-            -DBSP_NAME="${_rpi_bsp_name}"
-            -DKERNEL_ADDRESS="${_rpi_kernel_address}"
-            -DARM_64BIT="${_rpi_arm_64bit}"
+            "-DBUNDLE_DIR=${_rpi_bundle_dir}"
+            "-DMODEL=${AROS_RPI_MODEL}"
+            "-DCPU=${_rpi_cpu}"
+            "-DDTB_NAME=${_rpi_dtb_name}"
+            "-DBOOT_IMAGE_NAME=${_rpi_boot_image_name}"
+            "-DBOOT_ELF_NAME=${_rpi_boot_elf_name}"
+            "-DBOOT_MAP_NAME=${_rpi_boot_map_name}"
+            "-DBSP_NAME=${_rpi_bsp_name}"
+            "-DKERNEL_ADDRESS=${_rpi_kernel_address}"
+            "-DARM_64BIT=${_rpi_arm_64bit}"
             -DWRITE_MANIFEST=ON
             -P "${_rpi_verify_script}"
     COMMAND "${CMAKE_COMMAND}" -E touch "${_rpi_bundle_stamp}"
@@ -418,9 +302,9 @@ add_custom_command(
             "${_rpi_boot_img}"
             "${_rpi_boot_elf}"
             "${_rpi_boot_map}"
-            "${_rpi_core_debug_elf}"
-            "${_rpi_core_elf}"
-            "${_rpi_core_map}"
+            "${_rpi_core_DEBUG_ELF}"
+            "${_rpi_core_ELF}"
+            "${_rpi_core_MAP}"
             "${_rpi_bsp_rom}"
             "${_rpi_config}"
             "${AROS_RPI_DTB}"
@@ -430,16 +314,16 @@ add_custom_command(
 add_custom_target(rpi-artifacts DEPENDS "${_rpi_bundle_stamp}")
 add_custom_target(rpi-boot-verify
     COMMAND "${CMAKE_COMMAND}"
-            -DBUNDLE_DIR="${_rpi_bundle_dir}"
-            -DMODEL="${AROS_RPI_MODEL}"
-            -DCPU="${_rpi_cpu}"
-            -DDTB_NAME="${_rpi_dtb_name}"
-            -DBOOT_IMAGE_NAME="${_rpi_boot_image_name}"
-            -DBOOT_ELF_NAME="${_rpi_boot_elf_name}"
-            -DBOOT_MAP_NAME="${_rpi_boot_map_name}"
-            -DBSP_NAME="${_rpi_bsp_name}"
-            -DKERNEL_ADDRESS="${_rpi_kernel_address}"
-            -DARM_64BIT="${_rpi_arm_64bit}"
+            "-DBUNDLE_DIR=${_rpi_bundle_dir}"
+            "-DMODEL=${AROS_RPI_MODEL}"
+            "-DCPU=${_rpi_cpu}"
+            "-DDTB_NAME=${_rpi_dtb_name}"
+            "-DBOOT_IMAGE_NAME=${_rpi_boot_image_name}"
+            "-DBOOT_ELF_NAME=${_rpi_boot_elf_name}"
+            "-DBOOT_MAP_NAME=${_rpi_boot_map_name}"
+            "-DBSP_NAME=${_rpi_bsp_name}"
+            "-DKERNEL_ADDRESS=${_rpi_kernel_address}"
+            "-DARM_64BIT=${_rpi_arm_64bit}"
             -DWRITE_MANIFEST=OFF
             -P "${_rpi_verify_script}"
     DEPENDS rpi-artifacts

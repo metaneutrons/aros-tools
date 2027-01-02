@@ -106,7 +106,7 @@ pub fn resolve_board_contract(model: &BoardId) -> Result<BoardContract> {
         .map_err(|error| miette::miette!("{error}"))
 }
 
-/// ELF machine contract for the legacy Pi core-link bridge.
+/// ELF machine contract for kernel objects of another Pi build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CoreArchitecture {
     Arm,
@@ -119,8 +119,10 @@ pub enum CoreArchitecture {
 pub struct RaspberryPiConfig {
     /// Pinned firmware DTB selected for this exact model.
     pub dtb_path: PathBuf,
-    /// Three legacy-generated kernel/exec/task relocatable objects.
-    pub core_kobj_dir: PathBuf,
+    /// Kernel, exec and task objects of another build of the same source.
+    /// Without it the build links its own.
+    #[serde(default)]
+    pub core_kobj_dir: Option<PathBuf>,
 }
 
 /// Inputs needed only by the OpenSBI/UEFI artifact backend.
@@ -309,12 +311,12 @@ impl Board {
         Ok(Some(canonical_path))
     }
 
-    /// Resolve and validate the Raspberry Pi legacy core-object directory.
+    /// Resolve and validate the optional Raspberry Pi core-object directory.
     ///
     /// # Errors
     ///
-    /// Returns an error when a Pi profile has no safe directory containing
-    /// the complete expected relocatable-object set.
+    /// Returns an error when a configured directory does not contain the
+    /// complete expected relocatable-object set.
     pub fn raspberry_pi_core_kobj_dir(
         &self,
         repo_root: &Path,
@@ -338,7 +340,12 @@ impl Board {
                 self.name
             )
         })?;
-        let raw_path = override_path.map_or_else(|| pi.core_kobj_dir.clone(), Path::to_path_buf);
+        let Some(raw_path) = override_path
+            .map(Path::to_path_buf)
+            .or_else(|| pi.core_kobj_dir.clone())
+        else {
+            return Ok(None);
+        };
         let path = if raw_path.is_absolute() {
             raw_path
         } else {
@@ -578,7 +585,7 @@ impl Board {
         match self.config.backend {
             BoardBackend::RaspberryPi if self.config.raspberry_pi.is_none() => {
                 miette::bail!(
-                    "Board '{}' needs a [boards.{}.raspberry_pi] table with dtb_path and core_kobj_dir.",
+                    "Board '{}' needs a [boards.{}.raspberry_pi] table with dtb_path.",
                     self.name,
                     self.name
                 );
@@ -908,7 +915,7 @@ power_control = "manual"
             append_template(
                 &mut text,
                 format_args!(
-                    "\n[boards.{board_name}.raspberry_pi]\ndtb_path = \"/REPLACE_ME/{dtb}\"\ncore_kobj_dir = \"/REPLACE_ME/legacy-build/bin/{legacy_arch}/gen/kobjs\"\n"
+                    "\n[boards.{board_name}.raspberry_pi]\ndtb_path = \"/REPLACE_ME/{dtb}\"\n"
                 ),
             )?;
         }
@@ -1372,6 +1379,27 @@ mod tests {
                 .expect("kobj dir")
                 .expect("rpi4 kobj dir"),
             kobjs.canonicalize().unwrap()
+        );
+
+        // The build links its own kernel objects when the profile names none.
+        let text = std::fs::read_to_string(&config).expect("configuration");
+        std::fs::write(
+            &config,
+            text.replace("core_kobj_dir = \"legacy-kobjs\"\n", ""),
+        )
+        .expect("configuration");
+        let board = load_board(Some(&config), "rpi4").expect("board without objects");
+        assert_eq!(
+            board
+                .raspberry_pi_core_kobj_dir(root, None)
+                .expect("no directory"),
+            None
+        );
+        assert!(
+            board
+                .raspberry_pi_core_kobj_dir(root, Some(&kobjs))
+                .expect("override")
+                .is_some()
         );
     }
 

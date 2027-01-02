@@ -913,7 +913,9 @@ also accept `--config PATH`.
 `board build` shares build options, including `--compiler-cache`, except
 `--preset`, which comes from the profile. It additionally accepts
 `--dtb-path PATH` and `--core-kobj-dir DIR`;
-these overrides apply to Raspberry Pi profiles. There are no CLI commands
+the first applies to Raspberry Pi profiles. The second links the kernel, exec and
+task objects of another build of the same source. A Raspberry Pi build makes its
+own, so it is only needed to compare two builds. There are no CLI commands
 for automated JTAG/SWD sessions or power control.
 
 ### Removable media

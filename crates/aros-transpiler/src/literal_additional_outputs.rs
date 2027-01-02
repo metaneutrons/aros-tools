@@ -283,6 +283,7 @@ mod tests {
             startup: None,
             uselibs: Vec::new(),
             is_kickstart: false,
+            core: None,
             resolved: vec![ResolvedPackageMember {
                 target: "unit-module".into(),
                 runtime_name: "unit.library".into(),
@@ -423,6 +424,7 @@ mod tests {
             startup: None,
             uselibs: Vec::new(),
             is_kickstart: false,
+            core: None,
             resolved: Vec::new(),
             arch: String::new(),
         });

@@ -17,14 +17,15 @@ The measured baseline is uneven. The CMake `boot-iso` target packages an
 existing x86-64 PC SYS tree into a BIOS ISO. `rpi-artifacts` stages Pi payloads
 but does not assemble a complete native SD medium. `opensbi-uefi-artifacts`
 stages the five Milk-V Titan UEFI files and emits a `boot-bundle.toml` that the
-existing SD-image command can consume. Pi and OpenSBI CMake payloads still
-require architecture-matched kernel/exec/task objects from a legacy build.
+existing SD-image command can consume. Pi payloads link their
+kernel from the recipe and the kernel objects of the same build. The OpenSBI
+payload still requires kernel/exec/task objects from a legacy build.
 The current SD implementation knows fixed Pi 4 and UEFI file lists. There is
 no published RISC-V toolchain archive or qualified Milk-V physical boot.
 These statements describe capabilities, not release qualification.
-The engine already has a kickstart-object generator, but the Pi and OpenSBI
-paths do not request its output. Its current fallback to a whole runtime module
-must not be used as a substitute for a core KOBJ.
+The kickstart-object generator falls back to a whole runtime module when a
+module has no reusable objects. A kernel link never takes that substitute: it
+fails instead.
 
 In scope: PC x86-64 BIOS ISO, native SD boot media for Raspberry Pi 3/4/5,
 and UEFI SD boot media for Milk-V Titan. The existing Pi 4 U-Boot USB-ECM

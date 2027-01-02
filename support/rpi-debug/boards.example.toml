@@ -22,7 +22,6 @@ power_control = "manual"
 
 [boards.rpi3-native.raspberry_pi]
 dtb_path = "/absolute/path/to/bcm2710-rpi-3-b-plus.dtb"
-core_kobj_dir = "/absolute/path/to/legacy-build/bin/raspi-arm/gen/kobjs"
 
 [boards.rpi3-native.network]
 interface = "REPLACE_ME"
@@ -48,7 +47,6 @@ power_control = "manual"
 
 [boards.rpi4-native.raspberry_pi]
 dtb_path = "/absolute/path/to/bcm2711-rpi-4-b.dtb"
-core_kobj_dir = "/absolute/path/to/legacy-build/bin/raspi-aarch64/gen/kobjs"
 
 [boards.rpi4-native.network]
 interface = "REPLACE_ME"
@@ -74,7 +72,6 @@ power_control = "manual"
 
 [boards.rpi4-usb.raspberry_pi]
 dtb_path = "/absolute/path/to/bcm2711-rpi-4-b.dtb"
-core_kobj_dir = "/absolute/path/to/legacy-build/bin/raspi-aarch64/gen/kobjs"
 
 [boards.rpi4-usb.usb_ecm]
 host_address = "192.168.74.1"
@@ -106,7 +103,6 @@ power_control = "manual"
 
 [boards.rpi5-native.raspberry_pi]
 dtb_path = "/absolute/path/to/bcm2712-rpi-5-b.dtb"
-core_kobj_dir = "/absolute/path/to/legacy-build/bin/raspi-aarch64/gen/kobjs"
 
 [boards.rpi5-native.network]
 interface = "REPLACE_ME"

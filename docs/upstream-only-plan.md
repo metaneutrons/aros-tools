@@ -109,7 +109,7 @@ after the other.
 | 13 | Raspberry Pi | the boot stops before `dos.library`: undefined `sdcard_Udelay` and others in `sdcard.device` | a source list composed of other lists lost the files of those lists; the driver also defines one function twice, which `LDFLAGS` allows on aarch64 | source semantics; engine | `aros-tools`, fixed |
 | 14 | pc-x86_64 with LLVM on macOS | the configure script of `grub2-aros` fails | the recipe passes `-Wa,--32` and lets clang call the linker of the build host | engine | `aros-tools`, fixed in the compiler of configure packages |
 | 15 | pc-x86_64, rpi-aarch64 with LLVM | none; found by comparing the switches | the engine passed neither the code model nor `-mno-red-zone` of `configure.in` | target metadata | `aros-tools`, fixed |
-| 16 | Raspberry Pi | the kernel image needs `kernel_resource.o`, `exec_library.o` and `task_resource.o` from `AROS_RPI_CORE_KOBJ_DIR` | the engine takes these three objects from outside instead of building them | engine | `aros-tools`, open |
+| 16 | Raspberry Pi | the kernel image needs `kernel_resource.o`, `exec_library.o` and `task_resource.o` from `AROS_RPI_CORE_KOBJ_DIR` | the recipe links `core.elf` with a handwritten rule that was not modelled; the board preset that named the Pi model was lost with AROS-NX | source semantics; engine | `aros-tools`, fixed |
 
 Two results were started in QEMU with the LLVM 23.1.0 packages, both built on
 macOS from `next` or `b75c35803a`:

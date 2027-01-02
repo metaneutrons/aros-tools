@@ -47,11 +47,11 @@ record from the physical model have been captured.
 
 The following are release blockers, not implied successes:
 
-1. **Current core KOBJs:** ARM, AArch64 and RISC-V builds must produce the
-   three architecture-correct legacy core objects from the same committed
-   source revision and matching AROS toolchain. Their hashes and build
-   identities must be preserved, accepted by `aros board doctor`, and used by
-   a completed model-specific artifact target.
+1. **RISC-V core KOBJs:** the Titan payload still takes its three core
+   objects from a legacy build of the same committed source revision and
+   matching AROS toolchain. Their hashes and build identities must be
+   preserved and accepted by `aros board doctor`. Pi builds link the kernel
+   objects of their own build.
 2. **Deterministic RISC-V toolchains:** the `opensbi-riscv64` archives for
    macOS/Linux on ARM64/x86-64 must each be built twice with byte-identical
    results, verified, compatibility-tested and published with immutable
@@ -123,13 +123,13 @@ root and never the build directory directly.
 
 ### Current core-link boundary
 
-The modern CMake module graph does not yet generate the three legacy KOBJ
-inputs that the board core linkers require. Until that CMake port exists, each
-artifact target deliberately requires a local `core_kobj_dir` containing the
-legacy-generated architecture-correct `kernel_resource.o`, `exec_library.o`
-and `task_resource.o`. Generate them with the matching legacy board build; its
-directory is normally `<legacy-build>/bin/<target>/gen/kobjs`. `aros board
-doctor` validates their ELF class, endianness, relocatable type and machine
+A Pi build makes `kernel.resource`, `exec.library` and `task.resource` as
+partially linked objects and links them into `core.elf` as the kernel recipe
+of AROS says. `core_kobj_dir` is optional there: it names the objects of
+another build of the same source, for example to compare the two builds. The
+Titan target still requires it. The directory contains the architecture-correct
+`kernel_resource.o`, `exec_library.o` and `task_resource.o` and is normally
+`<legacy-build>/bin/<target>/gen/kobjs`. `aros board doctor` validates their ELF class, endianness, relocatable type and machine
 architecture, and `aros board build` passes the directory explicitly to
 CMake. It must not
 substitute the modern runtime relocatable module ELFs: doing so produces

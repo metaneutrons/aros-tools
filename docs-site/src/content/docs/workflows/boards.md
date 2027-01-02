@@ -9,11 +9,11 @@ operations. A profile or successful image build is not proof of a UART boot.
 
 ## Implemented models and transports
 
-| Model | Backend | Supported transport | Required core inputs |
+| Model | Backend | Supported transport | Required inputs |
 | --- | --- | --- | --- |
-| `rpi3` (Pi 3B+ DTB contract) | `raspberry-pi` | `native-tftp` | ARM KOBJ triplet and model DTB |
-| `rpi4` | `raspberry-pi` | `native-tftp`, `uboot-usb-ecm` | AArch64 KOBJ triplet and model DTB |
-| `rpi5` | `raspberry-pi` | `native-tftp` | AArch64 KOBJ triplet and model DTB |
+| `rpi3` (Pi 3B+ DTB contract) | `raspberry-pi` | `native-tftp` | model DTB |
+| `rpi4` | `raspberry-pi` | `native-tftp`, `uboot-usb-ecm` | model DTB |
+| `rpi5` | `raspberry-pi` | `native-tftp` | model DTB |
 | `milk-v-titan` | `opensbi-uefi` | `uefi-esp` | RISC-V legacy core objects |
 
 The validator rejects USB-ECM on Pi 3/5 and rejects a Pi transport for the

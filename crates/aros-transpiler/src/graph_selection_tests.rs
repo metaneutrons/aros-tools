@@ -959,6 +959,7 @@ fn add_empty_native_package(graph: &mut DependencyGraph) {
         startup: None,
         uselibs: Vec::new(),
         is_kickstart: false,
+        core: None,
         resolved: Vec::new(),
         arch: String::new(),
     });

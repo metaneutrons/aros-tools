@@ -252,6 +252,8 @@ pub struct DependencyGraph {
     /// lists. They are emitted as configure dependencies only while the
     /// corresponding wildcard inventory is absent.
     pub source_inventory_fetches: Vec<String>,
+    /// Files whose whole text a recipe writes with `printf`.
+    pub recipe_texts: Vec<crate::boot_recipes::RecipeText>,
     /// `%make_package` and `%link_kickstart` declarations.
     pub packages: Vec<crate::packages::PackageDecl>,
 }
