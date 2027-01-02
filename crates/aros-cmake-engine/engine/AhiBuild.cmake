@@ -1,4 +1,5 @@
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/TargetTools.cmake")
 include(CMakeParseArguments)
@@ -734,6 +735,8 @@ function(aros_build_ahi)
         VERBATIM
         COMMAND_EXPAND_LISTS)
     add_custom_target("${AB_MMAKE_ID}" DEPENDS ${_install_outputs_lexical})
+    aros_record_origin(TARGET "${AB_MMAKE_ID}"
+        RECIPE_DIRECTORY "workbench/devs/AHI" FILES ${_install_outputs_lexical})
     _aros_private_installed_headers("${AB_MMAKE_ID}"
         "${_INSTALL_PREFIX_lexical}/Developer/include" ${_install_outputs_lexical})
     if(_feature_header_owners)

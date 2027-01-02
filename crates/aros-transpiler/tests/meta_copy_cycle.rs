@@ -329,6 +329,10 @@ fn copy_actions_survive_recursive_meta_scc_selection_and_cmake_builds() {
         );
         assert!(generated_cmake.contains(&copy_one_action));
         assert!(generated_cmake.contains(&copy_two_action));
+        // The record of origins names the recipe, not the private action.
+        for owner in ["copy-one", "copy-two"] {
+            assert!(generated_cmake.contains(&format!("    ORIGIN_TARGET \"{owner}\"\n")));
+        }
         assert!(generated_cmake.contains(EXTERNAL_PREREQUISITE));
         assert!(!generated_cmake.contains(&unrelated_action));
         assert!(!generated_cmake.contains("staged/unrelated-copy"));

@@ -186,6 +186,13 @@ pub(super) enum CopyPass {
     SharedTarget,
 }
 
+/// Names the directory of the declaring recipe, for the record of origins.
+pub(super) fn emit_recipe_directory(out: &mut String, file: &str) {
+    if let Some((directory, _)) = file.rsplit_once('/') {
+        writeln!(out, "    RECIPE_DIRECTORY {}", cmake_arg(directory)).unwrap();
+    }
+}
+
 pub(super) fn emit_directory_copies(out: &mut String, graph: &DependencyGraph, pass: CopyPass) {
     // Recursive directory staging.  Unlike source lists, these are real
     // output-producing MetaMake targets.  Emit them before the #MM fallback
@@ -221,6 +228,10 @@ pub(super) fn emit_directory_copies(out: &mut String, graph: &DependencyGraph, p
                 cmake_arg(&declaration.destination)
             )
             .unwrap();
+            emit_recipe_directory(out, &declaration.file);
+            if let Some(owner) = graph.owner_of_copy_action(&declaration.name) {
+                writeln!(out, "    ORIGIN_TARGET {}", cmake_arg(owner)).unwrap();
+            }
             if !declaration.dependencies.is_empty() {
                 let dependencies = declaration
                     .dependencies
@@ -251,9 +262,14 @@ pub(super) fn emit_directory_copies(out: &mut String, graph: &DependencyGraph, p
 /// they follow the targets.
 /// `@` starts the working directory and `:` a word, so that no word is taken for a
 /// keyword of the function.
-fn emit_system_generator(out: &mut String, owner: &str, generator: &crate::ast::SystemGenerator) {
+fn emit_system_generator(
+    out: &mut String,
+    declaration: &crate::ast::SystemFilesDecl,
+    generator: &crate::ast::SystemGenerator,
+) {
     writeln!(out, "aros_generate_system_files(").unwrap();
-    writeln!(out, "    OWNER {}", cmake_arg(owner)).unwrap();
+    writeln!(out, "    OWNER {}", cmake_arg(&declaration.owner)).unwrap();
+    emit_recipe_directory(out, &declaration.file);
     if let Some(output) = &generator.output {
         writeln!(out, "    OUTPUT {}", cmake_arg(output)).unwrap();
     }
@@ -286,20 +302,22 @@ pub(super) fn emit_system_files(out: &mut String, graph: &DependencyGraph) {
     declarations.sort_by(|left, right| left.owner.cmp(&right.owner));
     for declaration in declarations {
         for generator in &declaration.generated {
-            emit_system_generator(out, &declaration.owner, generator);
+            emit_system_generator(out, declaration, generator);
         }
         for (file, text) in &declaration.texts {
             writeln!(
                 out,
-                "aros_write_system_file(OWNER {} OUTPUT {}\n    TEXT {})\n",
+                "aros_write_system_file(OWNER {} OUTPUT {}",
                 cmake_arg(&declaration.owner),
-                cmake_arg(file),
-                cmake_arg(text)
+                cmake_arg(file)
             )
             .unwrap();
+            emit_recipe_directory(out, &declaration.file);
+            writeln!(out, "    TEXT {})\n", cmake_arg(text)).unwrap();
         }
         writeln!(out, "aros_copy_system_files(").unwrap();
         writeln!(out, "    NAME {}", cmake_arg(&declaration.owner)).unwrap();
+        emit_recipe_directory(out, &declaration.file);
         for (keyword, values) in [
             ("PRODUCERS", &declaration.producers),
             ("DIRECTORIES", &declaration.directories),
@@ -348,10 +366,15 @@ pub(super) fn emit_include_copies(out: &mut String, graph: &DependencyGraph) {
             let excludes: Vec<String> = decl.excludes.iter().map(|p| cmake_arg(p)).collect();
             writeln!(
                 out,
-                "aros_copy_includes(NAME \"{}\" DEST \"{}\" SOURCE \"{}\"{}{}{}{}{})",
+                "aros_copy_includes(NAME \"{}\" DEST \"{}\" SOURCE \"{}\"{}{}{}{}{}{})",
                 decl.name,
                 decl.dest,
                 decl.source_dir,
+                if decl.recipe_dir.is_empty() {
+                    String::new()
+                } else {
+                    format!(" RECIPE_DIRECTORY {}", cmake_arg(&decl.recipe_dir))
+                },
                 if decl.proven_empty {
                     " PROVEN_EMPTY".to_owned()
                 } else {
@@ -637,6 +660,7 @@ pub(super) fn emit_sdk_object_groups<'a>(
     for group in sdk_groups {
         writeln!(out, "aros_sdk_object_group(").unwrap();
         writeln!(out, "    NAME {}", cmake_arg(&group.owner)).unwrap();
+        emit_recipe_directory(out, &group.file);
         writeln!(out, "    OBJECTS").unwrap();
         for object in &group.objects {
             writeln!(out, "        {}", cmake_arg(&object.output)).unwrap();

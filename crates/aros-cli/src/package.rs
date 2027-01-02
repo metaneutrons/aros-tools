@@ -4,6 +4,7 @@
 //! alone knows the package format and reads the signing key.
 
 use crate::observability::{capture_stdout_with_timeout, record_committed_mutation};
+use aros_common::file_origins::FileOrigins;
 use aros_common::media_receipt::measure_media_build_identity;
 use aros_common::media_tree::measure_media_tree;
 use aros_common::os_package::{
@@ -11,8 +12,9 @@ use aros_common::os_package::{
     SystemTreeReceipt, compare_stages, cut_tree,
 };
 use aros_common::{
-    AROS_TOOLCHAIN_MANIFEST_FILE, ArosToolchainManifest, open_regular_file_nofollow,
-    publish_prepared_tree_noclobber, sha256_bytes, sha256_file,
+    AROS_TOOLCHAIN_MANIFEST_FILE, ArosToolchainManifest, AtomicFilePolicy,
+    open_regular_file_nofollow, publish_atomic_file, publish_prepared_tree_noclobber, sha256_bytes,
+    sha256_file,
 };
 use clap::{Args, Subcommand};
 use miette::{IntoDiagnostic, Result, WrapErr};
@@ -35,10 +37,26 @@ const PACK_TIMEOUT: Duration = Duration::from_hours(1);
 /// Cut a system tree into packages, then pack them with nxpk.
 #[derive(Subcommand)]
 pub enum PackageCommand {
+    /// Write a list that names the origin of every file of a system tree
+    Origins(OriginsArgs),
     /// Assign every file of a system tree to a package and write the lists for nxpk
     Stage(StageArgs),
     /// Pack and sign staged packages with an explicit nxpk program
     Pack(PackArgs),
+}
+
+/// Inputs of the list of origins.
+#[derive(Args)]
+pub struct OriginsArgs {
+    /// Build directory of the tree, such as build/pc-x86_64
+    #[arg(long, value_name = "DIR")]
+    build_dir: PathBuf,
+    /// Complete system tree of the finished build
+    #[arg(long, value_name = "DIR")]
+    tree: PathBuf,
+    /// New JSON file; an existing path is refused
+    #[arg(long, value_name = "FILE")]
+    output: PathBuf,
 }
 
 /// Inputs of the cut.
@@ -62,6 +80,9 @@ pub struct StageArgs {
     /// Slice file to use instead of the built-in cut
     #[arg(long, value_name = "FILE")]
     slices: Option<PathBuf>,
+    /// Result of `aros package origins`; needed for rules by target or source
+    #[arg(long, value_name = "FILE")]
+    origins: Option<PathBuf>,
     /// Earlier staged result; lists new, removed and moved files against it
     #[arg(long, value_name = "DIR")]
     previous: Option<PathBuf>,
@@ -94,9 +115,44 @@ pub struct PackArgs {
 /// not exactly one owner, or nxpk rejects a package.
 pub fn run(command: &PackageCommand) -> Result<()> {
     match command {
+        PackageCommand::Origins(args) => origins(args),
         PackageCommand::Stage(args) => stage(args),
         PackageCommand::Pack(args) => pack(args),
     }
+}
+
+fn origins(args: &OriginsArgs) -> Result<()> {
+    refuse_existing(&args.output)?;
+    let measured = || {
+        measure_media_tree(&args.tree)
+            .into_diagnostic()
+            .wrap_err_with(|| format!("cannot measure {}", args.tree.display()))
+    };
+    let tree = measured()?;
+    let list = FileOrigins::new(&tree, crate::origins::join(&args.build_dir, &tree)?);
+    if measured()?.sha256 != tree.sha256 {
+        miette::bail!("The system tree changed while it was read.");
+    }
+    publish_atomic_file(&args.output, &json(&list)?, AtomicFilePolicy::NoClobber)
+        .into_diagnostic()
+        .wrap_err_with(|| format!("cannot write {}", args.output.display()))?;
+    record_committed_mutation();
+
+    let unknown: Vec<_> = list
+        .files
+        .iter()
+        .filter(|file| file.origins.is_empty())
+        .collect();
+    for file in &unknown {
+        aros_common::outputln!("unknown  {}", file.path);
+    }
+    aros_common::outputln!(
+        "Listed {} files, {} of unknown origin: {}",
+        list.files.len(),
+        unknown.len(),
+        args.output.display()
+    );
+    Ok(())
 }
 
 fn stage(args: &StageArgs) -> Result<()> {
@@ -125,7 +181,20 @@ fn stage(args: &StageArgs) -> Result<()> {
         );
     }
     let receipt = SystemTreeReceipt::new(manifest.target_profile, identity, epoch, &tree);
-    let cut = cut_tree(&slices, &tree, &receipt, &args.package_version).into_diagnostic()?;
+    let origins = args.origins.as_deref().map(read_document).transpose()?;
+    let origins_sha256 = origins.as_deref().map(sha256_bytes);
+    let origins = origins
+        .map(|bytes| FileOrigins::parse(&bytes, &tree))
+        .transpose()
+        .into_diagnostic()?;
+    let cut = cut_tree(
+        &slices,
+        &tree,
+        origins.as_ref(),
+        &receipt,
+        &args.package_version,
+    )
+    .into_diagnostic()?;
 
     let staging = staging_beside(&args.output)?;
     let mut indexed = Vec::with_capacity(cut.packages.len());
@@ -147,6 +216,7 @@ fn stage(args: &StageArgs) -> Result<()> {
         &args.package_version,
         sha256_bytes(&receipt),
         &slices,
+        origins_sha256,
         indexed,
         cut.excluded.clone(),
     );

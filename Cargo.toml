@@ -65,6 +65,7 @@ aros-cmake-engine = { path = "crates/aros-cmake-engine" }
 aros-common = { path = "crates/aros-common" }
 aros-cache = { path = "crates/aros-cache" }
 aros-fetch = { path = "crates/aros-fetch" }
+aros-genmodule = { path = "crates/aros-genmodule" }
 aros-toolchain = { path = "crates/aros-toolchain" }
 aros-release = { path = "crates/aros-release" }
 aros-macos-disk-claim = { path = "crates/aros-macos-disk-claim" }

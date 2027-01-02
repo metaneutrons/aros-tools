@@ -136,6 +136,7 @@ dependencies = [
  "aros-cmake-engine",
  "aros-common",
  "aros-fetch",
+ "aros-genmodule",
  "aros-release",
  "aros-toolchain",
  "aros-verify",

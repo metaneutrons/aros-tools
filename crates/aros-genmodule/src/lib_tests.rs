@@ -722,3 +722,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+#[test]
+fn a_module_tells_its_base_and_only_a_stated_version() {
+    let root = tempfile::tempdir().unwrap();
+    let write = |name: &str, lines: &str| {
+        let path = root.path().join(name);
+        std::fs::write(&path, format!("##begin config\n{lines}\n##end config\n")).unwrap();
+        path
+    };
+    let stated = write("stated.conf", "basename Tool\nversion 3.4");
+    let identity = module_identity("tool", &stated, None).unwrap();
+    assert_eq!(identity.lib_base, "ToolBase");
+    assert_eq!(identity.version, Some((3, 4)));
+
+    let silent = write("silent.conf", "libbase DOSBase");
+    let identity = module_identity("dos", &silent, None).unwrap();
+    assert_eq!(identity.lib_base, "DOSBase");
+    assert_eq!(identity.version, None);
+
+    let newer = write("newer.conf", "version 5.6");
+    let identity = module_identity("tool", &stated, Some(&newer)).unwrap();
+    assert_eq!(identity.lib_base, "ToolBase");
+    assert_eq!(identity.version, Some((5, 6)));
+
+    assert!(module_identity("tool", &root.path().join("missing.conf"), None).is_err());
+}

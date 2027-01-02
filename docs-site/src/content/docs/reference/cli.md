@@ -439,6 +439,7 @@ this does not qualify physical-board media or UEFI.
 
 | Command | Effect |
 | --- | --- |
+| `aros package origins` | List the recipe, the fetched archive and the needed libraries of every file of a built system tree as JSON |
 | `aros package stage` | Assign every file of a built system tree to a package; write `package.toml` and `files.json` for nxpk |
 | `aros package pack` | Pack and sign staged packages with the nxpk program given by `--nxpk` |
 

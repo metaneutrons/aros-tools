@@ -609,6 +609,15 @@ impl DependencyGraph {
     /// Resolve staging order before emission. Generic headers precede
     /// architecture-specific overrides, and public headers of another
     /// architecture come last, preserving order within each class.
+    /// The metatarget of the recipe that a private copy action stands for.
+    pub(crate) fn owner_of_copy_action(&self, action: &str) -> Option<&str> {
+        self.lifted_copy_aliases
+            .iter()
+            .filter(|(_, known)| *known == action)
+            .map(|(owner, _)| owner.as_str())
+            .min()
+    }
+
     pub(crate) fn header_copy_plan(&self) -> Vec<(&CopyIncludesDecl, bool)> {
         let mut ordered: Vec<_> = self
             .copy_includes

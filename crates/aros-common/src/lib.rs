@@ -28,6 +28,7 @@ pub mod digest;
 pub mod elf;
 pub mod error;
 pub mod esp_partition;
+pub mod file_origins;
 pub mod flash_plan;
 pub mod local_source;
 pub mod local_toolchain;

@@ -1,5 +1,6 @@
 //! Parse AROS module configurations and generate deterministic sources.
 
+mod identity;
 mod interfaces;
 mod linklib;
 mod transaction;
@@ -15,6 +16,7 @@ use aros_common::{
 use clap::{
     CommandFactory, FromArgMatches, Parser, error::ErrorKind as ClapErrorKind, parser::ValueSource,
 };
+pub use identity::{ModuleIdentity, module_identity};
 use rayon::prelude::*;
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -210,6 +212,8 @@ struct ConfModule {
     /// `struct <X>Base` incomplete at every use site.
     cdef_private: String,
     functions: Vec<varargs::Function>,
+    /// Whether the config has a `version` line.
+    states_version: bool,
     /// `version <major>.<minor>` from the config section.
     major_version: u32,
     minor_version: u32,
@@ -726,6 +730,7 @@ fn parse_conf_variant(
                     let mut it = val.split('.');
                     if let Some(maj) = it.next().and_then(|x| x.trim().parse::<u32>().ok()) {
                         module.major_version = maj;
+                        module.states_version = true;
                         module.minor_version = it
                             .next()
                             .and_then(|x| x.trim().parse::<u32>().ok())

@@ -280,6 +280,7 @@ pub(super) fn emit_source_text_and_copy_rules(out: &mut String, graph: &Dependen
         ] {
             writeln!(out, "    {key} {}", cmake_arg(value)).unwrap();
         }
+        super::generated::emit_recipe_directory(out, &declaration.file);
         if let Some(fetch) = &declaration.fetch_owner {
             writeln!(out, "    FETCH {}", cmake_arg(fetch)).unwrap();
         }
@@ -318,6 +319,7 @@ pub(super) fn emit_sdk_asset_rules(out: &mut String, graph: &DependencyGraph) {
         for operation in &declaration.operations {
             writeln!(out, "aros_sdk_asset_rule(").unwrap();
             writeln!(out, "    NAME {}", cmake_arg(&declaration.owner)).unwrap();
+            super::generated::emit_recipe_directory(out, &declaration.file);
             match &operation.operation {
                 crate::sdk_asset_rules::SdkAssetOperation::Copy { input, output } => {
                     let producers = graph.sdk_asset_producers(None);

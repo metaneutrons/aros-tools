@@ -35,6 +35,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/SourceValueRules.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SourceLiteralTextRules.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SdkFileCopies.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SdkAssetRules.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SystemFiles.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SdkObjects.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/LiteralObjects.cmake")
@@ -203,6 +204,8 @@ add_custom_command(
 add_custom_target(aros-c-startup DEPENDS "${_aros_c_startup_output}")
 add_dependencies(aros-c-startup aros-c-startup-objects)
 set(AROS_C_STARTUP_TARGET "aros-c-startup")
+aros_record_origin(TARGET aros-c-startup RECIPE_DIRECTORY compiler/startup
+    FILES "${_aros_c_startup_output}")
 
 # The native driver adds detach.o for a declared detached program. Keep this
 # separate from startup.o: ordinary programs and usestartup=no must not inherit
@@ -221,6 +224,8 @@ add_custom_command(
 add_custom_target(aros-c-detach DEPENDS "${_aros_c_detach_output}")
 add_dependencies(aros-c-detach aros-c-detach-objects)
 set(AROS_C_DETACH_TARGET "aros-c-detach")
+aros_record_origin(TARGET aros-c-detach RECIPE_DIRECTORY compiler/startup
+    FILES "${_aros_c_detach_output}")
 
 # AROS' normal clang++ driver adds this object to C++ links.  Locked CMake
 # consumers deliberately use the prefix-owned ld.lld directly, so the
@@ -254,6 +259,8 @@ if(AROS_CROSS_TOOLCHAIN_ROOT)
     add_custom_target(aros-cxx-startup DEPENDS "${_aros_cxx_startup_output}")
     add_dependencies(aros-cxx-startup aros-cxx-startup-objects)
     set(AROS_CXX_STARTUP_TARGET "aros-cxx-startup")
+    aros_record_origin(TARGET aros-cxx-startup RECIPE_DIRECTORY compiler/startup
+        FILES "${_aros_cxx_startup_output}")
 endif()
 endif()
 
@@ -809,7 +816,7 @@ endfunction()
 
 function(aros_copy_includes)
     set(options FLATTEN ALLOW_FOREIGN_ARCH PROVEN_EMPTY)
-    set(oneValueArgs NAME DEST SOURCE)
+    set(oneValueArgs NAME DEST SOURCE RECIPE_DIRECTORY)
     set(multiValueArgs PATTERNS OPTIONAL_PATTERNS EXCLUDES)
     cmake_parse_arguments(CI "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -1091,6 +1098,12 @@ function(aros_copy_includes)
             configure_file("${SRC_ABS}/${rel}" "${root}/${_header_path}" COPYONLY)
         endforeach()
         if(CI_NAME)
+            aros_record_origin(TARGET "${CI_NAME}"
+                RECIPE_DIRECTORY "${CI_RECIPE_DIRECTORY}"
+                FILES "${AROS_SDK_INCLUDE_DIR}/${_header_path}"
+                SOURCES "${SRC_ABS}/${rel}")
+        endif()
+        if(CI_NAME)
             set_property(GLOBAL APPEND PROPERTY AROS_STAGED_HEADER_BINDINGS
                 "${_header_path}|${CI_NAME}||${SRC_ABS}/${rel}")
         endif()
@@ -1117,7 +1130,7 @@ endfunction()
 # excludefiles= of %copy_dir_recursive: files whose path ends with one of the
 # suffixes stay out of a whole-directory copy.
 function(aros_copy_dir_recursive)
-    set(oneValueArgs NAME SOURCE DESTINATION)
+    set(oneValueArgs NAME SOURCE DESTINATION RECIPE_DIRECTORY ORIGIN_TARGET)
     set(multiValueArgs DEPENDS FILES EXCLUDE_FILES)
     cmake_parse_arguments(CDR "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -1286,6 +1299,14 @@ function(aros_copy_dir_recursive)
     endforeach()
     set_property(TARGET "${CDR_NAME}" PROPERTY
         AROS_RECURSIVE_COPY_TARGET "${_copy_target}")
+    # The name of a lifted copy is private, its recipe has another one.
+    if(NOT CDR_ORIGIN_TARGET)
+        set(CDR_ORIGIN_TARGET "${CDR_NAME}")
+    endif()
+    aros_record_tree_origin(TARGET "${CDR_ORIGIN_TARGET}"
+        RECIPE_DIRECTORY "${CDR_RECIPE_DIRECTORY}"
+        SOURCE "${_source}" DESTINATION "${_destination}"
+        ONLY ${CDR_FILES} EXCEPT ${CDR_EXCLUDE_FILES})
 endfunction()
 
 # A wildcard header list from a fetched port cannot name its outputs while
@@ -1891,6 +1912,7 @@ function(aros_gate_arch target directory)
     if(NOT directory OR NOT TARGET ${target})
         return()
     endif()
+    set_property(TARGET ${target} PROPERTY AROS_RECIPE_DIRECTORY "${directory}")
     file(RELATIVE_PATH _rel "${AROS_SOURCE_DIR}" "${directory}")
     if(NOT _rel MATCHES "^arch/([^/]+)")
         return()
@@ -3246,6 +3268,7 @@ function(aros_fetch_archive)
     set_property(TARGET ${FA_NAME} PROPERTY AROS_FETCH_ARCHIVE "${FA_ARCHIVE}")
     set_property(TARGET ${FA_NAME} PROPERTY
         AROS_FETCH_DESTINATION "${FA_DESTINATION}")
+    set_property(TARGET ${FA_NAME} PROPERTY AROS_FETCH_LOCATION "${_loc}")
     set_property(TARGET ${FA_NAME} PROPERTY
         AROS_FETCH_COMPLETION_STAMP "${_stamp}")
 
@@ -3283,7 +3306,7 @@ endfunction()
 # they never come from a target output tree. External consumers share the generated public SDK header barrier.
 function(aros_build_external_cmake)
     set(oneValueArgs MMAKE_ID SOURCE_DIR BINARY_DIR INSTALL_PREFIX
-        FETCH_TARGET PROVIDED_LIBRARY INSTALL_SUBDIR)
+        FETCH_TARGET PROVIDED_LIBRARY INSTALL_SUBDIR RECIPE_DIRECTORY)
     set(multiValueArgs OPTIONS LIBRARY_PRODUCTS HEADER_PRODUCTS
         AUXILIARY_PRODUCTS PUBLIC_INCLUDE_DIRS BUILD_TARGETS INSTALL_COMPONENTS HOST_TOOLS
         HOST_TOOL_OPTIONS COMPILE_DEFINES)
@@ -3427,6 +3450,9 @@ function(aros_build_external_cmake)
     math(EXPR _declared_product_count
         "${_declared_library_count} + ${_declared_header_count} + ${_declared_auxiliary_count}")
     list(REMOVE_DUPLICATES _products)
+    aros_record_origin(TARGET "${EC_MMAKE_ID}"
+        RECIPE_DIRECTORY "${EC_RECIPE_DIRECTORY}"
+        FILES ${_products} SOURCES "${EC_SOURCE_DIR}")
     list(LENGTH _products _product_count)
     if(NOT _declared_product_count EQUAL _product_count)
         message(FATAL_ERROR
@@ -5172,6 +5198,9 @@ function(_aros_generate_module_support out_prefix)
         add_custom_target("${_fd_target}" DEPENDS "${_fd}")
     endif()
 
+    aros_record_origin(TARGET "${GM_MMAKE_ID}" RECIPE_DIRECTORY "${GM_DIRECTORY}"
+        FILES ${_published_headers} ${_fd} SOURCES "${_conf}")
+
     set(${out_prefix}_ROOT "${_root}" PARENT_SCOPE)
     set(${out_prefix}_GEN_DIR "${_gen_dir}" PARENT_SCOPE)
     set(${out_prefix}_INCLUDE_DIR "${_include_dir}" PARENT_SCOPE)
@@ -5683,6 +5712,7 @@ function(_aros_publish_client_archive owner directory name suffix libraries uses
         BYPRODUCTS "${_output}"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:${owner}>" "${_output}"
         COMMENT "Publishing ${name} client link library" VERBATIM)
+    set_property(TARGET "${owner}" APPEND PROPERTY AROS_ORIGIN_COPIES "${_output}")
 endfunction()
 
 # Macro: aros_add_library
@@ -6196,6 +6226,8 @@ function(aros_add_library)
                         "${_rel_linklib_alias}"
                 COMMENT "Publishing ${ARG_TARGET}_rel client link library"
                     VERBATIM)
+                set_property(TARGET "${ARG_MMAKE_ID}-linklib-rel" APPEND PROPERTY
+                    AROS_ORIGIN_COPIES "${_rel_linklib_alias}")
             endif()
         endif()
         endif()
@@ -7903,7 +7935,7 @@ function(aros_package_arch_matches out_var arch_dir)
 endfunction()
 
 function(aros_make_package)
-    set(oneValueArgs NAME OUTPUT ARCH)
+    set(oneValueArgs NAME OUTPUT ARCH RECIPE_DIRECTORY)
     set(multiValueArgs MODULES MEMBER_NAMES)
     cmake_parse_arguments(ARG "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -8115,6 +8147,10 @@ function(aros_make_package)
     get_property(_pkgs GLOBAL PROPERTY AROS_PACKAGE_TARGETS)
     list(APPEND _pkgs ${ARG_NAME})
     set_property(GLOBAL PROPERTY AROS_PACKAGE_TARGETS "${_pkgs}")
+    aros_record_origin(TARGET "${ARG_NAME}"
+        RECIPE_DIRECTORY "${ARG_RECIPE_DIRECTORY}"
+        FILES "${ARG_OUTPUT}" MEMBERS ${PRESENT_NAMES})
+    set_property(TARGET "${ARG_NAME}" APPEND PROPERTY AROS_ORIGIN_MEMBERS ${PRESENT})
 endfunction()
 
 # The kickstart aggregate lives in cmake/Kickstart.cmake, which is
@@ -8422,7 +8458,7 @@ endfunction()
 # the order the reference links them in and the reason the entry point lands
 # where the bootstrap expects it.
 function(aros_link_kickstart)
-    set(oneValueArgs NAME OUTPUT ARCH)
+    set(oneValueArgs NAME OUTPUT ARCH RECIPE_DIRECTORY)
     set(multiValueArgs MODULES USELIBS)
     cmake_parse_arguments(ARG "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -8548,4 +8584,16 @@ function(aros_link_kickstart)
     get_property(_ks GLOBAL PROPERTY AROS_KICKSTART_TARGETS)
     list(APPEND _ks ${ARG_NAME})
     set_property(GLOBAL PROPERTY AROS_KICKSTART_TARGETS "${_ks}")
+    # The member names are those of the modules, as in a package.
+    set(_member_names "")
+    foreach(mod IN LISTS PRESENT)
+        get_target_property(_member_name "${mod}" AROS_CANONICAL_RUNTIME_NAME)
+        if(_member_name)
+            list(APPEND _member_names "${_member_name}")
+        endif()
+    endforeach()
+    aros_record_origin(TARGET "${ARG_NAME}"
+        RECIPE_DIRECTORY "${ARG_RECIPE_DIRECTORY}"
+        FILES "${ARG_OUTPUT}" MEMBERS ${_member_names})
+    set_property(TARGET "${ARG_NAME}" APPEND PROPERTY AROS_ORIGIN_MEMBERS ${PRESENT})
 endfunction()

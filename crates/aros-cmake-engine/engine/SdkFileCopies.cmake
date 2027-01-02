@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 
 # Stage finite literal basenames below Developer/SDK/fd or at an exact
 # configured Developer lib, bin or man/man1 root. Library inputs are local
@@ -8,7 +9,7 @@ include_guard(GLOBAL)
 # are described by a private JSON recipe; paths and source contents are never
 # interpolated into shell commands.
 function(aros_stage_sdk_files)
-    set(_one_value_args NAME SOURCE DESTINATION FETCH)
+    set(_one_value_args NAME SOURCE DESTINATION FETCH RECIPE_DIRECTORY)
     cmake_parse_arguments(PARSE_ARGV 0 SF "" "${_one_value_args}" "FILES")
     if(SF_UNPARSED_ARGUMENTS OR SF_KEYWORDS_MISSING_VALUES OR
        NOT SF_NAME OR NOT SF_SOURCE OR NOT SF_DESTINATION OR NOT SF_FILES)
@@ -378,6 +379,9 @@ function(aros_stage_sdk_files)
             _aros_register_sdk_asset_output("${SF_NAME}" "${_output}")
         endforeach()
     endif()
+    aros_record_origin(TARGET "${SF_NAME}"
+        RECIPE_DIRECTORY "${SF_RECIPE_DIRECTORY}"
+        FILES ${_outputs} SOURCES ${_inputs})
 endfunction()
 
 function(_aros_sdk_copy_normalize_path label raw out)

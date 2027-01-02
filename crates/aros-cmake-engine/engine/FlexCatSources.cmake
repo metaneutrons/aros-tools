@@ -4,6 +4,7 @@
 if(NOT DEFINED AROS_CMAKE_ENGINE_DIR OR "${AROS_CMAKE_ENGINE_DIR}" STREQUAL "")
     set(AROS_CMAKE_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 endif()
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/QuoteIncludes.cmake")
 # =============================================================================
 # Safe paired hand-written FlexCat source rules
@@ -283,6 +284,8 @@ function(aros_declare_flexcat_sources)
                 COMMENT "Creating ${FCS_CATALOG_NAME} catalog for ${_language}"
                 VERBATIM)
             list(APPEND _outputs "${_catalog_output}")
+            aros_record_origin(TARGET "${FCS_OWNER}" RECIPE_DIRECTORY "${_directory}"
+                FILES "${_catalog_output}" SOURCES "${_translation}")
         endforeach()
     endif()
 

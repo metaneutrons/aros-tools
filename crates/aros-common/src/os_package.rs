@@ -5,6 +5,7 @@
 //! one package and writes the two documents that `nxpk pack` reads for it.
 
 use crate::Sha256Digest;
+use crate::file_origins::{FileOrigins, Origin};
 use crate::media_receipt::MediaBuildIdentity;
 use crate::media_tree::MediaTreeInventory;
 use serde::{Deserialize, Serialize};
@@ -74,6 +75,13 @@ struct Slice {
     requires: Vec<String>,
     #[serde(default)]
     drawers: Vec<String>,
+    /// Metatargets whose files belong to the package.
+    #[serde(default)]
+    targets: Vec<String>,
+    /// Directories of the source tree, with everything below them, whose recipes
+    /// make files of the package.
+    #[serde(default)]
+    sources: Vec<String>,
     #[serde(default)]
     files: Vec<FileRule>,
     #[serde(default)]
@@ -110,9 +118,13 @@ enum Owner {
 pub struct Slices {
     file: SliceFile,
     sha256: Sha256Digest,
-    drawers: BTreeMap<String, BTreeSet<Owner>>,
-    files: BTreeMap<String, BTreeSet<Owner>>,
+    drawers: Rules,
+    files: Rules,
+    targets: Rules,
+    sources: Rules,
 }
+
+type Rules = BTreeMap<String, BTreeSet<Owner>>;
 
 impl Slices {
     /// Reads and checks a slice file.
@@ -134,13 +146,26 @@ impl Slices {
         if names.is_empty() || names.len() != file.packages.len() {
             return Err(slices("needs packages with different names"));
         }
-        let mut drawers: BTreeMap<String, BTreeSet<Owner>> = BTreeMap::new();
-        let mut files: BTreeMap<String, BTreeSet<Owner>> = BTreeMap::new();
+        let mut drawers = Rules::new();
+        let mut files = Rules::new();
+        let mut targets = Rules::new();
+        let mut sources = Rules::new();
         for (position, package) in file.packages.iter().enumerate() {
             check_package(package, &names)?;
             let owner = Owner::Package(position);
             for path in &package.drawers {
                 drawers.entry(rule_path(path)?).or_default().insert(owner);
+            }
+            for target in &package.targets {
+                if target.is_empty() || target.contains(char::is_whitespace) {
+                    return Err(slices(format!("'{target}' is not a metatarget")));
+                }
+                targets.entry(target.clone()).or_default().insert(owner);
+            }
+            for source in &package.sources {
+                // The case of these names counts, unlike on AmigaDOS.
+                rule_path(source)?;
+                sources.entry(source.clone()).or_default().insert(owner);
             }
             for rule in &package.files {
                 if rule.reason.trim().is_empty() {
@@ -168,16 +193,52 @@ impl Slices {
             file,
             drawers,
             files,
+            targets,
+            sources,
         })
     }
 
-    /// Owners of the most specific rule for a folded path.
-    fn owners(&self, key: &str, is_file: bool) -> Option<&BTreeSet<Owner>> {
-        let exact = if is_file { &self.files } else { &self.drawers };
-        exact.get(key).or_else(|| {
-            key.rmatch_indices('/')
-                .find_map(|(end, _)| self.drawers.get(&key[..end]))
-        })
+    /// Whether the cut needs the origins of the files.
+    #[must_use]
+    pub const fn need_origins(&self) -> bool {
+        !self.targets.is_empty() || !self.sources.is_empty()
+    }
+
+    /// Owners by the most specific rule for a folded path. A rule for the single
+    /// file comes first, then one for the metatarget, for the longest source
+    /// directory and for the longest drawer.
+    fn owners(&self, key: &str, is_file: bool, origins: &[Origin]) -> BTreeSet<Owner> {
+        if is_file && let Some(owners) = self.files.get(key) {
+            return owners.clone();
+        }
+        // A file several recipes make belongs to the packages of all of them.
+        let by_target: BTreeSet<Owner> = origins
+            .iter()
+            .filter_map(|origin| self.targets.get(&origin.target))
+            .flatten()
+            .copied()
+            .collect();
+        if !by_target.is_empty() {
+            return by_target;
+        }
+        let by_source: BTreeSet<Owner> = origins
+            .iter()
+            .filter_map(|origin| nearest(&self.sources, origin.source.as_deref()?))
+            .flatten()
+            .copied()
+            .collect();
+        if !by_source.is_empty() {
+            return by_source;
+        }
+        let drawer = if is_file {
+            key.rsplit_once('/').map(|(drawer, _)| drawer)
+        } else {
+            Some(key)
+        };
+        drawer
+            .and_then(|drawer| nearest(&self.drawers, drawer))
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn describe(&self, owner: Owner) -> &str {
@@ -186,6 +247,15 @@ impl Slices {
             Owner::Excluded(_) => "the exclude list",
         }
     }
+}
+
+/// The rule for a directory or for the longest directory above it.
+fn nearest<'a>(rules: &'a Rules, directory: &str) -> Option<&'a BTreeSet<Owner>> {
+    rules.get(directory).or_else(|| {
+        directory
+            .rmatch_indices('/')
+            .find_map(|(end, _)| rules.get(&directory[..end]))
+    })
 }
 
 fn check_package(package: &Slice, names: &BTreeSet<&str>) -> Result<()> {
@@ -485,16 +555,25 @@ pub struct Cut {
 ///
 /// # Errors
 /// Names every path that no rule covers, that two rules of the same rank claim,
-/// that exists twice on AmigaDOS or that AmigaDOS cannot store.
+/// that exists twice on AmigaDOS or that AmigaDOS cannot store. Refuses rules for
+/// metatargets or source directories without `origins`.
 pub fn cut_tree(
     slices: &Slices,
     tree: &MediaTreeInventory,
+    origins: Option<&FileOrigins>,
     receipt: &SystemTreeReceipt,
     version: &str,
 ) -> Result<Cut> {
     check_version(version)?;
+    if slices.need_origins() && origins.is_none() {
+        return Err(OsPackageError::Input(
+            "the slice file has rules for targets or sources, which need the origins of the files"
+                .into(),
+        ));
+    }
     let mut assignment = Assignment {
         slices,
+        origins: origins.map_or_default(FileOrigins::by_path),
         seen: BTreeMap::new(),
         entries: vec![BTreeMap::new(); slices.file.packages.len()],
         excluded: Vec::new(),
@@ -537,6 +616,7 @@ fn parents(path: &str) -> impl Iterator<Item = &str> {
 
 struct Assignment<'a> {
     slices: &'a Slices,
+    origins: BTreeMap<&'a str, &'a [Origin]>,
     /// Folded paths with the spelling of the tree.
     seen: BTreeMap<String, &'a str>,
     /// Entries of each package by folded path.
@@ -561,12 +641,11 @@ impl<'a> Assignment<'a> {
             self.problems.push(problem);
             return true;
         }
+        let origins = self.origins.get(path).copied().unwrap_or_default();
         let owners: Vec<Owner> = self
             .slices
-            .owners(&key, is_file)
+            .owners(&key, is_file, origins)
             .into_iter()
-            .flatten()
-            .copied()
             .collect();
         match owners.as_slice() {
             [] => self.problems.push(format!("{path}: no rule covers it")),
@@ -703,6 +782,9 @@ pub struct StageIndex {
     pub receipt_sha256: Sha256Digest,
     /// Digest of the slice file.
     pub slices_sha256: Sha256Digest,
+    /// Digest of the list of origins, if the cut used one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origins_sha256: Option<Sha256Digest>,
     /// Staged packages.
     pub packages: Vec<IndexedPackage>,
     /// Paths that go into no package.
@@ -730,6 +812,7 @@ impl StageIndex {
         version: &str,
         receipt_sha256: Sha256Digest,
         slices: &Slices,
+        origins_sha256: Option<Sha256Digest>,
         packages: Vec<IndexedPackage>,
         excluded: Vec<ExcludedPath>,
     ) -> Self {
@@ -739,6 +822,7 @@ impl StageIndex {
             version: version.into(),
             receipt_sha256,
             slices_sha256: slices.sha256.clone(),
+            origins_sha256,
             packages,
             excluded,
         }

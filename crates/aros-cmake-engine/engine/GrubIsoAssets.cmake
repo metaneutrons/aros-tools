@@ -1,4 +1,5 @@
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 
 include(CMakeParseArguments)
 
@@ -8,6 +9,8 @@ include(CMakeParseArguments)
 set(_AROS_GRUB_ISO_ASSETS_MODULE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 set(_AROS_GRUB_ISO_ASSETS_HOST_MMAKE_RELATIVE
     "arch/all-pc/boot/grub2-host/mmakefile.src")
+cmake_path(GET _AROS_GRUB_ISO_ASSETS_HOST_MMAKE_RELATIVE PARENT_PATH
+    _AROS_GRUB_ISO_ASSETS_RECIPE_DIRECTORY)
 
 function(_aros_grub_iso_assets_lock version)
     if(version STREQUAL "2.12")
@@ -424,4 +427,7 @@ function(aros_stage_grub2_iso_assets)
     add_dependencies(aros-grub2-iso-assets
         grub2-host grub2-efi-host grub2-efi32-host)
     set_property(GLOBAL PROPERTY AROS_GRUB2_ISO_ASSET_PRODUCTS "${_products_logical}")
+    aros_record_origin(TARGET aros-grub2-iso-assets
+        RECIPE_DIRECTORY "${_AROS_GRUB_ISO_ASSETS_RECIPE_DIRECTORY}"
+        ARCHIVE "grub-${_version}" FILES ${_products_logical})
 endfunction()

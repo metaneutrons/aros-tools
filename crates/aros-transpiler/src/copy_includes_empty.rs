@@ -153,6 +153,7 @@ pub fn collect_proven_empty(
         }
         result.push(CopyIncludesDecl {
             name,
+            recipe_dir: rel_dir.to_string_lossy().replace('\\', "/"),
             dest: ".".to_owned(),
             source_dir: rel_dir.to_string_lossy().replace('\\', "/"),
             patterns: Vec::new(),

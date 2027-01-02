@@ -1,4 +1,5 @@
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Origins.cmake")
 
 # Materialise a source-proven SDK text product. The only
 # supported operations are encoded literals from the scanner; this function
@@ -265,6 +266,9 @@ function(aros_transform_sdk_text)
         message(FATAL_ERROR "${ST_NAME}: duplicate SDK text product target ${_product_owner}")
     endif()
     add_custom_target("${_product_owner}" DEPENDS "${_output}")
+    cmake_path(GET ST_FILE PARENT_PATH _recipe_directory)
+    aros_record_origin(TARGET "${ST_NAME}" RECIPE_DIRECTORY "${_recipe_directory}"
+        FILES "${ST_OUTPUT}" SOURCES "${ST_INPUT}")
     add_dependencies("${ST_NAME}" "${_product_owner}")
 endfunction()
 
