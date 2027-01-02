@@ -69,11 +69,21 @@ endif()
 
 set(_arch aarch64-native)
 set(_libraries autoinit libinit)
+set(_options OPTIONS --emit-relocs)
 set(_incomplete "")
 if(CORE_CASE STREQUAL "contract")
     set(AROS_NATIVE_BUILD_CONTRACT_VALIDATED TRUE)
 elseif(CORE_CASE STREQUAL "other-arch")
     set(_arch arm-native)
+elseif(CORE_CASE MATCHES "^arm")
+    # This recipe asks for no relocations, the GNU linker writes them anyway.
+    set(AROS_TARGET_CPU arm)
+    set(_options "")
+    if(CORE_CASE STREQUAL "arm-gnu")
+        set(AROS_TOOLCHAIN gnu)
+        set(AROS_LINKER_BIN "${CMAKE_BINARY_DIR}/ld")
+        set(CMAKE_STRIP "${CMAKE_BINARY_DIR}/strip")
+    endif()
 elseif(CORE_CASE STREQUAL "no-archive")
     list(APPEND _libraries unknown)
 elseif(CORE_CASE STREQUAL "incomplete")
@@ -82,7 +92,7 @@ endif()
 add_custom_target(kernel-board)
 aros_link_core(NAME kernel-board OUTPUT "${CMAKE_BINARY_DIR}/gen/boot/core.elf"
     ARCH "${_arch}" RECIPE_DIRECTORY "arch/${_arch}/kernel" ${_incomplete}
-    SCRIPT "${CMAKE_BINARY_DIR}/board.lds" OPTIONS --emit-relocs STRIP --strip-debug
+    SCRIPT "${CMAKE_BINARY_DIR}/board.lds" ${_options} STRIP --strip-debug
     USELIBS ${_libraries}
     MODULES kernel-kernel kernel-exec MEMBER_NAMES kernel.resource exec.library)
 aros_recipe_text(OUTPUT config.txt ARCH aarch64-native LINES "first=1" "[pi5]")

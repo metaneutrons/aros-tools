@@ -49,6 +49,11 @@ set(_tail "libautoinit.a liblibinit.a")
 set(_head "--emit-relocs -Map gen/boot/core.map -T board.lds -o gen/boot/core.debug.elf")
 _case(own "core: kernel-board-core; text: first=1;[pi5]"
     BUILD "${_head} gen/kobj/kernel-kernel.o gen/kobj/kernel-exec.o ${_tail}")
+_case(arm "core: kernel-board-core"
+    BUILD "${_head} gen/kobj/kernel-kernel.o gen/kobj/kernel-exec.o ${_tail}")
+string(REPLACE "--emit-relocs " "" _gnu_head "${_head}")
+_case(arm-gnu "core: kernel-board-core"
+    BUILD "${_gnu_head} gen/kobj/kernel-kernel.o gen/kobj/kernel-exec.o ${_tail}")
 _case(external "core: kernel-board-core"
     BUILD "${_head} kobjs/kernel_resource.o kobjs/exec_library.o ${_tail}")
 _case(external-machine "not a relocatable aarch64 object")

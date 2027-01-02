@@ -110,6 +110,14 @@ function(aros_link_core)
         list(APPEND _objects "${_object}")
     endforeach()
 
+    # The bootstrap moves the kernel and needs its relocations. The AROS patch of
+    # the GNU linker for arm always writes them (elf_aros_final_link), so the
+    # recipes of arm do not ask for them. lld has to be asked.
+    if(AROS_TARGET_CPU STREQUAL "arm" AND NOT AROS_TOOLCHAIN STREQUAL "gnu")
+        list(APPEND ARG_OPTIONS --emit-relocs)
+        list(REMOVE_DUPLICATES ARG_OPTIONS)
+    endif()
+
     _aros_kickstart_archive_map(_by_name)
     if(ARG_COMPILER_LIBS AND AROS_TARGET_CPU STREQUAL "arm")
         list(APPEND ARG_USELIBS aeabi)
