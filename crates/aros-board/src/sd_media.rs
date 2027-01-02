@@ -7,13 +7,15 @@ use super::{
 use aros_common::media_plan::{MediaImagePlan, MediaPlanFileOrigin};
 use aros_common::media_profile::MediaLayout;
 use aros_common::media_receipt::MediaReceiptOrigin;
+use aros_common::media_tree::MAX_MEDIA_TREE_ENTRIES;
 use miette::Result;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
+use std::path::{Component, Path, PathBuf};
 
 pub(super) fn validate_media_plan_for_fat32(
     plan: &MediaImagePlan,
-) -> Result<(PartitionLayout, Vec<VerifiedBootFile>)> {
+) -> Result<(PartitionLayout, Vec<VerifiedBootFile>, Vec<PathBuf>)> {
     let MediaLayout::MbrFat32 {
         start_lba,
         size_bytes,
@@ -47,7 +49,7 @@ pub(super) fn validate_media_plan_for_fat32(
     {
         miette::bail!("The FAT32 media plan has an inconsistent capacity or generated inventory.");
     }
-    if plan.files.is_empty() || plan.files.len() > 1024 {
+    if plan.files.is_empty() || plan.files.len() > MAX_MEDIA_TREE_ENTRIES {
         miette::bail!("The media plan has an invalid file count.");
     }
     let mut roles = BTreeSet::new();
@@ -60,8 +62,7 @@ pub(super) fn validate_media_plan_for_fat32(
             miette::bail!("The media plan has a duplicate file role.");
         }
         let destination = validate_relative_path(&file.destination, "media destination")?;
-        let folded = aros_common::casefold_path_key(&destination)
-            .map_err(|error| miette::miette!("Unsafe media destination: {error}"))?;
+        let folded = fat_path_key(&destination)?;
         if !destinations.insert(folded) {
             miette::bail!("The media plan has a duplicate destination.");
         }
@@ -84,6 +85,20 @@ pub(super) fn validate_media_plan_for_fat32(
             size_bytes: file.size_bytes,
         });
     }
+    if total_bytes != plan.total_payload_bytes || total_bytes > partition.size_bytes {
+        miette::bail!("Media plan payload size differs from the verified inputs or partition.");
+    }
+    let directories = empty_directories(plan)
+        .into_iter()
+        .map(|directory| {
+            let path = validate_relative_path(directory, "media directory")?;
+            let folded = fat_path_key(&path)?;
+            if !destinations.insert(folded) {
+                miette::bail!("The media plan has a duplicate destination.");
+            }
+            Ok(path)
+        })
+        .collect::<Result<Vec<_>>>()?;
     for destination in &destinations {
         let mut parent = destination.as_str();
         while let Some((prefix, _)) = parent.rsplit_once('/') {
@@ -93,11 +108,62 @@ pub(super) fn validate_media_plan_for_fat32(
             parent = prefix;
         }
     }
-    if total_bytes != plan.total_payload_bytes || total_bytes > partition.size_bytes {
-        miette::bail!("Media plan payload size differs from the verified inputs or partition.");
-    }
     files.sort_by(|left, right| left.destination.cmp(&right.destination));
-    Ok((partition, files))
+    Ok((partition, files, directories))
+}
+
+/// The key under which FAT32 keeps a path: two names with one key are one file.
+///
+/// FAT32 holds names that other hosts refuse, such as `AUX` or one with a
+/// character outside ASCII, and a system tree has both. Only what the
+/// filesystem itself cannot hold is an error.
+pub(super) fn fat_path_key(path: &Path) -> Result<String> {
+    let mut components = Vec::new();
+    for component in path.components() {
+        let name = match component {
+            Component::Normal(name) => name.to_str(),
+            _ => None,
+        };
+        let name = name.filter(|name| {
+            name.len() <= 255
+                && !name.ends_with(['.', ' '])
+                && !name.chars().any(|character| {
+                    character.is_control()
+                        || u32::from(character) > 0xffff
+                        || r#""*/:<>?\|"#.contains(character)
+                })
+        });
+        let Some(name) = name else {
+            miette::bail!("FAT32 cannot hold the path '{}'.", path.display());
+        };
+        components.push(name.to_uppercase());
+    }
+    if components.is_empty() {
+        miette::bail!("A FAT32 path needs at least one name.");
+    }
+    Ok(components.join("/"))
+}
+
+/// The directories of a plan that no planned file creates on its way.
+fn empty_directories(plan: &MediaImagePlan) -> Vec<&str> {
+    let mut parents = BTreeSet::new();
+    for path in plan
+        .files
+        .iter()
+        .map(|file| file.destination.as_str())
+        .chain(plan.directories.iter().map(String::as_str))
+    {
+        let mut path = path;
+        while let Some((parent, _)) = path.rsplit_once('/') {
+            parents.insert(parent.to_uppercase());
+            path = parent;
+        }
+    }
+    plan.directories
+        .iter()
+        .map(String::as_str)
+        .filter(|directory| !parents.contains(&directory.to_uppercase()))
+        .collect()
 }
 
 pub(super) fn stable_media_volume_id(plan: &MediaImagePlan) -> u32 {
@@ -142,8 +208,9 @@ pub(super) fn render_media_manifest(
             })
         })
         .collect();
-    let document = serde_json::json!({
-        "format_version": 2,
+    let empty_directories = empty_directories(plan);
+    let mut document = serde_json::json!({
+        "format_version": if empty_directories.is_empty() { 2 } else { 3 },
         "kind": "aros-media-image",
         "profile_id": plan.profile_id,
         "profile_sha256": plan.profile_sha256,
@@ -172,6 +239,9 @@ pub(super) fn render_media_manifest(
             "size_bytes": image.size_bytes,
         },
     });
+    if !empty_directories.is_empty() {
+        document["empty_directories"] = serde_json::json!(empty_directories);
+    }
     let mut encoded = serde_json::to_vec_pretty(&document)
         .map_err(|error| miette::miette!("Cannot serialize media manifest: {error}"))?;
     encoded.push(b'\n');

@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 const FORMAT_VERSION: u32 = 1;
 const TREE_FORMAT_VERSION: u32 = 2;
-const BUILT_IN_PROFILES: [(&str, &str); 3] = [
+const BUILT_IN_PROFILES: [(&str, &str); 5] = [
     (
         "rpi4-uboot-usb-ecm.toml",
         include_str!("../../../profiles/media/rpi4-uboot-usb-ecm.toml"),
@@ -22,6 +22,14 @@ const BUILT_IN_PROFILES: [(&str, &str); 3] = [
     (
         "pc-bios-iso.toml",
         include_str!("../../../profiles/media/pc-bios-iso.toml"),
+    ),
+    (
+        "rpi4-native-sd.toml",
+        include_str!("../../../profiles/media/rpi4-native-sd.toml"),
+    ),
+    (
+        "rpi5-native-sd.toml",
+        include_str!("../../../profiles/media/rpi5-native-sd.toml"),
     ),
 ];
 
@@ -478,7 +486,7 @@ mod tests {
     #[test]
     fn built_in_registry_has_distinct_model_bound_layouts() {
         let profiles = built_in_media_profiles().expect("valid built-in profiles");
-        assert_eq!(profiles.len(), 3);
+        assert_eq!(profiles.len(), 5);
         assert!(profiles.iter().any(|entry| entry.profile.model == "rpi4"));
         assert!(
             profiles
@@ -495,13 +503,19 @@ mod tests {
             .iter()
             .filter(|entry| entry.profile.medium == "mbr-fat32")
         {
+            // A medium with the whole system needs more than the boot files do.
+            let expected = if profile.profile.required_trees.is_empty() {
+                64 * 1024 * 1024
+            } else {
+                2 * 1024 * 1024 * 1024
+            };
             assert!(matches!(
                 profile.profile.layout,
                 MediaLayout::MbrFat32 {
                     start_lba: 2048,
-                    size_bytes: 67_108_864,
+                    size_bytes,
                     ..
-                }
+                } if size_bytes == expected
             ));
         }
     }
@@ -531,10 +545,6 @@ mod tests {
     #[test]
     fn selection_requires_a_profile_id_when_one_target_has_multiple_media() {
         let mut profiles = built_in_media_profiles().expect("built-in profiles");
-        let mut second = profiles[0].clone();
-        second.profile.id = "rpi4-native-sd".to_string();
-        second.profile.transport = "native-sd".to_string();
-        profiles.push(second);
 
         let ambiguous = select_media_profile(&profiles, None, "rpi-aarch64", Some("rpi4"), None)
             .expect_err("target and model do not select a medium");

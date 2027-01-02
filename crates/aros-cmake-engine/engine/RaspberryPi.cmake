@@ -93,6 +93,13 @@ set(AROS_RPI_ARTIFACT_DIR "${CMAKE_BINARY_DIR}/boot/${AROS_RPI_MODEL}"
 set(AROS_RPI_DTB ""
     CACHE FILEPATH
     "Pinned ${_rpi_dtb_name} to stage in the Pi payload bundle (not downloaded by CMake)")
+set(_rpi_firmware_dir "")
+if(AROS_RPI_DTB)
+    get_filename_component(_rpi_firmware_dir "${AROS_RPI_DTB}" DIRECTORY)
+endif()
+set(AROS_RPI_FIRMWARE_DIR "${_rpi_firmware_dir}"
+    CACHE PATH
+    "Firmware of the SD card at its place on the card, by default next to AROS_RPI_DTB")
 set(AROS_RPI_CORE_KOBJ_DIR ""
     CACHE PATH
     "Optional KOBJSDIR of another raspi-${_rpi_cpu} build of the same source, to link its kernel objects instead of our own")
@@ -172,6 +179,7 @@ if(_rpi_problems)
     _aros_rpi_unavailable(rpi-bsp-package "${_rpi_problem_text}")
     _aros_rpi_unavailable(rpi-artifacts "${_rpi_problem_text}")
     _aros_rpi_unavailable(rpi-boot-verify "${_rpi_problem_text}")
+    _aros_rpi_unavailable(boot-sd "${_rpi_problem_text}")
     return()
 endif()
 
@@ -331,3 +339,77 @@ add_custom_target(rpi-boot-verify
     VERBATIM)
 
 message(STATUS "🍓 Raspberry Pi ${AROS_RPI_MODEL} debug payload: rpi-artifacts -> ${_rpi_bundle_dir}")
+
+# =============================================================================
+# SD card with the complete system
+# =============================================================================
+#
+# The recipe copies its boot files into the system directory, fetches the
+# firmware into the same place and calls that the medium. boot-sd does the same
+# with firmware that is already there and has the bytes the profile pins.
+set(_rpi_media_profile "${AROS_RPI_MODEL}-native-sd")
+set(AROS_BOOT_SD "${CMAKE_BINARY_DIR}/aros-${AROS_RPI_MODEL}-sd.img")
+if(AROS_RPI_MODEL STREQUAL "rpi3")
+    # The ARM32 kernel does not reach the desktop yet.
+    _aros_rpi_unavailable(boot-sd "there is no reviewed SD card profile for the Pi 3")
+    return()
+endif()
+if(NOT TARGET AROS)
+    _aros_rpi_unavailable(boot-sd "the complete system needs the target AROS")
+    return()
+endif()
+if(NOT AROS_MEDIA_CLI_BIN)
+    set(AROS_MEDIA_CLI_BIN "${AROS_RUST_TOOLS_DIR}/aros" CACHE FILEPATH
+        "aros executable used to record verified media inputs")
+endif()
+set(_rpi_stage_dir "${CMAKE_BINARY_DIR}/gen/boot-sd/stage")
+set(_rpi_startup_source "${AROS_SOURCE_DIR}/workbench/s/Startup-Sequence")
+set(_rpi_boot_files "${_rpi_boot_img}" "${_rpi_bsp_rom}" "${_rpi_config}")
+add_custom_target(boot-sd
+    COMMAND "${CMAKE_COMMAND}"
+        "-DSYS_DIR=${AROS_SYS_DIR}"
+        "-DSTAGE_DIR=${_rpi_stage_dir}"
+        "-DSTARTUP_SOURCE=${_rpi_startup_source}"
+        "-DCPU_SIGNATURE=${AROS_TARGET_CPU}"
+        "-DBOOT_FILES=${_rpi_boot_files}"
+        -P "${AROS_CMAKE_ENGINE_DIR}/PrepareRpiSdMedia.cmake"
+    COMMAND "${AROS_MEDIA_CLI_BIN}" image receipt
+        --profile "${_rpi_media_profile}"
+        --build-root "${CMAKE_BINARY_DIR}"
+        --source-root "${AROS_SOURCE_DIR}"
+        --toolchain-root "${AROS_CROSS_TOOLCHAIN_ROOT}"
+        --file "config=gen/boot-sd/stage/config.txt"
+        --file "kernel-image=gen/boot-sd/stage/${_rpi_boot_image_name}"
+        --file "bsp-package=gen/boot-sd/stage/${_rpi_bsp_name}"
+        --tree "sys-tree=gen/boot-sd/stage"
+    COMMAND "${CMAKE_COMMAND}"
+        -DNAME=boot-sd
+        "-DPROFILE=${_rpi_media_profile}"
+        -DIMAGE_NAME=aros-media.img
+        "-DMEDIA_CLI=${AROS_MEDIA_CLI_BIN}"
+        "-DBUILD_ROOT=${CMAKE_BINARY_DIR}"
+        "-DSOURCE_ROOT=${AROS_SOURCE_DIR}"
+        "-DTOOLCHAIN_ROOT=${AROS_CROSS_TOOLCHAIN_ROOT}"
+        "-DEXTERNAL_ROOTS=raspberry-pi-firmware=${AROS_RPI_FIRMWARE_DIR}"
+        "-DIMAGE_PATH=${AROS_BOOT_SD}"
+        -P "${AROS_CMAKE_ENGINE_DIR}/ComposeMediaImage.cmake"
+    DEPENDS
+        ${_rpi_boot_files}
+        "${_rpi_startup_source}"
+        "${AROS_CMAKE_ENGINE_DIR}/PrepareRpiSdMedia.cmake"
+        "${AROS_CMAKE_ENGINE_DIR}/StageSystemTree.cmake"
+        "${AROS_CMAKE_ENGINE_DIR}/ComposeMediaImage.cmake"
+    COMMENT "🍓 Packaging the complete system for the SD card -> ${AROS_BOOT_SD}"
+    VERBATIM)
+add_dependencies(boot-sd AROS rpi-artifacts)
+# The ROM package takes single modules. The recipe builds its whole target for
+# the medium, which also has the USB classes and tools that stay on the card,
+# and the driver of the Wi-Fi chip.
+foreach(_target IN ITEMS "${_rpi_package_target}" workbench-devs-networks-bwfm)
+    if(TARGET "${_target}")
+        add_dependencies(boot-sd "${_target}")
+    endif()
+endforeach()
+# The engine puts these two next to the files of the system.
+aros_record_origin(TARGET boot-sd
+    FILES "${AROS_SYS_DIR}/${_rpi_boot_image_name}" "${AROS_SYS_DIR}/config.txt")

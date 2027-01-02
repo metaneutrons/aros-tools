@@ -1241,7 +1241,7 @@ aros_add_pc_boot_iso()
     }
     for required in [
         "boot/grub/i386-pc/grub2_eltorito",
-        "ComposePcBootIso.cmake",
+        "ComposeMediaImage.cmake",
         "aros-grub2-iso-assets",
         "image receipt --profile pc-bios-iso",
         "-DCPU_SIGNATURE=x86_64",

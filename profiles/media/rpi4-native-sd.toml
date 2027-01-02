@@ -1,0 +1,146 @@
+format_version = 2
+id = "rpi4-native-sd"
+target_preset = "rpi-aarch64"
+model = "rpi4"
+transport = "native-sd"
+medium = "mbr-fat32"
+boot_protocol = "pi-firmware"
+label = "Pi 4 SD card"
+
+# The complete system with Developer/ is close to 800 MB. AROS runs from this
+# partition, so it needs room to work in.
+[layout]
+kind = "mbr-fat32"
+start_lba = 2048
+size_bytes = 2147483648
+label = "AROS"
+
+[[external_locks]]
+id = "raspberry-pi-firmware"
+sha256 = "e0b1eb0550e353b75b7b9a52beaf8ae6928e616f367522089efb503a13587fd7"
+
+[[required_files]]
+role = "config"
+destination = "config.txt"
+
+[[required_files]]
+role = "kernel-image"
+destination = "aros-aarch64-raspi.img"
+
+[[required_files]]
+role = "bsp-package"
+destination = "aros-aarch64-bsp.rom"
+
+[[required_files]]
+role = "licence-broadcom"
+destination = "LICENCE.broadcom"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "licence-broadcom" }
+
+[[required_files]]
+role = "fixup4-dat"
+destination = "fixup4.dat"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "fixup4-dat" }
+
+[[required_files]]
+role = "start4-elf"
+destination = "start4.elf"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "start4-elf" }
+
+[[required_files]]
+role = "bcm2711-rpi-4-b-dtb"
+destination = "bcm2711-rpi-4-b.dtb"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "bcm2711-rpi-4-b-dtb" }
+
+[[required_files]]
+role = "bcm2711-rpi-400-dtb"
+destination = "bcm2711-rpi-400.dtb"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "bcm2711-rpi-400-dtb" }
+
+[[required_files]]
+role = "bcm2711-rpi-cm4-dtb"
+destination = "bcm2711-rpi-cm4.dtb"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "bcm2711-rpi-cm4-dtb" }
+
+[[required_files]]
+role = "bcm2711-rpi-cm4-io-dtb"
+destination = "bcm2711-rpi-cm4-io.dtb"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "bcm2711-rpi-cm4-io-dtb" }
+
+[[required_files]]
+role = "bcm2711-rpi-cm4s-dtb"
+destination = "bcm2711-rpi-cm4s.dtb"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "bcm2711-rpi-cm4s-dtb" }
+
+[[required_files]]
+role = "overlay-map-dtb"
+destination = "overlays/overlay_map.dtb"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "overlay-map-dtb" }
+
+[[required_files]]
+role = "i2c-rtc-dtbo"
+destination = "overlays/i2c-rtc.dtbo"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "i2c-rtc-dtbo" }
+
+[[required_files]]
+role = "pwm-dtbo"
+destination = "overlays/pwm.dtbo"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "pwm-dtbo" }
+
+[[required_files]]
+role = "pwm-2chan-dtbo"
+destination = "overlays/pwm-2chan.dtbo"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "pwm-2chan-dtbo" }
+
+[[required_files]]
+role = "brcmfmac43455-sdio-bin"
+destination = "Devs/Firmware/brcmfmac43455-sdio.bin"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "brcmfmac43455-sdio-bin" }
+
+[[required_files]]
+role = "brcmfmac43455-sdio-txt"
+destination = "Devs/Firmware/brcmfmac43455-sdio.txt"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "brcmfmac43455-sdio-txt" }
+
+[[required_files]]
+role = "brcmfmac43455-sdio-clm-blob"
+destination = "Devs/Firmware/brcmfmac43455-sdio.clm_blob"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "brcmfmac43455-sdio-clm-blob" }
+
+[[required_files]]
+role = "brcmfmac43456-sdio-bin"
+destination = "Devs/Firmware/brcmfmac43456-sdio.bin"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "brcmfmac43456-sdio-bin" }
+
+[[required_files]]
+role = "brcmfmac43456-sdio-txt"
+destination = "Devs/Firmware/brcmfmac43456-sdio.txt"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "brcmfmac43456-sdio-txt" }
+
+[[required_files]]
+role = "brcmfmac43456-sdio-clm-blob"
+destination = "Devs/Firmware/brcmfmac43456-sdio.clm_blob"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "brcmfmac43456-sdio-clm-blob" }
+
+[[required_files]]
+role = "licence-broadcom-bcm43xx"
+destination = "Devs/Firmware/LICENCE.broadcom_bcm43xx"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "licence-broadcom-bcm43xx" }
+
+[[required_files]]
+role = "bcm4345c0-hcd"
+destination = "Devs/Firmware/brcm/BCM4345C0.hcd"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "bcm4345c0-hcd" }
+
+[[required_files]]
+role = "bcm4345c5-hcd"
+destination = "Devs/Firmware/brcm/BCM4345C5.hcd"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "bcm4345c5-hcd" }
+
+[[required_files]]
+role = "license-cypress"
+destination = "Devs/Firmware/brcm/LICENSE.cypress"
+external_input = { lock_id = "raspberry-pi-firmware", file_id = "license-cypress" }
+
+[[required_trees]]
+role = "sys-tree"
+destination = ""

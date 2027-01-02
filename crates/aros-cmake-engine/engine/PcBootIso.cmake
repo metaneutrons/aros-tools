@@ -111,19 +111,23 @@ function(aros_add_pc_boot_iso)
             --file "grub-boot-image=gen/boot-iso/stage/boot/grub/i386-pc/grub2_eltorito"
             --tree "sys-tree=gen/boot-iso/stage"
         COMMAND "${CMAKE_COMMAND}"
+            -DNAME=boot-iso
+            -DPROFILE=pc-bios-iso
+            -DIMAGE_NAME=aros-media.iso
             "-DMEDIA_CLI=${AROS_MEDIA_CLI_BIN}"
             "-DBUILD_ROOT=${CMAKE_BINARY_DIR}"
             "-DSOURCE_ROOT=${AROS_SOURCE_DIR}"
             "-DTOOLCHAIN_ROOT=${AROS_CROSS_TOOLCHAIN_ROOT}"
-            "-DISO_PATH=${AROS_BOOT_ISO}"
-            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ComposePcBootIso.cmake"
+            "-DIMAGE_PATH=${AROS_BOOT_ISO}"
+            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ComposeMediaImage.cmake"
         # AROS is not a complete producer of the bootstrap or every package
         # named by modules.default. Bind the exact generated outputs as file
         # dependencies instead of relying on its historically partial root.
         DEPENDS "${_bootstrap}" ${_module_inputs}
             "${_modules_file}" "${_startup_source}" "${_grub_config}" ${_probe_startup}
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PreparePcBootIso.cmake"
-            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ComposePcBootIso.cmake"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/StageSystemTree.cmake"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ComposeMediaImage.cmake"
         COMMENT "Packaging native AROS SYS tree as BIOS-bootable PC ISO -> ${AROS_BOOT_ISO}"
         VERBATIM)
     add_dependencies(boot-iso AROS aros-grub2-iso-assets)

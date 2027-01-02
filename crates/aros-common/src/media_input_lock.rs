@@ -15,6 +15,10 @@ const FORMAT_VERSION: u32 = 1;
 const KIND: &str = "aros-media-external-inputs";
 const MAX_LOCK_BYTES: usize = 1024 * 1024;
 const MAX_FILES: usize = 256;
+const BUILT_IN_LOCKS: [(&str, &str); 1] = [(
+    "raspberry-pi-firmware",
+    include_str!("../../../profiles/media/locks/raspberry-pi-firmware.toml"),
+)];
 
 /// One externally obtained file; neither its URL nor revision proves its bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -73,6 +77,17 @@ pub fn parse_media_input_lock(bytes: &[u8]) -> Result<ResolvedMediaInputLock, Me
         lock,
         sha256: sha256_bytes(bytes),
     })
+}
+
+/// Raw bytes of a lock reviewed together with the built-in media profiles.
+///
+/// The caller still has to bind them to the digest the profile pins.
+#[must_use]
+pub fn built_in_media_input_lock(id: &str) -> Option<&'static [u8]> {
+    BUILT_IN_LOCKS
+        .iter()
+        .find(|(name, _)| *name == id)
+        .map(|(_, text)| text.as_bytes())
 }
 
 /// Bind an exact raw lock to its reviewed identity and SHA-256.
@@ -240,10 +255,10 @@ fn invalid(message: &str) -> MediaInputLockError {
 #[cfg(test)]
 mod tests {
     use super::{
-        bind_media_input_lock, bind_profile_media_input_locks, parse_media_input_lock,
-        verify_media_locked_input,
+        BUILT_IN_LOCKS, bind_media_input_lock, bind_profile_media_input_locks,
+        built_in_media_input_lock, parse_media_input_lock, verify_media_locked_input,
     };
-    use crate::media_profile::parse_media_profile;
+    use crate::media_profile::{built_in_media_profiles, parse_media_profile};
     use crate::sha256_bytes;
     use std::fs;
 
@@ -253,6 +268,43 @@ mod tests {
             sha256_bytes(b"firmware data")
         )
         .into_bytes()
+    }
+
+    #[test]
+    fn every_built_in_profile_binds_its_built_in_locks() {
+        let mut used = std::collections::BTreeSet::new();
+        for profile in built_in_media_profiles().expect("profiles") {
+            let locks: Vec<_> = profile
+                .profile
+                .external_locks
+                .iter()
+                .map(|pin| {
+                    used.insert(pin.id.clone());
+                    let bytes = built_in_media_input_lock(&pin.id).expect("built-in lock");
+                    (pin.id.as_str(), bytes)
+                })
+                .collect();
+            bind_profile_media_input_locks(&profile, &locks).expect("bound locks");
+        }
+        assert!(BUILT_IN_LOCKS.iter().all(|(id, _)| used.contains(*id)));
+        assert!(built_in_media_input_lock("missing").is_none());
+    }
+
+    #[test]
+    fn a_pi_model_takes_only_its_own_device_trees() {
+        for (id, own, foreign) in [
+            ("rpi4-native-sd", "bcm2711", "bcm2712"),
+            ("rpi5-native-sd", "bcm2712", "bcm2711"),
+        ] {
+            let profiles = built_in_media_profiles().expect("profiles");
+            let profile = profiles
+                .iter()
+                .find(|entry| entry.profile.id == id)
+                .expect("registered Pi profile");
+            let files = &profile.profile.required_files;
+            assert!(files.iter().any(|file| file.destination.starts_with(own)));
+            assert!(!files.iter().any(|file| file.destination.contains(foreign)));
+        }
     }
 
     #[test]

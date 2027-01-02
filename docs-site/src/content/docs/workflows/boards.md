@@ -234,6 +234,38 @@ Supported terminal programs are `picocom`, `screen` and `minicom`.
 Auto mode searches in that order. Save and interpret the resulting UART
 evidence using your board's bring-up procedure.
 
+## SD card with the complete system (experimental)
+
+For the Pi 4 and the Pi 5 family (Pi 5, Pi 500, Pi 500+), the build target
+`boot-sd` makes one image with the system, the kernel and the firmware. The
+firmware comes from its publishers. Download it once:
+
+```sh
+aros image fetch --profile rpi5-native-sd --output ~/rpi-firmware
+```
+
+The command takes every file by commit and checks its size and SHA-256. A build
+never downloads these files. Point `dtb_path` of the board profile at the device
+tree in that directory, for the example `~/rpi-firmware/bcm2712-rpi-5-b.dtb`
+written as an absolute path. `boot-sd` looks for the other files next to it. Set
+the CMake variable `AROS_RPI_FIRMWARE_DIR` if they are somewhere else.
+
+```sh
+aros board build --profile rpi5-lab --target boot-sd
+```
+
+The result is `aros-rpi5-sd.img` in the build directory: an MBR with one 2 GiB
+FAT32 partition. AROS starts from it and uses it as its system volume. The target
+needs a clean source checkout, and it reads the image back before it publishes
+it. The file `media-image.json` below `gen/boot-sd/artifacts` in the build
+directory names the source commit, the toolchain and every file of the image.
+
+`aros board sd write` does not take this image. Write it with a program for raw
+images, for example the Raspberry Pi Imager with "Use custom".
+
+The image has no boot qualification yet. The Pi 3 has no profile: its kernel does
+not reach the desktop.
+
 ## SD-card safety sequence
 
 Image creation needs an external `boot-bundle.toml` plus its hash-declared
@@ -241,8 +273,9 @@ firmware and artifact inputs. A build directory alone is not a boot bundle.
 Use the prepared bundle for the exact model/transport. The reviewed Pi 4
 U-Boot USB-ECM and Milk-V Titan UEFI file layouts are defined in the
 [media-profile registry](https://github.com/metaneutrons/aros-tools/tree/main/profiles/media);
-the local board name does not select a different layout. Native Pi SD and PC
-ISO profiles are not yet available through this SD command.
+the local board name does not select a different layout. The image with the
+complete system comes from the build target in the next section, not from this
+command.
 
 ```sh
 aros board sd image --profile rpi4-usb --boot-bundle /verified/bundle --output /new/artifact

@@ -55,11 +55,12 @@ use aros_common::media_receipt::{
     MediaBuildFile, MediaBuildReceipt, MediaReceiptOrigin, verify_media_build_receipt,
 };
 use miette::Result;
+use sd_partition::PartitionStream;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 
 /// Name of the manifest expected at the root of an external boot bundle.
@@ -88,6 +89,10 @@ pub const MEDIA_ARTIFACT_MANIFEST: &str = "media-image.json";
 mod sd_media;
 use sd_media::{render_media_manifest, stable_media_volume_id, validate_media_plan_for_fat32};
 
+#[path = "sd_dot_entries.rs"]
+mod sd_dot_entries;
+#[path = "sd_partition.rs"]
+mod sd_partition;
 #[path = "sd_verify.rs"]
 mod sd_verify;
 pub use sd_verify::{VerifiedMediaArtifact, verify_fat32_media_artifact};
@@ -513,7 +518,7 @@ pub fn stage_fat32_media_plan_with_gate<F>(
 where
     F: FnOnce() -> Result<()>,
 {
-    let (partition, files) = validate_media_plan_for_fat32(plan)?;
+    let (partition, files, directories) = validate_media_plan_for_fat32(plan)?;
     let destination = resolve_new_output_path(output_dir)?;
     let parent = destination
         .parent()
@@ -525,6 +530,7 @@ where
     let image = build_raw_image_from_parts(
         &partition,
         &files,
+        &directories,
         stable_media_volume_id(plan),
         stage.path(),
         MEDIA_RAW_IMAGE_FILENAME,
@@ -1243,6 +1249,7 @@ fn build_raw_image(bundle: &ValidatedBootBundle, artifact_dir: &Path) -> Result<
     build_raw_image_from_parts(
         &bundle.partition,
         &bundle.files,
+        &[],
         stable_volume_id(bundle),
         artifact_dir,
         RAW_IMAGE_FILENAME,
@@ -1252,6 +1259,7 @@ fn build_raw_image(bundle: &ValidatedBootBundle, artifact_dir: &Path) -> Result<
 fn build_raw_image_from_parts(
     partition: &PartitionLayout,
     files: &[VerifiedBootFile],
+    empty_directories: &[PathBuf],
     volume_id: u32,
     artifact_dir: &Path,
     image_name: &str,
@@ -1288,7 +1296,14 @@ fn build_raw_image_from_parts(
         })?;
     }
 
-    write_fat32_payload(partition, files, volume_id, &image_path, &geometry)?;
+    write_fat32_payload(
+        partition,
+        files,
+        empty_directories,
+        volume_id,
+        &image_path,
+        &geometry,
+    )?;
     sync_image_file(&image_path)?;
     let expected: Vec<_> = files
         .iter()
@@ -1298,7 +1313,7 @@ fn build_raw_image_from_parts(
             size_bytes: file.size_bytes,
         })
         .collect();
-    verify_raw_image(&expected, &image_path, &geometry)?;
+    verify_raw_image(&expected, empty_directories, &image_path, &geometry)?;
     sync_image_file(&image_path)?;
     let (sha256, size_bytes) = sha256_file(&image_path)?;
     if size_bytes != geometry.image_size_bytes {
@@ -1384,6 +1399,7 @@ fn write_mbr(image: &mut File, geometry: &ImageGeometry) -> Result<()> {
 fn write_fat32_payload(
     partition_layout: &PartitionLayout,
     files: &[VerifiedBootFile],
+    empty_directories: &[PathBuf],
     volume_id: u32,
     image_path: &Path,
     geometry: &ImageGeometry,
@@ -1428,7 +1444,7 @@ fn write_fat32_payload(
         )
     })?;
     let filesystem =
-        fatfs::FileSystem::new(partition, fatfs::FsOptions::new()).map_err(|error| {
+        fatfs::FileSystem::new(&mut partition, fatfs::FsOptions::new()).map_err(|error| {
             miette::miette!(
                 "Could not mount newly formatted FAT32 boot partition in '{}': {error}",
                 image_path.display()
@@ -1442,26 +1458,65 @@ fn write_fat32_payload(
     }
     {
         let root = filesystem.root_dir();
+        let mut open_directory = None;
         for file in files {
-            write_file_to_fat(&root, file, image_path)?;
+            write_file_to_fat(&root, &mut open_directory, file, image_path)?;
+        }
+        for directory in empty_directories {
+            // The helper creates the parents of a path, so name one inside.
+            let inside = format!("{}/.", portable_path(directory));
+            create_fat_parent_directories(&root, &inside, image_path)?;
         }
     }
-    filesystem.unmount().map_err(|error| {
+    // Counting the free clusters also has them written down for later mounts.
+    filesystem
+        .stats()
+        .and_then(|_| filesystem.unmount())
+        .map_err(|error| {
+            miette::miette!(
+                "Could not cleanly unmount staged FAT32 boot partition in '{}': {error}",
+                image_path.display()
+            )
+        })?;
+    sd_dot_entries::correct_dot_entries(&mut partition).map_err(|error| {
         miette::miette!(
-            "Could not cleanly unmount staged FAT32 boot partition in '{}': {error}",
+            "Could not correct the directories of the FAT32 boot partition in '{}': {error}",
             image_path.display()
         )
     })
 }
 
-fn write_file_to_fat<T: fatfs::ReadWriteSeek>(
-    root: &fatfs::Dir<'_, T>,
+/// Write one file. The directory stays open for the next one: files come sorted,
+/// and finding it again means to search every directory on the way.
+fn write_file_to_fat<'fs, T: fatfs::ReadWriteSeek>(
+    root: &fatfs::Dir<'fs, T>,
+    open_directory: &mut Option<(String, fatfs::Dir<'fs, T>)>,
     file: &VerifiedBootFile,
     image_path: &Path,
 ) -> Result<()> {
     let destination = portable_path(&file.destination);
-    create_fat_parent_directories(root, &destination, image_path)?;
-    let mut output = root.create_file(&destination).map_err(|error| {
+    let (parent, name) = destination
+        .rsplit_once('/')
+        .unwrap_or(("", destination.as_str()));
+    if !matches!(open_directory, Some((open, _)) if open == parent) {
+        create_fat_parent_directories(root, &destination, image_path)?;
+        let directory = if parent.is_empty() {
+            root.clone()
+        } else {
+            root.open_dir(parent).map_err(|error| {
+                miette::miette!(
+                    "Could not open directory '{}' in staged FAT32 image '{}': {error}",
+                    parent,
+                    image_path.display()
+                )
+            })?
+        };
+        *open_directory = Some((parent.to_owned(), directory));
+    }
+    let Some((_, directory)) = open_directory else {
+        miette::bail!("No open directory for '{destination}'.");
+    };
+    let mut output = directory.create_file(name).map_err(|error| {
         miette::miette!(
             "Could not create '{}' in staged FAT32 image '{}': {error}",
             destination,
@@ -1575,6 +1630,7 @@ fn copy_source_to_writer<W: Write>(
 
 fn verify_raw_image(
     files: &[ImageFileExpectation],
+    empty_directories: &[PathBuf],
     image_path: &Path,
     geometry: &ImageGeometry,
 ) -> Result<()> {
@@ -1617,7 +1673,7 @@ fn verify_raw_image(
     }
     {
         let root = filesystem.root_dir();
-        sd_verify::verify_fat_inventory(&root, files)?;
+        sd_verify::verify_fat_inventory(&root, files, empty_directories)?;
         for file in files {
             let destination = portable_path(&file.destination);
             let mut input = root.open_file(&destination).map_err(|error| {
@@ -1729,123 +1785,6 @@ fn stable_volume_id(bundle: &ValidatedBootBundle) -> u32 {
 /// `fatfs` receives this wrapper rather than the whole image, so formatter or
 /// filesystem mistakes cannot seek or write across the MBR or beyond the
 /// declared partition boundary.
-struct PartitionStream {
-    file: File,
-    start: u64,
-    length: u64,
-    position: u64,
-}
-
-impl PartitionStream {
-    fn new(file: File, start: u64, length: u64) -> io::Result<Self> {
-        let end = start.checked_add(length).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidInput, "partition range overflows u64")
-        })?;
-        if file.metadata()?.len() < end {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "partition extends beyond the image file",
-            ));
-        }
-        Ok(Self {
-            file,
-            start,
-            length,
-            position: 0,
-        })
-    }
-
-    fn absolute_position(&self) -> io::Result<u64> {
-        self.start.checked_add(self.position).ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "partition offset overflows u64",
-            )
-        })
-    }
-
-    fn bounded_buffer_length(&self, buffer_length: usize) -> io::Result<usize> {
-        let buffer_length = u64::try_from(buffer_length).map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "buffer length does not fit u64",
-            )
-        })?;
-        let available = self.length - self.position;
-        usize::try_from(available.min(buffer_length)).map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "partition request does not fit usize",
-            )
-        })
-    }
-}
-
-impl Read for PartitionStream {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let length = self.bounded_buffer_length(buffer.len())?;
-        if length == 0 {
-            return Ok(0);
-        }
-        self.file.seek(SeekFrom::Start(self.absolute_position()?))?;
-        let read = self.file.read(&mut buffer[..length])?;
-        self.position = self
-            .position
-            .checked_add(u64::try_from(read).map_err(|_| {
-                io::Error::new(io::ErrorKind::InvalidData, "read length does not fit u64")
-            })?)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "partition read overflow"))?;
-        Ok(read)
-    }
-}
-
-impl Write for PartitionStream {
-    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        let length = self.bounded_buffer_length(buffer.len())?;
-        if length == 0 {
-            return Ok(0);
-        }
-        self.file.seek(SeekFrom::Start(self.absolute_position()?))?;
-        let written = self.file.write(&buffer[..length])?;
-        self.position = self
-            .position
-            .checked_add(u64::try_from(written).map_err(|_| {
-                io::Error::new(io::ErrorKind::InvalidData, "write length does not fit u64")
-            })?)
-            .ok_or_else(|| {
-                io::Error::new(io::ErrorKind::InvalidData, "partition write overflow")
-            })?;
-        Ok(written)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.file.flush()
-    }
-}
-
-impl Seek for PartitionStream {
-    fn seek(&mut self, seek_from: SeekFrom) -> io::Result<u64> {
-        let position = match seek_from {
-            SeekFrom::Start(position) => i128::from(position),
-            SeekFrom::Current(offset) => i128::from(self.position) + i128::from(offset),
-            SeekFrom::End(offset) => i128::from(self.length) + i128::from(offset),
-        };
-        if position < 0 || position > i128::from(self.length) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "seek crosses the partition boundary",
-            ));
-        }
-        self.position = u64::try_from(position).map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "seek position does not fit u64",
-            )
-        })?;
-        Ok(self.position)
-    }
-}
-
 fn render_artifact_manifest(bundle: &ValidatedBootBundle, image: &RawImage) -> Result<String> {
     let manifest = ImageManifest {
         format_version: super::sd_manifest::FORMAT_VERSION,

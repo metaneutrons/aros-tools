@@ -1,0 +1,312 @@
+# Firmware that AROS puts on the medium of a Raspberry Pi.
+#
+# The list and the releases are those of distfiles-raspi-aarch64-fw, -wifi-fw and
+# -bt-fw in arch/aarch64-raspi/boot/mmakefile.src of AROS. The recipe names a tag
+# or a branch, this lock names the commit and the bytes.
+format_version = 1
+kind = "aros-media-external-inputs"
+id = "raspberry-pi-firmware"
+
+[[files]]
+id = "licence-broadcom"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/LICENCE.broadcom"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "c7283ff51f863d93a275c66e3b4cb08021a5dd4d8c1e7acc47d872fbe52d3d6b"
+size_bytes = 1594
+license_id = "LicenseRef-Broadcom-VideoCore"
+
+[[files]]
+id = "bootcode-bin"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bootcode.bin"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "e8b59fe10a4daa3cd2b127479f40b9856cfe3677154e8f24ae2aa70e3bb7c8eb"
+size_bytes = 52624
+license_id = "LicenseRef-Broadcom-VideoCore"
+
+[[files]]
+id = "fixup-dat"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/fixup.dat"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "b2d19b8c300b5a4ddbd0fcff3a0f7de61a171046269d8724e74f616058417d4b"
+size_bytes = 7370
+license_id = "LicenseRef-Broadcom-VideoCore"
+
+[[files]]
+id = "start-elf"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/start.elf"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "55049e2e35d6ddff3e5b93d6cface5cdc6df4e7ab1474af78d1af6ce8db4c9df"
+size_bytes = 3029888
+license_id = "LicenseRef-Broadcom-VideoCore"
+
+[[files]]
+id = "fixup4-dat"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/fixup4.dat"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "c571fe712649b66409a4834b06af39dcef8dca6727e3abc10c6043f02028b5e5"
+size_bytes = 5499
+license_id = "LicenseRef-Broadcom-VideoCore"
+
+[[files]]
+id = "start4-elf"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/start4.elf"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "3484b5ddc0f655e0e562680b7e2462ec21177763cc2d884b37d31e53b800bb02"
+size_bytes = 2305632
+license_id = "LicenseRef-Broadcom-VideoCore"
+
+[[files]]
+id = "bcm2710-rpi-3-b-plus-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2710-rpi-3-b-plus.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "e0008bb79bbaa236f775e3e484de5e83d6ce98e046e16d6bed3de0af97bfd7d0"
+size_bytes = 35366
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2710-rpi-3-b-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2710-rpi-3-b.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "cd922193672e391b6194d6d94e34ffab6fc154205375fcfb362cad191f7f8aae"
+size_bytes = 34731
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2710-rpi-cm3-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2710-rpi-cm3.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "f799a03b60f9703018eb5bedffb803ccab0fc31e3fecc0e2656e6950f24b36e3"
+size_bytes = 32302
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2710-rpi-zero-2-w-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2710-rpi-zero-2-w.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "ce3ca3176658cddfad2ef6414d858bad61ce5242382eb0755248ea0edfcb0783"
+size_bytes = 33708
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2710-rpi-zero-2-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2710-rpi-zero-2.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "ce3ca3176658cddfad2ef6414d858bad61ce5242382eb0755248ea0edfcb0783"
+size_bytes = 33708
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2711-rpi-4-b-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2711-rpi-4-b.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "75761b73c284e26623e4d1624bff13e67bce2ae620880efd81d6571a3739fcfb"
+size_bytes = 56407
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2711-rpi-400-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2711-rpi-400.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "d750046f964db97ded3bffccafcc30f96336da7cf9f2e8b6575aef45c73ee3d2"
+size_bytes = 56411
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2711-rpi-cm4-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2711-rpi-cm4.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "dda5429988864e911304acae4c60c9866628bf8175fb6361ccbaceafedcd1c75"
+size_bytes = 56928
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2711-rpi-cm4-io-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2711-rpi-cm4-io.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "b3e5cad24bb94454bae2d97ef85743f26514525c074ff4bd5538ecc56dbeb25c"
+size_bytes = 39913
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2711-rpi-cm4s-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2711-rpi-cm4s.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "25e99130564d1bd75ea0b5d6710e54d9b64eb9b67564d7aafad3b586d44d6870"
+size_bytes = 53824
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2712-rpi-5-b-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2712-rpi-5-b.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "652bb30ba94f47f17dc2e4ac5d1f63ddd72a21d3304a44be55c0caaf8e24de96"
+size_bytes = 78679
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2712-rpi-500-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2712-rpi-500.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "875a5dab5ccf03d82e8ebd42b9d9ab13866cf6d61758ffbcaae8a97c2201390a"
+size_bytes = 78635
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2712-d-rpi-5-b-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2712-d-rpi-5-b.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "8ef3da01f9afd177845c2508ce6aaa67c10e19fbbb22eedf4522424cb6dfaaf5"
+size_bytes = 78679
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2712d0-rpi-5-b-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/bcm2712d0-rpi-5-b.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "4ed5a973bd4517b6382d23cacfcdf322fa9cfe65278cbe2575bb4b85f7679282"
+size_bytes = 78683
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "overlay-map-dtb"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/overlays/overlay_map.dtb"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "18a5fac97ef3dfbd2b3fb00b622e60772a126cbf8789a8fe53cd69b61db6547f"
+size_bytes = 5971
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "bcm2712d0-dtbo"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/overlays/bcm2712d0.dtbo"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "b73210c9256ff4b4963365f9acc49c0f7449f17eeddf21355e23dd011da899ec"
+size_bytes = 1363
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "i2c-rtc-dtbo"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/overlays/i2c-rtc.dtbo"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "ee5102827e7d500492918a9695236e8278e90da939ac127ee3cf47cbcf305912"
+size_bytes = 9286
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "pwm-dtbo"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/overlays/pwm.dtbo"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "4f26ae4ebc7b2caad4518d89c5a326d38052fdd3eeb20668a67499e004cd504a"
+size_bytes = 948
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "pwm-2chan-dtbo"
+origin_url = "https://raw.githubusercontent.com/raspberrypi/firmware/09267f5354d40519d82fbd2193b9e211ec304055/boot/overlays/pwm-2chan.dtbo"
+origin_revision = "1.20260521 09267f5354d40519d82fbd2193b9e211ec304055"
+sha256 = "0639648a38cff7deae03a5d14f7dc389ca6c3a96083a8f4aa09202522692d74d"
+size_bytes = 1059
+license_id = "GPL-2.0-only"
+
+[[files]]
+id = "brcmfmac43455-sdio-bin"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/firmware-nonfree/54ffdd6e2ea6055d46656b78e148fe7def3ec9d8/brcm/brcmfmac43455-sdio.bin"
+origin_revision = "buster 54ffdd6e2ea6055d46656b78e148fe7def3ec9d8"
+sha256 = "cf79e8e8727d103a94cd243f1d98770fa29f5da25df251d0d31b3696f3b4ac6a"
+size_bytes = 631467
+license_id = "LicenseRef-Broadcom-BCM43xx"
+
+[[files]]
+id = "brcmfmac43455-sdio-txt"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/firmware-nonfree/54ffdd6e2ea6055d46656b78e148fe7def3ec9d8/brcm/brcmfmac43455-sdio.txt"
+origin_revision = "buster 54ffdd6e2ea6055d46656b78e148fe7def3ec9d8"
+sha256 = "ca709be81a78bdb6932936374f39943acbd7af07fae6151011127599a3ce9e3d"
+size_bytes = 2074
+license_id = "LicenseRef-Broadcom-BCM43xx"
+
+[[files]]
+id = "brcmfmac43455-sdio-clm-blob"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/firmware-nonfree/54ffdd6e2ea6055d46656b78e148fe7def3ec9d8/brcm/brcmfmac43455-sdio.clm_blob"
+origin_revision = "buster 54ffdd6e2ea6055d46656b78e148fe7def3ec9d8"
+sha256 = "2dbd7d22fc9af0eb560ceab45b19646d211bc7b34a1dd00c6bfac5dd6ba25e8a"
+size_bytes = 7163
+license_id = "LicenseRef-Broadcom-BCM43xx"
+
+[[files]]
+id = "brcmfmac43456-sdio-bin"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/firmware-nonfree/54ffdd6e2ea6055d46656b78e148fe7def3ec9d8/brcm/brcmfmac43456-sdio.bin"
+origin_revision = "buster 54ffdd6e2ea6055d46656b78e148fe7def3ec9d8"
+sha256 = "ddf83f2100885b166be52d21c8966db164fdd4e1d816aca2acc67ee9cc28d726"
+size_bytes = 495898
+license_id = "LicenseRef-Broadcom-BCM43xx"
+
+[[files]]
+id = "brcmfmac43456-sdio-txt"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/firmware-nonfree/54ffdd6e2ea6055d46656b78e148fe7def3ec9d8/brcm/brcmfmac43456-sdio.txt"
+origin_revision = "buster 54ffdd6e2ea6055d46656b78e148fe7def3ec9d8"
+sha256 = "44e0bb322dc1f39a4b0a89f30ffdd28bc93f7d7aaf534d06d229fe56f6198194"
+size_bytes = 2053
+license_id = "LicenseRef-Broadcom-BCM43xx"
+
+[[files]]
+id = "brcmfmac43456-sdio-clm-blob"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/firmware-nonfree/54ffdd6e2ea6055d46656b78e148fe7def3ec9d8/brcm/brcmfmac43456-sdio.clm_blob"
+origin_revision = "buster 54ffdd6e2ea6055d46656b78e148fe7def3ec9d8"
+sha256 = "2dbd7d22fc9af0eb560ceab45b19646d211bc7b34a1dd00c6bfac5dd6ba25e8a"
+size_bytes = 7163
+license_id = "LicenseRef-Broadcom-BCM43xx"
+
+[[files]]
+id = "brcmfmac43430-sdio-bin"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/firmware-nonfree/54ffdd6e2ea6055d46656b78e148fe7def3ec9d8/brcm/brcmfmac43430-sdio.bin"
+origin_revision = "buster 54ffdd6e2ea6055d46656b78e148fe7def3ec9d8"
+sha256 = "023fd9b345fc0bbabae75721bc8702a905077daacc2c36b10b0616fb910e846b"
+size_bytes = 400447
+license_id = "LicenseRef-Broadcom-BCM43xx"
+
+[[files]]
+id = "brcmfmac43430-sdio-txt"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/firmware-nonfree/54ffdd6e2ea6055d46656b78e148fe7def3ec9d8/brcm/brcmfmac43430-sdio.txt"
+origin_revision = "buster 54ffdd6e2ea6055d46656b78e148fe7def3ec9d8"
+sha256 = "fc3949a4c32f07c18308e7e145c7615be314158e7d714a80e04e4791f16495f9"
+size_bytes = 1121
+license_id = "LicenseRef-Broadcom-BCM43xx"
+
+[[files]]
+id = "licence-broadcom-bcm43xx"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/firmware-nonfree/54ffdd6e2ea6055d46656b78e148fe7def3ec9d8/LICENCE.broadcom_bcm43xx"
+origin_revision = "buster 54ffdd6e2ea6055d46656b78e148fe7def3ec9d8"
+sha256 = "b16056fc91b82a0e3e8de8f86c2dac98201aa9dc3cbd33e8d38f1b087fcec30d"
+size_bytes = 4178
+license_id = "LicenseRef-Broadcom-BCM43xx"
+
+[[files]]
+id = "bcm43430a1-hcd"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/bluez-firmware/adb4d55c8f193ff16ece74dd72fd6e8801632103/debian/firmware/broadcom/BCM43430A1.hcd"
+origin_revision = "bookworm adb4d55c8f193ff16ece74dd72fd6e8801632103"
+sha256 = "c096ad4a5c3f06ed7d69eba246bf89ada9acba64a5b6f51b1e9c12f99bb1e1a7"
+size_bytes = 30049
+license_id = "LicenseRef-Cypress-Bluetooth"
+
+[[files]]
+id = "bcm4345c0-hcd"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/bluez-firmware/adb4d55c8f193ff16ece74dd72fd6e8801632103/debian/firmware/broadcom/BCM4345C0.hcd"
+origin_revision = "bookworm adb4d55c8f193ff16ece74dd72fd6e8801632103"
+sha256 = "51c45e77ddad91a19e96dc8fb75295b2087c279940df2634b23baf71b6dea42c"
+size_bytes = 63806
+license_id = "LicenseRef-Cypress-Bluetooth"
+
+[[files]]
+id = "bcm4345c5-hcd"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/bluez-firmware/adb4d55c8f193ff16ece74dd72fd6e8801632103/debian/firmware/broadcom/BCM4345C5.hcd"
+origin_revision = "bookworm adb4d55c8f193ff16ece74dd72fd6e8801632103"
+sha256 = "fb9f4ec2df5301bd35f416384e103c012c5983024c49aa72fbbaf90177512caa"
+size_bytes = 55676
+license_id = "LicenseRef-Cypress-Bluetooth"
+
+[[files]]
+id = "license-cypress"
+origin_url = "https://raw.githubusercontent.com/RPi-Distro/bluez-firmware/adb4d55c8f193ff16ece74dd72fd6e8801632103/debian/firmware/broadcom/LICENSE.cypress"
+origin_revision = "bookworm adb4d55c8f193ff16ece74dd72fd6e8801632103"
+sha256 = "a92f031f19089fa63bd24ac4c5298ca1356670321b39c67024a961ee3285fff7"
+size_bytes = 22118
+license_id = "LicenseRef-Cypress-Bluetooth"

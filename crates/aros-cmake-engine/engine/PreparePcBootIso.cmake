@@ -111,49 +111,14 @@ foreach(_module IN LISTS _modules)
         message(FATAL_ERROR "boot-iso is missing a regular module: ${_file}")
     endif()
 endforeach()
-file(REMOVE_RECURSE "${STAGE_DIR}")
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${SYS_DIR}" "${STAGE_DIR}"
-    RESULT_VARIABLE _stage_result)
-if(NOT _stage_result EQUAL 0)
-    message(FATAL_ERROR "boot-iso could not isolate the SYS tree")
-endif()
-# Publishing a package leaves its lock file next to it. The name is that of
-# is_publication_journal_lock_name() in aros-common.
-file(GLOB_RECURSE _locks LIST_DIRECTORIES false "${STAGE_DIR}/.aros-lock-*")
-foreach(_lock IN LISTS _locks)
-    if(_lock MATCHES "/\\.aros-lock-[0-9a-f]+-0000000000000000$")
-        file(REMOVE "${_lock}")
-    endif()
-endforeach()
-# MetaMake's `boot` target writes `$(CPU)\n` as AROS.boot. Without this
-# signature, DOS correctly rejects even a present, mountable CD as unbootable.
-set(_boot_signature "${STAGE_DIR}/AROS.boot")
-if(IS_SYMLINK "${_boot_signature}" OR
-   (EXISTS "${_boot_signature}" AND IS_DIRECTORY "${_boot_signature}"))
-    message(FATAL_ERROR "boot-iso refuses an unsafe AROS.boot")
-endif()
-if(EXISTS "${_boot_signature}")
-    file(SIZE "${_boot_signature}" _signature_size)
-    string(LENGTH "${CPU_SIGNATURE}\n" _expected_signature_size)
-    if(NOT _signature_size EQUAL _expected_signature_size)
-        message(FATAL_ERROR "boot-iso has a mismatched AROS.boot")
-    endif()
-    file(READ "${_boot_signature}" _existing_signature)
-    if(NOT _existing_signature STREQUAL "${CPU_SIGNATURE}\n")
-        message(FATAL_ERROR "boot-iso has a mismatched AROS.boot")
-    endif()
-else()
-    file(WRITE "${_boot_signature}" "${CPU_SIGNATURE}\n")
-endif()
-file(MAKE_DIRECTORY "${STAGE_DIR}/S" "${STAGE_DIR}/boot/grub")
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${STARTUP_SOURCE}" "${STAGE_DIR}/S/Startup-Sequence"
-    RESULT_VARIABLE _startup_result)
-if(NOT _startup_result EQUAL 0)
-    message(FATAL_ERROR "boot-iso could not stage Startup-Sequence")
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/StageSystemTree.cmake")
+aros_stage_system_tree(
+    NAME boot-iso
+    SYS_DIR "${SYS_DIR}"
+    STAGE_DIR "${STAGE_DIR}"
+    CPU_SIGNATURE "${CPU_SIGNATURE}"
+    STARTUP_SOURCE "${STARTUP_SOURCE}")
+file(MAKE_DIRECTORY "${STAGE_DIR}/boot/grub")
 if(LLVMPIPE_PROBE_STARTUP)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${LLVMPIPE_PROBE_STARTUP}" "${STAGE_DIR}/S/User-Startup"

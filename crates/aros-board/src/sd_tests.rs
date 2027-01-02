@@ -352,6 +352,152 @@ fn stages_a_milk_v_titan_uefi_bundle_with_nested_esp_paths() {
 }
 
 #[test]
+fn the_partition_stream_reads_what_was_written_and_stays_inside_its_range() {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let path = temporary.path().join("image");
+    let block = usize::try_from(super::sd_partition::STREAM_BLOCK_BYTES).unwrap();
+    // More blocks than stay in memory, and a last one that is not complete.
+    let length = (usize::try_from(super::sd_partition::STREAM_SLOTS).unwrap() + 3) * block + 700;
+    let mut expected: Vec<u8> = (0..length).map(|index| (index / 251) as u8).collect();
+    let mut image = vec![0xee; 512];
+    image.extend_from_slice(&expected);
+    image.extend_from_slice(&[0xee; 512]);
+    fs::write(&path, &image).unwrap();
+    let file = fs::File::options()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .unwrap();
+    let mut stream = super::PartitionStream::new(file, 512, length as u64).unwrap();
+    let mut read = Vec::new();
+    stream.read_to_end(&mut read).unwrap();
+    assert!(read == expected);
+
+    // Across a border, in a block in memory, in one that is not, at the end.
+    for position in [2 * block - 3, length - 2 * block, 5, length - 7] {
+        let data = [0x5a; 7];
+        stream.seek(SeekFrom::Start(position as u64)).unwrap();
+        stream.write_all(&data).unwrap();
+        expected[position..position + data.len()].copy_from_slice(&data);
+        let from = position.saturating_sub(block);
+        stream.seek(SeekFrom::Start(from as u64)).unwrap();
+        let mut around = vec![0; (length - from).min(2 * block)];
+        stream.read_exact(&mut around).unwrap();
+        assert!(around == expected[from..from + around.len()]);
+    }
+    assert_eq!(stream.seek(SeekFrom::End(0)).unwrap(), length as u64);
+    assert!(stream.write_all(b"x").is_err());
+    image[512..512 + length].copy_from_slice(&expected);
+    assert!(fs::read(&path).unwrap() == image);
+}
+
+/// A plan of the kind a complete system tree gives: more files than the boot
+/// layouts have, nested directories and some without any file.
+fn tree_plan(root: &Path) -> aros_common::media_plan::MediaImagePlan {
+    let bundle_dir = root.join("bundle");
+    write_valid_bundle(&bundle_dir);
+    let bundle = validate_boot_bundle(&bundle_dir, &expectation()).expect("validated bundle");
+    let (receipt, profile) = legacy_bundle_build_receipt(&bundle).expect("adapted inputs");
+    let receipt = serde_json::to_vec(&receipt).expect("receipt JSON");
+    let mut plan =
+        plan_media_image(&profile, &bundle_dir, &receipt, &[], &[]).expect("closed media plan");
+    let source_path = root.join("tree-file");
+    fs::write(&source_path, b"tree").expect("tree file");
+    for index in 0..1_500 {
+        plan.files.push(aros_common::media_plan::MediaPlanFile {
+            role: format!("sys-tree-{index}"),
+            destination: format!("Developer/Part {}/A longer file name {index}.h", index % 7),
+            sha256: aros_common::sha256_bytes(b"tree"),
+            size_bytes: 4,
+            source_path: source_path.clone(),
+            origin: aros_common::media_plan::MediaPlanFileOrigin::Build,
+        });
+        plan.total_payload_bytes += 4;
+    }
+    // Names that a system tree has and some hosts refuse.
+    for (index, name) in ["Ara\u{b1}a.anim", "AUX", "AUX.info"]
+        .into_iter()
+        .enumerate()
+    {
+        plan.files[index + 20].destination = format!("Storage/Names/{name}");
+    }
+    for directory in ["Developer", "Storage", "Storage/DOSDrivers", "WBStartup"] {
+        plan.directories.push(directory.into());
+    }
+    plan
+}
+
+#[test]
+fn a_complete_tree_keeps_every_file_and_its_empty_directories() {
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let plan = tree_plan(temporary.path());
+    let staged = stage_fat32_media_plan(&plan, &temporary.path().join("first")).expect("image");
+    let verified = verify_fat32_media_artifact(&staged.artifact_dir).expect("read-back");
+    assert_eq!(verified.file_count, plan.files.len());
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(&staged.manifest_path).unwrap()).unwrap();
+    assert_eq!(manifest["format_version"], 3);
+    assert_eq!(
+        manifest["empty_directories"],
+        serde_json::json!(["Storage/DOSDrivers", "WBStartup"])
+    );
+
+    // `.` and `..` are the first entries of each of the 12 directories, and only
+    // the nested ones name a parent other than the root.
+    let image = fs::read(staged.image.path()).unwrap();
+    let entries = image.as_chunks::<32>().0;
+    let mut at_the_root = 0;
+    let mut nested = 0;
+    for (index, entry) in entries.iter().enumerate() {
+        assert!(!entry.starts_with(b"A.\0\0\0\xff"), "long name for '.'");
+        if entry.starts_with(b".          \x10") {
+            let parent = entries[index + 1];
+            assert!(parent.starts_with(b"..         \x10"));
+            if parent[20..22] == [0, 0] && parent[26..28] == [0, 0] {
+                at_the_root += 1;
+            } else {
+                nested += 1;
+            }
+        }
+    }
+    assert_eq!((at_the_root, nested), (3, 9));
+    drop(image);
+
+    // The read-back has to miss a directory the image does not hold.
+    let mut changed = manifest;
+    changed["empty_directories"] = serde_json::json!(["Storage/DOSDrivers", "Missing"]);
+    let encoded = serde_json::to_vec(&changed).unwrap();
+    fs::write(&staged.manifest_path, &encoded).unwrap();
+    fs::write(
+        staged.artifact_dir.join(ARTIFACT_CHECKSUMS),
+        format!(
+            "{}  {}\n{}  {}\n",
+            staged.image.sha256(),
+            MEDIA_RAW_IMAGE_FILENAME,
+            aros_common::sha256_bytes(&encoded),
+            MEDIA_ARTIFACT_MANIFEST
+        ),
+    )
+    .unwrap();
+    let error = verify_fat32_media_artifact(&staged.artifact_dir).expect_err("missing directory");
+    assert!(error.to_string().contains("inventory differs"));
+
+    let mut collided = plan;
+    for directory in [
+        "CONFIG.TXT",
+        "config.txt/inside",
+        "storage/names/ara\u{b1}a.ANIM",
+        "Storage/a:b",
+        "Storage/dot.",
+    ] {
+        collided.directories.push(directory.into());
+        assert!(stage_fat32_media_plan(&collided, &temporary.path().join("second")).is_err());
+        collided.directories.pop();
+    }
+}
+
+#[test]
 fn rejects_an_unreviewed_model_using_a_known_media_transport() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     let bundle_dir = temporary.path().join("bundle");
