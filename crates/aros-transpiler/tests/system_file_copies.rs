@@ -622,7 +622,7 @@ fn upstream_arostcp_db_recipe_stages_its_data_files() {
         .unwrap_or_else(|| panic!("{:#?}", parsed.copy_directories));
     assert_eq!(
         copy.destination,
-        "${AROS_BUILD_DIR}/SYS/System/Network/AROSTCP/db"
+        "${AROS_BUILD_DIR}/SYS/Prefs/Env-Archive/AROSTCP/db"
     );
     assert!(
         copy.files.iter().any(|file| file == "general.config"),

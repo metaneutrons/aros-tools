@@ -70,11 +70,6 @@ const LINK_Q_SHA256: &str = "3b10e411a1974ff5c0b29b038e9db3a916826ce4abf8b682d17
 
 const MKDEPEND_Q_SHA256: &str = "3e6afefd7813acc49f0c80df32b99f9ae3e0976420f04ffbf6be7872d2ff1c66";
 
-const MKDEP_SCRIPT_SHA256: &str =
-    "b1c53e301d009b32540090f13cca94bdaa0d4ba5ea76ae5edb076ee8a0b9dd11";
-
-const MAX_MKDEP_SCRIPT_BYTES: usize = 64 * 1024;
-
 const MKDIR_Q_SHA256: &str = "9c2abcb165988c8032728270f471abf11fd80b3ac2b3c64841b2b8ff8126c5f9";
 
 const RULE_COMPILE_CXX_MULTI_SHA256: &str =
@@ -178,14 +173,15 @@ struct TemplateVariableEffect {
 
 impl CompileMultiTemplateContract {
     /// Reads one bounded, no-follow native template set and verifies the exact
-    /// compile-multi and dependency-include contracts plus the mkdep script.
+    /// compile-multi and dependency-include contracts. `scripts/mkdep` is not
+    /// part of them: the generated build takes dependencies from the compiler
+    /// and never runs the script.
     /// Neighbor contracts are retained as deferred proof results so ordinary
     /// compile-multi sources do not depend on unrelated arch/common macros.
     ///
     /// # Errors
     ///
-    /// Returns an error if the source root, template closure, or mkdep script
-    /// cannot be read and verified within the configured bounds.
+    /// Returns an error if the source root or the template closure cannot be read and verified within the configured bounds.
     pub(crate) fn read(root: &Path) -> Result<Self, String> {
         let canonical_root = root
             .canonicalize()
@@ -218,7 +214,6 @@ impl CompileMultiTemplateContract {
         let common_variable_effects =
             verified_definition_effects(&template, &definitions, "common", COMMON_SHA256);
 
-        verify_mkdep_script(&canonical_root)?;
         Ok(Self {
             archive_neighbors: ["fetch", "copy_includes", "build_linklib"]
                 .iter()
@@ -436,40 +431,6 @@ fn verified_definition_effects(
         return Err(format!("{name} has competing template definitions"));
     }
     Ok(template_variable_effects(&matches[0].body_lines))
-}
-
-fn verify_mkdep_script(root: &Path) -> Result<(), String> {
-    let path = root.join("scripts/mkdep");
-    let mut file = aros_common::open_regular_file_nofollow(&path)
-        .map_err(|error| format!("could not open the source mkdep script safely: {error}"))?;
-    let before = file
-        .metadata()
-        .map_err(|error| format!("could not inspect the source mkdep script: {error}"))?;
-    if !before.is_file() || before.len() > MAX_MKDEP_SCRIPT_BYTES as u64 {
-        return Err("source mkdep script is not a bounded regular file".to_owned());
-    }
-
-    let expected_len = usize::try_from(before.len())
-        .map_err(|_| "source mkdep script size is outside the supported range".to_owned())?;
-    let mut bytes = Vec::with_capacity(expected_len);
-    file.by_ref()
-        .take(MAX_MKDEP_SCRIPT_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("could not read the source mkdep script: {error}"))?;
-    let after = file
-        .metadata()
-        .map_err(|error| format!("could not recheck the source mkdep script: {error}"))?;
-    if bytes.len() > MAX_MKDEP_SCRIPT_BYTES
-        || bytes.len() != expected_len
-        || after.len() != before.len()
-        || !after.is_file()
-    {
-        return Err("source mkdep script changed or exceeded its byte limit".to_owned());
-    }
-    if aros_common::sha256_bytes(&bytes).as_str() != MKDEP_SCRIPT_SHA256 {
-        return Err("source mkdep script does not match its trusted raw hash".to_owned());
-    }
-    Ok(())
 }
 
 fn read_verified_raw_file(
@@ -1410,15 +1371,9 @@ mod compile_multi_contract_tests {
         let fixture_root =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/compile-multi-contract");
         fs::create_dir(root.path().join("config")).unwrap();
-        fs::create_dir(root.path().join("scripts")).unwrap();
         fs::copy(
             fixture_root.join("config/make.tmpl"),
             root.path().join("config/make.tmpl"),
-        )
-        .unwrap();
-        fs::copy(
-            fixture_root.join("scripts/mkdep"),
-            root.path().join("scripts/mkdep"),
         )
         .unwrap();
         root
@@ -1556,13 +1511,6 @@ mod compile_multi_contract_tests {
         )
         .unwrap();
         assert!(CompileMultiTemplateContract::read(root.path()).is_err());
-
-        let root = fixture();
-        let script = root.path().join("scripts/mkdep");
-        let mut contents = fs::read(&script).unwrap();
-        contents.push(b'\n');
-        fs::write(&script, contents).unwrap();
-        assert!(CompileMultiTemplateContract::read(root.path()).is_err());
     }
 
     #[test]
@@ -1612,45 +1560,5 @@ mod compile_multi_contract_tests {
                 "accepted {arguments:?}"
             );
         }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn rejects_mkdep_leaf_and_parent_symlinks_fifos_and_oversized_files() {
-        use std::os::unix::fs::symlink;
-
-        let root = fixture();
-        let script = root.path().join("scripts/mkdep");
-        let elsewhere = root.path().join("mkdep-copy");
-        fs::rename(&script, &elsewhere).unwrap();
-        symlink(&elsewhere, &script).unwrap();
-        assert!(CompileMultiTemplateContract::read(root.path()).is_err());
-
-        let root = fixture();
-        let scripts = root.path().join("scripts");
-        let real_scripts = root.path().join("real-scripts");
-        fs::rename(&scripts, &real_scripts).unwrap();
-        symlink(&real_scripts, &scripts).unwrap();
-        assert!(CompileMultiTemplateContract::read(root.path()).is_err());
-
-        let root = fixture();
-        let script = root.path().join("scripts/mkdep");
-        fs::remove_file(&script).unwrap();
-        assert!(
-            std::process::Command::new("mkfifo")
-                .arg(&script)
-                .status()
-                .unwrap()
-                .success()
-        );
-        assert!(CompileMultiTemplateContract::read(root.path()).is_err());
-
-        let root = fixture();
-        fs::write(
-            root.path().join("scripts/mkdep"),
-            vec![b'x'; MAX_MKDEP_SCRIPT_BYTES + 1],
-        )
-        .unwrap();
-        assert!(CompileMultiTemplateContract::read(root.path()).is_err());
     }
 }

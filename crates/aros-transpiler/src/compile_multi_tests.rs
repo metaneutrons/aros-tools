@@ -21,7 +21,6 @@ impl Fixture {
         fs::create_dir_all(&recipe_dir).expect("recipe directory");
         fs::create_dir_all(root.join("config")).expect("configuration directory");
         fs::create_dir_all(root.join("tools/genmodule")).expect("common dependency directory");
-        fs::create_dir_all(root.join("scripts")).expect("script directory");
         fs::write(
             root.join("config/make.cfg.in"),
             concat!(
@@ -44,8 +43,6 @@ impl Fixture {
             root.join("config/make.tmpl"),
         )
         .expect("copy checked Make template");
-        fs::copy(checked.join("scripts/mkdep"), root.join("scripts/mkdep"))
-            .expect("copy checked mkdep script");
         fs::copy(
             checked.join("config/make.tail"),
             root.join("config/make.tail"),
@@ -588,7 +585,7 @@ fn requires_the_complete_source_depfile_list_and_rejects_conditional_controls() 
 }
 
 #[test]
-fn rejects_changed_trusted_template_and_mkdep_script() {
+fn rejects_a_changed_trusted_template() {
     let fixture = Fixture::new();
     let source = valid_source();
     fixture.write_recipe(&source);
@@ -615,30 +612,6 @@ fn rejects_changed_trusted_template_and_mkdep_script() {
             rejection
                 .reason
                 .contains("rule_compile_multi does not match the trusted source contract")
-        }),
-        "{rejections:#?}"
-    );
-
-    let fixture = Fixture::new();
-    let source = valid_source();
-    fixture.write_recipe(&source);
-    let script = fixture.root.join("scripts/mkdep");
-    let original_script = fs::read_to_string(&script).expect("read mkdep script");
-    fs::write(&script, format!("{original_script}\n# changed\n")).expect("mutate mkdep script");
-    let dirs = fixture.dirs();
-    let (groups, rejections) = collect(
-        &source,
-        Path::new(RECIPE),
-        &fixture.root,
-        &dirs,
-        Some(&TargetContext::default()),
-    );
-    assert!(groups.is_empty());
-    assert!(
-        rejections.iter().any(|rejection| {
-            rejection
-                .reason
-                .contains("source mkdep script does not match its trusted raw hash")
         }),
         "{rejections:#?}"
     );
