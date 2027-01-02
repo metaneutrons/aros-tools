@@ -6,11 +6,7 @@ use aros_transpiler::{
 };
 use std::path::PathBuf;
 
-const LIBDRM_SOURCES: &[&str] = &[
-    "libdrm/arosdrm",
-    "libdrm/arosdrmmode",
-    "libdrm/nouveau/nouveau",
-];
+const LIBDRM_SOURCES: &[&str] = &["libdrm/arosdrm", "libdrm/nouveau/nouveau"];
 
 fn source_root() -> PathBuf {
     common::source_root()
@@ -77,7 +73,7 @@ fn production_nouveau_libdrm_is_exact_for_all_current_architectures() {
             .iter()
             .find(|target| target.mmake_name == "hidd-nvgfx-libdrm")
             .unwrap_or_else(|| panic!("{cpu}: missing libdrm target: {:#?}", parsed.targets));
-        assert_eq!(target.target_name, "libdrm_nouveau", "{cpu}");
+        assert_eq!(target.target_name, "nouveau_libdrm", "{cpu}");
         assert_eq!(target.module_type, ModuleType::LinkLib, "{cpu}");
         // The native recipe sets srcdir explicitly. Check its relocatable
         // owner as well as the ordered, module-relative source inventory.
@@ -109,6 +105,9 @@ fn production_nouveau_libdrm_is_exact_for_all_current_architectures() {
             [
                 "${AROS_SDK_INCLUDE_DIR}/aros/posixc",
                 "${AROS_SDK_INCLUDE_DIR}/aros/stdc",
+                "${AROS_SDK_INCLUDE_DIR}/drm",
+                "${AROS_SDK_INCLUDE_DIR}/drm/uapi",
+                "${AROS_SDK_INCLUDE_DIR}/drm/uapi/drm",
                 "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include",
                 "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/uapi",
                 "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/nouveau/include",

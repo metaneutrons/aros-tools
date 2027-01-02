@@ -13,8 +13,8 @@ workflow = ".github/workflows/ci.yml"
 
 # The source the source-coupled tests run against, locally and in CI: upstream
 # AROS plus the fixes and ports that are not merged there yet. The fork rebuilds
-# its `next` branch, so the tag archive/aros-tools-source-2026-12-30 keeps this
+# its `next` branch, so the tag archive/aros-tools-source-2027-01-02 keeps this
 # commit. Release producer inputs remain pinned above.
 [integration]
 repository = "metaneutrons/AROS"
-commit = "872b3c463b5a4d5046a648bd61291c2d9c6b8a2e"
+commit = "ff57f4751a4d1f68bb7a8696d3c040571cdba3ab"

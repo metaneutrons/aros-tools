@@ -35,6 +35,7 @@ fn production_nouveau_drm_is_read_from_its_recipe_for_all_current_architectures(
 
     let expected_defines = [
         "__KERNEL__",
+        "DRM_COMPAT_NAME=\"nouveau\"",
         "CONFIG_NOUVEAU_DEBUG=5",
         "CONFIG_NOUVEAU_DEBUG_DEFAULT=3",
         "CONFIG_DRM_NOUVEAU_GSP_DEFAULT=1",
@@ -43,6 +44,9 @@ fn production_nouveau_drm_is_read_from_its_recipe_for_all_current_architectures(
     .map(str::to_owned)
     .collect::<Vec<_>>();
     let expected_includes = [
+        "${AROS_SDK_INCLUDE_DIR}/drm",
+        "${AROS_SDK_INCLUDE_DIR}/drm/uapi",
+        "${AROS_SDK_INCLUDE_DIR}/drm/uapi/drm",
         "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include",
         "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/include/uapi",
         "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm",
@@ -111,16 +115,16 @@ fn production_nouveau_drm_is_read_from_its_recipe_for_all_current_architectures(
             .iter()
             .find(|target| target.mmake_name == "hidd-nvgfx-drm")
             .unwrap_or_else(|| panic!("{cpu}: missing Nouveau DRM target: {:#?}", parsed.targets));
-        assert_eq!(target.target_name, "drm_nouveau", "{cpu}");
+        assert_eq!(target.target_name, "nouveau_drm", "{cpu}");
         assert_eq!(target.module_type, ModuleType::LinkLib, "{cpu}");
-        assert_eq!(target.source_files.len(), 840, "{cpu}");
+        assert_eq!(target.source_files.len(), 764, "{cpu}");
         assert_eq!(
             target.source_files.first().map(String::as_str),
-            Some("${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/display/drm_dp_helper"),
+            Some("${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm-aros/nouveau/nouveau_aros_drm"),
             "{cpu}"
         );
         assert_eq!(
-            target.source_files.get(78).map(String::as_str),
+            target.source_files.get(2).map(String::as_str),
             Some("${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm-aros/nouveau/nouveau_aros_stubs"),
             "{cpu}"
         );
@@ -166,7 +170,7 @@ fn production_nouveau_drm_is_read_from_its_recipe_for_all_current_architectures(
         graph.add_target(target.clone());
         let cmake = generate_cmake(&graph);
         let target_at = cmake
-            .find("aros_add_linklib(\n    TARGET drm_nouveau\n    MMAKE_ID hidd-nvgfx-drm")
+            .find("aros_add_linklib(\n    TARGET nouveau_drm\n    MMAKE_ID hidd-nvgfx-drm")
             .unwrap_or_else(|| panic!("{cpu}: missing generated Nouveau DRM linklib"));
         let target_end = cmake[target_at..].find("\n)\n").unwrap() + target_at;
         let target_block = &cmake[target_at..target_end];
@@ -175,8 +179,9 @@ fn production_nouveau_drm_is_read_from_its_recipe_for_all_current_architectures(
             "{cpu}: {target_block}"
         );
         assert!(
-            target_block
-                .contains("${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm/display/drm_dp_helper"),
+            target_block.contains(
+                "${AROS_SOURCE_DIR}/workbench/hidds/nvgfx/drm-aros/nouveau/nouveau_aros_drm"
+            ),
             "{cpu}: {target_block}"
         );
     }

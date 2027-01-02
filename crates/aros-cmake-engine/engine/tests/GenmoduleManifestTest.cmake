@@ -181,13 +181,13 @@ endfunction()
 # These two declarations exercise both the large GL function surface and the
 # declaration-private POSIX LFA variant used by the four restored linklibs.
 _test_manifest(gl
-    "${_source_root}/workbench/libs/gl/gl.conf" gl 943 467 1)
+    "${_source_root}/workbench/libs/gl/gl.conf" gl 945 468 1)
 _test_manifest(posixc_lfa
     "${_source_root}/compiler/crt/posixc/posixc_lfa.conf" posixc 35 13 1)
 _test_manifest(zstd
     "${_source_root}/workbench/libs/zstd/zstd.conf" zstd 151 71 1)
 _test_manifest(mesa_override
-    "${_source_root}/workbench/libs/gl/gl.conf" mesa3dgl26-3 943 467 1
+    "${_source_root}/workbench/libs/gl/gl.conf" mesa3dgl26-3 945 468 1
     "${_source_root}/workbench/libs/mesa/mesa3dgl.conf")
 
 aros_genmodule_writefiles_manifest(_resource_auto_on
