@@ -27,6 +27,17 @@ use aros_common::read_source;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// Variables that select an option file by the target.
+const TARGET_PARAMETERS: [&str; 7] = [
+    "ARCH",
+    "CPU",
+    "FAMILY",
+    "AROS_TARGET_VARIANT",
+    "AROS_TARGET_ARCH",
+    "AROS_TARGET_PLATFORM",
+    "AROS_TARGET_CPU",
+];
+
 /// One resolved `make.opts` file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MakeOptsFile {
@@ -95,13 +106,7 @@ fn to_glob_at(
             "SRCDIR" | "TOP" => out.push_str(&root.to_string_lossy()),
             "CURDIR" => out.push_str(rel_dir),
             // Target parameters: matched against the tree instead of guessed.
-            "ARCH"
-            | "CPU"
-            | "FAMILY"
-            | "AROS_TARGET_VARIANT"
-            | "AROS_TARGET_ARCH"
-            | "AROS_TARGET_PLATFORM"
-            | "AROS_TARGET_CPU" => out.push('*'),
+            name if TARGET_PARAMETERS.contains(&name) => out.push('*'),
             name => {
                 let value = local(name)?;
                 // Local assignments are literal path fragments. In particular
@@ -161,6 +166,84 @@ fn literal_flag_appends(body: &str) -> Option<String> {
         values.push(value);
     }
     Some(format!("{} += {}", variable?, values.join(" ")))
+}
+
+/// Puts the recipe's own option files where it includes them.
+///
+/// `arch/x86_64-all/utility` adds `setmem` to its sources when its `make.opts`
+/// names `USE_SSE_COPYMEM`, and `arch/all-pc/utility` compiles `setmem_sse`
+/// with the flags of the same file. Both have to see the assignment itself, at
+/// the line of the include.
+///
+/// A target parameter in the path names one file once the target is known. Only
+/// assignments to one variable fit the line. Everything else stays an include,
+/// and a condition that needs it stays undecided.
+pub(crate) fn with_literal_option_files<'a>(
+    joined: &'a str,
+    rel_dir: &Path,
+    root: &Path,
+    target: Option<&crate::parser::TargetContext>,
+) -> std::borrow::Cow<'a, str> {
+    if !joined.contains("make.opts") {
+        return joined.into();
+    }
+    let rel = rel_dir.to_string_lossy().replace('\\', "/");
+    let assignment = |line: &str| {
+        let mut path = line
+            .strip_prefix("-include ")
+            .or_else(|| line.strip_prefix("include "))?
+            .trim()
+            .strip_prefix("$(SRCDIR)/")?
+            .replace("$(CURDIR)", &rel);
+        for name in TARGET_PARAMETERS {
+            if let Some(value) = target.and_then(|target| target.value(name)) {
+                path = path.replace(&format!("$({name})"), &value);
+            }
+        }
+        // An empty variant leaves an empty path element.
+        let path = path.replace("//", "/");
+        if !path.ends_with("/make.opts") || path.contains(['$', '*', '?', '[', ' ']) {
+            return None;
+        }
+        let file = aros_common::canonical_source_file(root, Path::new(&path)).ok()?;
+        single_assignment(&read_source(&file).ok()?)
+    };
+    let mut output = String::with_capacity(joined.len());
+    for line in joined.split_inclusive('\n') {
+        if let Some(text) = assignment(line.trim_end()) {
+            output.push_str(&text);
+            output.push('\n');
+        } else {
+            output.push_str(line);
+        }
+    }
+    output.into()
+}
+
+/// The one assignment that a file of literal assignments amounts to.
+fn single_assignment(body: &str) -> Option<String> {
+    use crate::make_vars::{AssignmentKind, strip_make_comment, variable_assignment};
+    let joined = crate::parser::join_continuations(body);
+    let mut lines = joined
+        .lines()
+        .filter(|line| !strip_make_comment(line).trim().is_empty());
+    let first = lines.next()?;
+    let (variable, value, _) = variable_assignment(first)?;
+    let literal =
+        |line: &str, value: &str| !line.starts_with('\t') && !value.contains(['$', '`', ';', '\\']);
+    let mut output = strip_make_comment(first).trim_end().to_owned();
+    if !literal(first, value) {
+        return None;
+    }
+    for line in lines {
+        let (name, value, kind) = variable_assignment(line)?;
+        if name != variable || kind != AssignmentKind::Append || !literal(line, value) {
+            return None;
+        }
+        output.push(' ');
+        output.push_str(value);
+    }
+    Some(output)
 }
 
 pub(crate) fn collect_joined_make_opts(
@@ -310,6 +393,43 @@ mod tests {
                 collect_make_opts(&format!("{binding}\n{include}"), Path::new("example"), root);
             assert!(files.is_empty(), "{binding}");
             assert_eq!(skipped.len(), 1, "{binding}");
+        }
+    }
+
+    #[test]
+    fn a_literal_option_file_is_read_where_it_is_included() {
+        let tree = tempfile::tempdir().unwrap();
+        let root = tree.path();
+        std::fs::create_dir_all(root.join("arch/one")).unwrap();
+        let options = root.join("arch/one/make.opts");
+        let fold = |text: &str| {
+            with_literal_option_files(text, Path::new("arch/one"), root, None).into_owned()
+        };
+        let source = "A := 1\ninclude $(SRCDIR)/$(CURDIR)/make.opts\nB := 2\n";
+        std::fs::write(&options, "# note\nFLAGS := -DONE\nFLAGS += -DTWO\n").unwrap();
+        assert_eq!(fold(source), "A := 1\nFLAGS := -DONE -DTWO\nB := 2\n");
+        // A target parameter names one file as soon as the target is known.
+        let selected = "-include $(SRCDIR)/arch/$(AROS_TARGET_VARIANT)/$(CPU)/make.opts\n";
+        assert_eq!(fold(selected), selected);
+        let fold_for = |cpu: &str| {
+            let target = crate::parser::TargetContext {
+                cpu: Some(cpu.to_owned()),
+                variant: Some(String::new()),
+                ..Default::default()
+            };
+            with_literal_option_files(selected, Path::new("rom/a"), root, Some(&target))
+                .into_owned()
+        };
+        assert_eq!(fold_for("one"), "FLAGS := -DONE -DTWO\n");
+        assert_eq!(fold_for("two"), selected);
+        for body in [
+            "ONE := 1\nTWO := 2\n",
+            "FLAGS := $(OTHER)\n",
+            "ifeq (1,1)\nFLAGS := 1\nendif\n",
+            "",
+        ] {
+            std::fs::write(&options, body).unwrap();
+            assert_eq!(fold(source), source, "{body}");
         }
     }
 

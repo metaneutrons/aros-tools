@@ -5,10 +5,12 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The defaults that upstream also writes into names of metatargets.
-pub const METATARGET_SELECTORS: [&str; 5] = [
+pub const METATARGET_SELECTORS: [&str; 7] = [
     "AROS_TARGET_BOOTLOADER",
     "AROS_TARGET_TOOLCHAIN",
     "FLAVOUR",
+    "GLSLANG_BUILD",
+    "TARGET_LIBATOMIC",
     "TARGET_UNITTESTS",
     "TARGET_USELOGRES",
 ];

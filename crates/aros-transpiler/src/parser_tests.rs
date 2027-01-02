@@ -4209,3 +4209,89 @@ fn a_program_inherits_the_cpu_its_recipe_selects() {
         assert_eq!(parsed.targets[0].variant_32bit, expected, "{selection}");
     }
 }
+
+/// An image attaches its packages by the name of the compressed file.
+#[test]
+fn a_package_is_reached_through_its_compressed_name() {
+    let tree = tempfile::tempdir().unwrap();
+    let recipe = tree.path().join("boot/mmakefile.src");
+    std::fs::create_dir_all(recipe.parent().unwrap()).unwrap();
+    std::fs::write(
+        &recipe,
+        "#MM- image : package-usb-compress\n\
+         %make_package mmake=package-usb file=$(AROS_BOOT)/usb.pkg libs=poseidon\n",
+    )
+    .unwrap();
+    let dirs = crate::dirs::DirVars::from_config_text("AROS_BOOT := $(TOP)/SYS/boot\n");
+    let parsed = super::parse_mmakefile_with_dirs(&recipe, tree.path(), &dirs).unwrap();
+    let dependencies = |name: &str| {
+        parsed
+            .meta_rules
+            .iter()
+            .filter(|rule| rule.name == name)
+            .flat_map(|rule| rule.dependencies.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(dependencies("image"), ["package-usb-compress"]);
+    assert_eq!(dependencies("package-usb-compress"), ["package-usb"]);
+}
+
+/// One lane compiles its sources with the flags another directory declares.
+#[test]
+fn a_selected_option_file_reaches_the_architecture_sources() {
+    let tree = TempTree::new();
+    let recipe = tree.0.join("arch/all-pc/utility/mmakefile.src");
+    let options = tree.0.join("arch/x86_64-all/utility/make.opts");
+    for file in [&recipe, &options] {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+    }
+    fs::write(&options, "USER_CPPFLAGS := -DUSE_FAST\n").unwrap();
+    fs::write(
+        &recipe,
+        "-include $(SRCDIR)/arch/$(CPU)-all/utility/make.opts\n\
+         %build_archspecific mainmmake=m modname=m maindir=rom/m arch=pc files=fast\n",
+    )
+    .unwrap();
+    let defines = |cpu: &str| {
+        let context = target_context(cpu, "pc", "");
+        let parsed = super::parse_mmakefile_with_dirs_and_context(
+            &recipe,
+            &tree.0,
+            &DirVars::load(&tree.0),
+            &context,
+        )
+        .unwrap();
+        parsed.arch_sources[0].defines.clone()
+    };
+    assert_eq!(defines("x86_64"), ["USE_FAST"]);
+    assert!(defines("i386").is_empty());
+}
+
+#[test]
+fn glslang_follows_the_cpu_and_the_mesa_version() {
+    let read = |cpu: &str, mesa: Option<&str>| {
+        let mut target = target_context(cpu, "pc", "");
+        target.mesa_version = mesa.map(str::to_owned);
+        target.bind_glslang();
+        ["GLSLANG", "GLSLANG_BUILD"].map(|name| target.value_of(name).unwrap())
+    };
+    let built = ["${AROS_HOST_TOOL_DIR}/bin/glslang", "yes"];
+    assert_eq!(read("x86_64", None), built);
+    assert_eq!(read("riscv64", Some("26.3.0")), built);
+    assert_eq!(read("x86_64", Some("20.0.8")), ["", "no"]);
+    assert_eq!(read("m68k", None), ["", "no"]);
+}
+
+#[test]
+fn libatomic_follows_the_toolchain_and_the_platform() {
+    let read = |toolchain: &str, platform: &str| {
+        let mut target = target_context("riscv", platform, "");
+        target.toolchain = Some(toolchain.to_owned());
+        target.bind_libatomic();
+        ["TARGET_LIBATOMIC", "TARGET_CXX_LIBS"].map(|name| target.value_of(name))
+    };
+    let some = |values: [&str; 2]| values.map(|value| Some(value.to_owned()));
+    assert_eq!(read("llvm", "pc"), some(["yes", "-latomic"]));
+    assert_eq!(read("llvm", "rp2350"), some(["no", ""]));
+    assert_eq!(read("gnu", "pc"), [None, None]);
+}

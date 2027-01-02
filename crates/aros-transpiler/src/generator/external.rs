@@ -97,6 +97,10 @@ pub(super) fn emit_external_cmake(out: &mut String, graph: &DependencyGraph) {
         let mut declarations: Vec<_> = graph.external_cmake.iter().collect();
         declarations.sort_by(|left, right| left.mmake_name.cmp(&right.mmake_name));
         for declaration in declarations {
+            if declaration.is_host_tool() {
+                emit_host_tool(out, declaration);
+                continue;
+            }
             writeln!(out, "aros_build_external_cmake(").unwrap();
             if declaration.host_build {
                 writeln!(out, "    HOST_BUILD").unwrap();
@@ -183,6 +187,31 @@ pub(super) fn emit_external_cmake(out: &mut String, graph: &DependencyGraph) {
             writeln!(out, ")\n").unwrap();
         }
     }
+}
+
+/// Emits a project that installs programs for the build machine.
+fn emit_host_tool(out: &mut String, declaration: &crate::ast::ExternalCMakeDecl) {
+    writeln!(
+        out,
+        "aros_build_host_cmake(\n    MMAKE_ID {}",
+        declaration.mmake_name
+    )
+    .unwrap();
+    for (keyword, value) in [
+        ("SOURCE_DIR", &declaration.source_dir),
+        ("BINARY_DIR", &declaration.binary_dir),
+        ("INSTALL_PREFIX", &declaration.install_prefix),
+        ("FETCH_TARGET", &declaration.fetch_target),
+        ("PROVIDER_TARGET", &declaration.provider_target),
+    ] {
+        writeln!(out, "    {keyword} {}", cmake_arg(value)).unwrap();
+    }
+    let options: Vec<_> = declaration
+        .options
+        .iter()
+        .map(|option| cmake_arg(option))
+        .collect();
+    writeln!(out, "    OPTIONS {})\n", options.join(" ")).unwrap();
 }
 
 /// Emits local configure builds that precede ordinary consumers and the GRUB2 host-tool lanes.

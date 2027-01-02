@@ -273,6 +273,8 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
             args.target_gcc_ver.as_deref(),
             args.target_binutils_ver.as_deref(),
         );
+        target.bind_glslang();
+        target.bind_libatomic();
     }
     let native_contract =
         load_native_selection(args, target.as_ref()).map_err(native_selection_input_error)?;
@@ -1932,6 +1934,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         optional_meta_comments,
         generate_cmake(&graph)
     );
+    reports::write_unknown_meta_dependencies(&mut publication, &args.output, &graph);
     let coverage_json = publication.coverage_json()?;
     publication.present(args.output.with_extension("coverage.json"), coverage_json);
     publication.present(

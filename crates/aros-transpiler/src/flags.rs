@@ -879,7 +879,12 @@ pub(crate) fn expand_scoped(
             }
             continue;
         }
-        if name == self_name
+        if let Some(constant) = name.strip_prefix("shell ").and_then(|command| {
+            let command = expand_scoped(command, scope, line, self_name, depth - 1);
+            crate::constant_shell::output(&command)
+        }) {
+            out.push_str(&constant);
+        } else if name == self_name
             || name == "CURDIR"
             || name.starts_with("shell")
             || name.contains(' ')

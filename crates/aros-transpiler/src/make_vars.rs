@@ -1196,17 +1196,33 @@ fn expand_condition_operand(
 
 // A variable whose value is an unknown directory followed by a literal
 // subpath is never empty. This proves only emptiness, not the directory.
-fn has_literal_subpath(operand: &str, scope: &VarScope, line: usize) -> bool {
+fn has_literal_subpath(
+    operand: &str,
+    scope: &VarScope,
+    context: &TargetContext,
+    line: usize,
+) -> bool {
     let Some(name) = operand.strip_prefix("$(").and_then(|s| s.strip_suffix(')')) else {
         return false;
     };
     if !is_scoped_variable_name(name) || scope.path_is_conditional_at(name, line) {
         return false;
     }
-    let Some(raw) = scope.path_raw_at(name, line) else {
+    let Some(raw) = scope
+        .path_raw_at(name, line)
+        .or_else(|| context.value(name))
+    else {
         return false;
     };
-    let Some((root, suffix)) = raw.strip_prefix("$(").and_then(|s| s.split_once(")/")) else {
+    // A configured value may name a directory of the CMake build.
+    let split = raw
+        .strip_prefix("$(")
+        .and_then(|rest| rest.split_once(")/"))
+        .or_else(|| {
+            raw.strip_prefix("${")
+                .and_then(|rest| rest.split_once("}/"))
+        });
+    let Some((root, suffix)) = split else {
         return false;
     };
     is_scoped_variable_name(root) && suffix.split('/').all(crate::dirs::literal_path_component)
@@ -1221,8 +1237,8 @@ pub(crate) fn evaluate_conditional(
 ) -> ConditionalTruth {
     let value = match directive {
         "ifeq" | "ifneq" => equality_operands(args).and_then(|(left, right)| {
-            if (left.is_empty() && has_literal_subpath(right, scope, line))
-                || (right.is_empty() && has_literal_subpath(left, scope, line))
+            if (left.is_empty() && has_literal_subpath(right, scope, context, line))
+                || (right.is_empty() && has_literal_subpath(left, scope, context, line))
             {
                 return Some(false);
             }

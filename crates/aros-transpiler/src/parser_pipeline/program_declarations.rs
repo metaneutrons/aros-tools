@@ -271,6 +271,12 @@ pub(super) fn collect_programs(inputs: DeclarationInputs<'_>, outputs: Declarati
                 .filter(|dir| !opts_include_dirs.contains(dir))
                 .cloned()
                 .collect(),
+            late_include_dirs: declaration_includes
+                .after
+                .iter()
+                .filter(|dir| !opts_include_dirs.contains(dir))
+                .cloned()
+                .collect(),
             arch_modules: declaration_includes.arch_modules,
             arch_includes: opts_arch_includes.clone(),
             defines: declaration_flags.defines,

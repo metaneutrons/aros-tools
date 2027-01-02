@@ -479,6 +479,12 @@ pub(super) fn collect_build_macros(inputs: DeclarationInputs<'_>, outputs: Decla
                 .filter(|dir| !opts_include_dirs.contains(dir))
                 .cloned()
                 .collect(),
+            late_include_dirs: declaration_includes
+                .after
+                .iter()
+                .filter(|dir| !opts_include_dirs.contains(dir))
+                .cloned()
+                .collect(),
             arch_modules: declaration_includes.arch_modules.clone(),
             arch_includes: opts_arch_includes.clone(),
             defines: declaration_flags.defines,

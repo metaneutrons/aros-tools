@@ -249,6 +249,9 @@ pub struct TargetDefinition {
     /// The entries of `include_dirs` that the recipe names with `-iquote` only.
     #[serde(default)]
     pub quote_include_dirs: Vec<String>,
+    /// The entries of `include_dirs` that the recipe names with `-idirafter`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub late_include_dirs: Vec<String>,
     /// `modname` keys whose `%set_archincludes` declarations this target needs,
     /// requested via `%get_archincludes`.
     pub arch_modules: Vec<String>,
@@ -593,6 +596,15 @@ pub struct ExternalCMakeDecl {
     pub compile_defines: Vec<String>,
     /// Source-root-relative directory of the declaring mmakefile.
     pub dir_path: PathBuf,
+}
+
+impl ExternalCMakeDecl {
+    /// A project that installs programs for the build machine. It has no
+    /// library which a target could link.
+    #[must_use]
+    pub const fn is_host_tool(&self) -> bool {
+        self.host_build && self.library_products.is_empty()
+    }
 }
 
 /// One strictly capability-checked legacy `%build_with_configure` build.

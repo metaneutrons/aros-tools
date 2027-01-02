@@ -642,6 +642,43 @@ impl TargetContext {
         }
     }
 
+    /// `configure.in` provides glslang for the CPUs which have Vulkan drivers,
+    /// unless the selected Mesa has none. This build takes no copy from the
+    /// build machine: it builds the version which the source tree names.
+    pub fn bind_glslang(&mut self) {
+        let wanted = matches!(
+            self.cpu.as_deref(),
+            Some("i386" | "x86_64" | "aarch64" | "riscv64")
+        ) && self.value("OPT_MESAGL").as_deref() != Some("20.0.8");
+        let (path, build) = if wanted {
+            ("${AROS_HOST_TOOL_DIR}/bin/glslang", "yes")
+        } else {
+            ("", "no")
+        };
+        for (name, value) in [("GLSLANG", path), ("GLSLANG_BUILD", build)] {
+            self.make_variables
+                .insert(name.to_owned(), value.to_owned());
+        }
+    }
+
+    /// `configure.in` links `-latomic` into C++ programs. With LLVM the source
+    /// tree builds that library. The GNU toolchain of this build has none, so
+    /// there the choice stays open.
+    pub fn bind_libatomic(&mut self) {
+        if self.toolchain.as_deref() != Some("llvm") {
+            return;
+        }
+        let (choice, library) = if self.platform.as_deref() == Some("rp2350") {
+            ("no", "")
+        } else {
+            ("yes", "-latomic")
+        };
+        for (name, value) in [("TARGET_LIBATOMIC", choice), ("TARGET_CXX_LIBS", library)] {
+            self.make_variables
+                .insert(name.to_owned(), value.to_owned());
+        }
+    }
+
     /// The value of one target parameter, for callers outside this module that
     /// have to decide a Make conditional on it.
     #[must_use]

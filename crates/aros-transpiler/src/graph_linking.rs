@@ -236,6 +236,9 @@ impl DependencyGraph {
             }
         }
         for declaration in &self.external_cmake {
+            if declaration.is_host_tool() {
+                continue;
+            }
             let providers = if declaration.host_build {
                 &mut host_by_name
             } else {

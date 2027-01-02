@@ -146,6 +146,7 @@ impl<'a> DeclarationInputs<'a> {
             .map(|(scope, at, directories)| {
                 includes.dirs = directories.dirs;
                 includes.quote_only = directories.quote_only;
+                includes.after = directories.after;
                 includes.unresolved.clear();
                 (scope, at)
             });

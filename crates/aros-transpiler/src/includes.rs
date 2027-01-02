@@ -62,6 +62,10 @@ pub struct IncludeSet {
     /// serve `#include "x.h"` and never `#include <x.h>`: a port may keep a
     /// `stdint.h` of its own in such a directory.
     pub quote_only: Vec<String>,
+    /// The entries of `dirs` that the recipe names with `-idirafter` only. They
+    /// are searched behind the SDK: a port may keep its own copy of an SDK
+    /// header there, next to headers that only the port has.
+    pub after: Vec<String>,
     /// `modname` keys whose architecture includes this file asked for via
     /// `%get_archincludes`.
     pub arch_modules: Vec<String>,
@@ -346,13 +350,13 @@ fn include_operand<'a>(token: &'a str, expect_path: &mut bool) -> Option<&'a str
 /// Extracts include directories from an expanded token list.
 fn tokens_to_dirs(tokens: &[String], rel_dir: &Path, set: &mut IncludeSet) {
     let mut expect_path = false;
-    let mut quoted = false;
+    let mut flag = "-I";
     for tok in tokens {
         if let Some(raw) = include_operand(tok, &mut expect_path) {
-            push_dir(raw, rel_dir, std::mem::take(&mut quoted), set);
+            push_dir(raw, rel_dir, std::mem::replace(&mut flag, "-I"), set);
             continue;
         }
-        quoted = tok == "-iquote";
+        flag = tok;
         // A bare $(TARGET_X_INCLUDES) reference asks for architecture includes.
         if let Some(name) = tok.strip_prefix("$(").and_then(|t| t.strip_suffix(')'))
             && let Some(module) = arch_include_var(name)
@@ -363,15 +367,21 @@ fn tokens_to_dirs(tokens: &[String], rel_dir: &Path, set: &mut IncludeSet) {
     }
 }
 
-fn push_dir(raw: &str, rel_dir: &Path, quoted: bool, set: &mut IncludeSet) {
+fn push_dir(raw: &str, rel_dir: &Path, flag: &str, set: &mut IncludeSet) {
     match to_cmake_path(raw, rel_dir) {
         Ok(p) => {
-            if !quoted {
+            // A directory named with two flags keeps the wider lookup.
+            if flag != "-iquote" {
                 set.quote_only.retain(|known| *known != p);
             }
+            if flag != "-idirafter" {
+                set.after.retain(|known| *known != p);
+            }
             if !set.dirs.contains(&p) {
-                if quoted {
-                    set.quote_only.push(p.clone());
+                match flag {
+                    "-iquote" => set.quote_only.push(p.clone()),
+                    "-idirafter" => set.after.push(p.clone()),
+                    _ => {}
                 }
                 set.dirs.push(p);
             }
@@ -952,6 +962,19 @@ USER_INCLUDES := -iquote $(CLE_GENROOT) -iquote $(CLE_GENROOT)/broadcom\n\
         assert!(set.dirs.contains(&"${AROS_SOURCE_DIR}/rom/c".to_owned()));
         assert!(set.dirs.contains(&"${AROS_SOURCE_DIR}/rom/d".to_owned()));
         assert_eq!(set.quote_only, ["${AROS_SOURCE_DIR}/rom/d"]);
+        assert_eq!(set.after, ["${AROS_SOURCE_DIR}/rom/c"]);
+    }
+
+    #[test]
+    fn a_directory_named_with_both_flags_is_not_searched_last() {
+        for flags in [
+            "-idirafter $(SRCDIR)/a -I$(SRCDIR)/a -idirafter $(SRCDIR)/b",
+            "-I$(SRCDIR)/a -idirafter $(SRCDIR)/a -idirafter $(SRCDIR)/b",
+        ] {
+            let set = collect_includes(&format!("USER_INCLUDES := {flags}\n"), &dir("x"));
+            assert_eq!(set.dirs, ["${AROS_SOURCE_DIR}/a", "${AROS_SOURCE_DIR}/b"]);
+            assert_eq!(set.after, ["${AROS_SOURCE_DIR}/b"]);
+        }
     }
 
     #[test]

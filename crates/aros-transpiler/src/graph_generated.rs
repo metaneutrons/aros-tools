@@ -455,8 +455,9 @@ impl DependencyGraph {
     /// compiled, and the ELF loader refused the boot over the first of them.
     ///
     /// The rule is structural and closed over the declarations at hand: when an
-    /// edge attaches `<mainmmake>-<a>` to `<mainmmake>-<b>` and both `a` and `b`
-    /// are tags of lanes of that same mainmmake, lane `a` is also a lane of `b`.
+    /// edge attaches `<mainmmake>-<a>` to `<mainmmake>-<b>`, `a` is the tag of a
+    /// lane of that mainmmake and `b` is the tag of a lane of any module, lane
+    /// `a` is also a lane of `b`.
     /// The lane keeps its own tag as well, so a target that really does select
     /// `x86_sse` is unaffected.
     ///
@@ -493,9 +494,11 @@ impl DependencyGraph {
                     if puller == tag.as_str() {
                         continue;
                     }
+                    // A tag of any module will do. `processor` has a lane for
+                    // i386 alone and attaches it to `kernel-processor-x86_64`;
+                    // that x86_64 is an architecture is known from the others.
                     let known = lanes
                         .iter()
-                        .filter(|(owner, _)| owner == mainmmake)
                         .any(|(_, known)| super::names_lane(puller, known));
                     if !known {
                         continue;
@@ -692,6 +695,7 @@ impl TargetDefinition {
             compiler_flags: Vec::new(),
             include_dirs: Vec::new(),
             quote_include_dirs: Vec::new(),
+            late_include_dirs: Vec::new(),
             arch_modules: Vec::new(),
             arch_includes: Vec::new(),
             defines: Vec::new(),

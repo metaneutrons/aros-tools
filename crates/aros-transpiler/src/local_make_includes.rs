@@ -1714,7 +1714,9 @@ fn literal_source_inventories(body: &str, safety: &FragmentSafety) -> bool {
         };
         if !name.ends_with("_SOURCES")
             || !names.insert(name.to_owned())
-            || !text[name.len()..].trim_start().starts_with('=')
+            || !["=", ":="]
+                .iter()
+                .any(|operator| text[name.len()..].trim_start().starts_with(operator))
             || !(value.trim().is_empty() || is_plain_source_list(value))
             || value
                 .split_whitespace()

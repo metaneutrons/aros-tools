@@ -424,6 +424,7 @@ mod tests {
             compiler_flags: Vec::new(),
             include_dirs: Vec::new(),
             quote_include_dirs: Vec::new(),
+            late_include_dirs: Vec::new(),
             arch_modules: Vec::new(),
             arch_includes: Vec::new(),
             defines: Vec::new(),

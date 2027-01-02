@@ -106,6 +106,21 @@ pub fn write_report(
     ));
 }
 
+/// Reports the names that `#MM` lines depend on and nothing provides.
+pub fn write_unknown_meta_dependencies(
+    publication: &mut Publication,
+    output: &Path,
+    graph: &DependencyGraph,
+) {
+    write_report(
+        publication,
+        output,
+        "unknown-meta-dependencies.txt",
+        aros_transpiler::unknown_meta_dependencies(graph),
+        "metatarget name(s) are depended on and declared nowhere",
+    );
+}
+
 fn report_metadata(extension: &str) -> (&'static str, DiagnosticSeverity) {
     use DiagnosticSeverity::{Error, Info, Warning};
     match extension {
@@ -142,6 +157,7 @@ fn report_metadata(extension: &str) -> (&'static str, DiagnosticSeverity) {
         "unresolved-includes.txt" => ("AT1031", Warning),
         "skipped-ilbm-sources.txt" => ("AT1033", Warning),
         "skipped-object-arrays.txt" => ("AT1034", Warning),
+        "unknown-meta-dependencies.txt" => ("AT1035", Info),
         // Adding a report without assigning a stable code is an internal
         // contract error. Publication rejects Error-severity coverage entries.
         _ => ("AT1099", Error),

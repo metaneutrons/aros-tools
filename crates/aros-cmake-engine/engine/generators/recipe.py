@@ -7,12 +7,13 @@ place. The first product goes to standard output, where the caller expects it.
 
 usage: SOURCE_ROOT BUILD_ROOT SCRIPT OUTPUT [--python-path=DIR]...
        [--tool-version=VERSION] [--env=NAME=VALUE]...
-       [--insert=TEXT%nLINES]... [--stdout]
+       [--insert=TEXT%nLINES]... [--tree=DIR]... [--stdout]
        python|sh|cbindgen|flex|bison|printf|copy|text ARGUMENT...
 
 `@PRODUCT@/PATH` in an argument is PATH below the staging directory.
 `--insert` puts LINES before every line of the only product that contains TEXT.
 `^` and `$` tie TEXT to the start and the end of the line.
+`--tree` names a directory whose files the command makes beside its products.
 `@PYTHON@` is the interpreter running this driver, `@AWK@` the host's awk.
 """
 
@@ -86,6 +87,7 @@ def main() -> None:
     python_path = []
     variables = {}
     insertions = []
+    trees = []
     version = None
     stdout = False
     while arguments and arguments[0].startswith("--"):
@@ -99,6 +101,8 @@ def main() -> None:
             variables[name] = value
         elif option == "--insert":
             insertions.append(value)
+        elif option == "--tree":
+            trees.append(value)
         elif option == "--stdout":
             stdout = True
         else:
@@ -184,6 +188,14 @@ def main() -> None:
                 fail(f"generator did not create {product}")
         for instruction in insertions:
             insert(staged[0], instruction)
+        for tree in trees:
+            path = product_path(work, tree)
+            if not path.is_dir() or not any(path.iterdir()):
+                fail(f"generator did not create {tree}")
+            destination = product_path(build_root, tree)
+            shutil.rmtree(destination, ignore_errors=True)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(path, destination)
         for product, path in zip(products[1:], staged[1:]):
             destination = product_path(build_root, product)
             destination.parent.mkdir(parents=True, exist_ok=True)
