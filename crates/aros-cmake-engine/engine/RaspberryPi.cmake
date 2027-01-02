@@ -402,6 +402,14 @@ add_custom_target(boot-sd
     COMMENT "🍓 Packaging the complete system for the SD card -> ${AROS_BOOT_SD}"
     VERBATIM)
 add_dependencies(boot-sd AROS rpi-artifacts)
+# The ROM package takes single modules. The recipe builds its whole target for
+# the medium, which also has the USB classes and tools that stay on the card,
+# and the driver of the Wi-Fi chip.
+foreach(_target IN ITEMS "${_rpi_package_target}" workbench-devs-networks-bwfm)
+    if(TARGET "${_target}")
+        add_dependencies(boot-sd "${_target}")
+    endif()
+endforeach()
 # The engine puts these two next to the files of the system.
 aros_record_origin(TARGET boot-sd
     FILES "${AROS_SYS_DIR}/${_rpi_boot_image_name}" "${AROS_SYS_DIR}/config.txt")
