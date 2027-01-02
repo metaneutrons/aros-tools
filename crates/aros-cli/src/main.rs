@@ -593,7 +593,7 @@ enum BoardCommand {
         #[arg(long, value_name = "PATH")]
         dtb_path: Option<PathBuf>,
 
-        /// Override the board profile's architecture-correct legacy core KOBJ directory
+        /// Link the kernel, exec and task objects of another build of the same source
         #[arg(long, value_name = "DIR")]
         core_kobj_dir: Option<PathBuf>,
     },

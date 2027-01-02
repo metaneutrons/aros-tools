@@ -1600,6 +1600,7 @@ fn package_member_names_align_with_modules_but_do_not_reach_kickstart() {
     ];
     graph.add_packages(vec![
         PackageDecl {
+            core: None,
             file: "rom/mmakefile.src".to_owned(),
             mmake: "package".to_owned(),
             output: "${AROS_BOOT_DIR}/package.pkg".to_owned(),
@@ -1611,6 +1612,7 @@ fn package_member_names_align_with_modules_but_do_not_reach_kickstart() {
             arch: String::new(),
         },
         PackageDecl {
+            core: None,
             file: "arch/test/boot/mmakefile.src".to_owned(),
             mmake: "kickstart".to_owned(),
             output: "${AROS_BOOT_ARCH_DIR}/kernel".to_owned(),

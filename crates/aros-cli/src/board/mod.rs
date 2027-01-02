@@ -405,6 +405,18 @@ pub fn doctor(board: &Board, repo_root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Selects the board module of the engine and its model.
+fn model_definition(board: &Board) -> build::CmakeDefinition {
+    let key = match board.config.backend {
+        config::BoardBackend::RaspberryPi => "AROS_RPI_MODEL",
+        config::BoardBackend::OpensbiUefi => "AROS_OPENSBI_MODEL",
+    };
+    build::CmakeDefinition {
+        key: key.to_owned(),
+        value: board.config.model.to_string(),
+    }
+}
+
 pub async fn build(
     board: &Board,
     repo_root: &Path,
@@ -418,6 +430,7 @@ pub async fn build(
         board.config.model,
         board.config.transport
     );
+    options.cmake_definitions.push(model_definition(board));
     if let Some(dtb_path) = board.raspberry_pi_dtb_path(repo_root, dtb_override)? {
         options.cmake_definitions.push(build::CmakeDefinition {
             key: "AROS_RPI_DTB".to_string(),
@@ -518,4 +531,32 @@ pub fn console(
         return Ok(());
     }
     console::run(&plan)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{config, model_definition};
+
+    /// Without the model the engine makes no board payload at all.
+    #[test]
+    fn every_board_selects_its_model_in_the_engine() {
+        let root = tempfile::tempdir().expect("temporary directory");
+        let path = root.path().join("boards.toml");
+        for (model, key) in [
+            ("rpi3", "AROS_RPI_MODEL"),
+            ("rpi4", "AROS_RPI_MODEL"),
+            ("rpi5", "AROS_RPI_MODEL"),
+            ("milk-v-titan", "AROS_OPENSBI_MODEL"),
+        ] {
+            let id = config::BoardId::try_from(model.to_owned()).expect("model");
+            let template =
+                config::prepare_template(Some(&path), "board", id, None).expect("template");
+            std::fs::write(&path, template.contents()).expect("configuration");
+            let board = config::load_board(Some(&path), "board").expect("board");
+            let definition = model_definition(&board);
+            assert_eq!(definition.key, key);
+            assert_eq!(definition.value, model);
+            std::fs::remove_file(&path).expect("configuration");
+        }
+    }
 }

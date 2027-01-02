@@ -194,6 +194,7 @@ fn package_graph(target_file: &str, package_file: &str, kind: &str, name: &str) 
         startup: None,
         uselibs: Vec::new(),
         is_kickstart: false,
+        core: None,
         resolved: Vec::new(),
         arch: String::new(),
     }]);
@@ -801,6 +802,7 @@ fn an_abi_skeleton_is_a_linklib_provider_but_never_a_runtime_member() {
         startup: None,
         uselibs: Vec::new(),
         is_kickstart: false,
+        core: None,
         resolved: Vec::new(),
         arch: String::new(),
     }]);
@@ -2053,6 +2055,7 @@ fn package_targets_and_runtime_names_stay_aligned() {
         startup: None,
         uselibs: Vec::new(),
         is_kickstart: false,
+        core: None,
         resolved: Vec::new(),
         arch: String::new(),
     }]);
@@ -2149,14 +2152,52 @@ fn real_tree_packages_resolve_to_exact_runtime_files() {
     let kickstarts: Vec<_> = graph
         .packages
         .iter()
-        .filter(|package| package.is_kickstart)
+        .filter(|package| package.is_kickstart && package.core.is_none())
         .collect();
+    // A board without a kernel loader links the kernel objects itself.
+    for package in graph
+        .packages
+        .iter()
+        .filter(|package| package.core.is_some())
+    {
+        assert!(
+            package
+                .resolved
+                .iter()
+                .any(|member| member.target == "kernel-kernel"),
+            "{package:#?}"
+        );
+    }
+    for owner in ["kernel-raspi-aarch64", "kernel-raspi-arm"] {
+        let core = graph
+            .packages
+            .iter()
+            .find(|package| package.mmake == owner && package.core.is_some())
+            .unwrap_or_else(|| panic!("{owner} links no kernel"));
+        let modules: Vec<_> = core
+            .resolved
+            .iter()
+            .map(|member| member.target.as_str())
+            .collect();
+        assert_eq!(modules, ["kernel-kernel", "kernel-exec", "kernel-task"]);
+    }
     // The port-series tree includes an extra board package. Upstream
     // currently has only the platform aliases in that directory.
     let p4 = root.join("arch/riscv-esp32p4/boot/mmakefile.src").is_file();
+    // Its flash image is checked by a script of the recipe, which a link
+    // alone would leave out.
+    let rp2350 = root
+        .join("arch/riscv-rp2350/kernel/mmakefile.src")
+        .is_file();
+    assert_eq!(
+        rp2350,
+        skipped_packages
+            .iter()
+            .any(|reason| reason.contains("kernel link of") && reason.contains("boot/core.elf"))
+    );
     assert_eq!(
         skipped_packages.len(),
-        2 + usize::from(p4),
+        2 + usize::from(p4) + usize::from(rp2350),
         "{skipped_packages:#?}"
     );
     assert!(

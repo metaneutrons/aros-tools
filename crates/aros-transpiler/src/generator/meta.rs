@@ -463,6 +463,17 @@ pub(super) fn emit_packages(out: &mut String, graph: &DependencyGraph) {
             writeln!(out, "set(AROS_CORE_BINARY_{role} {})", cmake_arg(value)).unwrap();
         }
     }
+    for text in &graph.recipe_texts {
+        let lines: Vec<String> = text.lines.iter().map(|line| cmake_arg(line)).collect();
+        writeln!(
+            out,
+            "aros_recipe_text(OUTPUT {} ARCH {} LINES {})",
+            cmake_arg(&text.output),
+            cmake_arg(&text.arch),
+            lines.join(" ")
+        )
+        .unwrap();
+    }
     // Packages and the kickstart link, last: both check whether each member
     // is a configured target that produces a file, so the targets have to
     // exist by the time CMake reaches these calls.
@@ -476,7 +487,9 @@ pub(super) fn emit_packages(out: &mut String, graph: &DependencyGraph) {
             if pkg.resolved.is_empty() {
                 continue;
             }
-            let func = if pkg.is_kickstart {
+            let func = if pkg.core.is_some() {
+                "aros_link_core"
+            } else if pkg.is_kickstart {
                 "aros_link_kickstart"
             } else {
                 "aros_make_package"
@@ -492,13 +505,29 @@ pub(super) fn emit_packages(out: &mut String, graph: &DependencyGraph) {
                 let libs: Vec<String> = pkg.uselibs.iter().map(|l| cmake_arg(l)).collect();
                 writeln!(out, "    USELIBS {}", libs.join(" ")).unwrap();
             }
+            if let Some(core) = &pkg.core {
+                // A core without one of its objects cannot boot.
+                if pkg.resolved.len() != pkg.members.len() {
+                    writeln!(out, "    INCOMPLETE").unwrap();
+                }
+                writeln!(out, "    SCRIPT {}", cmake_arg(&core.script)).unwrap();
+                for (key, words) in [("OPTIONS", &core.options), ("STRIP", &core.strip)] {
+                    if !words.is_empty() {
+                        let words: Vec<String> = words.iter().map(|word| cmake_arg(word)).collect();
+                        writeln!(out, "    {key} {}", words.join(" ")).unwrap();
+                    }
+                }
+                if core.compiler_libs {
+                    writeln!(out, "    COMPILER_LIBS").unwrap();
+                }
+            }
             let ids: Vec<String> = pkg
                 .resolved
                 .iter()
                 .map(|member| cmake_arg(&member.target))
                 .collect();
             writeln!(out, "    MODULES {}", ids.join(" ")).unwrap();
-            if !pkg.is_kickstart {
+            if !pkg.is_kickstart || pkg.core.is_some() {
                 let names: Vec<String> = pkg
                     .resolved
                     .iter()

@@ -328,7 +328,7 @@ pub(super) fn parse_mmakefile_impl(
         (!context.make_include_bindings.is_empty() || !context.generated_make_templates.is_empty())
             && (content.contains("%make_package") || content.contains("%link_kickstart"))
     });
-    let (packages, skipped_packages) = native_package_context.map_or_else(
+    let (mut packages, mut skipped_packages) = native_package_context.map_or_else(
         || {
             crate::packages::collect_packages_with_scope(
                 &joined,
@@ -579,6 +579,13 @@ pub(super) fn parse_mmakefile_impl(
         rel_dir: &rel_dir,
         file: &relative_path,
     };
+    // A native contract links the core itself.
+    if native_package_context.is_none() && native_options_context.is_none() {
+        let (links, skipped) = crate::boot_recipes::core_links(&recipe_source);
+        packages.extend(links);
+        skipped_packages.extend(skipped);
+    }
+    let recipe_texts = crate::boot_recipes::recipe_texts(&recipe_source);
     let invocations = crate::linked_objects::expand(invocations, &recipe_source);
     // Preserve source-declared owners before capability checks can reject and
     // remove their TargetDefinition from the translated graph.
@@ -1899,6 +1906,7 @@ pub(super) fn parse_mmakefile_impl(
         source_inventory_targets,
         skipped_client_archives,
         unresolved_output_paths,
+        recipe_texts,
         packages,
         skipped_packages,
     };

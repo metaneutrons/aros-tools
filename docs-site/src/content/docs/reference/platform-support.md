@@ -53,8 +53,8 @@ rejects this profile; its target-side LLVM/MCJIT backend is not qualified.
 ## Physical boards
 
 The board schema models Pi 3, Pi 4, Pi 5 and Milk-V Titan.
-Model-specific DTBs, legacy KOBJ objects, firmware and transports are separate
-requirements. USB-ECM is reviewed only for Pi 4; Milk-V uses the OpenSBI/UEFI
+Model-specific DTBs, firmware and transports are separate requirements, and so
+are the kernel objects of a legacy build for the Titan. USB-ECM is reviewed only for Pi 4; Milk-V uses the OpenSBI/UEFI
 backend. See the [board matrix](/aros-tools/workflows/boards/#implemented-models-and-transports).
 
 The `aros test` implementation uses `qemu-system-x86_64` and PC boot paths.

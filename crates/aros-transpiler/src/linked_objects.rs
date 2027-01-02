@@ -167,7 +167,7 @@ fn products<'o, 'i>(
 }
 
 /// The metatarget that names `file` as a prerequisite.
-fn owner(rules: &[Rule<'_>], file: &str, source: &Source<'_>) -> Option<String> {
+pub fn owner(rules: &[Rule<'_>], file: &str, source: &Source<'_>) -> Option<String> {
     rules
         .iter()
         .filter(|rule| matches!(&rule.targets[..], [name] if !name.contains(['/', '$', '%'])))

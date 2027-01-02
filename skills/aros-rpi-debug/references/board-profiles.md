@@ -13,7 +13,8 @@ locked toolchain profile and build target. The reviewed combinations are:
 | `milk-v-titan` | `opensbi-uefi` | `milk-v-titan-riscv64-debug` | `opensbi-riscv64` | `uefi-esp` |
 
 Each Pi profile has a nested `[boards.<name>.raspberry_pi]` table with the
-exact model DTB and architecture-correct legacy KOBJ directory. Titan instead
+exact model DTB. Its `core_kobj_dir` is optional and names the kernel objects of
+another build of the same source. Titan instead
 has `[boards.<name>.opensbi_uefi]` with its RISC-V KOBJ directory. Mixing
 backends, nested tables, models or transports must fail at profile validation.
 
@@ -30,7 +31,6 @@ transport = "native-tftp"
 
 [boards.<local-name>.raspberry_pi]
 dtb_path = "/absolute/path/to/bcm2711-rpi-4-b.dtb"
-core_kobj_dir = "/absolute/path/to/legacy-kobjs"
 ```
 
 For USB-ECM, a profile must use a stable USB identity rather than a host network
@@ -124,7 +124,7 @@ afterward obtain a new writer candidate and token with `sd scan --artifact`.
 
 ## Raspberry Pi 3B+
 
-- Use the exact `bcm2710-rpi-3-b-plus.dtb` input and ARM32 KOBJs.
+- Use the exact `bcm2710-rpi-3-b-plus.dtb` input.
 - The reviewed transport is `native-tftp`; do not reuse the Pi-4 USB gadget profile.
 - Treat the CMake/artifact milestone and a physical UART-confirmed boot as separate evidence.
 
@@ -137,7 +137,7 @@ afterward obtain a new writer candidate and token with `sd scan --artifact`.
 ## Raspberry Pi 5
 
 - The three-pin debug connector can be switched between its UART role and CPU SWD; preserve an independent UART route when halt debugging is enabled.
-- Use the exact `bcm2712-rpi-5-b.dtb` input and AArch64 KOBJs.
+- Use the exact `bcm2712-rpi-5-b.dtb` input.
 - The model-specific CMake/artifact contract is implemented, but a compatible native transport does not prove a physical AROS boot. Require captured UART evidence.
 - Do not reuse the Pi-4-only USB-ECM/U-Boot profile.
 

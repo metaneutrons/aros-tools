@@ -478,7 +478,7 @@ mod tests {
                 artifact_dir: None,
                 raspberry_pi: Some(RaspberryPiConfig {
                     dtb_path: tftp_root.join("bcm2711-rpi-4-b.dtb"),
-                    core_kobj_dir: tftp_root.join("kobjs"),
+                    core_kobj_dir: Some(tftp_root.join("kobjs")),
                 }),
                 opensbi_uefi: None,
                 tftp_root: Some(tftp_root.to_path_buf()),

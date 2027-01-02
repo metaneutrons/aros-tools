@@ -55,6 +55,10 @@ pub struct PackageDecl {
     pub uselibs: Vec<String>,
     /// True for `%link_kickstart`, false for `%make_package`.
     pub is_kickstart: bool,
+    /// Set for a kickstart that a hand-written rule links into a final ELF
+    /// with a linker script, see [`crate::boot_recipes`].
+    #[serde(default)]
+    pub core: Option<crate::boot_recipes::CoreLink>,
     /// Target/runtime-name pairs filled in by the graph once every mmakefile
     /// has been parsed. Startup comes first where one is declared. Duplicate
     /// producer targets are removed as GNU Make removes duplicates from `$^`.
@@ -107,7 +111,7 @@ pub(crate) fn runtime_name(kind: &str, name: &str) -> String {
 }
 
 /// The `<cpu>-<platform>` an mmakefile belongs to, from its path.
-fn declaring_arch(rel_dir: &Path) -> String {
+pub(crate) fn declaring_arch(rel_dir: &Path) -> String {
     let s = rel_dir.to_string_lossy().replace('\\', "/");
     let Some(rest) = s.strip_prefix("arch/") else {
         return String::new();
@@ -454,6 +458,7 @@ pub(crate) fn collect_packages_with_scope(
             startup,
             uselibs,
             is_kickstart,
+            core: None,
             resolved: Vec::new(),
             arch: declaring_arch(rel_dir),
         });

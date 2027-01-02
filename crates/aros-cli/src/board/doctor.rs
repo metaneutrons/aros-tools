@@ -123,7 +123,7 @@ fn check_core_kobjs(report: &mut DoctorReport, board: &Board, repo_root: &Path) 
         Ok(None) => report.push(
             CheckStatus::Pass,
             "board core KOBJs",
-            "not required for this board model",
+            "built together with the rest of AROS",
         ),
         Err(error) => report.push(CheckStatus::Failure, "board core KOBJs", error.to_string()),
     }
@@ -297,7 +297,7 @@ mod tests {
                 artifact_dir: None,
                 raspberry_pi: Some(RaspberryPiConfig {
                     dtb_path: temp.path().join("bcm2711-rpi-4-b.dtb"),
-                    core_kobj_dir: temp.path().join("kobjs"),
+                    core_kobj_dir: Some(temp.path().join("kobjs")),
                 }),
                 opensbi_uefi: None,
                 tftp_root: Some(missing_root.clone()),

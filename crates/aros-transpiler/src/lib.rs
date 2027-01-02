@@ -4,6 +4,7 @@ pub mod archive_guards;
 pub mod assembly_headers;
 pub mod ast;
 pub mod binary_objects;
+pub mod boot_recipes;
 pub mod capability;
 pub mod catalogs;
 pub mod collector;

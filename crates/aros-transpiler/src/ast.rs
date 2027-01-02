@@ -971,6 +971,8 @@ pub struct ParsedMmakefile {
     pub skipped_client_archives: Vec<String>,
     /// Explicit program output directories which could not be resolved.
     pub unresolved_output_paths: Vec<String>,
+    /// Files whose whole text a recipe writes with `printf`.
+    pub recipe_texts: Vec<crate::boot_recipes::RecipeText>,
     /// `%make_package` and `%link_kickstart` declarations.
     pub packages: Vec<crate::packages::PackageDecl>,
     /// Package declarations that could not be resolved, for reporting.

@@ -955,6 +955,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         }
         skipped_client_archives.extend(parsed.skipped_client_archives);
         unresolved_output_paths.extend(parsed.unresolved_output_paths);
+        graph.recipe_texts.extend(parsed.recipe_texts);
         graph.add_packages(parsed.packages);
         skipped_packages.extend(parsed.skipped_packages);
         graph.add_arch_sources(parsed.arch_sources);

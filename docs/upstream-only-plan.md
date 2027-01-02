@@ -109,7 +109,9 @@ after the other.
 | 13 | Raspberry Pi | the boot stops before `dos.library`: undefined `sdcard_Udelay` and others in `sdcard.device` | a source list composed of other lists lost the files of those lists; the driver also defines one function twice, which `LDFLAGS` allows on aarch64 | source semantics; engine | `aros-tools`, fixed |
 | 14 | pc-x86_64 with LLVM on macOS | the configure script of `grub2-aros` fails | the recipe passes `-Wa,--32` and lets clang call the linker of the build host | engine | `aros-tools`, fixed in the compiler of configure packages |
 | 15 | pc-x86_64, rpi-aarch64 with LLVM | none; found by comparing the switches | the engine passed neither the code model nor `-mno-red-zone` of `configure.in` | target metadata | `aros-tools`, fixed |
-| 16 | Raspberry Pi | the kernel image needs `kernel_resource.o`, `exec_library.o` and `task_resource.o` from `AROS_RPI_CORE_KOBJ_DIR` | the engine takes these three objects from outside instead of building them | engine | `aros-tools`, open |
+| 16 | Raspberry Pi | the kernel image needs `kernel_resource.o`, `exec_library.o` and `task_resource.o` from `AROS_RPI_CORE_KOBJ_DIR` | the recipe links `core.elf` with a handwritten rule that was not modelled; the board preset that named the Pi model was lost with AROS-NX | source semantics; engine | `aros-tools`, fixed |
+| 17 | arm-raspi with LLVM | the kernel image does not boot to the shell. The bootstrap reports `Unknown relocation 4`; without that entry the kernel starts and stops with "Stack extends out of range" after `usb2otg.device` | clang leaves `R_ARM_LDR_PC_G0` for a load inside one section, which GNU `as` resolves; the cause of the stack alert is not known | compiler difference | open |
+| 18 | arm-raspi with LLVM | `LoopStrengthReduce.cpp` of LLVM 23.1.0 does not compile: `std::max` with `unsigned long` and `unsigned int` | `SmallBitVector::size_type` is `uintptr_t`, which AROS defines as `unsigned long`, while `size_t` is `unsigned int` on arm | port source | open |
 
 Two results were started in QEMU with the LLVM 23.1.0 packages, both built on
 macOS from `next` or `b75c35803a`:
@@ -117,8 +119,8 @@ macOS from `next` or `b75c35803a`:
 - pc-x86_64: the complete system builds, except for the example `demo1` of
   codesets, which does not compile with clang. The boot ISO reaches the Wanderer
   desktop.
-- rpi-aarch64: the ROM package boots on `raspi4b` and `raspi3b` into a shell. The
-  kernel image and the system volume came from an AROS nightly because of gap 16.
+- rpi-aarch64: the kernel image and the ROM package boot on `raspi4b` and
+  `raspi3b` into a shell. The system volume came from an AROS nightly.
 
 Some steps are read only after the ports are unpacked, during the configuration
 of a real build. On rpi-aarch64 with LLVM these stopped there as well and are
