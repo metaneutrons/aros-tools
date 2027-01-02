@@ -2447,3 +2447,46 @@ fn a_platform_rule_attaches_the_sources_and_includes_of_a_lane() {
             .any(|decl| decl.tag == "quick")
     );
 }
+
+/// `processor.resource` has one lane for both x86 architectures. It is called
+/// `i386`, and a `#MM` line attaches it to x86_64.
+#[test]
+fn a_lane_reaches_an_architecture_that_only_other_modules_name() {
+    let source = |mainmmake: &str, tag: &str| crate::arch_sources::ArchSourceDecl {
+        mainmmake: mainmmake.into(),
+        maindir: None,
+        modname: None,
+        tag: tag.into(),
+        dir: format!("arch/{mainmmake}-{tag}"),
+        files: vec!["getcpuinfo".into()],
+        linklib_files: Vec::new(),
+        extra_quote_include: None,
+        include_dirs: Vec::new(),
+        defines: Vec::new(),
+        compile_options: Vec::new(),
+        line: 0,
+    };
+    let mut graph = DependencyGraph::new();
+    graph.add_arch_sources(vec![
+        source("kernel-processor", "i386"),
+        source("kernel-exec", "x86_64"),
+    ]);
+    for consumer in ["kernel-processor-x86_64", "kernel-processor-x86_64-quick"] {
+        graph.add_meta_rule(MetaTargetRule {
+            name: consumer.into(),
+            dependencies: vec!["kernel-processor-i386".into()],
+        });
+    }
+
+    let notes = graph.resolve_arch_lane_attachments();
+
+    let tags = |mmake: &str| -> Vec<_> {
+        graph.arch_sources[mmake]
+            .iter()
+            .map(|decl| decl.tag.as_str())
+            .collect()
+    };
+    assert_eq!(tags("kernel-processor"), ["i386", "x86_64"]);
+    assert_eq!(tags("kernel-exec"), ["x86_64"]);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+}

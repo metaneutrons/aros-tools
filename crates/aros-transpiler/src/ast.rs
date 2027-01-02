@@ -249,6 +249,9 @@ pub struct TargetDefinition {
     /// The entries of `include_dirs` that the recipe names with `-iquote` only.
     #[serde(default)]
     pub quote_include_dirs: Vec<String>,
+    /// The entries of `include_dirs` that the recipe names with `-idirafter`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub late_include_dirs: Vec<String>,
     /// `modname` keys whose `%set_archincludes` declarations this target needs,
     /// requested via `%get_archincludes`.
     pub arch_modules: Vec<String>,

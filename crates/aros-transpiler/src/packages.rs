@@ -18,6 +18,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
+use crate::ast::MetaTargetRule;
 use crate::dirs::DirVars;
 use crate::make_expr::{MakeExprContext, evaluate_make_list};
 use crate::make_vars::{ConditionalTruth, VarScope, collect_vars_impl};
@@ -467,6 +468,41 @@ pub(crate) fn collect_packages_with_scope(
     (decls, skipped)
 }
 
+/// The `-compress` metatargets of packages, kickstart links and
+/// `%compress_file`.
+///
+/// Upstream ends both package macros with `%compress_file`, which declares
+/// `<mmake>-compress : <mmake>`. The boot recipes ask for a package by that
+/// name only, so without the rule the package and everything its own `#MM`
+/// line requires stay out of the system. The engine keeps the files
+/// uncompressed. The name therefore stands for the file itself.
+pub(crate) fn compress_rules(joined: &str, states: &[ConditionalTruth]) -> Vec<MetaTargetRule> {
+    joined
+        .lines()
+        .zip(states)
+        .filter(|(_, state)| **state == ConditionalTruth::True)
+        .filter_map(|(line, _)| {
+            let line = line.trim();
+            let (name, _) = line.split_once(char::is_whitespace)?;
+            matches!(name, "%make_package" | "%link_kickstart" | "%compress_file")
+                .then(|| arg(line, "mmake"))?
+                .filter(|mmake| !mmake.contains('$'))
+        })
+        .flat_map(|mmake| {
+            [
+                MetaTargetRule {
+                    name: format!("{mmake}-compress"),
+                    dependencies: vec![mmake.clone()],
+                },
+                MetaTargetRule {
+                    name: format!("{mmake}-compress-quick"),
+                    dependencies: vec![format!("{mmake}-quick")],
+                },
+            ]
+        })
+        .collect()
+}
+
 /// Reads `key=value` at a word boundary.
 fn arg(line: &str, key: &str) -> Option<String> {
     let mut from = 0usize;
@@ -551,6 +587,44 @@ BASE_RSRCS    := bootloader dosboot
             .map(|(k, _)| k.as_str())
             .collect();
         assert_eq!(kinds, vec!["handler"]);
+    }
+
+    #[test]
+    fn compress_names_require_the_file_they_compress() {
+        let source = "\
+%make_package mmake=fixture-package file=$(AROS_BOOT)/a.pkg \\
+    libs=exec
+%link_kickstart mmake=\"fixture-kernel\" file=$(AROS_BOOT)/kernel libs=exec
+%compress_file mmake=fixture-loader file=$(AROS_BOOT)/loader
+%build_prog mmake=fixture-program progname=program
+# %make_package mmake=fixture-comment file=$(AROS_BOOT)/b.pkg libs=exec
+ifeq ($(AROS_TARGET_CPU),m68k)
+%make_package mmake=fixture-other file=$(AROS_BOOT)/c.pkg libs=exec
+endif
+";
+        let joined = crate::parser::join_continuations(source);
+        let target = TargetContext {
+            cpu: Some("x86_64".to_owned()),
+            ..TargetContext::default()
+        };
+        let (_, states) = collect_vars_impl(&joined, Some(&target));
+        let rules: Vec<_> = compress_rules(&joined, &states)
+            .into_iter()
+            .map(|rule| (rule.name, rule.dependencies.join(" ")))
+            .collect();
+        let expected = ["package", "kernel", "loader"].map(|name| {
+            [
+                (
+                    format!("fixture-{name}-compress"),
+                    format!("fixture-{name}"),
+                ),
+                (
+                    format!("fixture-{name}-compress-quick"),
+                    format!("fixture-{name}-quick"),
+                ),
+            ]
+        });
+        assert_eq!(rules, expected.concat());
     }
 
     #[test]

@@ -1932,6 +1932,7 @@ fn run(args: &Args, logger: &Logger) -> Result<()> {
         optional_meta_comments,
         generate_cmake(&graph)
     );
+    reports::write_unknown_meta_dependencies(&mut publication, &args.output, &graph);
     let coverage_json = publication.coverage_json()?;
     publication.present(args.output.with_extension("coverage.json"), coverage_json);
     publication.present(

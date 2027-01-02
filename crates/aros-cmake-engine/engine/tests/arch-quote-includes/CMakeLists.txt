@@ -199,3 +199,28 @@ int quoted;
     endif()
     unset(AROS_QUOTE_INCLUDES)
 endforeach()
+
+# A directory that a recipe names with -idirafter supplies what the SDK does
+# not have, and never its own copy of an SDK header.
+set(_late "${AROS_PORTS_DIR}/port/late")
+file(MAKE_DIRECTORY "${_late}" "${AROS_SOURCE_DIR}/late")
+foreach(_dir IN ITEMS "${_late}" "${AROS_SOURCE_DIR}/late")
+    file(WRITE "${_dir}/both.h" "#error a late directory shadows the SDK\n")
+    file(WRITE "${_dir}/own.h" "#define OWN 1\n")
+    string(MD5 _name "${_dir}")
+    file(WRITE "${AROS_SOURCE_DIR}/late-${_name}.c" [=[
+#include <both.h>
+#undef BOTH
+#include "both.h"
+#include "own.h"
+#if !defined(BOTH) || OWN != 1
+#error a late directory is missing from the lookup
+#endif
+int late;
+]=])
+    add_library(late-${_name} OBJECT "${AROS_SOURCE_DIR}/late-${_name}.c")
+    set(AROS_LATE_INCLUDES "${_dir}")
+    aros_apply_includes(late-${_name}
+        INCLUDES "${_dir}" "${AROS_SDK_INCLUDE_DIR}")
+    unset(AROS_LATE_INCLUDES)
+endforeach()
